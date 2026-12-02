@@ -697,6 +697,23 @@ class OpportunityRankingEngine:
         is_mtf_bull_breakout = any(_broke_or_retested_bull(lvl) for lvl in (pdh, w_high, m_high))
         is_mtf_bear_breakout = any(_broke_or_retested_bear(lvl) for lvl in (pdl, w_low, m_low))
 
+        # If MTF breakout/retest triggered but InstitutionalEngine left SL/TP1 as None, compute structural 1:1.5 SL/TP1
+        if (is_mtf_bull_breakout or is_mtf_bear_breakout) and (not has_valid_structural_risk):
+            step_risk = max(atr_val * 1.0 if atr_val and atr_val > 0 else curr_c * 0.006, curr_c * 0.004)
+            if direction == "BULLISH":
+                suggested_sl = round(min(curr_l, curr_c - step_risk), 2)
+                risk_dist = max(curr_c - suggested_sl, curr_c * 0.004)
+                suggested_tp1 = round(curr_c + risk_dist * 1.5, 2)
+                suggested_tp2 = round(curr_c + risk_dist * 2.5, 2)
+            else:
+                suggested_sl = round(max(curr_h, curr_c + step_risk), 2)
+                risk_dist = max(suggested_sl - curr_c, curr_c * 0.004)
+                suggested_tp1 = round(curr_c - risk_dist * 1.5, 2)
+                suggested_tp2 = round(curr_c - risk_dist * 2.5, 2)
+            computed_rr = 1.5
+            has_valid_structural_risk = True
+            potential_pct = round((risk_dist * 1.5 / curr_c) * 100.0, 2)
+
         # Guard against chasing stocks whose intraday move after opening is already exhausted
         is_already_moved = bool(abs(float(rs_data.get("stock_change_pct", 0.0) or 0.0)) >= 4.5 and potential_pct < 0.8)
 

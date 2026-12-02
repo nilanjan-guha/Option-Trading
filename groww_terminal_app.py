@@ -624,6 +624,16 @@ def background_screener_worker():
 
                 screener_state["bullish_momentum_watchlist"] = bull_watchlist
                 screener_state["bearish_momentum_watchlist"] = bear_watchlist
+
+                # Refresh external Playwright screeners (TopStockResearch + NSE) every 5m
+                try:
+                    from engine.market.external_screener_collector import ExternalScreenerCollector
+                    fno_set = {s.upper().replace(".NS", "") for s in screener_state.get("fno_universe", [])}
+                    ext_res = ExternalScreenerCollector.fetch_all(fno_universe_set=fno_set)
+                    screener_state["external_priority_stocks"] = ext_res.get("combined", [])
+                    print(f"[EXTERNAL SCREENER] Loaded {len(screener_state['external_priority_stocks'])} priority stocks (Bull: {len(ext_res.get('bull_turnover', []))}, Bear: {len(ext_res.get('bear_turnover', []))}, NSE: {len(ext_res.get('nse_momentum', []))})")
+                except Exception as ext_err:
+                    print("[EXTERNAL SCREENER] Notice:", ext_err)
                 screener_state["ranked_opportunities"] = None  # Instantly purge old rankings on 5-min refresh!
                 screener_state["last_screener_update"] = now
                 print(f"[FNO SCANNER] Active F&O Watchlist Ready: {len(bull_watchlist)} Bullish Movers, {len(bear_watchlist)} Bearish Movers (Filtered out dead/sideways).")
@@ -689,7 +699,8 @@ def background_screener_worker():
 
                 top10_bull_stks = [x["symbol"] for x in screener_state.get("bullish_momentum_watchlist", [])[:10]]
                 top10_bear_stks = [x["symbol"] for x in screener_state.get("bearish_momentum_watchlist", [])[:10]]
-                watchlist_stks = top10_bull_stks + top10_bear_stks + [x["symbol"] for x in (screener_state["bullish_momentum_watchlist"][10:] + screener_state["bearish_momentum_watchlist"][10:])]
+                ext_stks = [f"{s}.NS" if not s.endswith(".NS") else s for s in screener_state.get("external_priority_stocks", [])]
+                watchlist_stks = ext_stks + top10_bull_stks + top10_bear_stks + [x["symbol"] for x in (screener_state["bullish_momentum_watchlist"][10:] + screener_state["bearish_momentum_watchlist"][10:])]
                 active_open_symbols = list(get_active_signal_symbols())
                 
                 fno_full_list = screener_state.get("fno_universe", [])
