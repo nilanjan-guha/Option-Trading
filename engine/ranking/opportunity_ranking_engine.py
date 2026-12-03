@@ -699,7 +699,7 @@ class OpportunityRankingEngine:
 
         # If MTF breakout/retest triggered but InstitutionalEngine left SL/TP1 as None, compute structural 1:1.5 SL/TP1
         if (is_mtf_bull_breakout or is_mtf_bear_breakout) and (not has_valid_structural_risk):
-            step_risk = max(atr_val * 1.0 if atr_val and atr_val > 0 else curr_c * 0.006, curr_c * 0.004)
+            step_risk = curr_c * 0.006
             if direction == "BULLISH":
                 suggested_sl = round(min(curr_l, curr_c - step_risk), 2)
                 risk_dist = max(curr_c - suggested_sl, curr_c * 0.004)
