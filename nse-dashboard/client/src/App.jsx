@@ -1,6 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const API = "http://localhost:5002";
+
+function playAlertSound(type = "entry") {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(type === "exit" ? 520 : 880, ctx.currentTime);
+    if (type === "entry") {
+      osc.frequency.exponentialRampToValueAtTime(1180, ctx.currentTime + 0.15);
+    } else {
+      osc.frequency.exponentialRampToValueAtTime(360, ctx.currentTime + 0.22);
+    }
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+  } catch {
+    // ignore audio autoplay restriction
+  }
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("live");
@@ -9,6 +34,9 @@ export default function App() {
   const [ocData, setOcData] = useState({ rows: [], expiry: "--", note: "" });
   const [signal, setSignal] = useState(null);
   const [activeTrade, setActiveTrade] = useState(null);
+  const [todayTrades, setTodayTrades] = useState([]);
+  const [agentThought, setAgentThought] = useState("Initializing Human Brain Agent...");
+  const lastSoundKeyRef = useRef("");
   const [backtest, setBacktest] = useState([]);
   const [scanner, setScanner] = useState({ lastScan: "--", results: {} });
   const [learning, setLearning] = useState({ state: {}, learned: { patterns: [] } });
@@ -91,12 +119,25 @@ export default function App() {
     };
   }, []);
 
-  async function fetchSignal(sym = activeSymbol) {
+  async function fetchSignal() {
     try {
-      const res = await fetch(`${API}/api/signal?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
+      const res = await fetch(`${API}/api/best-signal`).then((r) => r.json());
       if (res.success) {
         setSignal(res.trade);
-        setActiveTrade(res.activeTrade || null);
+        const at = res.activeTrade || null;
+        setActiveTrade(at);
+        setTodayTrades(Array.isArray(res.todayTrades) ? res.todayTrades : []);
+        if (res.agentThought) setAgentThought(res.agentThought);
+
+        if (at?.id) {
+          const soundKey = at.alert ? `${at.id}|EXIT` : `${at.id}|OPEN`;
+          if (lastSoundKeyRef.current !== soundKey) {
+            if (lastSoundKeyRef.current !== "") {
+              playAlertSound(at.alert ? "exit" : "entry");
+            }
+            lastSoundKeyRef.current = soundKey;
+          }
+        }
       }
     } catch {
       // ignore
@@ -460,34 +501,44 @@ export default function App() {
         }}>
           <div>
             <div style={{ fontSize: "0.72rem", color: "#8B95A5", textTransform: "uppercase", fontWeight: 700 }}>
-              Intraday Option Signal ({activeSymbol})
+              Global Best Option Signal ({activeTrade?.symbol || signal?.symbol || "ALL INDICES"})
               <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
                 {signal?.confidence || "WAIT"}
+              </span>
+              <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(108,92,231,0.2)", color: "#a29bfe" }}>
+                {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)} / 5 TRADES TODAY
               </span>
             </div>
             <div style={{
               fontSize: "1.1rem",
               fontWeight: 900,
               marginTop: 4,
-              color: signal?.option_type === "CE" ? "#00D68F" : signal?.option_type === "PE" ? "#FF6B6B" : "#FECA57",
+              color: (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "CE" ? "#00D68F" : (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "PE" ? "#FF6B6B" : "#FECA57",
             }}>
-              {signal?.has_trade ? signal.action : "SCANNING..."}
+              {activeTrade?.status === "OPEN"
+                ? `ACTIVE: BUY ${activeTrade.contract} (${activeTrade.setup})`
+                : signal?.has_trade
+                  ? signal.action
+                  : "SCANNING..."}
             </div>
-            {signal?.has_trade && signal?.reason && (
-              <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
-                {signal.reason}
-              </div>
-            )}
+            <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
+              {signal?.has_trade && signal?.reason ? signal.reason : agentThought}
+            </div>
           </div>
           <div style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "#cbd5e1", textAlign: "right" }}>
             {activeTrade ? (
               <div>
-                <div style={{ fontWeight: 800, color: activeTrade.pnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
-                  LIVE TRACKER: {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {activeTrade.pnl >= 0 ? "+" : ""}₹{activeTrade.pnl} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
+                <div style={{ fontWeight: 800, color: (activeTrade.lotPnl ?? activeTrade.pnl) >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                  LIVE TRACKER ({activeTrade.lotSize || 1} Qty): {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{(activeTrade.lotPnl ?? activeTrade.pnl)?.toLocaleString("en-IN")} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
                 </div>
-                <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", marginTop: 3 }}>
-                  {activeTrade.alert || `SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
+                <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", fontWeight: activeTrade.alert ? 800 : 400, marginTop: 3 }}>
+                  {activeTrade.alert || `Entry: ₹${activeTrade.entry} | SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
                 </div>
+                {activeTrade.orderFlow && (
+                  <div style={{ fontSize: "0.72rem", color: "#48DBFB", marginTop: 2 }}>
+                    Option Order Flow: {activeTrade.orderFlow}
+                  </div>
+                )}
               </div>
             ) : signal?.entry ? (
               `Entry: ₹${signal.entry} | SL: ₹${signal.sl} | TP1: ₹${signal.tp1} | TP2: ₹${signal.tp2} | TP3: ₹${signal.tp3}`
@@ -496,6 +547,19 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Today's Completed Live Trades (Max 5/Day) */}
+        {todayTrades.length > 0 && (
+          <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "10px 16px", marginBottom: 18 }}>
+            <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#a29bfe", marginBottom: 6 }}>TODAY'S EXECUTED SIGNALS ({todayTrades.length} / 5)</div>
+            {todayTrades.map((t) => (
+              <div key={t.id} style={{ display: "flex", justifyContent: "space-between", fontFamily: "monospace", fontSize: "0.78rem", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                <span>{t.entryTime} → {t.exitTime} · <strong>{t.contract}</strong> ({t.lotSize} Qty)</span>
+                <span>₹{t.entry} → ₹{t.exitPrice} · <strong style={{ color: (t.lotPnl ?? 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>{(t.lotPnl ?? 0) >= 0 ? "+" : ""}₹{t.lotPnl} ({t.pnlPct}%)</strong> · {t.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Live Indices Grid */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginBottom: 20 }}>

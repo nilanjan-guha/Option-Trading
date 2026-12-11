@@ -616,6 +616,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   let optEma20 = entry;
   let optVolOk = true;
   let optVwapNote = "";
+  let signalOptClose = entry;
   if (optList.length >= 14) {
     const optInd = precomputeIndicators(optList);
     const oi = optList.length - 1;
@@ -624,10 +625,34 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     const optVwap = optInd.vwapArr[oi] || entry;
     const optVolEma = optInd.volEma20[oi] || 0;
     const optCurr = optList[oi];
+    signalOptClose = optCurr.c || entry;
     const aboveVwap = optCurr.c >= optVwap;
     const volExpanded = optVolEma <= 0 || optCurr.v >= optVolEma * (cfg.volMult || 1.0);
     optVolOk = aboveVwap && volExpanded;
     optVwapNote = aboveVwap ? "Opt>VWAP" : "Opt<VWAP";
+  }
+
+  // Human Brain Anti-Chase Check: if live CMP already ran > 0.6*ATR above signal close, skip chasing!
+  const priceRanAway = entry > signalOptClose + optAtr * 0.6;
+  if (priceRanAway) {
+    return {
+      has_trade: false,
+      symbol,
+      trend,
+      score: chosen.score,
+      confidence: "WAIT (CHOPPY / RAN AWAY)",
+      setup: chosen.name,
+      action: `SKIPPED CHASE: ${symbol} ${strike} ${optType} (CMP ₹${entry} ran above ₹${signalOptClose})`,
+      strike,
+      option_type: optType,
+      entry: null,
+      sl: null,
+      tp1: null,
+      tp2: null,
+      tp3: null,
+      pcr,
+      reason: `Price moved too fast (CMP ₹${entry} vs Ideal ₹${signalOptClose}) — waiting for pullback`,
+    };
   }
 
   // Option Chain OI Walls (Highest PE OI = Support Wall, Highest CE OI = Resistance Wall)
@@ -642,15 +667,18 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const risk = Math.max(optAtr * (cfg.slAtrMult || 1.5), entry * (cfg.minRiskFloorPct ?? 0.02));
   const rr = chosen.tier === 2 ? Math.min(cfg.rrTarget || 3.5, 3.0) : cfg.rrTarget || 3.5;
 
+  const entryTag = chosen.entryType === "LIMIT_RETEST" ? `LIMIT/RETEST ~₹${entry}` : `BUY CMP ₹${entry}`;
+
   return {
     has_trade: true,
     symbol,
     trend,
     tier: chosen.tier,
+    score: chosen.score,
     entryType: chosen.entryType,
     confidence: `${confidence}${optVolOk ? " · VOL✓" : ""}`,
     setup: chosen.name,
-    action: `BUY ${symbol} ${strike} ${optType} (${chosen.name} · ${chosen.entryType})`,
+    action: `BUY ${symbol} ${strike} ${optType} (${chosen.name} · ${entryTag})`,
     strike,
     option_type: optType,
     entry,

@@ -111,8 +111,8 @@ async function fetchUpstoxLiveQuotes(pairs, token) {
     for (const val of Object.values(data)) {
       if (val?.instrument_token) {
         const last = Number(val.last_price ?? 0);
-        const prev = Number(val.ohlc?.close ?? last);
-        const change = last - prev;
+        const change = val.net_change != null ? Number(val.net_change) : (last - Number(val.ohlc?.close || last));
+        const prev = last - change;
         const pChange = prev > 0 ? (change / prev) * 100 : 0;
         out[val.instrument_token] = { last, change, pChange };
       }
@@ -316,10 +316,50 @@ app.get("/api/quote", async (req, res) => {
 });
 
 const _activeTrades = {};
+let _todayTradeDate = "";
+let _todayTrades = [];
+let _lastTradeClosedAt = 0;
+
+function getIstDateStr() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function getTodayTradesList() {
+  const today = getIstDateStr();
+  if (_todayTradeDate !== today) {
+    _todayTradeDate = today;
+    _todayTrades = [];
+  }
+  return _todayTrades;
+}
+
+function closeActiveTrade(existing, exitPrice, status, alertMsg) {
+  const lotSize = existing.lotSize || 1;
+  const unitPnl = Number((exitPrice - existing.entry).toFixed(2));
+  const lotPnl = Number((unitPnl * lotSize).toFixed(2));
+  const pnlPct = Number(((unitPnl / existing.entry) * 100).toFixed(1));
+  existing.status = status;
+  existing.exitPrice = exitPrice;
+  existing.currentLtp = exitPrice;
+  existing.pnl = unitPnl;
+  existing.lotPnl = lotPnl;
+  existing.pnlPct = pnlPct;
+  existing.alert = alertMsg;
+  existing.exitTime = new Date().toLocaleTimeString("en-IN");
+  _lastTradeClosedAt = Date.now();
+
+  const list = getTodayTradesList();
+  if (!list.some((t) => t.id === existing.id)) {
+    list.unshift({ ...existing });
+  }
+}
 
 function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
   const existing = _activeTrades[symbol];
   const cfg = loadStrategyConfig();
+  const pair = getPair(symbol);
+  const lotSize = pair?.lotSize || 1;
+  const todayList = getTodayTradesList();
 
   if (existing && existing.status === "OPEN") {
     const row = ocRows.find((r) => Number(r.strike) === Number(existing.strike));
@@ -329,21 +369,38 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
       const risk = existing.risk || Math.max(existing.entry * 0.04, 1);
       existing.currentLtp = curr;
       existing.pnl = Number((curr - existing.entry).toFixed(2));
+      existing.lotPnl = Number((existing.pnl * lotSize).toFixed(2));
       existing.pnlPct = Number(((existing.pnl / existing.entry) * 100).toFixed(1));
+      existing.peakPrice = Math.max(existing.peakPrice || existing.entry, curr);
 
-      // Recalculate live Option ATR(14) & EMA(20) directly from optList for existing.strike|option_type
-      const optList = optCandlesByKey[`${existing.strike}|${existing.option_type}`] || [];
       let optAtr = existing.optAtr || risk / (cfg.slAtrMult || 1.5);
       let optEma20 = existing.optEma20 || curr;
+      let buyerPct = 50;
+      let optVwap = curr;
+      const optList = optCandlesByKey[`${existing.strike}|${existing.option_type}`] || [];
+
       if (optList.length >= 14) {
         const optInd = precomputeIndicators(optList);
-        optAtr = optInd.atr14[optInd.atr14.length - 1] || optAtr;
-        optEma20 = optInd.ema20[optInd.ema20.length - 1] || optEma20;
+        const oi = optList.length - 1;
+        optAtr = optInd.atr14[oi] || optAtr;
+        optEma20 = optInd.ema20[oi] || optEma20;
+        optVwap = optInd.vwapArr[oi] || curr;
         existing.optAtr = Number(optAtr.toFixed(2));
         existing.optEma20 = Number(optEma20.toFixed(2));
+
+        const lastOpt = optList[oi];
+        const sp = Math.max(lastOpt.h - lastOpt.l, 0.05);
+        const bRatio = Math.max(0, Math.min(1, 0.5 + ((lastOpt.c - (lastOpt.h + lastOpt.l) * 0.5) / sp) * 0.5));
+        buyerPct = Math.round(bRatio * 100);
+        const sPct = 100 - buyerPct;
+        const flowTag = buyerPct >= 60 ? "BUYERS IN CONTROL" : buyerPct <= 40 ? "SELLERS / REJECTION" : "BALANCED";
+        existing.orderFlow = `${buyerPct}% Buyers / ${sPct}% Sellers (${flowTag})`;
       }
+
       const trailAtrMult = cfg.trailAtrMult ?? 0.5;
       const rMultiple = (curr - existing.entry) / risk;
+      const peakR = (existing.peakPrice - existing.entry) / risk;
+      const minsInTrade = (Date.now() - (existing.entryTs || Date.now())) / 60_000;
 
       if (curr >= existing.tp2 && existing.sl < existing.tp1) {
         existing.sl = Number(existing.tp1.toFixed(2));
@@ -364,34 +421,46 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
 
       const istParts = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }).split(":");
       const hhmm = Number(`${istParts[0]}${istParts[1]}`);
+
       if (hhmm >= 1520 && hhmm <= 1530) {
-        existing.status = "CLOSED_EOD";
-        existing.alert = `EOD SQUARE-OFF at ₹${curr} (${existing.pnlPct >= 0 ? "+" : ""}${existing.pnlPct}%)`;
-      } else if (trade.has_trade && trade.option_type !== existing.option_type) {
-        existing.status = "REVERSAL_ALERT";
-        existing.alert = `REVERSAL: Cut ${existing.option_type} & BUY ${trade.symbol} ${trade.strike} ${trade.option_type}`;
+        closeActiveTrade(existing, curr, "CLOSED_EOD", `EXIT AT ₹${curr} (EOD SQUARE-OFF · ${existing.lotPnl >= 0 ? "+" : ""}₹${existing.lotPnl})`);
       } else if (curr <= existing.sl) {
-        existing.status = "CLOSED_SL";
-        existing.alert = `SL HIT at ₹${curr} (${existing.pnlPct}%)`;
+        closeActiveTrade(existing, curr, "CLOSED_SL", `EXIT AT ₹${curr} (SL HIT · ${existing.lotPnl >= 0 ? "+" : ""}₹${existing.lotPnl})`);
       } else if (curr >= existing.tp3) {
-        existing.status = "CLOSED_TP";
-        existing.alert = `TARGET TP3 HIT at ₹${curr} (+${existing.pnlPct}%)`;
+        closeActiveTrade(existing, curr, "CLOSED_TP", `EXIT AT ₹${curr} (TARGET TP3 · +₹${existing.lotPnl})`);
+      } else if (peakR >= 1.2 && rMultiple > 0.3 && buyerPct <= 35 && curr < optEma20) {
+        // Profit reached +1.2R+ and sellers are rejecting/dumping premium
+        closeActiveTrade(existing, curr, "CLOSED_PROFIT_REJECT", `EXIT AT ₹${curr} (SELLERS REJECTING · BOOK +₹${existing.lotPnl})`);
+      } else if (minsInTrade >= 30 && peakR < 0.5 && curr <= optVwap && buyerPct <= 42) {
+        // Sideways / dead option decay after 30+ mins with no upward momentum
+        closeActiveTrade(existing, curr, "CLOSED_SIDEWAYS", `EXIT AT ₹${curr} (SIDEWAYS / NO MOMENTUM · ${existing.lotPnl >= 0 ? "+" : ""}₹${existing.lotPnl})`);
+      } else if (trade.has_trade && trade.option_type !== existing.option_type && Number(trade.score || 0) >= 10) {
+        closeActiveTrade(existing, curr, "REVERSAL_ALERT", `EXIT AT ₹${curr} · STRONG REVERSAL (${trade.score}/19): BUY ${trade.symbol} ${trade.strike} ${trade.option_type}`);
       }
     }
     return existing;
+  }
+
+  // Max 5 trades per day across all indices, AND strictly ONE open global trade at a time (+ 3 min cooldown)
+  const anyOtherOpen = Object.values(_activeTrades).some((t) => t && t.status === "OPEN" && t.symbol !== symbol);
+  if (todayList.length >= 5 || anyOtherOpen || Date.now() - _lastTradeClosedAt < 180_000) {
+    return existing || null;
   }
 
   if (trade.has_trade && trade.entry > 0) {
     const risk = trade.risk || Math.max(Number((trade.entry * 0.04).toFixed(2)), 1);
     const rr = cfg.rrTarget || 3.5;
     const newTrade = {
+      id: `${symbol}_${Date.now()}`,
       status: "OPEN",
       symbol,
+      lotSize,
       contract: `${symbol} ${trade.strike} ${trade.option_type}`,
       strike: trade.strike,
       option_type: trade.option_type,
       setup: trade.setup,
       entry: trade.entry,
+      peakPrice: trade.entry,
       risk,
       optAtr: trade.optAtr,
       optEma20: trade.optEma20,
@@ -401,9 +470,12 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
       tp2: Number((trade.entry + risk * (rr + 0.5)).toFixed(2)),
       tp3: Number((trade.entry + risk * (rr + 1.0)).toFixed(2)),
       pnl: 0,
+      lotPnl: 0,
       pnlPct: 0,
       trailNote: `ATR SL (${cfg.slAtrMult || 1.5}xATR · BE@${cfg.beTriggerR}R)`,
+      orderFlow: "SCANNING ORDER FLOW...",
       alert: null,
+      entryTs: Date.now(),
       entryTime: new Date().toLocaleTimeString("en-IN"),
     };
     _activeTrades[symbol] = newTrade;
@@ -537,14 +609,74 @@ async function runScanner() {
         fetch(`http://127.0.0.1:${PORT}/api/option-chain?symbol=${encodeURIComponent(pair.symbol)}`).then((r) => r.json()),
       ]);
       const rows = ocRes?.rows || [];
-      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows);
-      _scannerState.results[pair.symbol] = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey);
+      const openStrike = _activeTrades[pair.symbol]?.status === "OPEN" ? _activeTrades[pair.symbol].strike : null;
+      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, openStrike);
+      const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey);
+      const activeTrade = updateActiveTrade(pair.symbol, trade, rows, optCandlesByKey);
+      _scannerState.results[pair.symbol] = { ...trade, activeTrade };
     } catch {
       // ignore transient errors
     }
   }
   _scannerState.lastScan = new Date().toLocaleTimeString("en-IN");
 }
+
+app.get("/api/best-signal", (_req, res) => {
+  const todayTrades = getTodayTradesList();
+  const maxReached = todayTrades.length >= 5;
+
+  // 1. Prefer any currently OPEN trade across all indices
+  const openList = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
+  if (openList.length > 0) {
+    openList.sort((a, b) => (b.pnlPct || 0) - (a.pnlPct || 0));
+    const bestOpen = openList[0];
+    const sig = _scannerState.results[bestOpen.symbol] || {};
+    const agentThought = `Managing ${bestOpen.contract}: ${bestOpen.orderFlow || "Tracking option momentum"} · SL @ ₹${bestOpen.sl} (${bestOpen.trailNote})`;
+    return res.json({ success: true, trade: sig, activeTrade: bestOpen, todayTrades, maxReached, agentThought });
+  }
+
+  // 2. If 5/5 trades already completed today, stop giving new entries
+  if (maxReached) {
+    return res.json({
+      success: true,
+      trade: { has_trade: false, action: "DAILY LIMIT REACHED (5 / 5 TRADES TODAY)" },
+      activeTrade: todayTrades[0] || null,
+      todayTrades,
+      maxReached: true,
+      agentThought: "5 / 5 daily trades completed. Protecting profits — done for today.",
+    });
+  }
+
+  // 3. Otherwise pick the strongest new signal across all indices
+  const allScanned = Object.values(_scannerState.results).filter(Boolean);
+  const candidates = allScanned.filter((s) => s.has_trade);
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => (b.score || 0) - (a.score || 0));
+    const top = candidates[0];
+    return res.json({
+      success: true,
+      trade: top,
+      activeTrade: top.activeTrade || null,
+      todayTrades,
+      maxReached: false,
+      agentThought: `Fresh ${top.setup} signal on ${top.symbol} (Score ${top.score}/19) — ${top.entryType === "LIMIT_RETEST" ? "enter on pullback limit" : "ready at CMP"}.`,
+    });
+  }
+
+  const skipped = allScanned.find((s) => String(s.action || "").startsWith("SKIPPED CHASE"));
+  const agentThought = skipped
+    ? skipped.reason
+    : "Scanning NIFTY, BANKNIFTY & SENSEX 5m/15m S/R + Option OI — waiting for clean pre-move setup (protecting capital).";
+
+  return res.json({
+    success: true,
+    trade: { has_trade: false, action: skipped ? skipped.action : "SCANNING ALL INDICES..." },
+    activeTrade: todayTrades[0] || null,
+    todayTrades,
+    maxReached: false,
+    agentThought,
+  });
+});
 
 app.get("/api/scanner", (_req, res) => {
   res.json({ success: true, ..._scannerState });

@@ -389,6 +389,7 @@ export function evaluateStrategyOnDataset(cached, cfg) {
       let closed = false;
       let lastValidBar = optExecBar;
       let lastValidIdx = i + 1;
+      let peakPrice = entry;
 
       for (let j = i + 1; j < idxCandles.length; j++) {
         const fwdTs = idxCandles[j].ts;
@@ -411,9 +412,15 @@ export function evaluateStrategyOnDataset(cached, cfg) {
         if (!fwdBar) continue;
         lastValidBar = fwdBar;
         lastValidIdx = j;
+        peakPrice = Math.max(peakPrice, fwdBar.h);
 
         const fwdAtr = optBundle.atrMap.get(fwdTs) || optAtr;
         const fwdEma20 = optBundle.ema20Map.get(fwdTs) || entry;
+        const fwdVwap = optBundle.vwapMap?.get(fwdTs) || entry;
+        const fwdSpread = Math.max(fwdBar.h - fwdBar.l, 0.05);
+        const fwdBuyerRatio = Math.max(0, Math.min(1, 0.5 + ((fwdBar.c - (fwdBar.h + fwdBar.l) * 0.5) / fwdSpread) * 0.5));
+        const peakR = (peakPrice - entry) / risk;
+        const currR = (fwdBar.c - entry) / risk;
 
         if (fwdBar.l <= sl) {
           const rawFill = fwdBar.o <= sl ? fwdBar.o : Math.max(fwdBar.l, Math.min(fwdBar.h, sl));
@@ -435,6 +442,30 @@ export function evaluateStrategyOnDataset(cached, cfg) {
           exitBar = fwdBar;
           outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
           exitReason = "TARGET";
+          closed = true;
+          break;
+        }
+
+        // Seller Rejection Profit-Booking Exit
+        if (j >= i + 3 && peakR >= 1.2 && currR > 0.3 && fwdBuyerRatio <= 0.35 && fwdBar.c < fwdEma20) {
+          exitPrice = roundTick(fwdBar.c);
+          exitTime = fwdTs;
+          exitIdx = j;
+          exitBar = fwdBar;
+          outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+          exitReason = "PROFIT_EXIT";
+          closed = true;
+          break;
+        }
+
+        // Sideways / Dead Option Exit (6+ bars >= 30m with no upward momentum)
+        if (j - i >= 6 && peakR < 0.5 && fwdBar.c <= fwdVwap && fwdBuyerRatio <= 0.42) {
+          exitPrice = roundTick(fwdBar.c);
+          exitTime = fwdTs;
+          exitIdx = j;
+          exitBar = fwdBar;
+          outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+          exitReason = "SIDEWAYS";
           closed = true;
           break;
         }
@@ -484,9 +515,13 @@ export function evaluateStrategyOnDataset(cached, cfg) {
           ? `TARGET (+${outcomeR}R)`
           : exitReason === "TRAIL_SL"
             ? `TRAIL SL (+${outcomeR}R)`
-            : exitReason === "EOD" || exitReason === "MTM"
-              ? `${exitReason} (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
-              : `SL (${outcomeR}R)`;
+            : exitReason === "PROFIT_EXIT"
+              ? `PROFIT EXIT (+${outcomeR}R)`
+              : exitReason === "SIDEWAYS"
+                ? `SIDEWAYS (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
+                : exitReason === "EOD" || exitReason === "MTM"
+                  ? `${exitReason} (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
+                  : `SL (${outcomeR}R)`;
 
       allCandidateTrades.push({
         ts: nextTs,
@@ -516,8 +551,16 @@ export function evaluateStrategyOnDataset(cached, cfg) {
     }
   }
 
+  // Enforce max 5 trades total per day across all indices
   allCandidateTrades.sort((a, b) => (b.score || 0) - (a.score || 0) || String(b.ts).localeCompare(String(a.ts)));
-  const recentTrades = allCandidateTrades;
+  const globalDailyCount = {};
+  const recentTrades = [];
+  for (const t of allCandidateTrades) {
+    const day = String(t.ts).slice(0, 10);
+    if ((globalDailyCount[day] || 0) >= 5) continue;
+    globalDailyCount[day] = (globalDailyCount[day] || 0) + 1;
+    recentTrades.push(t);
+  }
 
   for (const t of recentTrades) {
     const key = `${t.symbol}|${t.setup}`;
