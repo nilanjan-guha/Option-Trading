@@ -17,11 +17,13 @@ export const DEFAULT_STRATEGY_CONFIG = {
   wickMinRatio: 0.30,
   volMult: 1.15,
   slAtrMult: 1.5,
-  beTriggerR: 1.4,
+  beTriggerR: 1.3,
   beLockR: 0.25,
   trailStepR: 2.0,
   trailAtrMult: 0.5,
   rrTarget: 3.5,
+  minDelta: 0.40,
+  maxSpreadPct: 0.025,
   pcrBullMin: 1.0,
   pcrBearMax: 0.85,
   stretchAtrMult: 1.5,
@@ -63,11 +65,17 @@ export function loadStrategyConfig() {
         return { ...def, ...p };
       });
       const { slPct: _unused, ...rest } = parsed;
-      return {
+      const merged = {
         ...DEFAULT_STRATEGY_CONFIG,
         ...rest,
         pairs: mergedPairs,
       };
+      // Enforce Parameter Sanity Constraints (prevent overfitting)
+      merged.slAtrMult = Math.max(1.0, Math.min(2.0, Number(merged.slAtrMult || 1.5)));
+      merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.3)));
+      merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 2.0)));
+      merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.5)));
+      return merged;
     }
   } catch {
     // ignore
@@ -507,7 +515,42 @@ export function detectSetupsAtBar(candles, idx) {
   return detectInstitutionalSignals(candles, ind, idx, loadStrategyConfig());
 }
 
-export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles = [], optCandlesByKey = {}) {
+export function classifyRegime(candles, ind, idx) {
+  if (!candles || idx < 20) return "RANGE";
+  const atr = Math.max(ind.atr14[idx], 0.5);
+  const emaSlope = Math.abs(ind.ema20[idx] - ind.ema20[idx - 5]) / atr;
+  const hhmm = Number(String(candles[idx].ts).slice(11, 16).replace(":", ""));
+  const day = new Date(String(candles[idx].ts).slice(0, 10)).getDay();
+  if (day === 2 || day === 4 || day === 5) {
+    if (hhmm >= 1330 && emaSlope < 0.8) return "EXPIRY";
+  }
+  return emaSlope >= 0.65 ? "TRENDING" : "RANGE";
+}
+
+function extractOptionContractMetrics(row, optType) {
+  const isCe = optType === "CE";
+  const ltp = isCe ? row?.ce_ltp : row?.pe_ltp;
+  const optDelta = Math.abs(Number(isCe ? row?.ce_delta ?? 0.5 : row?.pe_delta ?? 0.5));
+  const optTheta = Number(isCe ? row?.ce_theta ?? 0 : row?.pe_theta ?? 0);
+  const optIv = Number(isCe ? row?.ce_iv ?? 0 : row?.pe_iv ?? 0);
+  const optBid = Number(isCe ? row?.ce_bid ?? 0 : row?.pe_bid ?? 0);
+  const optAsk = Number(isCe ? row?.ce_ask ?? 0 : row?.pe_ask ?? 0);
+  const spreadPct = ltp > 0 && optAsk > optBid && optBid > 0 ? (optAsk - optBid) / Number(ltp) : 0;
+  const instrumentKey = isCe ? row?.ce_instrument_key || null : row?.pe_instrument_key || null;
+  return {
+    strike: row?.strike,
+    ltp,
+    optDelta,
+    optTheta,
+    optIv,
+    optBid,
+    optAsk,
+    spreadPct,
+    instrumentKey,
+  };
+}
+
+export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles = [], optCandlesByKey = {}, macroContext = {}) {
   const cfg = loadStrategyConfig();
   const cfgHash = getConfigHash(cfg);
   if (!candles || candles.length < 35) {
@@ -515,14 +558,22 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       has_trade: false,
       symbol,
       trend: "CHOPPY",
+      regime: "RANGE",
       confidence: "WAIT",
       setup: "NONE",
       action: "NO TRADE (INSUFFICIENT DATA)",
+      hwBreakdown: [],
       entry: null,
       sl: null,
       tp1: null,
       tp2: null,
       tp3: null,
+      stages: {
+        stage1: "Waiting for 5m candles",
+        stage2: "--",
+        stage3: "--",
+        stage4: "--",
+      },
       reason: "Waiting for 5m candle data",
     };
   }
@@ -533,14 +584,43 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const idx = isForming ? candles.length - 2 : candles.length - 1;
   const curr = candles[idx];
   const ind = precomputeIndicators(candles);
+  const regime = classifyRegime(candles, ind, idx);
   const setups = detectInstitutionalSignals(candles, ind, idx, cfg, htfCandles);
+
+  // Macro Context: India VIX & Heavyweights (SMT)
+  const vix = macroContext.indiaVix || null;
+  const vixChgPct = Number(macroContext.vixChangePct ?? 0);
+  const heavyweights = macroContext.heavyweights || {};
+  const hwKeys = symbol === "BANKNIFTY" ? ["HDFCBANK", "ICICIBANK"] : ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY"];
+  let hwBullCount = 0;
+  let hwBearCount = 0;
+  const hwBreakdown = [];
+  for (const hk of hwKeys) {
+    const h = heavyweights[hk];
+    if (!h) continue;
+    const pct = Number(h.pChange ?? 0);
+    if (pct >= 0.05) hwBullCount += 1;
+    else if (pct <= -0.05) hwBearCount += 1;
+    hwBreakdown.push({ symbol: hk, pChange: Number(pct.toFixed(2)), dir: pct >= 0 ? "BULL" : "BEAR" });
+  }
+
+  const stage1Text = `Regime: ${regime} · VIX ${vix ?? "--"} (${vixChgPct >= 0 ? "+" : ""}${vixChgPct.toFixed(2)}%) · FII/DII ${macroContext.fiiDiiBias || "--"}`;
 
   const validSetups = setups.filter((s) => {
     const st = getLearnedStat(symbol, s.name, cfgHash);
     if (st && st.trades >= (cfg.minBlockTrades ?? 4) && st.netR < (cfg.minBlockNetR ?? -2) && st.winRate < (cfg.minBlockWinRate ?? 30)) return false;
     return true;
   });
-  const chosen = validSetups[0] || null;
+  let chosen = validSetups[0] || null;
+
+  // Heavyweight SMT Divergence Filter: reject fake index breakouts when heavyweights disagree
+  if (chosen && hwBreakdown.length >= 2) {
+    if (chosen.dir === "BULLISH" && hwBearCount > hwBullCount && hwBullCount === 0) {
+      chosen = null;
+    } else if (chosen && chosen.dir === "BEARISH" && hwBullCount > hwBearCount && hwBearCount === 0) {
+      chosen = null;
+    }
+  }
 
   const totalCeOi = ocRows.reduce((s, r) => s + Number(r.ce_oi || 0), 0);
   const totalPeOi = ocRows.reduce((s, r) => s + Number(r.pe_oi || 0), 0);
@@ -548,26 +628,39 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const totalPeChg = ocRows.reduce((s, r) => s + Number(r.pe_chg_oi || 0), 0);
   const pcr = totalCeOi > 0 ? Number((totalPeOi / totalCeOi).toFixed(2)) : null;
 
+  const stage2Text = hwBreakdown.length
+    ? `Heavyweights: ${hwBreakdown.map((h) => `${h.symbol} ${h.pChange >= 0 ? "✓" : "✗"}(${h.pChange}%)`).join(" ")} · PCR ${pcr ?? "--"}`
+    : `PCR ${pcr ?? "--"} · S/R Scan`;
+
   if (!chosen || !ocRows.length) {
     return {
       has_trade: false,
       symbol,
       trend: "CHOPPY",
+      regime,
       confidence: "WAIT",
       setup: "SCANNING",
       action: "NO TRADE (AWAITING SETUP)",
       spot: Number(curr.c.toFixed(2)),
       pcr,
+      hwBreakdown,
       entry: null,
       sl: null,
       tp1: null,
       tp2: null,
       tp3: null,
+      stages: {
+        stage1: stage1Text,
+        stage2: stage2Text,
+        stage3: "Waiting for aligned setup + Heavyweight confirmation",
+        stage4: "Standing by — preserving capital",
+      },
       reason: "",
     };
   }
 
   const trend = chosen.dir;
+  const optType = trend === "BULLISH" ? "CE" : "PE";
   const atmIndex = ocRows.findIndex((r) => r.tag === "ATM");
   let chosenRow = ocRows[atmIndex >= 0 ? atmIndex : 0];
   if (cfg.strikeMode === "ITM1" && atmIndex > 0 && trend === "BULLISH") {
@@ -576,36 +669,82 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     chosenRow = ocRows[atmIndex + 1];
   }
 
-  const strike = chosenRow?.strike;
-  const optType = trend === "BULLISH" ? "CE" : "PE";
-  const ltp = trend === "BULLISH" ? chosenRow?.ce_ltp : chosenRow?.pe_ltp;
+  let optMetrics = extractOptionContractMetrics(chosenRow, optType);
+  const minDelta = cfg.minDelta ?? 0.4;
+  const maxSpread = cfg.maxSpreadPct ?? 0.025;
+
+  // Fallback to ATM strike if selected strike has weak Delta or wide illiquid spread
+  if ((optMetrics.optDelta < minDelta || optMetrics.spreadPct > maxSpread) && atmIndex >= 0 && ocRows[atmIndex]) {
+    chosenRow = ocRows[atmIndex];
+    optMetrics = extractOptionContractMetrics(chosenRow, optType);
+  }
+
+  const { strike, ltp, optDelta, optTheta, optIv, optBid, optAsk, spreadPct, instrumentKey: optionInstrumentKey } = optMetrics;
+  const pcrVal = pcr;
+
+  if (spreadPct > maxSpread * 1.5 || optDelta < minDelta) {
+    return {
+      has_trade: false,
+      symbol,
+      trend,
+      regime,
+      score: chosen.score,
+      confidence: "WAIT (GREEKS / SPREAD)",
+      setup: chosen.name,
+      action: `SKIPPED ILLIQUID: ${symbol} ${strike} ${optType} (Δ ${optDelta.toFixed(2)}, Spread ${(spreadPct * 100).toFixed(2)}%)`,
+      strike,
+      option_type: optType,
+      hwBreakdown,
+      entry: null,
+      sl: null,
+      tp1: null,
+      tp2: null,
+      tp3: null,
+      pcr: pcrVal,
+      stages: {
+        stage1: stage1Text,
+        stage2: stage2Text,
+        stage3: `Blocked: Δ ${optDelta.toFixed(2)} < ${minDelta} or Spread ${(spreadPct * 100).toFixed(2)}% > ${(maxSpread * 150).toFixed(1)}%`,
+        stage4: "Protecting capital — avoiding illiquid/low-delta strike",
+      },
+      reason: `Blocked wide spread (${(spreadPct * 100).toFixed(2)}%) or low Delta (${optDelta.toFixed(2)})`,
+    };
+  }
 
   const oiAligned =
     trend === "BULLISH"
-      ? totalPeChg > totalCeChg || (pcr !== null && pcr >= (cfg.pcrBullMin ?? 1.0))
-      : totalCeChg > totalPeChg || (pcr !== null && pcr <= (cfg.pcrBearMax ?? 0.85));
+      ? totalPeChg > totalCeChg || (pcrVal !== null && pcrVal >= (cfg.pcrBullMin ?? 1.0))
+      : totalCeChg > totalPeChg || (pcrVal !== null && pcrVal <= (cfg.pcrBearMax ?? 0.85));
 
   const learned = getLearnedStat(symbol, chosen.name, cfgHash);
   const aiBoost = learned && learned.netR > 0 && learned.winRate >= 45;
   const confidence = oiAligned && aiBoost ? `HIGH (SCORE ${chosen.score}/19 · AI v${cfg.version})` : oiAligned || aiBoost ? `HIGH (SCORE ${chosen.score}/19)` : `MEDIUM (SCORE ${chosen.score}/19)`;
   const aiNote = learned ? ` · AI: ${learned.winRate}% Win (${learned.netR >= 0 ? `+${learned.netR}R` : `${learned.netR}R`})` : "";
-  const reason = `Setup: ${chosen.name} · Score ${chosen.score}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcr ?? "--"}${aiNote}`;
+  const reason = `Setup: ${chosen.name} (${regime}) · Score ${chosen.score}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcrVal ?? "--"}${aiNote}`;
 
   if (!ltp || Number(ltp) <= 0) {
     return {
       has_trade: false,
       symbol,
       trend,
+      regime,
       confidence,
       setup: chosen.name,
       action: `${chosen.name} (${trend}) — Awaiting live ${optType} premium`,
       strike,
       option_type: optType,
+      hwBreakdown,
       entry: null,
       sl: null,
       tp1: null,
       tp2: null,
       tp3: null,
+      stages: {
+        stage1: stage1Text,
+        stage2: stage2Text,
+        stage3: `Awaiting live ${strike} ${optType} quote`,
+        stage4: "Standing by",
+      },
       reason,
     };
   }
@@ -639,18 +778,26 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       has_trade: false,
       symbol,
       trend,
+      regime,
       score: chosen.score,
       confidence: "WAIT (CHOPPY / RAN AWAY)",
       setup: chosen.name,
       action: `SKIPPED CHASE: ${symbol} ${strike} ${optType} (CMP ₹${entry} ran above ₹${signalOptClose})`,
       strike,
       option_type: optType,
+      hwBreakdown,
       entry: null,
       sl: null,
       tp1: null,
       tp2: null,
       tp3: null,
-      pcr,
+      pcr: pcrVal,
+      stages: {
+        stage1: stage1Text,
+        stage2: stage2Text,
+        stage3: `Skipped Chase: CMP ₹${entry} > Ideal ₹${signalOptClose}`,
+        stage4: "Protecting capital — waiting for pullback",
+      },
       reason: `Price moved too fast (CMP ₹${entry} vs Ideal ₹${signalOptClose}) — waiting for pullback`,
     };
   }
@@ -668,11 +815,13 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const rr = chosen.tier === 2 ? Math.min(cfg.rrTarget || 3.5, 3.0) : cfg.rrTarget || 3.5;
 
   const entryTag = chosen.entryType === "LIMIT_RETEST" ? `LIMIT/RETEST ~₹${entry}` : `BUY CMP ₹${entry}`;
+  const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · IV ${optIv.toFixed(1)}% · Spread ${(spreadPct * 100).toFixed(2)}% · ${entryTag}`;
 
   return {
     has_trade: true,
     symbol,
     trend,
+    regime,
     tier: chosen.tier,
     score: chosen.score,
     entryType: chosen.entryType,
@@ -681,7 +830,10 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     action: `BUY ${symbol} ${strike} ${optType} (${chosen.name} · ${entryTag})`,
     strike,
     option_type: optType,
+    option_instrument_key: optionInstrumentKey,
     entry,
+    greeks: { delta: Number(optDelta.toFixed(2)), theta: Number(optTheta.toFixed(1)), iv: Number(optIv.toFixed(1)), bid: optBid, ask: optAsk, spreadPct: Number((spreadPct * 100).toFixed(2)) },
+    hwBreakdown,
     optAtr: Number(optAtr.toFixed(2)),
     optEma20: Number(optEma20.toFixed(2)),
     risk: Number(risk.toFixed(2)),
@@ -689,7 +841,13 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     tp1: Number((entry + risk * rr).toFixed(2)),
     tp2: Number((entry + risk * (rr + 0.5)).toFixed(2)),
     tp3: Number((entry + risk * (rr + 1.0)).toFixed(2)),
-    pcr,
+    pcr: pcrVal,
+    stages: {
+      stage1: stage1Text,
+      stage2: stage2Text + oiWallNote,
+      stage3: stage3Text,
+      stage4: "Ready to track Buyers/Sellers & EMA20 trail",
+    },
     reason: `${reason} · ${optVwapNote}${oiWallNote}`,
   };
 }

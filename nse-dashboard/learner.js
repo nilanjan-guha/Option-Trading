@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
+  classifyRegime,
   computeEmaSeries,
   DEFAULT_STRATEGY_CONFIG,
   detectInstitutionalSignals,
@@ -15,6 +16,48 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LEARNED_FILE = path.join(__dirname, "learned_patterns.json");
 const DATASET_CACHE_FILE = path.join(__dirname, "dataset_cache.json");
+const LIVE_MEMORY_FILE = path.join(__dirname, "live_trade_memory.json");
+const LIVE_TRADE_WEIGHT = 2;
+
+export function loadLiveTradeMemory() {
+  try {
+    if (fs.existsSync(LIVE_MEMORY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(LIVE_MEMORY_FILE, "utf8"));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function recordLiveTradeMemory(trade) {
+  if (!trade || !trade.symbol || !trade.setup || !trade.entry || !trade.exitPrice) return [];
+  const mem = loadLiveTradeMemory();
+  if (trade.id && mem.some((m) => m.id === trade.id)) return mem;
+  const risk = Math.max(Number(trade.risk || trade.entry * 0.04), 0.5);
+  const outcomeR = Number(((Number(trade.exitPrice) - Number(trade.entry)) / risk).toFixed(2));
+  const entry = {
+    id: trade.id || `${trade.symbol}_${Date.now()}`,
+    ts: new Date().toISOString(),
+    symbol: trade.symbol,
+    setup: trade.setup,
+    regime: trade.regime || "RANGE",
+    contract: trade.contract,
+    entry: Number(trade.entry),
+    exitPrice: Number(trade.exitPrice),
+    pnl: Number(trade.lotPnl ?? trade.pnl ?? 0),
+    outcomeR,
+    status: trade.status || "CLOSED",
+  };
+  const updated = [entry, ...mem].slice(0, 200);
+  try {
+    fs.writeFileSync(LIVE_MEMORY_FILE, JSON.stringify(updated, null, 2), "utf8");
+  } catch {
+    // ignore
+  }
+  return updated;
+}
 
 export function loadLearnedPatterns() {
   try {
@@ -321,16 +364,20 @@ function pickStrikeForBar(spot, step, optType, strikeMode, availableList) {
   return best;
 }
 
-export function evaluateStrategyOnDataset(cached, cfg) {
+export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
   const { dataset, totalCandles } = cached;
   const statsMap = {};
+  const regimeMap = {};
   const allCandidateTrades = [];
 
   for (const item of dataset) {
     const { symbol, step, idxCandles, htfCandles, ind, optDataByStrikeType, availableStrikes, lotSize: defLot } = item;
     const dailyTradeCount = {};
+    const splitIdx = Math.floor(idxCandles.length * 0.7);
+    const startI = rangeFilter === "OOS" ? Math.max(30, splitIdx) : 30;
+    const endI = rangeFilter === "IS" ? Math.min(splitIdx, idxCandles.length - 10) : idxCandles.length - 10;
 
-    for (let i = 30; i < idxCandles.length - 10; i++) {
+    for (let i = startI; i < endI; i++) {
       const ts = idxCandles[i].ts;
       const day = String(ts).slice(0, 10);
       if ((dailyTradeCount[day] || 0) >= (cfg.maxTradesPerDay || 5)) continue;
@@ -523,12 +570,14 @@ export function evaluateStrategyOnDataset(cached, cfg) {
                   ? `${exitReason} (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
                   : `SL (${outcomeR}R)`;
 
+      const regime = classifyRegime(idxCandles, ind, i);
       allCandidateTrades.push({
         ts: nextTs,
         signalTime: ts,
         exitTime,
         barsHeld: Math.max(1, exitIdx - (i + 1)),
         symbol,
+        regime,
         lotSize,
         capitalUsed,
         contract: `${symbol} ${strike} ${optType}`,
@@ -568,6 +617,29 @@ export function evaluateStrategyOnDataset(cached, cfg) {
     statsMap[key].trades += 1;
     if (t.pnl >= 0) statsMap[key].wins += 1;
     statsMap[key].netR += t.outcomeR;
+
+    const rKey = t.regime || "RANGE";
+    if (!regimeMap[rKey]) regimeMap[rKey] = { regime: rKey, trades: 0, wins: 0, netPnl: 0 };
+    regimeMap[rKey].trades += 1;
+    if (t.pnl >= 0) regimeMap[rKey].wins += 1;
+    regimeMap[rKey].netPnl = Number((regimeMap[rKey].netPnl + t.pnl).toFixed(2));
+  }
+
+  // Feed closed live trades back into AI pattern & regime memory at 2x weight
+  const liveMemory = !rangeFilter ? loadLiveTradeMemory() : [];
+  for (const lm of liveMemory) {
+    if (lm.symbol && Array.isArray(cfg.pairs) && !cfg.pairs.some((p) => p.symbol === lm.symbol)) continue;
+    const key = `${lm.symbol}|${lm.setup}`;
+    if (!statsMap[key]) statsMap[key] = { symbol: lm.symbol, setup: lm.setup, trades: 0, wins: 0, netR: 0 };
+    statsMap[key].trades += LIVE_TRADE_WEIGHT;
+    if ((lm.pnl ?? 0) >= 0) statsMap[key].wins += LIVE_TRADE_WEIGHT;
+    statsMap[key].netR += Number(lm.outcomeR ?? 0) * LIVE_TRADE_WEIGHT;
+
+    const rKey = lm.regime || "RANGE";
+    if (!regimeMap[rKey]) regimeMap[rKey] = { regime: rKey, trades: 0, wins: 0, netPnl: 0 };
+    regimeMap[rKey].trades += LIVE_TRADE_WEIGHT;
+    if ((lm.pnl ?? 0) >= 0) regimeMap[rKey].wins += LIVE_TRADE_WEIGHT;
+    regimeMap[rKey].netPnl = Number((regimeMap[rKey].netPnl + Number(lm.pnl ?? 0) * LIVE_TRADE_WEIGHT).toFixed(2));
   }
 
   const patterns = Object.values(statsMap)
@@ -621,8 +693,10 @@ export function evaluateStrategyOnDataset(cached, cfg) {
       netPnl,
       capitalUsed: Number(concurrentCapitalUsed.toFixed(2)),
       roiPct,
+      liveMemoryCount: liveMemory.length,
     },
     patterns,
+    regimeStats: Object.values(regimeMap),
     trades: recentTrades.slice(0, 100),
     dailyPnl: Object.values(dailyMap).sort((a, b) => b.date.localeCompare(a.date)),
   };
@@ -646,21 +720,23 @@ function generateCandidateConfigs(baseCfg, patterns) {
   for (let k = 0; k < 24; k++) {
     const explore = k % 4 === 0;
     const usePruned = k % 3 === 0 && winningSetups.length >= 2;
+    const beTrig = jitter(baseCfg.beTriggerR ?? 1.3, 0.25, 1.0, 1.5, 2);
+    const trailSt = jitter(baseCfg.trailStepR ?? 2.0, 0.35, Number((beTrig + 0.4).toFixed(2)), 2.8, 2);
     candidates.push({
       ...baseCfg,
-      minScore: explore ? Math.round(clamp(5 + Math.random() * 6, 4, 12)) : Math.round(jitter(baseCfg.minScore, 2, 4, 12, 0)),
+      minScore: explore ? Math.round(clamp(5 + Math.random() * 6, 4, 11)) : Math.round(jitter(baseCfg.minScore, 2, 4, 11, 0)),
       bodyMinRatio: jitter(baseCfg.bodyMinRatio, 0.12, 0.3, 0.7, 2),
       wickMinRatio: jitter(baseCfg.wickMinRatio, 0.10, 0.15, 0.45, 2),
       volMult: jitter(baseCfg.volMult, 0.2, 0.9, 1.8, 2),
-      slAtrMult: jitter(baseCfg.slAtrMult ?? 1.5, 0.4, 0.8, 3.0, 2),
-      beTriggerR: jitter(baseCfg.beTriggerR ?? 1.4, 0.35, 1.0, 2.2, 2),
-      beLockR: jitter(baseCfg.beLockR ?? 0.25, 0.15, 0.1, 0.6, 2),
-      trailStepR: jitter(baseCfg.trailStepR ?? 2.0, 0.4, 1.4, 3.0, 2),
-      trailAtrMult: jitter(baseCfg.trailAtrMult ?? 0.5, 0.2, 0.2, 1.2, 2),
-      rrTarget: jitter(baseCfg.rrTarget ?? 3.5, 0.6, 2.5, 6.0, 1),
+      slAtrMult: jitter(baseCfg.slAtrMult ?? 1.5, 0.3, 1.0, 2.0, 2),
+      beTriggerR: beTrig,
+      beLockR: jitter(baseCfg.beLockR ?? 0.25, 0.15, 0.15, 0.5, 2),
+      trailStepR: trailSt,
+      trailAtrMult: jitter(baseCfg.trailAtrMult ?? 0.5, 0.2, 0.25, 1.0, 2),
+      rrTarget: jitter(baseCfg.rrTarget ?? 3.5, 0.5, 2.5, 4.5, 1),
       stretchAtrMult: jitter(baseCfg.stretchAtrMult ?? 1.5, 0.3, 1.0, 2.5, 2),
       cooldownBars: Math.round(jitter(baseCfg.cooldownBars ?? 8, 3, 4, 16, 0)),
-      maxTradesPerDay: Math.round(jitter(baseCfg.maxTradesPerDay ?? 5, 2, 2, 8, 0)),
+      maxTradesPerDay: Math.round(jitter(baseCfg.maxTradesPerDay ?? 5, 2, 3, 6, 0)),
       useKillzones: Math.random() < 0.2 ? !baseCfg.useKillzones : baseCfg.useKillzones,
       useHtfConfluence: Math.random() < 0.2 ? !baseCfg.useHtfConfluence : baseCfg.useHtfConfluence,
       strikeMode: Math.random() < 0.25 ? (baseCfg.strikeMode === "ATM" ? "ITM1" : "ATM") : baseCfg.strikeMode,
@@ -703,8 +779,9 @@ export async function runDeepLearningCycle(getTokenFn) {
       return;
     }
 
-    learnerState.phase = "SELF-OPTIMIZING STRATEGY";
+    learnerState.phase = "WALK-FORWARD OPTIMIZING";
     let bestEval = evaluateStrategyOnDataset(cached, bestCfg);
+    let bestOos = evaluateStrategyOnDataset(cached, bestCfg, "OOS");
 
     const candidates = generateCandidateConfigs(bestCfg, bestEval.patterns);
     let improved = false;
@@ -712,15 +789,20 @@ export async function runDeepLearningCycle(getTokenFn) {
     const activeDays = Math.max(1, bestEval.dailyPnl?.length || 1);
     const minReqTrades = activeDays * 2;
     for (const cand of candidates) {
-      const res = evaluateStrategyOnDataset(cached, cand);
-      if (res.totals.totalTrades < minReqTrades) continue;
+      const isRes = evaluateStrategyOnDataset(cached, cand, "IS");
+      const oosRes = evaluateStrategyOnDataset(cached, cand, "OOS");
+      const fullRes = evaluateStrategyOnDataset(cached, cand);
+      if (fullRes.totals.totalTrades < minReqTrades) continue;
+      // Walk-Forward Validation: require profitable In-Sample AND Out-of-Sample
+      if (isRes.totals.roiPct <= 0 || oosRes.totals.roiPct <= 0 || oosRes.totals.winRate < 40) continue;
 
-      const betterRoi = res.totals.roiPct > bestEval.totals.roiPct;
+      const betterRoi = fullRes.totals.roiPct > bestEval.totals.roiPct && oosRes.totals.roiPct >= bestOos.totals.roiPct * 0.85;
       const sameRoiBetterWin =
-        res.totals.roiPct === bestEval.totals.roiPct && res.totals.winRate > bestEval.totals.winRate;
+        fullRes.totals.roiPct === bestEval.totals.roiPct && fullRes.totals.winRate > bestEval.totals.winRate;
 
       if (betterRoi || sameRoiBetterWin) {
-        bestEval = res;
+        bestEval = fullRes;
+        bestOos = oosRes;
         bestCfg = {
           ...cand,
           version: (bestCfg.version || 1) + 1,

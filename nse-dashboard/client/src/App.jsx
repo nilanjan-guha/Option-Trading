@@ -36,6 +36,11 @@ export default function App() {
   const [activeTrade, setActiveTrade] = useState(null);
   const [todayTrades, setTodayTrades] = useState([]);
   const [agentThought, setAgentThought] = useState("Initializing Human Brain Agent...");
+  const [macro, setMacro] = useState({ indiaVix: null, vixChangePct: 0, heavyweights: [], fiiDiiBias: null });
+  const [streamConnected, setStreamConnected] = useState(false);
+  const [manualFill, setManualFill] = useState("");
+  const [tradeBusy, setTradeBusy] = useState(false);
+  const [tradeFeedback, setTradeFeedback] = useState("");
   const lastSoundKeyRef = useRef("");
   const [backtest, setBacktest] = useState([]);
   const [scanner, setScanner] = useState({ lastScan: "--", results: {} });
@@ -69,10 +74,11 @@ export default function App() {
 
   async function fetchSlow() {
     try {
-      const [fiiRes, gainRes, loseRes] = await Promise.all([
+      const [fiiRes, gainRes, loseRes, mktRes] = await Promise.all([
         fetch(`${API}/api/fii-dii`).then((r) => r.json()),
         fetch(`${API}/api/gainers`).then((r) => r.json()),
         fetch(`${API}/api/losers`).then((r) => r.json()),
+        fetch(`${API}/api/market-status`).then((r) => r.json()),
       ]);
       if (fiiRes.success) {
         setFiiDii({
@@ -83,6 +89,7 @@ export default function App() {
       }
       if (gainRes.success && Array.isArray(gainRes.data)) setGainers(gainRes.data);
       if (loseRes.success && Array.isArray(loseRes.data)) setLosers(loseRes.data);
+      if (mktRes.success) setMarketStatus(mktRes.data);
     } catch {
       // ignore
     }
@@ -106,15 +113,51 @@ export default function App() {
     }
   }
 
+  function applyBestSignal(res) {
+    if (!res?.success) return;
+    setSignal(res.trade || null);
+    const at = res.activeTrade || null;
+    setActiveTrade(at);
+    setTodayTrades(Array.isArray(res.todayTrades) ? res.todayTrades : []);
+    if (res.agentThought) setAgentThought(res.agentThought);
+    if (res.macro) setMacro(res.macro);
+
+    if (at?.id) {
+      const soundKey = at.alert ? `${at.id}|EXIT` : `${at.id}|OPEN`;
+      if (lastSoundKeyRef.current !== soundKey) {
+        if (lastSoundKeyRef.current !== "") {
+          playAlertSound(at.alert ? "exit" : "entry");
+        }
+        lastSoundKeyRef.current = soundKey;
+      }
+    }
+  }
+
   useEffect(() => {
     fetchLive();
     fetchSlow();
+    fetchSignal();
     fetchQuote("RELIANCE");
     fetchOptionChain(activeSymbol);
-    const fastTimer = setInterval(fetchLive, 1000);
-    const slowTimer = setInterval(fetchSlow, 5000);
+
+    const es = new EventSource(`${API}/api/stream`);
+    es.onopen = () => setStreamConnected(true);
+    es.onmessage = (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        setStreamConnected(true);
+        if (Array.isArray(payload.indices)) setIndices(payload.indices);
+        if (payload.timestamp) setLastSync(payload.timestamp);
+        if (payload.bestSignal) applyBestSignal(payload.bestSignal);
+      } catch {
+        // ignore malformed SSE frame
+      }
+    };
+    es.onerror = () => setStreamConnected(false);
+
+    const slowTimer = setInterval(fetchSlow, 10000);
     return () => {
-      clearInterval(fastTimer);
+      es.close();
       clearInterval(slowTimer);
     };
   }, []);
@@ -122,25 +165,62 @@ export default function App() {
   async function fetchSignal() {
     try {
       const res = await fetch(`${API}/api/best-signal`).then((r) => r.json());
-      if (res.success) {
-        setSignal(res.trade);
-        const at = res.activeTrade || null;
-        setActiveTrade(at);
-        setTodayTrades(Array.isArray(res.todayTrades) ? res.todayTrades : []);
-        if (res.agentThought) setAgentThought(res.agentThought);
-
-        if (at?.id) {
-          const soundKey = at.alert ? `${at.id}|EXIT` : `${at.id}|OPEN`;
-          if (lastSoundKeyRef.current !== soundKey) {
-            if (lastSoundKeyRef.current !== "") {
-              playAlertSound(at.alert ? "exit" : "entry");
-            }
-            lastSoundKeyRef.current = soundKey;
-          }
-        }
-      }
+      applyBestSignal(res);
     } catch {
       // ignore
+    }
+  }
+
+  async function handleManualEnter() {
+    if (!activeTrade?.symbol || tradeBusy) return;
+    const raw = manualFill !== "" ? Number(manualFill) : Number(activeTrade.currentLtp ?? activeTrade.entry);
+    if (!Number.isFinite(raw) || raw <= 0) {
+      setTradeFeedback("Enter a valid fill price");
+      return;
+    }
+    setTradeBusy(true);
+    setTradeFeedback("");
+    try {
+      const res = await fetch(`${API}/api/trade/enter`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: activeTrade.symbol, entryPrice: raw }),
+      }).then((r) => r.json());
+      if (res.success) {
+        setManualFill("");
+        setTradeFeedback(`Updated entry @ ₹${res.activeTrade?.entry ?? raw}`);
+        fetchSignal();
+      } else {
+        setTradeFeedback(res.message || "Entry update failed");
+      }
+    } catch {
+      setTradeFeedback("Network error updating entry");
+    } finally {
+      setTradeBusy(false);
+    }
+  }
+
+  async function handleManualClose() {
+    if (!activeTrade?.symbol || tradeBusy) return;
+    setTradeBusy(true);
+    setTradeFeedback("");
+    try {
+      const res = await fetch(`${API}/api/trade/close`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: activeTrade.symbol }),
+      }).then((r) => r.json());
+      if (res.success) {
+        setManualFill("");
+        setTradeFeedback(`Closed @ ₹${(res.closedTrade || res.activeTrade)?.exitPrice ?? "--"}`);
+        fetchSignal();
+      } else {
+        setTradeFeedback(res.message || "Manual close failed");
+      }
+    } catch {
+      setTradeFeedback("Network error closing trade");
+    } finally {
+      setTradeBusy(false);
     }
   }
 
@@ -182,17 +262,14 @@ export default function App() {
 
   useEffect(() => {
     fetchOptionChain(activeSymbol);
-    fetchSignal(activeSymbol);
     fetchBacktest(activeSymbol);
     fetchScanner();
     fetchLearning();
-    const ocTimer = setInterval(() => fetchOptionChain(activeSymbol), 2000);
-    const sigTimer = setInterval(() => fetchSignal(activeSymbol), 3000);
+    const ocTimer = setInterval(() => fetchOptionChain(activeSymbol), 2500);
     const scanTimer = setInterval(fetchScanner, 5000);
     const learnTimer = setInterval(fetchLearning, 2000);
     return () => {
       clearInterval(ocTimer);
-      clearInterval(sigTimer);
       clearInterval(scanTimer);
       clearInterval(learnTimer);
     };
@@ -284,7 +361,8 @@ export default function App() {
                     : `Last Cycle: ${learning.state?.lastCompleted || "--"}`}
                   {learning.learned?.activeConfig && (
                     <span>
-                      {" "}· Score ≥ {learning.learned.activeConfig.minScore} · SL {learning.learned.activeConfig.slAtrMult ? `${learning.learned.activeConfig.slAtrMult}xATR` : `${(learning.learned.activeConfig.slPct * 100).toFixed(0)}%`} · BE @{learning.learned.activeConfig.beTriggerR}R · {learning.learned.activeConfig.strikeMode}
+                      {" "}· Score ≥ {learning.learned.activeConfig.minScore} · SL {learning.learned.activeConfig.slAtrMult}xATR · BE @{learning.learned.activeConfig.beTriggerR}R · {learning.learned.activeConfig.strikeMode}
+                      {learning.learned?.totals?.liveMemoryCount > 0 ? ` · Live Memory: ${learning.learned.totals.liveMemoryCount} (2x)` : ""}
                     </span>
                   )}
                 </div>
@@ -346,6 +424,34 @@ export default function App() {
                     {learning.learned.totals.netPnl >= 0 ? `+₹${learning.learned.totals.netPnl?.toLocaleString("en-IN")}` : `-₹${Math.abs(learning.learned.totals.netPnl || 0).toLocaleString("en-IN")}`}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {learning.learned?.regimeStats?.length > 0 && (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16, fontFamily: "monospace", fontSize: "0.78rem" }}>
+                {learning.learned.regimeStats.map((rg) => {
+                  const wr = rg.trades > 0 ? ((rg.wins / rg.trades) * 100).toFixed(1) : "0.0";
+                  return (
+                    <div
+                      key={rg.regime}
+                      style={{
+                        background: "rgba(20,25,40,0.92)",
+                        border: "1px solid rgba(72,219,251,0.22)",
+                        borderRadius: 10,
+                        padding: "6px 12px",
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                      }}
+                    >
+                      <span style={{ color: "#48DBFB", fontWeight: 800 }}>{rg.regime}</span>
+                      <span style={{ color: "#94a3b8" }}>{rg.trades}T ({wr}%)</span>
+                      <span style={{ fontWeight: 800, color: rg.netPnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                        {rg.netPnl >= 0 ? `+₹${rg.netPnl.toLocaleString("en-IN")}` : `-₹${Math.abs(rg.netPnl).toLocaleString("en-IN")}`}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -486,6 +592,84 @@ export default function App() {
         ) : (
           <>
 
+        {/* Macro & Heavyweight Alignment Bar */}
+        <div style={{
+          background: "rgba(20,25,40,0.92)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          borderRadius: 12,
+          padding: "10px 16px",
+          marginBottom: 14,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 10,
+          fontFamily: "monospace",
+          fontSize: "0.78rem",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={{
+              padding: "3px 9px",
+              borderRadius: 999,
+              fontWeight: 800,
+              background: streamConnected ? "rgba(0,214,143,0.14)" : "rgba(254,202,87,0.14)",
+              color: streamConnected ? "#00D68F" : "#FECA57",
+              border: `1px solid ${streamConnected ? "rgba(0,214,143,0.35)" : "rgba(254,202,87,0.35)"}`,
+            }}>
+              {streamConnected ? "● SSE STREAM LIVE" : "○ STREAM SYNCING"}
+            </span>
+            <span style={{ color: "#cbd5e1" }}>
+              India VIX:{" "}
+              <strong style={{ color: Number(macro?.vixChangePct || 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                {macro?.indiaVix != null ? Number(macro.indiaVix).toFixed(2) : "--"}
+                {macro?.indiaVix != null ? ` (${Number(macro.vixChangePct || 0) >= 0 ? "+" : ""}${Number(macro.vixChangePct || 0).toFixed(2)}%)` : ""}
+              </strong>
+            </span>
+            <span style={{ color: "#94a3b8" }}>
+              FII/DII:{" "}
+              <strong style={{ color: (macro?.fiiDiiBias || fiiDii?.bias) === "BULLISH" ? "#00D68F" : (macro?.fiiDiiBias || fiiDii?.bias) === "BEARISH" ? "#FF6B6B" : "#FECA57" }}>
+                {macro?.fiiDiiBias || fiiDii?.bias || "--"}
+              </strong>
+            </span>
+            {signal?.regime && (
+              <span style={{ padding: "2px 8px", borderRadius: 999, background: "rgba(72,219,251,0.14)", color: "#48DBFB", fontWeight: 700 }}>
+                Regime: {signal.regime}
+              </span>
+            )}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ color: "#8B95A5", marginRight: 2 }}>SMT Heavyweights:</span>
+            {(() => {
+              const rawHw = signal?.hwBreakdown?.length ? signal.hwBreakdown : macro?.heavyweights;
+              const hwList = Array.isArray(rawHw)
+                ? rawHw
+                : rawHw && typeof rawHw === "object"
+                  ? Object.entries(rawHw).map(([sym, q]) => ({ symbol: sym, ...(q || {}) }))
+                  : [];
+              return hwList.map((hw) => {
+                const pChg = Number(hw.pChange || 0);
+                const up = pChg > 0;
+                const dn = pChg < 0;
+                return (
+                  <span
+                    key={hw.symbol}
+                    style={{
+                      padding: "2px 8px",
+                      borderRadius: 6,
+                      background: up ? "rgba(0,214,143,0.12)" : dn ? "rgba(255,107,107,0.12)" : "rgba(255,255,255,0.06)",
+                      color: up ? "#00D68F" : dn ? "#FF6B6B" : "#94a3b8",
+                      border: `1px solid ${up ? "rgba(0,214,143,0.3)" : dn ? "rgba(255,107,107,0.3)" : "rgba(255,255,255,0.08)"}`,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {hw.symbol} {up ? "↑" : dn ? "↓" : "→"} {pChg >= 0 ? "+" : ""}{pChg.toFixed(2)}%
+                  </span>
+                );
+              });
+            })()}
+          </div>
+        </div>
+
         {/* Intraday Option Signal Banner */}
         <div style={{
           background: "rgba(20,25,40,0.92)",
@@ -494,58 +678,166 @@ export default function App() {
           padding: "14px 18px",
           marginBottom: 18,
           display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
+          flexDirection: "column",
           gap: 12,
         }}>
-          <div>
-            <div style={{ fontSize: "0.72rem", color: "#8B95A5", textTransform: "uppercase", fontWeight: 700 }}>
-              Global Best Option Signal ({activeTrade?.symbol || signal?.symbol || "ALL INDICES"})
-              <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
-                {signal?.confidence || "WAIT"}
-              </span>
-              <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(108,92,231,0.2)", color: "#a29bfe" }}>
-                {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)} / 5 TRADES TODAY
-              </span>
-            </div>
-            <div style={{
-              fontSize: "1.1rem",
-              fontWeight: 900,
-              marginTop: 4,
-              color: (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "CE" ? "#00D68F" : (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "PE" ? "#FF6B6B" : "#FECA57",
-            }}>
-              {activeTrade?.status === "OPEN"
-                ? `ACTIVE: BUY ${activeTrade.contract} (${activeTrade.setup})`
-                : signal?.has_trade
-                  ? signal.action
-                  : "SCANNING..."}
-            </div>
-            <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
-              {signal?.has_trade && signal?.reason ? signal.reason : agentThought}
-            </div>
-          </div>
-          <div style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "#cbd5e1", textAlign: "right" }}>
-            {activeTrade ? (
-              <div>
-                <div style={{ fontWeight: 800, color: (activeTrade.lotPnl ?? activeTrade.pnl) >= 0 ? "#00D68F" : "#FF6B6B" }}>
-                  LIVE TRACKER ({activeTrade.lotSize || 1} Qty): {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{(activeTrade.lotPnl ?? activeTrade.pnl)?.toLocaleString("en-IN")} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
-                </div>
-                <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", fontWeight: activeTrade.alert ? 800 : 400, marginTop: 3 }}>
-                  {activeTrade.alert || `Entry: ₹${activeTrade.entry} | SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
-                </div>
-                {activeTrade.orderFlow && (
-                  <div style={{ fontSize: "0.72rem", color: "#48DBFB", marginTop: 2 }}>
-                    Option Order Flow: {activeTrade.orderFlow}
-                  </div>
-                )}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, width: "100%" }}>
+            <div style={{ flex: "1 1 380px" }}>
+              <div style={{ fontSize: "0.72rem", color: "#8B95A5", textTransform: "uppercase", fontWeight: 700 }}>
+                Global Best Option Signal ({activeTrade?.symbol || signal?.symbol || "ALL INDICES"})
+                <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
+                  {signal?.confidence || "WAIT"}
+                </span>
+                <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(108,92,231,0.2)", color: "#a29bfe" }}>
+                  {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)} / 5 TRADES TODAY
+                </span>
               </div>
-            ) : signal?.entry ? (
-              `Entry: ₹${signal.entry} | SL: ₹${signal.sl} | TP1: ₹${signal.tp1} | TP2: ₹${signal.tp2} | TP3: ₹${signal.tp3}`
-            ) : (
-              "Entry: -- | SL: -- | TP1: -- | TP2: -- | TP3: --"
-            )}
+              <div style={{
+                fontSize: "1.1rem",
+                fontWeight: 900,
+                marginTop: 4,
+                color: (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "CE" ? "#00D68F" : (activeTrade?.status === "OPEN" ? activeTrade.option_type : signal?.option_type) === "PE" ? "#FF6B6B" : "#FECA57",
+              }}>
+                {activeTrade?.status === "OPEN"
+                  ? `ACTIVE: BUY ${activeTrade.contract} (${activeTrade.setup})`
+                  : signal?.has_trade
+                    ? signal.action
+                    : "SCANNING..."}
+              </div>
+              <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
+                {signal?.has_trade && signal?.reason ? signal.reason : agentThought}
+              </div>
+              {signal?.greeks && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, fontFamily: "monospace", fontSize: "0.74rem" }}>
+                  <span style={{ padding: "2px 8px", borderRadius: 6, background: "rgba(72,219,251,0.1)", color: "#48DBFB" }}>
+                    Delta: {signal.greeks.delta != null ? Number(signal.greeks.delta).toFixed(2) : "--"}
+                  </span>
+                  <span style={{ padding: "2px 8px", borderRadius: 6, background: "rgba(254,202,87,0.1)", color: "#FECA57" }}>
+                    Theta: {signal.greeks.theta != null ? Number(signal.greeks.theta).toFixed(2) : "--"}
+                  </span>
+                  <span style={{ padding: "2px 8px", borderRadius: 6, background: "rgba(162,155,254,0.12)", color: "#a29bfe" }}>
+                    IV: {signal.greeks.iv != null ? `${Number(signal.greeks.iv).toFixed(1)}%` : "--"}
+                  </span>
+                  <span style={{
+                    padding: "2px 8px",
+                    borderRadius: 6,
+                    background: Number(signal.greeks.spreadPct || 0) > 2.0 ? "rgba(255,107,107,0.14)" : "rgba(0,214,143,0.12)",
+                    color: Number(signal.greeks.spreadPct || 0) > 2.0 ? "#FF6B6B" : "#00D68F",
+                  }}>
+                    Spread: {signal.greeks.spreadPct != null ? `${Number(signal.greeks.spreadPct).toFixed(2)}%` : "--"}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "#cbd5e1", textAlign: "right" }}>
+              {activeTrade ? (
+                <div>
+                  <div style={{ fontWeight: 800, color: (activeTrade.lotPnl ?? activeTrade.pnl) >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                    LIVE TRACKER ({activeTrade.lotSize || 1} Qty): {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{(activeTrade.lotPnl ?? activeTrade.pnl)?.toLocaleString("en-IN")} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", fontWeight: activeTrade.alert ? 800 : 400, marginTop: 3 }}>
+                    {activeTrade.alert || `Entry: ₹${activeTrade.entry} | SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
+                  </div>
+                  {activeTrade.orderFlow && (
+                    <div style={{ fontSize: "0.72rem", color: "#48DBFB", marginTop: 2 }}>
+                      Option Order Flow: {activeTrade.orderFlow}
+                    </div>
+                  )}
+                  {activeTrade.status === "OPEN" && (
+                    <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={manualFill}
+                        onChange={(e) => setManualFill(e.target.value)}
+                        placeholder={`₹${activeTrade.currentLtp ?? activeTrade.entry}`}
+                        style={{
+                          width: 92,
+                          padding: "5px 8px",
+                          borderRadius: 6,
+                          border: "1px solid rgba(255,255,255,0.18)",
+                          background: "#0f1628",
+                          color: "#f1f5f9",
+                          fontFamily: "monospace",
+                          fontSize: "0.76rem",
+                        }}
+                      />
+                      <button
+                        onClick={handleManualEnter}
+                        disabled={tradeBusy}
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: 6,
+                          border: "none",
+                          background: "#00D68F",
+                          color: "#0a0e1a",
+                          fontWeight: 800,
+                          fontSize: "0.74rem",
+                          cursor: tradeBusy ? "wait" : "pointer",
+                        }}
+                      >
+                        I Entered @ ₹{manualFill || activeTrade.currentLtp || activeTrade.entry}
+                      </button>
+                      <button
+                        onClick={handleManualClose}
+                        disabled={tradeBusy}
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: 6,
+                          border: "1px solid rgba(255,107,107,0.5)",
+                          background: "rgba(255,107,107,0.18)",
+                          color: "#FF6B6B",
+                          fontWeight: 800,
+                          fontSize: "0.74rem",
+                          cursor: tradeBusy ? "wait" : "pointer",
+                        }}
+                      >
+                        Manual Close
+                      </button>
+                    </div>
+                  )}
+                  {tradeFeedback && (
+                    <div style={{ fontSize: "0.7rem", color: "#FECA57", marginTop: 4 }}>{tradeFeedback}</div>
+                  )}
+                </div>
+              ) : signal?.entry ? (
+                `Entry: ₹${signal.entry} | SL: ₹${signal.sl} | TP1: ₹${signal.tp1} | TP2: ₹${signal.tp2} | TP3: ₹${signal.tp3}`
+              ) : (
+                "Entry: -- | SL: -- | TP1: -- | TP2: -- | TP3: --"
+              )}
+            </div>
           </div>
+
+          {signal?.stages && (
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+              gap: 8,
+              borderTop: "1px solid rgba(255,255,255,0.07)",
+              paddingTop: 10,
+              fontFamily: "monospace",
+              fontSize: "0.73rem",
+            }}>
+              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "6px 10px" }}>
+                <div style={{ color: "#8B95A5", fontSize: "0.66rem", fontWeight: 700 }}>STAGE 1 · MACRO & REGIME</div>
+                <div style={{ color: "#cbd5e1", marginTop: 2 }}>{signal.stages.stage1}</div>
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "6px 10px" }}>
+                <div style={{ color: "#8B95A5", fontSize: "0.66rem", fontWeight: 700 }}>STAGE 2 · SMT & S/R CONFLUENCE</div>
+                <div style={{ color: "#cbd5e1", marginTop: 2 }}>{signal.stages.stage2}</div>
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "6px 10px" }}>
+                <div style={{ color: "#8B95A5", fontSize: "0.66rem", fontWeight: 700 }}>STAGE 3 · PRECISION EXECUTION</div>
+                <div style={{ color: "#cbd5e1", marginTop: 2 }}>{signal.stages.stage3}</div>
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 8, padding: "6px 10px" }}>
+                <div style={{ color: "#8B95A5", fontSize: "0.66rem", fontWeight: 700 }}>STAGE 4 · POSITION PSYCHOLOGIST</div>
+                <div style={{ color: activeTrade?.alert ? "#FECA57" : "#48DBFB", marginTop: 2 }}>
+                  {activeTrade?.alert || activeTrade?.orderFlow || signal.stages.stage4}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Today's Completed Live Trades (Max 5/Day) */}

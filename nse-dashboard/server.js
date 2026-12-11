@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { fetchIntradayCandles, analyzeIntradaySignal, loadStrategyConfig, precomputeIndicators } from "./strategy.js";
-import { learnerState, loadLearnedPatterns, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
+import { learnerState, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -96,31 +96,80 @@ app.get("/api/config", (_req, res) => {
   res.json({ success: true, config: loadStrategyConfig() });
 });
 
-async function fetchUpstoxLiveQuotes(pairs, token) {
+const MACRO_INSTRUMENTS = {
+  VIX: "NSE_INDEX|India VIX",
+  RELIANCE: "NSE_EQ|INE002A01018",
+  HDFCBANK: "NSE_EQ|INE040A01034",
+  ICICIBANK: "NSE_EQ|INE090A01021",
+  INFY: "NSE_EQ|INE009A01021",
+};
+
+let _macroCache = { ts: 0, indices: {}, vix: null, vixChgPct: 0, heavyweights: {} };
+
+async function fetchUpstoxLiveQuotes(pairs, token, extraKeys = []) {
   if (!token || !pairs.length) return {};
-  const keys = pairs.map((p) => p.instrument_key).filter(Boolean).join(",");
-  if (!keys) return {};
+  const idxKeys = pairs.map((p) => p.instrument_key).filter(Boolean);
+  const allKeys = [...new Set([...idxKeys, ...Object.values(MACRO_INSTRUMENTS), ...extraKeys.filter(Boolean)])].join(",");
+  if (Date.now() - _macroCache.ts < 1200 && Object.keys(_macroCache.indices).length && _macroCache.reqKeys === allKeys) {
+    return _macroCache.indices;
+  }
+  if (!allKeys) return {};
   try {
-    const url = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(keys)}`;
+    const url = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(allKeys)}`;
     const r = await fetch(url, {
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
     });
-    if (!r.ok) return {};
+    if (!r.ok) return _macroCache.indices || {};
     const data = (await r.json())?.data || {};
     const out = {};
+    const hw = {};
+    let vix = _macroCache.vix;
+    let vixChgPct = _macroCache.vixChgPct;
+
     for (const val of Object.values(data)) {
-      if (val?.instrument_token) {
-        const last = Number(val.last_price ?? 0);
-        const change = val.net_change != null ? Number(val.net_change) : (last - Number(val.ohlc?.close || last));
-        const prev = last - change;
-        const pChange = prev > 0 ? (change / prev) * 100 : 0;
-        out[val.instrument_token] = { last, change, pChange };
+      if (!val?.instrument_token) continue;
+      const last = Number(val.last_price ?? 0);
+      const change = val.net_change != null ? Number(val.net_change) : (last - Number(val.ohlc?.close || last));
+      const prev = last - change;
+      const pChange = prev > 0 ? (change / prev) * 100 : 0;
+      const parsed = { last, change, pChange };
+      out[val.instrument_token] = parsed;
+
+      if (val.instrument_token === MACRO_INSTRUMENTS.VIX) {
+        vix = last;
+        vixChgPct = Number(pChange.toFixed(2));
+      }
+      for (const [sym, key] of Object.entries(MACRO_INSTRUMENTS)) {
+        if (sym !== "VIX" && val.instrument_token === key) {
+          hw[sym] = parsed;
+        }
       }
     }
+    _macroCache = { ts: Date.now(), reqKeys: allKeys, indices: out, vix, vixChgPct, heavyweights: hw };
     return out;
   } catch {
-    return {};
+    return _macroCache.indices || {};
   }
+}
+
+function getMacroContext() {
+  let fiiDiiBias = null;
+  try {
+    const localLatest = path.resolve(__dirname, "..", "fii-dii-activity-api", "data", "latest.json");
+    if (fs.existsSync(localLatest)) {
+      const d = JSON.parse(fs.readFileSync(localLatest, "utf8"));
+      const net = Number(d?.equity?.fii_net ?? 0) + Number(d?.equity?.dii_net ?? 0);
+      fiiDiiBias = net >= 0 ? "BULLISH" : "BEARISH";
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    indiaVix: _macroCache.vix,
+    vixChangePct: _macroCache.vixChgPct,
+    heavyweights: _macroCache.heavyweights,
+    fiiDiiBias,
+  };
 }
 
 app.get("/api/indices", async (_req, res) => {
@@ -163,97 +212,129 @@ async function getNearestExpiry(instrumentKey, token) {
   return expiry;
 }
 
-app.get("/api/option-chain", async (req, res) => {
-  const pair = getPair(req.query.symbol);
+const _ocCache = {};
+
+async function fetchOptionChainData(pair, token) {
   const symbol = pair.symbol;
   const step = pair.step || 50;
+  const cached = _ocCache[symbol];
+  if (cached && Date.now() - cached.ts < 1000) return cached.data;
+
+  const uq = await fetchUpstoxLiveQuotes([pair], token);
+  const idx = uq[pair.instrument_key] || (await fetchYahooIndex(pair.yahoo_symbol || "^NSEI"));
+  const spot = idx?.last || 0;
+  const atm = spot ? Math.round(spot / step) * step : 0;
+  const strikes = atm ? [atm - step, atm, atm + step, atm + 2 * step, atm + 3 * step] : [];
+
+  const instrumentKey = pair.instrument_key;
+  let expiry = "--";
+  let rows = [];
+  let note = "";
+
+  if (token && instrumentKey) {
+    try {
+      const nearest = await getNearestExpiry(instrumentKey, token);
+      if (nearest) {
+        expiry = nearest;
+        const ocUrl = `https://api.upstox.com/v2/option/chain?instrument_key=${encodeURIComponent(instrumentKey)}&expiry_date=${encodeURIComponent(nearest)}`;
+        const ocRes = await fetch(ocUrl, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        });
+        if (ocRes.ok) {
+          const ocJson = await ocRes.json();
+          const byStrike = new Map();
+          for (const item of ocJson?.data || []) {
+            byStrike.set(Number(item.strike_price), item);
+          }
+          const targetStrikes = strikes.length
+            ? strikes
+            : [...byStrike.keys()].sort((a, b) => a - b).slice(0, 5);
+          rows = targetStrikes.map((st) => {
+            const item = byStrike.get(st) || {};
+            const ceMd = item.call_options?.market_data || {};
+            const ceGk = item.call_options?.option_greeks || {};
+            const peMd = item.put_options?.market_data || {};
+            const peGk = item.put_options?.option_greeks || {};
+            const ceOi = Number(ceMd.oi ?? 0);
+            const peOi = Number(peMd.oi ?? 0);
+            return {
+              strike: st,
+              tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+              ce_instrument_key: item.call_options?.instrument_key || null,
+              ce_ltp: ceMd.ltp ?? null,
+              ce_oi: ceOi,
+              ce_chg_oi: ceMd.prev_oi != null ? ceOi - Number(ceMd.prev_oi) : 0,
+              ce_vol: Number(ceMd.volume ?? 0),
+              ce_iv: ceGk.iv ?? null,
+              ce_delta: ceGk.delta ?? null,
+              ce_theta: ceGk.theta ?? null,
+              ce_bid: ceMd.bid_price ?? null,
+              ce_ask: ceMd.ask_price ?? null,
+              pe_instrument_key: item.put_options?.instrument_key || null,
+              pe_ltp: peMd.ltp ?? null,
+              pe_oi: peOi,
+              pe_chg_oi: peMd.prev_oi != null ? peOi - Number(peMd.prev_oi) : 0,
+              pe_vol: Number(peMd.volume ?? 0),
+              pe_iv: peGk.iv ?? null,
+              pe_delta: peGk.delta ?? null,
+              pe_theta: peGk.theta ?? null,
+              pe_bid: peMd.bid_price ?? null,
+              pe_ask: peMd.ask_price ?? null,
+              pcr: ceOi > 0 ? Number((peOi / ceOi).toFixed(2)) : null,
+            };
+          });
+        } else {
+          note = `Upstox API error: HTTP ${ocRes.status}`;
+        }
+      } else {
+        note = "Could not fetch nearest expiry from Upstox.";
+      }
+    } catch (e) {
+      note = `Upstox error: ${e.message}`;
+    }
+  } else {
+    note = "UPSTOX_ACCESS_TOKEN missing in .env";
+  }
+
+  if (!rows.length) {
+    rows = strikes.map((st) => ({
+      strike: st,
+      tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+      ce_instrument_key: null,
+      ce_ltp: null,
+      ce_oi: null,
+      ce_chg_oi: null,
+      ce_vol: null,
+      ce_iv: null,
+      ce_delta: null,
+      ce_theta: null,
+      ce_bid: null,
+      ce_ask: null,
+      pe_instrument_key: null,
+      pe_ltp: null,
+      pe_oi: null,
+      pe_chg_oi: null,
+      pe_vol: null,
+      pe_iv: null,
+      pe_delta: null,
+      pe_theta: null,
+      pe_bid: null,
+      pe_ask: null,
+      pcr: null,
+    }));
+  }
+
+  const data = { success: true, symbol, spot, atm, expiry, rows, note };
+  _ocCache[symbol] = { ts: Date.now(), data };
+  return data;
+}
+
+app.get("/api/option-chain", async (req, res) => {
+  const pair = getPair(req.query.symbol);
   try {
     const token = getUpstoxToken();
-    const uq = await fetchUpstoxLiveQuotes([pair], token);
-    const idx = uq[pair.instrument_key] || (await fetchYahooIndex(pair.yahoo_symbol || "^NSEI"));
-    const spot = idx?.last || 0;
-    const atm = spot ? Math.round(spot / step) * step : 0;
-    const strikes = atm ? [atm - step, atm, atm + step, atm + 2 * step, atm + 3 * step] : [];
-
-    const instrumentKey = pair.instrument_key;
-    let expiry = "--";
-    let rows = [];
-    let note = "";
-
-    if (token && instrumentKey) {
-      try {
-        const nearest = await getNearestExpiry(instrumentKey, token);
-        if (nearest) {
-          expiry = nearest;
-          const ocUrl = `https://api.upstox.com/v2/option/chain?instrument_key=${encodeURIComponent(instrumentKey)}&expiry_date=${encodeURIComponent(nearest)}`;
-          const ocRes = await fetch(ocUrl, {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-          });
-          if (ocRes.ok) {
-            const ocJson = await ocRes.json();
-            const byStrike = new Map();
-            for (const item of ocJson?.data || []) {
-              byStrike.set(Number(item.strike_price), item);
-            }
-            const targetStrikes = strikes.length
-              ? strikes
-              : [...byStrike.keys()].sort((a, b) => a - b).slice(0, 5);
-            rows = targetStrikes.map((st) => {
-              const item = byStrike.get(st) || {};
-              const ceMd = item.call_options?.market_data || {};
-              const ceGk = item.call_options?.option_greeks || {};
-              const peMd = item.put_options?.market_data || {};
-              const peGk = item.put_options?.option_greeks || {};
-              const ceOi = Number(ceMd.oi ?? 0);
-              const peOi = Number(peMd.oi ?? 0);
-              return {
-                strike: st,
-                tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
-                ce_ltp: ceMd.ltp ?? null,
-                ce_oi: ceOi,
-                ce_chg_oi: ceMd.prev_oi != null ? ceOi - Number(ceMd.prev_oi) : 0,
-                ce_vol: Number(ceMd.volume ?? 0),
-                ce_iv: ceGk.iv ?? null,
-                pe_ltp: peMd.ltp ?? null,
-                pe_oi: peOi,
-                pe_chg_oi: peMd.prev_oi != null ? peOi - Number(peMd.prev_oi) : 0,
-                pe_vol: Number(peMd.volume ?? 0),
-                pe_iv: peGk.iv ?? null,
-                pcr: ceOi > 0 ? Number((peOi / ceOi).toFixed(2)) : null,
-              };
-            });
-          } else {
-            note = `Upstox API error: HTTP ${ocRes.status}`;
-          }
-        } else {
-          note = "Could not fetch nearest expiry from Upstox.";
-        }
-      } catch (e) {
-        note = `Upstox error: ${e.message}`;
-      }
-    } else {
-      note = "UPSTOX_ACCESS_TOKEN missing in .env";
-    }
-
-    if (!rows.length) {
-      rows = strikes.map((st) => ({
-        strike: st,
-        tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
-        ce_ltp: null,
-        ce_oi: null,
-        ce_chg_oi: null,
-        ce_vol: null,
-        ce_iv: null,
-        pe_ltp: null,
-        pe_oi: null,
-        pe_chg_oi: null,
-        pe_vol: null,
-        pe_iv: null,
-        pcr: null,
-      }));
-    }
-
-    res.json({ success: true, symbol, spot, atm, expiry, rows, note });
+    const data = await fetchOptionChainData(pair, token);
+    res.json(data);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -352,6 +433,7 @@ function closeActiveTrade(existing, exitPrice, status, alertMsg) {
   if (!list.some((t) => t.id === existing.id)) {
     list.unshift({ ...existing });
   }
+  recordLiveTradeMemory({ ...existing });
 }
 
 function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
@@ -458,6 +540,8 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
       contract: `${symbol} ${trade.strike} ${trade.option_type}`,
       strike: trade.strike,
       option_type: trade.option_type,
+      instrument_key: trade.option_instrument_key || null,
+      regime: trade.regime || "RANGE",
       setup: trade.setup,
       entry: trade.entry,
       peakPrice: trade.entry,
@@ -579,18 +663,22 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null)
   }
 }
 
+const _optCandlesBySymbol = {};
+
 app.get("/api/signal", async (req, res) => {
   const pair = getPair(req.query.symbol);
   try {
+    const token = getUpstoxToken();
     const [candles, htfCandles, ocRes] = await Promise.all([
       fetchLiveCandles(pair, "5"),
       fetchLiveCandles(pair, "15"),
-      fetch(`http://127.0.0.1:${PORT}/api/option-chain?symbol=${encodeURIComponent(pair.symbol)}`).then((r) => r.json()),
+      fetchOptionChainData(pair, token),
     ]);
     const rows = ocRes?.rows || [];
     const openStrike = _activeTrades[pair.symbol]?.status === "OPEN" ? _activeTrades[pair.symbol].strike : null;
     const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, openStrike);
-    const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey);
+    _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
+    const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey, getMacroContext());
     const activeTrade = updateActiveTrade(pair.symbol, trade, rows, optCandlesByKey);
     res.json({ success: true, trade, activeTrade, timestamp: new Date().toLocaleTimeString("en-IN") });
   } catch (err) {
@@ -601,17 +689,19 @@ app.get("/api/signal", async (req, res) => {
 const _scannerState = { lastScan: "--", results: {} };
 
 async function runScanner() {
+  const token = getUpstoxToken();
   for (const pair of getPairs()) {
     try {
       const [candles, htfCandles, ocRes] = await Promise.all([
         fetchLiveCandles(pair, "5"),
         fetchLiveCandles(pair, "15"),
-        fetch(`http://127.0.0.1:${PORT}/api/option-chain?symbol=${encodeURIComponent(pair.symbol)}`).then((r) => r.json()),
+        fetchOptionChainData(pair, token),
       ]);
       const rows = ocRes?.rows || [];
       const openStrike = _activeTrades[pair.symbol]?.status === "OPEN" ? _activeTrades[pair.symbol].strike : null;
       const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, openStrike);
-      const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey);
+      _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
+      const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey, getMacroContext());
       const activeTrade = updateActiveTrade(pair.symbol, trade, rows, optCandlesByKey);
       _scannerState.results[pair.symbol] = { ...trade, activeTrade };
     } catch {
@@ -621,61 +711,168 @@ async function runScanner() {
   _scannerState.lastScan = new Date().toLocaleTimeString("en-IN");
 }
 
-app.get("/api/best-signal", (_req, res) => {
+function buildBestSignalPayload() {
   const todayTrades = getTodayTradesList();
   const maxReached = todayTrades.length >= 5;
+  const rawMacro = getMacroContext();
+  const hwArr = Object.entries(rawMacro.heavyweights || {}).map(([sym, q]) => ({
+    symbol: sym,
+    pChange: Number((q?.pChange ?? 0).toFixed(2)),
+    dir: Number(q?.pChange ?? 0) >= 0 ? "BULL" : "BEAR",
+  }));
+  const macro = { ...rawMacro, heavyweights: hwArr };
 
-  // 1. Prefer any currently OPEN trade across all indices
   const openList = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
   if (openList.length > 0) {
     openList.sort((a, b) => (b.pnlPct || 0) - (a.pnlPct || 0));
     const bestOpen = openList[0];
     const sig = _scannerState.results[bestOpen.symbol] || {};
     const agentThought = `Managing ${bestOpen.contract}: ${bestOpen.orderFlow || "Tracking option momentum"} · SL @ ₹${bestOpen.sl} (${bestOpen.trailNote})`;
-    return res.json({ success: true, trade: sig, activeTrade: bestOpen, todayTrades, maxReached, agentThought });
+    return { success: true, trade: sig, activeTrade: bestOpen, todayTrades, maxReached, agentThought, macro };
   }
 
-  // 2. If 5/5 trades already completed today, stop giving new entries
   if (maxReached) {
-    return res.json({
+    return {
       success: true,
       trade: { has_trade: false, action: "DAILY LIMIT REACHED (5 / 5 TRADES TODAY)" },
       activeTrade: todayTrades[0] || null,
       todayTrades,
       maxReached: true,
       agentThought: "5 / 5 daily trades completed. Protecting profits — done for today.",
-    });
+      macro,
+    };
   }
 
-  // 3. Otherwise pick the strongest new signal across all indices
   const allScanned = Object.values(_scannerState.results).filter(Boolean);
   const candidates = allScanned.filter((s) => s.has_trade);
   if (candidates.length > 0) {
     candidates.sort((a, b) => (b.score || 0) - (a.score || 0));
     const top = candidates[0];
-    return res.json({
+    return {
       success: true,
       trade: top,
       activeTrade: top.activeTrade || null,
       todayTrades,
       maxReached: false,
       agentThought: `Fresh ${top.setup} signal on ${top.symbol} (Score ${top.score}/19) — ${top.entryType === "LIMIT_RETEST" ? "enter on pullback limit" : "ready at CMP"}.`,
-    });
+      macro,
+    };
   }
 
   const skipped = allScanned.find((s) => String(s.action || "").startsWith("SKIPPED CHASE"));
   const agentThought = skipped
     ? skipped.reason
-    : "Scanning NIFTY, BANKNIFTY & SENSEX 5m/15m S/R + Option OI — waiting for clean pre-move setup (protecting capital).";
+    : "Scanning NIFTY, BANKNIFTY & SENSEX 5m/15m S/R + Heavyweights + Option OI — waiting for clean pre-move setup.";
 
-  return res.json({
+  return {
     success: true,
     trade: { has_trade: false, action: skipped ? skipped.action : "SCANNING ALL INDICES..." },
     activeTrade: todayTrades[0] || null,
     todayTrades,
     maxReached: false,
     agentThought,
-  });
+    macro,
+  };
+}
+
+app.get("/api/best-signal", (_req, res) => {
+  res.json(buildBestSignalPayload());
+});
+
+// 1-Click Manual Fill Override ("I Entered @ ₹X") & Manual Close
+app.post("/api/trade/enter", (req, res) => {
+  const { symbol, entryPrice } = req.body || {};
+  const sym = symbol || Object.values(_activeTrades).find((t) => t?.status === "OPEN")?.symbol;
+  const ex = sym ? _activeTrades[sym] : null;
+  if (!ex || ex.status !== "OPEN") {
+    return res.status(404).json({ success: false, error: "No OPEN trade found" });
+  }
+  const fill = Number(entryPrice || ex.currentLtp || ex.entry);
+  if (fill > 0) {
+    const cfg = loadStrategyConfig();
+    const rr = cfg.rrTarget || 3.5;
+    ex.entry = Number(fill.toFixed(2));
+    ex.sl = Number((ex.entry - ex.risk).toFixed(2));
+    ex.tp1 = Number((ex.entry + ex.risk * rr).toFixed(2));
+    ex.tp2 = Number((ex.entry + ex.risk * (rr + 0.5)).toFixed(2));
+    ex.tp3 = Number((ex.entry + ex.risk * (rr + 1.0)).toFixed(2));
+    ex.peakPrice = Math.max(ex.entry, ex.currentLtp || ex.entry);
+    const curr = Number(ex.currentLtp || ex.entry);
+    ex.pnl = Number((curr - ex.entry).toFixed(2));
+    ex.lotPnl = Number((ex.pnl * (ex.lotSize || 1)).toFixed(2));
+    ex.pnlPct = ex.entry > 0 ? Number(((ex.pnl / ex.entry) * 100).toFixed(1)) : 0;
+    ex.entryTs = Date.now();
+    ex.entryTime = new Date().toLocaleTimeString("en-IN");
+    ex.trailNote = `Synced Manual Fill @ ₹${ex.entry}`;
+  }
+  res.json({ success: true, activeTrade: ex });
+});
+
+app.post("/api/trade/close", (req, res) => {
+  const { symbol } = req.body || {};
+  const sym = symbol || Object.values(_activeTrades).find((t) => t?.status === "OPEN")?.symbol;
+  const ex = sym ? _activeTrades[sym] : null;
+  if (!ex || ex.status !== "OPEN") {
+    return res.status(404).json({ success: false, error: "No OPEN trade found" });
+  }
+  const curr = Number(ex.currentLtp || ex.entry);
+  closeActiveTrade(ex, curr, "CLOSED_MANUAL", `MANUAL EXIT AT ₹${curr} (${ex.lotPnl >= 0 ? "+" : ""}₹${ex.lotPnl})`);
+  res.json({ success: true, activeTrade: ex, closedTrade: ex, todayTrades: getTodayTradesList() });
+});
+
+// Server-Sent Events (SSE) live stream eliminating HTTP polling spam
+app.get("/api/stream", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  const sendTick = async () => {
+    try {
+      const pairs = getPairs();
+      const token = getUpstoxToken();
+      const openTrades = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
+      const openKeys = openTrades.map((t) => t.instrument_key).filter(Boolean);
+      const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, openKeys);
+
+      // Update any OPEN trade's live option LTP / trailing SL / exits every 1.5s tick
+      for (const ot of openTrades) {
+        if (!ot.instrument_key || !upstoxQuotes[ot.instrument_key]?.last) continue;
+        const q = upstoxQuotes[ot.instrument_key];
+        const synRow = {
+          strike: ot.strike,
+          [ot.option_type === "CE" ? "ce_ltp" : "pe_ltp"]: q.last,
+        };
+        updateActiveTrade(
+          ot.symbol,
+          { has_trade: false },
+          [synRow],
+          _optCandlesBySymbol[ot.symbol] || {}
+        );
+      }
+
+      const indices = pairs.map((p) => {
+        const uq = upstoxQuotes[p.instrument_key];
+        return {
+          symbol: p.symbol,
+          name: p.name || p.symbol,
+          exchange: p.exchange || "NSE",
+          ...(uq || { last: null, change: 0, pChange: 0 }),
+        };
+      });
+      const payload = {
+        indices,
+        bestSignal: buildBestSignalPayload(),
+        timestamp: new Date().toLocaleTimeString("en-IN"),
+      };
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    } catch {
+      // ignore closed stream
+    }
+  };
+
+  sendTick();
+  const timer = setInterval(sendTick, 1500);
+  req.on("close", () => clearInterval(timer));
 });
 
 app.get("/api/scanner", (_req, res) => {

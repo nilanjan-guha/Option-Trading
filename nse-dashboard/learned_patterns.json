@@ -1,6 +1,6 @@
 {
-  "updatedAt": "11/12/2026, 8:34:05 pm",
-  "configHash": "{\"pairs\":[{\"symbol\":\"NIFTY\",\"name\":\"NIFTY 50\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty 50\",\"yahoo_symbol\":\"^NSEI\",\"step\":50,\"lotSize\":65},{\"symbol\":\"BANKNIFTY\",\"name\":\"BANK NIFTY\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty Bank\",\"yahoo_symbol\":\"^NSEBANK\",\"step\":100,\"lotSize\":35},{\"symbol\":\"SENSEX\",\"name\":\"SENSEX\",\"exchange\":\"BSE\",\"instrument_key\":\"BSE_INDEX|SENSEX\",\"yahoo_symbol\":\"^BSESN\",\"step\":100,\"lotSize\":20}],\"minScore\":11,\"bodyMinRatio\":0.42,\"wickMinRatio\":0.33,\"volMult\":1.21,\"slAtrMult\":3,\"beTriggerR\":2.2,\"beLockR\":0.14,\"trailStepR\":1.88,\"trailAtrMult\":0.68,\"rrTarget\":6,\"pcrBullMin\":1,\"pcrBearMax\":0.85,\"stretchAtrMult\":2.39,\"bodyAtrMult\":1.8,\"extremeAtrMult\":2.8,\"fvgTolAtr\":0.3,\"middayPenalty\":2,\"stretchPenalty\":2,\"killzoneStart\":920,\"killzoneEnd\":1145,\"afternoonStart\":1315,\"afternoonEnd\":1515,\"judasStart\":930,\"judasEnd\":1045,\"minAtrFallbackPct\":0.04,\"minRiskFloorPct\":0.02,\"minBlockTrades\":4,\"minBlockNetR\":-2,\"minBlockWinRate\":30,\"cooldownBars\":8,\"maxTradesPerDay\":2,\"useKillzones\":true,\"useHtfConfluence\":true,\"strikeMode\":\"ATM\",\"slippagePct\":0.002,\"brokeragePerTrade\":40,\"allowedSetups\":[\"SFP Sweep\",\"Trend Pullback\",\"OTE Retrace\",\"FVG / IFVG\",\"BOS Break\",\"Judas Swing\"]}",
+  "updatedAt": "11/12/2026, 9:19:25 pm",
+  "configHash": "{\"pairs\":[{\"symbol\":\"NIFTY\",\"name\":\"NIFTY 50\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty 50\",\"yahoo_symbol\":\"^NSEI\",\"step\":50,\"lotSize\":65},{\"symbol\":\"BANKNIFTY\",\"name\":\"BANK NIFTY\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty Bank\",\"yahoo_symbol\":\"^NSEBANK\",\"step\":100,\"lotSize\":35},{\"symbol\":\"SENSEX\",\"name\":\"SENSEX\",\"exchange\":\"BSE\",\"instrument_key\":\"BSE_INDEX|SENSEX\",\"yahoo_symbol\":\"^BSESN\",\"step\":100,\"lotSize\":20}],\"minScore\":11,\"bodyMinRatio\":0.42,\"wickMinRatio\":0.33,\"volMult\":1.21,\"slAtrMult\":2,\"beTriggerR\":1.5,\"beLockR\":0.14,\"trailStepR\":1.9,\"trailAtrMult\":0.68,\"rrTarget\":4.5,\"minDelta\":0.4,\"maxSpreadPct\":0.025,\"pcrBullMin\":1,\"pcrBearMax\":0.85,\"stretchAtrMult\":2.39,\"bodyAtrMult\":1.8,\"extremeAtrMult\":2.8,\"fvgTolAtr\":0.3,\"middayPenalty\":2,\"stretchPenalty\":2,\"killzoneStart\":920,\"killzoneEnd\":1145,\"afternoonStart\":1315,\"afternoonEnd\":1515,\"judasStart\":930,\"judasEnd\":1045,\"minAtrFallbackPct\":0.04,\"minRiskFloorPct\":0.02,\"minBlockTrades\":4,\"minBlockNetR\":-2,\"minBlockWinRate\":30,\"cooldownBars\":8,\"maxTradesPerDay\":2,\"useKillzones\":true,\"useHtfConfluence\":true,\"strikeMode\":\"ATM\",\"slippagePct\":0.002,\"brokeragePerTrade\":40,\"allowedSetups\":[\"SFP Sweep\",\"Trend Pullback\",\"OTE Retrace\",\"FVG / IFVG\",\"BOS Break\",\"Judas Swing\"]}",
   "strategyVersion": 114,
   "activeConfig": {
     "version": 114,
@@ -37,12 +37,14 @@
     "bodyMinRatio": 0.42,
     "wickMinRatio": 0.33,
     "volMult": 1.21,
-    "slAtrMult": 3,
-    "beTriggerR": 2.2,
+    "slAtrMult": 2,
+    "beTriggerR": 1.5,
     "beLockR": 0.14,
-    "trailStepR": 1.88,
+    "trailStepR": 1.9,
     "trailAtrMult": 0.68,
-    "rrTarget": 6,
+    "rrTarget": 4.5,
+    "minDelta": 0.4,
+    "maxSpreadPct": 0.025,
     "pcrBullMin": 1,
     "pcrBearMax": 0.85,
     "stretchAtrMult": 2.39,
@@ -82,54 +84,54 @@
   "totals": {
     "totalCandles": 4749,
     "totalTrades": 50,
-    "totalWins": 25,
-    "totalLosses": 25,
-    "winRate": 50,
-    "totalProfit": 69275.55,
-    "totalLoss": -44933.51,
-    "netPnl": 24342.04,
+    "totalWins": 24,
+    "totalLosses": 26,
+    "winRate": 48,
+    "totalProfit": 62501.15,
+    "totalLoss": -47625.64,
+    "netPnl": 14875.51,
     "capitalUsed": 103893,
-    "roiPct": 23.4
+    "roiPct": 14.3
   },
   "patterns": [
-    {
-      "symbol": "SENSEX",
-      "setup": "Trend Pullback",
-      "trades": 2,
-      "wins": 2,
-      "netR": 13.6,
-      "winRate": 100
-    },
     {
       "symbol": "NIFTY",
       "setup": "SFP Sweep",
       "trades": 16,
       "wins": 6,
-      "netR": 3.1,
+      "netR": 3.5,
       "winRate": 37.5
     },
     {
-      "symbol": "NIFTY",
-      "setup": "Judas Swing",
+      "symbol": "SENSEX",
+      "setup": "Trend Pullback",
       "trades": 2,
-      "wins": 2,
-      "netR": 1.4,
-      "winRate": 100
+      "wins": 1,
+      "netR": 3.1,
+      "winRate": 50
     },
     {
       "symbol": "BANKNIFTY",
       "setup": "SFP Sweep",
       "trades": 11,
       "wins": 6,
-      "netR": 1.2,
+      "netR": 2.6,
       "winRate": 54.5
+    },
+    {
+      "symbol": "NIFTY",
+      "setup": "Judas Swing",
+      "trades": 2,
+      "wins": 2,
+      "netR": 2.1,
+      "winRate": 100
     },
     {
       "symbol": "BANKNIFTY",
       "setup": "BOS Break",
       "trades": 1,
       "wins": 1,
-      "netR": 1,
+      "netR": 1.5,
       "winRate": 100
     },
     {
@@ -137,7 +139,7 @@
       "setup": "BOS Break",
       "trades": 1,
       "wins": 1,
-      "netR": 0.9,
+      "netR": 1.4,
       "winRate": 100
     },
     {
@@ -145,7 +147,7 @@
       "setup": "Judas Swing",
       "trades": 1,
       "wins": 1,
-      "netR": 0.6,
+      "netR": 1,
       "winRate": 100
     },
     {
@@ -153,32 +155,46 @@
       "setup": "BOS Break",
       "trades": 1,
       "wins": 1,
-      "netR": 0.2,
+      "netR": 0.8,
       "winRate": 100
-    },
-    {
-      "symbol": "SENSEX",
-      "setup": "SFP Sweep",
-      "trades": 10,
-      "wins": 4,
-      "netR": 0.1,
-      "winRate": 40
     },
     {
       "symbol": "BANKNIFTY",
       "setup": "Trend Pullback",
       "trades": 4,
-      "wins": 1,
+      "wins": 2,
       "netR": 0.1,
-      "winRate": 25
+      "winRate": 50
     },
     {
       "symbol": "SENSEX",
       "setup": "Judas Swing",
       "trades": 1,
       "wins": 0,
-      "netR": -0.6,
+      "netR": -1.1,
       "winRate": 0
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "SFP Sweep",
+      "trades": 10,
+      "wins": 3,
+      "netR": -6.4,
+      "winRate": 30
+    }
+  ],
+  "regimeStats": [
+    {
+      "regime": "RANGE",
+      "trades": 26,
+      "wins": 10,
+      "netPnl": 447.06
+    },
+    {
+      "regime": "TRENDING",
+      "trades": 24,
+      "wins": 14,
+      "netPnl": 14428.45
     }
   ],
   "trades": [
@@ -188,6 +204,7 @@
       "exitTime": "2026-12-10T11:40:00+05:30",
       "barsHeld": 5,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 10640.5,
       "contract": "NIFTY 25900 CE",
@@ -212,8 +229,8 @@
       },
       "pnl": -127.97,
       "pnlPct": -0.4,
-      "sl": 118.5,
-      "tp3": 434.75,
+      "sl": 133.6,
+      "tp3": 299.25,
       "result": "SIDEWAYS (-0.02R)"
     },
     {
@@ -222,12 +239,13 @@
       "exitTime": "2026-12-10T12:20:00+05:30",
       "barsHeld": 22,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 44905.5,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": 0.67,
+      "outcomeR": 1,
       "entry": 1496.85,
       "exitPrice": 1595.6,
       "entryBar": {
@@ -246,24 +264,25 @@
       },
       "pnl": 2736.95,
       "pnlPct": 6.6,
-      "sl": 1348.7,
-      "tp3": 2385.7,
-      "result": "PROFIT EXIT (+0.67R)"
+      "sl": 1595.6,
+      "tp3": 1941.3,
+      "result": "TRAIL SL (+1R)"
     },
     {
       "ts": "2026-12-10T09:40:00+05:30",
       "signalTime": "2026-12-10T09:35:00+05:30",
-      "exitTime": "2026-12-10T10:05:00+05:30",
-      "barsHeld": 5,
+      "exitTime": "2026-12-10T11:15:00+05:30",
+      "barsHeld": 19,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 16936.5,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "Trend Pullback",
       "score": 14,
-      "outcomeR": -0.22,
+      "outcomeR": -1,
       "entry": 564.55,
-      "exitPrice": 545.25,
+      "exitPrice": 506.6,
       "entryBar": {
         "ts": "2026-12-10T09:40:00+05:30",
         "o": 564.55,
@@ -272,17 +291,17 @@
         "c": 568.4
       },
       "exitBar": {
-        "ts": "2026-12-10T10:05:00+05:30",
-        "o": 550.9,
-        "h": 570.6,
-        "l": 533,
-        "c": 545.25
+        "ts": "2026-12-10T11:15:00+05:30",
+        "o": 521,
+        "h": 539.2,
+        "l": 505.65,
+        "c": 508.45
       },
-      "pnl": -685.59,
-      "pnlPct": -3.4,
-      "sl": 477.65,
-      "tp3": 1086,
-      "result": "SIDEWAYS (-0.22R)"
+      "pnl": -1842.77,
+      "pnlPct": -10.3,
+      "sl": 506.6,
+      "tp3": 825.3,
+      "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-10T09:35:00+05:30",
@@ -290,12 +309,13 @@
       "exitTime": "2026-12-10T11:15:00+05:30",
       "barsHeld": 20,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 9152,
       "contract": "NIFTY 25950 PE",
       "setup": "SFP Sweep",
       "score": 16,
-      "outcomeR": 0.78,
+      "outcomeR": 1.17,
       "entry": 140.8,
       "exitPrice": 180.35,
       "entryBar": {
@@ -314,9 +334,9 @@
       },
       "pnl": 2489,
       "pnlPct": 28.1,
-      "sl": 90.25,
-      "tp3": 444.2,
-      "result": "PROFIT EXIT (+0.78R)"
+      "sl": 145.5,
+      "tp3": 292.5,
+      "result": "PROFIT EXIT (+1.17R)"
     },
     {
       "ts": "2026-12-10T09:35:00+05:30",
@@ -324,12 +344,13 @@
       "exitTime": "2026-12-10T11:10:00+05:30",
       "barsHeld": 19,
       "symbol": "SENSEX",
+      "regime": "TRENDING",
       "lotSize": 20,
       "capitalUsed": 7300,
       "contract": "SENSEX 84000 PE",
       "setup": "SFP Sweep",
       "score": 16,
-      "outcomeR": 0.9,
+      "outcomeR": 1.35,
       "entry": 365,
       "exitPrice": 463.85,
       "entryBar": {
@@ -348,24 +369,25 @@
       },
       "pnl": 1903.85,
       "pnlPct": 27.1,
-      "sl": 255.1,
-      "tp3": 1024.4,
-      "result": "PROFIT EXIT (+0.9R)"
+      "sl": 443.25,
+      "tp3": 694.7,
+      "result": "PROFIT EXIT (+1.35R)"
     },
     {
       "ts": "2026-12-09T11:05:00+05:30",
       "signalTime": "2026-12-09T11:00:00+05:30",
-      "exitTime": "2026-12-09T15:20:00+05:30",
-      "barsHeld": 51,
+      "exitTime": "2026-12-09T12:10:00+05:30",
+      "barsHeld": 13,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 48514.5,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "Trend Pullback",
       "score": 14,
-      "outcomeR": -0.07,
+      "outcomeR": 0.55,
       "entry": 1617.15,
-      "exitPrice": 1606.5,
+      "exitPrice": 1674.5,
       "entryBar": {
         "ts": "2026-12-09T11:05:00+05:30",
         "o": 1617.15,
@@ -374,17 +396,17 @@
         "c": 1594.7
       },
       "exitBar": {
-        "ts": "2026-12-09T15:20:00+05:30",
-        "o": 1593,
-        "h": 1612.3,
-        "l": 1593,
-        "c": 1606.5
+        "ts": "2026-12-09T12:10:00+05:30",
+        "o": 1702,
+        "h": 1702,
+        "l": 1674.5,
+        "c": 1674.5
       },
-      "pnl": -552.92,
-      "pnlPct": -0.7,
-      "sl": 1460.15,
-      "tp3": 2559.25,
-      "result": "EOD (-0.07R)"
+      "pnl": 1483,
+      "pnlPct": 3.5,
+      "sl": 1512.45,
+      "tp3": 2088.2,
+      "result": "PROFIT EXIT (+0.55R)"
     },
     {
       "ts": "2026-12-09T10:35:00+05:30",
@@ -392,12 +414,13 @@
       "exitTime": "2026-12-09T11:05:00+05:30",
       "barsHeld": 6,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 13386.75,
       "contract": "NIFTY 25950 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -0.17,
+      "outcomeR": -0.26,
       "entry": 205.95,
       "exitPrice": 196.05,
       "entryBar": {
@@ -416,9 +439,9 @@
       },
       "pnl": -735.76,
       "pnlPct": -4.8,
-      "sl": 148.65,
-      "tp3": 549.65,
-      "result": "SIDEWAYS (-0.17R)"
+      "sl": 167.75,
+      "tp3": 377.8,
+      "result": "SIDEWAYS (-0.26R)"
     },
     {
       "ts": "2026-12-09T10:35:00+05:30",
@@ -426,12 +449,13 @@
       "exitTime": "2026-12-09T11:25:00+05:30",
       "barsHeld": 10,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 24201,
       "contract": "SENSEX 84000 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -0.26,
+      "outcomeR": -0.39,
       "entry": 1210.05,
       "exitPrice": 1166.3,
       "entryBar": {
@@ -450,24 +474,25 @@
       },
       "pnl": -1010.05,
       "pnlPct": -3.6,
-      "sl": 1041.35,
-      "tp3": 2222.1,
-      "result": "SIDEWAYS (-0.26R)"
+      "sl": 1097.6,
+      "tp3": 1716.1,
+      "result": "SIDEWAYS (-0.39R)"
     },
     {
       "ts": "2026-12-09T09:50:00+05:30",
       "signalTime": "2026-12-09T09:45:00+05:30",
-      "exitTime": "2026-12-09T11:15:00+05:30",
-      "barsHeld": 17,
+      "exitTime": "2026-12-09T10:10:00+05:30",
+      "barsHeld": 4,
       "symbol": "SENSEX",
+      "regime": "TRENDING",
       "lotSize": 20,
       "capitalUsed": 7319,
       "contract": "SENSEX 84000 PE",
       "setup": "SFP Sweep",
       "score": 16,
-      "outcomeR": 1,
+      "outcomeR": 0.63,
       "entry": 365.95,
-      "exitPrice": 448.15,
+      "exitPrice": 400.25,
       "entryBar": {
         "ts": "2026-12-09T09:50:00+05:30",
         "o": 365.95,
@@ -476,17 +501,17 @@
         "c": 385.4
       },
       "exitBar": {
-        "ts": "2026-12-09T11:15:00+05:30",
-        "o": 483.95,
-        "h": 484,
-        "l": 447.4,
-        "c": 455.35
+        "ts": "2026-12-09T10:10:00+05:30",
+        "o": 440,
+        "h": 440.9,
+        "l": 394.7,
+        "c": 400.25
       },
-      "pnl": 1571.44,
-      "pnlPct": 22.5,
-      "sl": 448.15,
-      "tp3": 859.15,
-      "result": "TRAIL SL (+1R)"
+      "pnl": 615.35,
+      "pnlPct": 9.4,
+      "sl": 311.15,
+      "tp3": 612.55,
+      "result": "PROFIT EXIT (+0.63R)"
     },
     {
       "ts": "2026-12-09T09:50:00+05:30",
@@ -494,12 +519,13 @@
       "exitTime": "2026-12-09T11:15:00+05:30",
       "barsHeld": 17,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 8817.25,
       "contract": "NIFTY 25950 PE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": 0.99,
+      "outcomeR": 1.49,
       "entry": 135.65,
       "exitPrice": 171.9,
       "entryBar": {
@@ -518,24 +544,25 @@
       },
       "pnl": 2276.27,
       "pnlPct": 26.7,
-      "sl": 99.05,
-      "tp3": 355.35,
-      "result": "PROFIT EXIT (+0.99R)"
+      "sl": 166.85,
+      "tp3": 245.5,
+      "result": "PROFIT EXIT (+1.49R)"
     },
     {
       "ts": "2026-12-08T11:35:00+05:30",
       "signalTime": "2026-12-08T11:30:00+05:30",
-      "exitTime": "2026-12-08T14:25:00+05:30",
-      "barsHeld": 34,
+      "exitTime": "2026-12-08T12:25:00+05:30",
+      "barsHeld": 10,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 6454.5,
       "contract": "NIFTY 25950 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 1.27,
+      "outcomeR": 1.14,
       "entry": 99.3,
-      "exitPrice": 130,
+      "exitPrice": 117.65,
       "entryBar": {
         "ts": "2026-12-08T11:35:00+05:30",
         "o": 99.3,
@@ -544,32 +571,33 @@
         "c": 104.45
       },
       "exitBar": {
-        "ts": "2026-12-08T14:25:00+05:30",
-        "o": 144.7,
-        "h": 146.05,
-        "l": 129,
-        "c": 130
+        "ts": "2026-12-08T12:25:00+05:30",
+        "o": 132.2,
+        "h": 132.65,
+        "l": 115.75,
+        "c": 121.6
       },
-      "pnl": 1925.69,
-      "pnlPct": 30.9,
-      "sl": 128.25,
-      "tp3": 244.1,
-      "result": "PROFIT EXIT (+1.27R)"
+      "pnl": 1124.55,
+      "pnlPct": 18.5,
+      "sl": 117.65,
+      "tp3": 171.7,
+      "result": "TRAIL SL (+1.14R)"
     },
     {
       "ts": "2026-12-08T10:30:00+05:30",
       "signalTime": "2026-12-08T10:25:00+05:30",
-      "exitTime": "2026-12-08T12:25:00+05:30",
-      "barsHeld": 23,
+      "exitTime": "2026-12-08T13:10:00+05:30",
+      "barsHeld": 32,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 14881.5,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": 1,
+      "outcomeR": 1.32,
       "entry": 496.05,
-      "exitPrice": 564.45,
+      "exitPrice": 556.15,
       "entryBar": {
         "ts": "2026-12-08T10:30:00+05:30",
         "o": 496.05,
@@ -578,32 +606,33 @@
         "c": 509.7
       },
       "exitBar": {
-        "ts": "2026-12-08T12:25:00+05:30",
-        "o": 599.15,
-        "h": 599.15,
-        "l": 558.7,
-        "c": 575.3
+        "ts": "2026-12-08T13:10:00+05:30",
+        "o": 585.4,
+        "h": 592.15,
+        "l": 512.4,
+        "c": 568
       },
-      "pnl": 1948.37,
-      "pnlPct": 13.8,
-      "sl": 564.45,
-      "tp3": 906.4,
-      "result": "TRAIL SL (+1R)"
+      "pnl": 1699.87,
+      "pnlPct": 12.1,
+      "sl": 556.15,
+      "tp3": 701.25,
+      "result": "TRAIL SL (+1.32R)"
     },
     {
       "ts": "2026-12-08T09:40:00+05:30",
       "signalTime": "2026-12-08T09:35:00+05:30",
-      "exitTime": "2026-12-08T10:05:00+05:30",
-      "barsHeld": 5,
+      "exitTime": "2026-12-08T13:10:00+05:30",
+      "barsHeld": 42,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 15027,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 0.07,
+      "outcomeR": 1.07,
       "entry": 500.9,
-      "exitPrice": 506.15,
+      "exitPrice": 556.15,
       "entryBar": {
         "ts": "2026-12-08T09:40:00+05:30",
         "o": 500.9,
@@ -612,32 +641,33 @@
         "c": 495.4
       },
       "exitBar": {
-        "ts": "2026-12-08T10:05:00+05:30",
-        "o": 513.55,
-        "h": 522.05,
-        "l": 505.95,
-        "c": 506.15
+        "ts": "2026-12-08T13:10:00+05:30",
+        "o": 585.4,
+        "h": 592.15,
+        "l": 512.4,
+        "c": 568
       },
-      "pnl": 57.08,
-      "pnlPct": 1,
-      "sl": 423.65,
-      "tp3": 964.45,
-      "result": "SIDEWAYS (+0.07R)"
+      "pnl": 1554.08,
+      "pnlPct": 11,
+      "sl": 556.15,
+      "tp3": 732.7,
+      "result": "TRAIL SL (+1.07R)"
     },
     {
       "ts": "2026-12-08T09:25:00+05:30",
       "signalTime": "2026-12-08T09:20:00+05:30",
-      "exitTime": "2026-12-08T09:55:00+05:30",
-      "barsHeld": 6,
+      "exitTime": "2026-12-08T09:40:00+05:30",
+      "barsHeld": 3,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 10855,
       "contract": "NIFTY 25900 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": -0.79,
+      "outcomeR": -1,
       "entry": 167,
-      "exitPrice": 137.95,
+      "exitPrice": 142.4,
       "entryBar": {
         "ts": "2026-12-08T09:25:00+05:30",
         "o": 167,
@@ -646,24 +676,25 @@
         "c": 155.6
       },
       "exitBar": {
-        "ts": "2026-12-08T09:55:00+05:30",
-        "o": 145,
-        "h": 145.95,
-        "l": 136.8,
-        "c": 137.95
+        "ts": "2026-12-08T09:40:00+05:30",
+        "o": 145.25,
+        "h": 153.25,
+        "l": 140.75,
+        "c": 142
       },
-      "pnl": -1967.89,
-      "pnlPct": -17.4,
-      "sl": 130.1,
-      "tp3": 388.4,
-      "result": "SIDEWAYS (-0.79R)"
+      "pnl": -1679.22,
+      "pnlPct": -14.7,
+      "sl": 142.4,
+      "tp3": 277.7,
+      "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-08T09:25:00+05:30",
       "signalTime": "2026-12-08T09:20:00+05:30",
-      "exitTime": "2026-12-08T09:45:00+05:30",
-      "barsHeld": 4,
+      "exitTime": "2026-12-08T09:30:00+05:30",
+      "barsHeld": 1,
       "symbol": "SENSEX",
+      "regime": "TRENDING",
       "lotSize": 20,
       "capitalUsed": 10380,
       "contract": "SENSEX 84000 PE",
@@ -671,7 +702,7 @@
       "score": 13,
       "outcomeR": -1,
       "entry": 519,
-      "exitPrice": 435.45,
+      "exitPrice": 463.3,
       "entryBar": {
         "ts": "2026-12-08T09:25:00+05:30",
         "o": 519,
@@ -680,32 +711,33 @@
         "c": 490.3
       },
       "exitBar": {
-        "ts": "2026-12-08T09:45:00+05:30",
-        "o": 445,
-        "h": 450,
-        "l": 432.95,
-        "c": 438.5
+        "ts": "2026-12-08T09:30:00+05:30",
+        "o": 483.25,
+        "h": 491.35,
+        "l": 455,
+        "c": 457.6
       },
-      "pnl": -1749.18,
-      "pnlPct": -16.1,
-      "sl": 435.45,
-      "tp3": 1020.45,
+      "pnl": -1193.29,
+      "pnlPct": -10.7,
+      "sl": 463.3,
+      "tp3": 769.7,
       "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-07T10:20:00+05:30",
       "signalTime": "2026-12-07T10:15:00+05:30",
-      "exitTime": "2026-12-07T11:05:00+05:30",
-      "barsHeld": 9,
+      "exitTime": "2026-12-07T15:20:00+05:30",
+      "barsHeld": 60,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 43656,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 0.27,
+      "outcomeR": 1.09,
       "entry": 1455.2,
-      "exitPrice": 1512.2,
+      "exitPrice": 1606,
       "entryBar": {
         "ts": "2026-12-07T10:20:00+05:30",
         "o": 1455.2,
@@ -714,32 +746,33 @@
         "c": 1497.8
       },
       "exitBar": {
-        "ts": "2026-12-07T11:05:00+05:30",
-        "o": 1516.95,
-        "h": 1530.4,
-        "l": 1510,
-        "c": 1512.2
+        "ts": "2026-12-07T15:20:00+05:30",
+        "o": 1590,
+        "h": 1606,
+        "l": 1585,
+        "c": 1606
       },
-      "pnl": 1491.96,
-      "pnlPct": 3.9,
-      "sl": 1247.4,
-      "tp3": 2701.95,
-      "result": "SIDEWAYS (+0.27R)"
+      "pnl": 4300.33,
+      "pnlPct": 10.4,
+      "sl": 1316.65,
+      "tp3": 2078.6,
+      "result": "EOD (+1.09R)"
     },
     {
       "ts": "2026-12-07T10:15:00+05:30",
       "signalTime": "2026-12-07T10:10:00+05:30",
-      "exitTime": "2026-12-07T10:45:00+05:30",
-      "barsHeld": 6,
+      "exitTime": "2026-12-07T11:00:00+05:30",
+      "barsHeld": 9,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 15600,
       "contract": "SENSEX 83800 PE",
       "setup": "Judas Swing",
       "score": 14,
-      "outcomeR": -0.56,
+      "outcomeR": -1.14,
       "entry": 780,
-      "exitPrice": 729.2,
+      "exitPrice": 711.55,
       "entryBar": {
         "ts": "2026-12-07T10:15:00+05:30",
         "o": 780,
@@ -748,17 +781,17 @@
         "c": 775
       },
       "exitBar": {
-        "ts": "2026-12-07T10:45:00+05:30",
-        "o": 733.1,
-        "h": 750,
-        "l": 729.2,
-        "c": 729.2
+        "ts": "2026-12-07T11:00:00+05:30",
+        "o": 711.55,
+        "h": 711.55,
+        "l": 660.05,
+        "c": 674.05
       },
-      "pnl": -1116.37,
-      "pnlPct": -6.5,
-      "sl": 689.85,
-      "tp3": 1320.75,
-      "result": "SIDEWAYS (-0.56R)"
+      "pnl": -1468.66,
+      "pnlPct": -8.8,
+      "sl": 719.9,
+      "tp3": 1050.4,
+      "result": "SL (-1.14R)"
     },
     {
       "ts": "2026-12-07T10:10:00+05:30",
@@ -766,12 +799,13 @@
       "exitTime": "2026-12-07T10:35:00+05:30",
       "barsHeld": 5,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 17290,
       "contract": "NIFTY 25750 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -0.15,
+      "outcomeR": -0.22,
       "entry": 266,
       "exitPrice": 259,
       "entryBar": {
@@ -790,16 +824,17 @@
       },
       "pnl": -563.25,
       "pnlPct": -2.6,
-      "sl": 217.9,
-      "tp3": 554.6,
-      "result": "SIDEWAYS (-0.15R)"
+      "sl": 233.95,
+      "tp3": 410.3,
+      "result": "SIDEWAYS (-0.22R)"
     },
     {
       "ts": "2026-12-07T09:25:00+05:30",
       "signalTime": "2026-12-07T09:20:00+05:30",
-      "exitTime": "2026-12-07T12:20:00+05:30",
-      "barsHeld": 35,
+      "exitTime": "2026-12-07T10:10:00+05:30",
+      "barsHeld": 9,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 47526,
       "contract": "BANKNIFTY 63500 CE",
@@ -807,7 +842,7 @@
       "score": 15,
       "outcomeR": -1,
       "entry": 1584.2,
-      "exitPrice": 1395,
+      "exitPrice": 1458.3,
       "entryBar": {
         "ts": "2026-12-07T09:25:00+05:30",
         "o": 1584.2,
@@ -816,24 +851,25 @@
         "c": 1483.1
       },
       "exitBar": {
-        "ts": "2026-12-07T12:20:00+05:30",
-        "o": 1395,
-        "h": 1440,
-        "l": 1382.4,
-        "c": 1440
+        "ts": "2026-12-07T10:10:00+05:30",
+        "o": 1495.95,
+        "h": 1503.25,
+        "l": 1442.6,
+        "c": 1446.55
       },
-      "pnl": -5894.75,
-      "pnlPct": -11.9,
-      "sl": 1395.35,
-      "tp3": 2717.45,
+      "pnl": -3999.55,
+      "pnlPct": -7.9,
+      "sl": 1458.3,
+      "tp3": 2150.8,
       "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-07T09:25:00+05:30",
       "signalTime": "2026-12-07T09:20:00+05:30",
-      "exitTime": "2026-12-07T11:15:00+05:30",
-      "barsHeld": 22,
+      "exitTime": "2026-12-07T09:35:00+05:30",
+      "barsHeld": 2,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 16599,
       "contract": "SENSEX 84000 PE",
@@ -841,7 +877,7 @@
       "score": 15,
       "outcomeR": -1,
       "entry": 829.95,
-      "exitPrice": 732.25,
+      "exitPrice": 764.8,
       "entryBar": {
         "ts": "2026-12-07T09:25:00+05:30",
         "o": 829.95,
@@ -850,32 +886,33 @@
         "c": 829
       },
       "exitBar": {
-        "ts": "2026-12-07T11:15:00+05:30",
-        "o": 738.15,
-        "h": 739.05,
-        "l": 710.25,
-        "c": 723.3
+        "ts": "2026-12-07T09:35:00+05:30",
+        "o": 767,
+        "h": 779.75,
+        "l": 742.3,
+        "c": 742.8
       },
-      "pnl": -2056.49,
-      "pnlPct": -11.8,
-      "sl": 732.25,
-      "tp3": 1416.15,
+      "pnl": -1406.79,
+      "pnlPct": -7.8,
+      "sl": 764.8,
+      "tp3": 1123.05,
       "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-04T10:10:00+05:30",
       "signalTime": "2026-12-04T10:05:00+05:30",
-      "exitTime": "2026-12-04T15:20:00+05:30",
-      "barsHeld": 62,
+      "exitTime": "2026-12-04T11:40:00+05:30",
+      "barsHeld": 18,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 18248.75,
       "contract": "NIFTY 25700 CE",
       "setup": "BOS Break",
       "score": 22,
-      "outcomeR": 0.24,
+      "outcomeR": 0.79,
       "entry": 280.75,
-      "exitPrice": 299.9,
+      "exitPrice": 322.85,
       "entryBar": {
         "ts": "2026-12-04T10:10:00+05:30",
         "o": 290,
@@ -884,17 +921,17 @@
         "c": 287.55
       },
       "exitBar": {
-        "ts": "2026-12-04T15:20:00+05:30",
-        "o": 311.85,
-        "h": 312.45,
-        "l": 297.4,
-        "c": 299.9
+        "ts": "2026-12-04T11:40:00+05:30",
+        "o": 332.75,
+        "h": 336.35,
+        "l": 322.8,
+        "c": 322.85
       },
-      "pnl": 1129.27,
-      "pnlPct": 6.8,
-      "sl": 200.75,
-      "tp3": 760.8,
-      "result": "EOD (+0.24R)"
+      "pnl": 2618.03,
+      "pnlPct": 15,
+      "sl": 227.4,
+      "tp3": 520.75,
+      "result": "PROFIT EXIT (+0.79R)"
     },
     {
       "ts": "2026-12-04T10:10:00+05:30",
@@ -902,12 +939,13 @@
       "exitTime": "2026-12-04T11:45:00+05:30",
       "barsHeld": 19,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 38086.5,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "BOS Break",
       "score": 22,
-      "outcomeR": 1.03,
+      "outcomeR": 1.54,
       "entry": 1269.55,
       "exitPrice": 1572.05,
       "entryBar": {
@@ -926,9 +964,9 @@
       },
       "pnl": 8864.5,
       "pnlPct": 23.8,
-      "sl": 974.85,
-      "tp3": 3037.8,
-      "result": "PROFIT EXIT (+1.03R)"
+      "sl": 1520.3,
+      "tp3": 2153.65,
+      "result": "PROFIT EXIT (+1.54R)"
     },
     {
       "ts": "2026-12-04T10:10:00+05:30",
@@ -936,12 +974,13 @@
       "exitTime": "2026-12-04T11:50:00+05:30",
       "barsHeld": 20,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 22000,
       "contract": "SENSEX 83700 CE",
       "setup": "BOS Break",
       "score": 20,
-      "outcomeR": 0.9,
+      "outcomeR": 1.36,
       "entry": 1100,
       "exitPrice": 1200,
       "entryBar": {
@@ -961,8 +1000,8 @@
       "pnl": 1868,
       "pnlPct": 9.1,
       "sl": 1222.45,
-      "tp3": 1763.25,
-      "result": "TRAIL SL (+0.9R)"
+      "tp3": 1431.65,
+      "result": "TRAIL SL (+1.36R)"
     },
     {
       "ts": "2026-12-04T09:25:00+05:30",
@@ -970,6 +1009,7 @@
       "exitTime": "2026-12-04T10:00:00+05:30",
       "barsHeld": 7,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 19825,
       "contract": "NIFTY 25650 CE",
@@ -977,7 +1017,7 @@
       "score": 21,
       "outcomeR": -1,
       "entry": 305,
-      "exitPrice": 262.45,
+      "exitPrice": 276.65,
       "entryBar": {
         "ts": "2026-12-04T09:25:00+05:30",
         "o": 305,
@@ -992,18 +1032,19 @@
         "l": 235,
         "c": 237.9
       },
-      "pnl": -2879.52,
-      "pnlPct": -14,
-      "sl": 262.45,
-      "tp3": 560.35,
+      "pnl": -1958.36,
+      "pnlPct": -9.3,
+      "sl": 276.65,
+      "tp3": 432.7,
       "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-04T09:25:00+05:30",
       "signalTime": "2026-12-04T09:20:00+05:30",
-      "exitTime": "2026-12-04T10:00:00+05:30",
-      "barsHeld": 7,
+      "exitTime": "2026-12-04T09:40:00+05:30",
+      "barsHeld": 3,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 22754,
       "contract": "SENSEX 83500 CE",
@@ -1011,7 +1052,7 @@
       "score": 21,
       "outcomeR": -1,
       "entry": 1137.7,
-      "exitPrice": 1037,
+      "exitPrice": 1070.55,
       "entryBar": {
         "ts": "2026-12-04T09:25:00+05:30",
         "o": 1137.7,
@@ -1020,16 +1061,16 @@
         "c": 1208.55
       },
       "exitBar": {
-        "ts": "2026-12-04T10:00:00+05:30",
-        "o": 1122.1,
-        "h": 1210,
-        "l": 899,
-        "c": 905.85
+        "ts": "2026-12-04T09:40:00+05:30",
+        "o": 1091.5,
+        "h": 1091.5,
+        "l": 1063.45,
+        "c": 1063.45
       },
-      "pnl": -2140.99,
-      "pnlPct": -8.9,
-      "sl": 1037,
-      "tp3": 1742,
+      "pnl": -1471.33,
+      "pnlPct": -5.9,
+      "sl": 1070.55,
+      "tp3": 1439.85,
       "result": "SL (-1R)"
     },
     {
@@ -1038,12 +1079,13 @@
       "exitTime": "2026-12-03T13:00:00+05:30",
       "barsHeld": 17,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 30252,
       "contract": "BANKNIFTY 63400 PE",
       "setup": "Trend Pullback",
       "score": 12,
-      "outcomeR": 0.7,
+      "outcomeR": 1.05,
       "entry": 1008.4,
       "exitPrice": 1108.55,
       "entryBar": {
@@ -1062,9 +1104,9 @@
       },
       "pnl": 2837.48,
       "pnlPct": 9.9,
-      "sl": 865.6,
-      "tp3": 1865.1,
-      "result": "PROFIT EXIT (+0.7R)"
+      "sl": 1103.6,
+      "tp3": 1436.75,
+      "result": "PROFIT EXIT (+1.05R)"
     },
     {
       "ts": "2026-12-03T11:30:00+05:30",
@@ -1072,12 +1114,13 @@
       "exitTime": "2026-12-03T13:05:00+05:30",
       "barsHeld": 19,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 16231,
       "contract": "SENSEX 83500 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 1.26,
+      "outcomeR": 1.89,
       "entry": 811.55,
       "exitPrice": 940.7,
       "entryBar": {
@@ -1097,23 +1140,24 @@
       "pnl": 2472.91,
       "pnlPct": 15.9,
       "sl": 961.6,
-      "tp3": 1425.4,
-      "result": "TRAIL SL (+1.26R)"
+      "tp3": 1118.5,
+      "result": "TRAIL SL (+1.89R)"
     },
     {
       "ts": "2026-12-03T10:50:00+05:30",
       "signalTime": "2026-12-03T10:45:00+05:30",
-      "exitTime": "2026-12-03T15:20:00+05:30",
-      "barsHeld": 54,
+      "exitTime": "2026-12-03T11:30:00+05:30",
+      "barsHeld": 8,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 22022,
       "contract": "NIFTY 25550 CE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 0.67,
+      "outcomeR": 0.74,
       "entry": 338.8,
-      "exitPrice": 373,
+      "exitPrice": 364.1,
       "entryBar": {
         "ts": "2026-12-03T10:50:00+05:30",
         "o": 338.8,
@@ -1122,17 +1166,17 @@
         "c": 335.35
       },
       "exitBar": {
-        "ts": "2026-12-03T15:20:00+05:30",
-        "o": 370.6,
-        "h": 373.6,
-        "l": 368.35,
-        "c": 373
+        "ts": "2026-12-03T11:30:00+05:30",
+        "o": 375.5,
+        "h": 384.95,
+        "l": 363.75,
+        "c": 364.1
       },
-      "pnl": 2090.47,
-      "pnlPct": 10.1,
-      "sl": 287.65,
-      "tp3": 645.75,
-      "result": "EOD (+0.67R)"
+      "pnl": 1513.12,
+      "pnlPct": 7.5,
+      "sl": 343.6,
+      "tp3": 492.3,
+      "result": "PROFIT EXIT (+0.74R)"
     },
     {
       "ts": "2026-12-03T09:50:00+05:30",
@@ -1140,12 +1184,13 @@
       "exitTime": "2026-12-03T13:00:00+05:30",
       "barsHeld": 38,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 15554.5,
       "contract": "NIFTY 25650 PE",
       "setup": "Judas Swing",
       "score": 15,
-      "outcomeR": 0.74,
+      "outcomeR": 1.11,
       "entry": 239.3,
       "exitPrice": 282.1,
       "entryBar": {
@@ -1164,24 +1209,25 @@
       },
       "pnl": 2674.22,
       "pnlPct": 17.9,
-      "sl": 181.6,
-      "tp3": 585.6,
-      "result": "PROFIT EXIT (+0.74R)"
+      "sl": 278,
+      "tp3": 412.45,
+      "result": "PROFIT EXIT (+1.11R)"
     },
     {
       "ts": "2026-12-03T09:40:00+05:30",
       "signalTime": "2026-12-03T09:35:00+05:30",
-      "exitTime": "2026-12-03T11:20:00+05:30",
-      "barsHeld": 20,
+      "exitTime": "2026-12-03T11:00:00+05:30",
+      "barsHeld": 16,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 27000,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "Judas Swing",
       "score": 13,
-      "outcomeR": 0.62,
+      "outcomeR": 1,
       "entry": 900,
-      "exitPrice": 993.7,
+      "exitPrice": 1001.2,
       "entryBar": {
         "ts": "2026-12-03T09:40:00+05:30",
         "o": 900,
@@ -1190,17 +1236,17 @@
         "c": 951.35
       },
       "exitBar": {
-        "ts": "2026-12-03T11:20:00+05:30",
-        "o": 1020.55,
-        "h": 1034.05,
-        "l": 990,
-        "c": 993.7
+        "ts": "2026-12-03T11:00:00+05:30",
+        "o": 1044.6,
+        "h": 1050.2,
+        "l": 980,
+        "c": 1013.2
       },
-      "pnl": 2657.38,
-      "pnlPct": 10.4,
-      "sl": 748.2,
-      "tp3": 1810.65,
-      "result": "PROFIT EXIT (+0.62R)"
+      "pnl": 2881.93,
+      "pnlPct": 11.2,
+      "sl": 1001.2,
+      "tp3": 1355.35,
+      "result": "TRAIL SL (+1R)"
     },
     {
       "ts": "2026-12-02T14:35:00+05:30",
@@ -1208,14 +1254,15 @@
       "exitTime": "2026-12-02T14:35:00+05:30",
       "barsHeld": 1,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 20419,
       "contract": "SENSEX 83600 CE",
       "setup": "Trend Pullback",
       "score": 11,
-      "outcomeR": 6,
+      "outcomeR": 4.5,
       "entry": 1020.95,
-      "exitPrice": 1143.45,
+      "exitPrice": 1112.85,
       "entryBar": {
         "ts": "2026-12-02T14:35:00+05:30",
         "o": 1020.95,
@@ -1230,11 +1277,11 @@
         "l": 1020.95,
         "c": 1183
       },
-      "pnl": 2323.42,
-      "pnlPct": 12,
+      "pnl": 1712.65,
+      "pnlPct": 9,
       "sl": 1000.55,
-      "tp3": 1143.45,
-      "result": "TARGET (+6R)"
+      "tp3": 1112.85,
+      "result": "TARGET (+4.5R)"
     },
     {
       "ts": "2026-12-02T10:20:00+05:30",
@@ -1242,12 +1289,13 @@
       "exitTime": "2026-12-02T10:45:00+05:30",
       "barsHeld": 5,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 21339.5,
       "contract": "NIFTY 25600 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -0.41,
+      "outcomeR": -0.62,
       "entry": 328.3,
       "exitPrice": 305.5,
       "entryBar": {
@@ -1266,24 +1314,25 @@
       },
       "pnl": -1604.39,
       "pnlPct": -6.9,
-      "sl": 273.25,
-      "tp3": 658.7,
-      "result": "SIDEWAYS (-0.41R)"
+      "sl": 291.6,
+      "tp3": 493.5,
+      "result": "SIDEWAYS (-0.62R)"
     },
     {
       "ts": "2026-12-02T10:20:00+05:30",
       "signalTime": "2026-12-02T10:15:00+05:30",
-      "exitTime": "2026-12-02T15:00:00+05:30",
-      "barsHeld": 56,
+      "exitTime": "2026-12-02T13:35:00+05:30",
+      "barsHeld": 39,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 38121,
       "contract": "BANKNIFTY 63400 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": 0.78,
+      "outcomeR": 0.68,
       "entry": 1270.7,
-      "exitPrice": 1375.9,
+      "exitPrice": 1332,
       "entryBar": {
         "ts": "2026-12-02T10:20:00+05:30",
         "o": 1270.7,
@@ -1292,17 +1341,17 @@
         "c": 1279
       },
       "exitBar": {
-        "ts": "2026-12-02T15:00:00+05:30",
-        "o": 1388.5,
-        "h": 1403.45,
-        "l": 1372.6,
-        "c": 1375.9
+        "ts": "2026-12-02T13:35:00+05:30",
+        "o": 1371.25,
+        "h": 1371.95,
+        "l": 1331.65,
+        "c": 1332
       },
-      "pnl": 2957.2,
-      "pnlPct": 8.3,
-      "sl": 1135.6,
-      "tp3": 2081.2,
-      "result": "PROFIT EXIT (+0.78R)"
+      "pnl": 1642.84,
+      "pnlPct": 4.8,
+      "sl": 1283.3,
+      "tp3": 1675.95,
+      "result": "PROFIT EXIT (+0.68R)"
     },
     {
       "ts": "2026-12-02T09:25:00+05:30",
@@ -1310,12 +1359,13 @@
       "exitTime": "2026-12-02T09:50:00+05:30",
       "barsHeld": 5,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 20478.25,
       "contract": "NIFTY 25700 CE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": -0.44,
+      "outcomeR": -0.67,
       "entry": 315.05,
       "exitPrice": 283.45,
       "entryBar": {
@@ -1334,9 +1384,9 @@
       },
       "pnl": -2171.81,
       "pnlPct": -10,
-      "sl": 243.95,
-      "tp3": 741.55,
-      "result": "SIDEWAYS (-0.44R)"
+      "sl": 267.65,
+      "tp3": 528.3,
+      "result": "SIDEWAYS (-0.67R)"
     },
     {
       "ts": "2026-12-02T09:25:00+05:30",
@@ -1344,12 +1394,13 @@
       "exitTime": "2026-12-02T09:50:00+05:30",
       "barsHeld": 5,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 42000,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "SFP Sweep",
       "score": 12,
-      "outcomeR": -0.48,
+      "outcomeR": -0.72,
       "entry": 1400,
       "exitPrice": 1315,
       "entryBar": {
@@ -1368,24 +1419,25 @@
       },
       "pnl": -2752.9,
       "pnlPct": -6.1,
-      "sl": 1222.75,
-      "tp3": 2463.6,
-      "result": "SIDEWAYS (-0.48R)"
+      "sl": 1281.8,
+      "tp3": 1931.8,
+      "result": "SIDEWAYS (-0.72R)"
     },
     {
       "ts": "2026-12-01T11:45:00+05:30",
       "signalTime": "2026-12-01T11:40:00+05:30",
-      "exitTime": "2026-12-01T13:40:00+05:30",
-      "barsHeld": 23,
+      "exitTime": "2026-12-01T11:50:00+05:30",
+      "barsHeld": 1,
       "symbol": "SENSEX",
+      "regime": "TRENDING",
       "lotSize": 20,
       "capitalUsed": 27849,
       "contract": "SENSEX 84000 CE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 4.1,
+      "outcomeR": -1,
       "entry": 1392.45,
-      "exitPrice": 1565.75,
+      "exitPrice": 1364.25,
       "entryBar": {
         "ts": "2026-12-01T11:45:00+05:30",
         "o": 1392.45,
@@ -1394,17 +1446,17 @@
         "c": 1392.45
       },
       "exitBar": {
-        "ts": "2026-12-01T13:40:00+05:30",
-        "o": 1605,
-        "h": 1605,
-        "l": 1442,
-        "c": 1442
+        "ts": "2026-12-01T11:50:00+05:30",
+        "o": 1369.75,
+        "h": 1369.75,
+        "l": 1360.5,
+        "c": 1368.85
       },
-      "pnl": 3307.67,
-      "pnlPct": 12.4,
-      "sl": 1565.75,
-      "tp3": 1646.2,
-      "result": "TRAIL SL (+4.1R)"
+      "pnl": -714.27,
+      "pnlPct": -2,
+      "sl": 1364.25,
+      "tp3": 1519.35,
+      "result": "SL (-1R)"
     },
     {
       "ts": "2026-12-01T10:35:00+05:30",
@@ -1412,12 +1464,13 @@
       "exitTime": "2026-12-01T11:00:00+05:30",
       "barsHeld": 5,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 21264.75,
       "contract": "NIFTY 25950 CE",
       "setup": "SFP Sweep",
       "score": 16,
-      "outcomeR": -0.28,
+      "outcomeR": -0.42,
       "entry": 327.15,
       "exitPrice": 311.7,
       "entryBar": {
@@ -1436,9 +1489,9 @@
       },
       "pnl": -1127.3,
       "pnlPct": -4.7,
-      "sl": 272.1,
-      "tp3": 657.4,
-      "result": "SIDEWAYS (-0.28R)"
+      "sl": 290.45,
+      "tp3": 492.3,
+      "result": "SIDEWAYS (-0.42R)"
     },
     {
       "ts": "2026-12-01T10:35:00+05:30",
@@ -1446,12 +1499,13 @@
       "exitTime": "2026-12-01T10:40:00+05:30",
       "barsHeld": 1,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 32375,
       "contract": "SENSEX 84000 CE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -2.34,
+      "outcomeR": -3.51,
       "entry": 1618.75,
       "exitPrice": 1486.25,
       "entryBar": {
@@ -1470,9 +1524,9 @@
       },
       "pnl": -2814.2,
       "pnlPct": -8.2,
-      "sl": 1562.2,
-      "tp3": 1958.1,
-      "result": "SL (-2.34R)"
+      "sl": 1581.05,
+      "tp3": 1788.45,
+      "result": "SL (-3.51R)"
     },
     {
       "ts": "2026-12-01T09:35:00+05:30",
@@ -1480,12 +1534,13 @@
       "exitTime": "2026-12-01T12:05:00+05:30",
       "barsHeld": 30,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 16068,
       "contract": "NIFTY 25950 PE",
       "setup": "SFP Sweep",
       "score": 18,
-      "outcomeR": 1.33,
+      "outcomeR": 1.99,
       "entry": 247.2,
       "exitPrice": 294.4,
       "entryBar": {
@@ -1505,23 +1560,24 @@
       "pnl": 2957.59,
       "pnlPct": 19.1,
       "sl": 294.4,
-      "tp3": 460.15,
-      "result": "TRAIL SL (+1.33R)"
+      "tp3": 353.7,
+      "result": "TRAIL SL (+1.99R)"
     },
     {
       "ts": "2026-12-01T09:35:00+05:30",
       "signalTime": "2026-12-01T09:30:00+05:30",
-      "exitTime": "2026-12-01T15:20:00+05:30",
-      "barsHeld": 69,
+      "exitTime": "2026-12-01T10:35:00+05:30",
+      "barsHeld": 12,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 22171.5,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "SFP Sweep",
       "score": 16,
-      "outcomeR": -0.07,
+      "outcomeR": 0.71,
       "entry": 739.05,
-      "exitPrice": 730.7,
+      "exitPrice": 798.6,
       "entryBar": {
         "ts": "2026-12-01T09:35:00+05:30",
         "o": 739.05,
@@ -1530,17 +1586,17 @@
         "c": 740.25
       },
       "exitBar": {
-        "ts": "2026-12-01T15:20:00+05:30",
-        "o": 700,
-        "h": 734.65,
-        "l": 697.35,
-        "c": 730.7
+        "ts": "2026-12-01T10:35:00+05:30",
+        "o": 819.9,
+        "h": 842.4,
+        "l": 798,
+        "c": 798.6
       },
-      "pnl": -378.68,
-      "pnlPct": -1.1,
-      "sl": 614,
-      "tp3": 1489.45,
-      "result": "EOD (-0.07R)"
+      "pnl": 1654.24,
+      "pnlPct": 8.1,
+      "sl": 655.65,
+      "tp3": 1114.25,
+      "result": "PROFIT EXIT (+0.71R)"
     },
     {
       "ts": "2026-11-30T10:35:00+05:30",
@@ -1548,12 +1604,13 @@
       "exitTime": "2026-11-30T11:00:00+05:30",
       "barsHeld": 5,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 28779,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "SFP Sweep",
       "score": 15,
-      "outcomeR": -0.01,
+      "outcomeR": -0.02,
       "entry": 959.3,
       "exitPrice": 957.95,
       "entryBar": {
@@ -1572,9 +1629,9 @@
       },
       "pnl": -195.53,
       "pnlPct": -0.1,
-      "sl": 830.25,
-      "tp3": 1733.55,
-      "result": "SIDEWAYS (-0.01R)"
+      "sl": 873.25,
+      "tp3": 1346.45,
+      "result": "SIDEWAYS (-0.02R)"
     },
     {
       "ts": "2026-11-30T10:10:00+05:30",
@@ -1582,12 +1639,13 @@
       "exitTime": "2026-11-30T14:05:00+05:30",
       "barsHeld": 47,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 21606,
       "contract": "NIFTY 25800 CE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": 1.89,
+      "outcomeR": 2.84,
       "entry": 332.4,
       "exitPrice": 426.05,
       "entryBar": {
@@ -1607,8 +1665,8 @@
       "pnl": 5948.65,
       "pnlPct": 28.2,
       "sl": 420.25,
-      "tp3": 629.15,
-      "result": "PROFIT EXIT (+1.89R)"
+      "tp3": 480.8,
+      "result": "PROFIT EXIT (+2.84R)"
     },
     {
       "ts": "2026-11-30T10:10:00+05:30",
@@ -1616,12 +1674,13 @@
       "exitTime": "2026-11-30T10:15:00+05:30",
       "barsHeld": 1,
       "symbol": "SENSEX",
+      "regime": "TRENDING",
       "lotSize": 20,
       "capitalUsed": 26700,
       "contract": "SENSEX 84000 CE",
       "setup": "SFP Sweep",
       "score": 12,
-      "outcomeR": -1.55,
+      "outcomeR": -2.33,
       "entry": 1335,
       "exitPrice": 1236.85,
       "entryBar": {
@@ -1640,24 +1699,25 @@
       },
       "pnl": -2105.87,
       "pnlPct": -7.4,
-      "sl": 1271.7,
-      "tp3": 1714.7,
-      "result": "SL (-1.55R)"
+      "sl": 1292.8,
+      "tp3": 1524.85,
+      "result": "SL (-2.33R)"
     },
     {
       "ts": "2026-11-30T09:45:00+05:30",
       "signalTime": "2026-11-30T09:40:00+05:30",
-      "exitTime": "2026-11-30T10:10:00+05:30",
-      "barsHeld": 5,
+      "exitTime": "2026-11-30T12:50:00+05:30",
+      "barsHeld": 37,
       "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
       "lotSize": 30,
       "capitalUsed": 28500,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": 0.37,
+      "outcomeR": -1,
       "entry": 950,
-      "exitPrice": 1007.35,
+      "exitPrice": 847,
       "entryBar": {
         "ts": "2026-11-30T09:45:00+05:30",
         "o": 950,
@@ -1666,32 +1726,33 @@
         "c": 956.9
       },
       "exitBar": {
-        "ts": "2026-11-30T10:10:00+05:30",
-        "o": 1010.55,
-        "h": 1026,
-        "l": 1004.85,
-        "c": 1007.35
+        "ts": "2026-11-30T12:50:00+05:30",
+        "o": 859.9,
+        "h": 870.75,
+        "l": 841.5,
+        "c": 870.75
       },
-      "pnl": 1563.06,
-      "pnlPct": 6,
-      "sl": 795.45,
-      "tp3": 1877.2,
-      "result": "SIDEWAYS (+0.37R)"
+      "pnl": -3237.82,
+      "pnlPct": -10.8,
+      "sl": 847,
+      "tp3": 1413.6,
+      "result": "SL (-1R)"
     },
     {
       "ts": "2026-11-30T09:25:00+05:30",
       "signalTime": "2026-11-30T09:20:00+05:30",
-      "exitTime": "2026-11-30T10:15:00+05:30",
-      "barsHeld": 10,
+      "exitTime": "2026-11-30T12:00:00+05:30",
+      "barsHeld": 31,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 19656,
       "contract": "NIFTY 25800 PE",
       "setup": "SFP Sweep",
       "score": 13,
-      "outcomeR": -0.09,
+      "outcomeR": -1,
       "entry": 302.4,
-      "exitPrice": 297,
+      "exitPrice": 262.95,
       "entryBar": {
         "ts": "2026-11-30T09:25:00+05:30",
         "o": 302.4,
@@ -1700,17 +1761,17 @@
         "c": 290.95
       },
       "exitBar": {
-        "ts": "2026-11-30T10:15:00+05:30",
-        "o": 313,
-        "h": 313,
-        "l": 297,
-        "c": 297
+        "ts": "2026-11-30T12:00:00+05:30",
+        "o": 270,
+        "h": 270,
+        "l": 254.35,
+        "c": 257.25
       },
-      "pnl": -468.92,
-      "pnlPct": -1.8,
-      "sl": 243.25,
-      "tp3": 657.35,
-      "result": "SIDEWAYS (-0.09R)"
+      "pnl": -2677.75,
+      "pnlPct": -13,
+      "sl": 262.95,
+      "tp3": 479.85,
+      "result": "SL (-1R)"
     },
     {
       "ts": "2026-11-27T10:40:00+05:30",
@@ -1718,12 +1779,13 @@
       "exitTime": "2026-11-27T11:15:00+05:30",
       "barsHeld": 7,
       "symbol": "NIFTY",
+      "regime": "TRENDING",
       "lotSize": 65,
       "capitalUsed": 23003.5,
       "contract": "NIFTY 25800 CE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": -0.48,
+      "outcomeR": -0.71,
       "entry": 353.9,
       "exitPrice": 321.4,
       "entryBar": {
@@ -1742,9 +1804,9 @@
       },
       "pnl": -2240.29,
       "pnlPct": -9.2,
-      "sl": 285.7,
-      "tp3": 763.2,
-      "result": "SIDEWAYS (-0.48R)"
+      "sl": 308.4,
+      "tp3": 558.55,
+      "result": "SIDEWAYS (-0.71R)"
     },
     {
       "ts": "2026-11-27T10:40:00+05:30",
@@ -1752,12 +1814,13 @@
       "exitTime": "2026-11-27T11:10:00+05:30",
       "barsHeld": 6,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 43765.5,
       "contract": "BANKNIFTY 63500 CE",
       "setup": "SFP Sweep",
       "score": 14,
-      "outcomeR": -0.37,
+      "outcomeR": -0.56,
       "entry": 1458.85,
       "exitPrice": 1353.15,
       "entryBar": {
@@ -1776,9 +1839,9 @@
       },
       "pnl": -3379.72,
       "pnlPct": -7.2,
-      "sl": 1174.7,
-      "tp3": 3163.75,
-      "result": "SIDEWAYS (-0.37R)"
+      "sl": 1269.4,
+      "tp3": 2311.3,
+      "result": "SIDEWAYS (-0.56R)"
     },
     {
       "ts": "2026-11-27T09:55:00+05:30",
@@ -1786,12 +1849,13 @@
       "exitTime": "2026-11-27T12:45:00+05:30",
       "barsHeld": 34,
       "symbol": "NIFTY",
+      "regime": "RANGE",
       "lotSize": 65,
       "capitalUsed": 21040.5,
       "contract": "NIFTY 25800 PE",
       "setup": "Judas Swing",
       "score": 12,
-      "outcomeR": 0.68,
+      "outcomeR": 1.03,
       "entry": 323.7,
       "exitPrice": 366.8,
       "entryBar": {
@@ -1810,9 +1874,9 @@
       },
       "pnl": 2671.74,
       "pnlPct": 13.3,
-      "sl": 260.7,
-      "tp3": 701.7,
-      "result": "PROFIT EXIT (+0.68R)"
+      "sl": 329.6,
+      "tp3": 512.7,
+      "result": "PROFIT EXIT (+1.03R)"
     },
     {
       "ts": "2026-11-27T09:25:00+05:30",
@@ -1820,12 +1884,13 @@
       "exitTime": "2026-11-27T09:55:00+05:30",
       "barsHeld": 6,
       "symbol": "BANKNIFTY",
+      "regime": "RANGE",
       "lotSize": 30,
       "capitalUsed": 37683,
       "contract": "BANKNIFTY 63500 PE",
       "setup": "Trend Pullback",
       "score": 13,
-      "outcomeR": -0.35,
+      "outcomeR": -0.52,
       "entry": 1256.1,
       "exitPrice": 1121.75,
       "entryBar": {
@@ -1844,24 +1909,25 @@
       },
       "pnl": -4213.17,
       "pnlPct": -10.7,
-      "sl": 869.55,
-      "tp3": 3575.4,
-      "result": "SIDEWAYS (-0.35R)"
+      "sl": 998.4,
+      "tp3": 2415.75,
+      "result": "SIDEWAYS (-0.52R)"
     },
     {
       "ts": "2026-11-27T09:25:00+05:30",
       "signalTime": "2026-11-27T09:20:00+05:30",
-      "exitTime": "2026-11-27T15:20:00+05:30",
-      "barsHeld": 71,
+      "exitTime": "2026-11-27T10:10:00+05:30",
+      "barsHeld": 9,
       "symbol": "SENSEX",
+      "regime": "RANGE",
       "lotSize": 20,
       "capitalUsed": 21310,
       "contract": "SENSEX 84000 PE",
       "setup": "Trend Pullback",
       "score": 12,
-      "outcomeR": 7.55,
+      "outcomeR": -1.37,
       "entry": 1065.5,
-      "exitPrice": 1400,
+      "exitPrice": 1025,
       "entryBar": {
         "ts": "2026-11-27T09:25:00+05:30",
         "o": 1065.5,
@@ -1870,17 +1936,17 @@
         "c": 1065.5
       },
       "exitBar": {
-        "ts": "2026-11-27T15:20:00+05:30",
-        "o": 1400,
-        "h": 1400,
-        "l": 1400,
-        "c": 1400
+        "ts": "2026-11-27T10:10:00+05:30",
+        "o": 1025,
+        "h": 1025,
+        "l": 1025,
+        "c": 1025
       },
-      "pnl": 6551.38,
-      "pnlPct": 31.4,
-      "sl": 1325.85,
-      "tp3": 1331.45,
-      "result": "TARGET (+7.55R)"
+      "pnl": -933.62,
+      "pnlPct": -3.8,
+      "sl": 1035.95,
+      "tp3": 1198.5,
+      "result": "SL (-1.37R)"
     }
   ],
   "dailyPnl": [
@@ -1890,15 +1956,15 @@
       "trades": 5,
       "wins": 3,
       "losses": 2,
-      "pnl": 6316.24
+      "pnl": 5159.06
     },
     {
       "date": "2026-12-09",
       "day": "Wed",
       "trades": 5,
-      "wins": 2,
-      "losses": 3,
-      "pnl": 1548.98
+      "wins": 3,
+      "losses": 2,
+      "pnl": 2628.81
     },
     {
       "date": "2026-12-08",
@@ -1906,7 +1972,7 @@
       "trades": 5,
       "wins": 3,
       "losses": 2,
-      "pnl": 214.07
+      "pnl": 1505.99
     },
     {
       "date": "2026-12-07",
@@ -1914,7 +1980,7 @@
       "trades": 5,
       "wins": 1,
       "losses": 4,
-      "pnl": -8138.9
+      "pnl": -3137.92
     },
     {
       "date": "2026-12-04",
@@ -1922,7 +1988,7 @@
       "trades": 5,
       "wins": 3,
       "losses": 2,
-      "pnl": 6841.26
+      "pnl": 9920.84
     },
     {
       "date": "2026-12-03",
@@ -1930,7 +1996,7 @@
       "trades": 5,
       "wins": 5,
       "losses": 0,
-      "pnl": 12732.46
+      "pnl": 12379.66
     },
     {
       "date": "2026-12-02",
@@ -1938,7 +2004,7 @@
       "trades": 5,
       "wins": 2,
       "losses": 3,
-      "pnl": -1248.48
+      "pnl": -3173.61
     },
     {
       "date": "2026-12-01",
@@ -1946,23 +2012,23 @@
       "trades": 5,
       "wins": 2,
       "losses": 3,
-      "pnl": 1945.08
+      "pnl": -43.94
     },
     {
       "date": "2026-11-30",
       "day": "Mon",
       "trades": 5,
-      "wins": 2,
-      "losses": 3,
-      "pnl": 4741.39
+      "wins": 1,
+      "losses": 4,
+      "pnl": -2268.32
     },
     {
       "date": "2026-11-27",
       "day": "Fri",
       "trades": 5,
-      "wins": 2,
-      "losses": 3,
-      "pnl": -610.06
+      "wins": 1,
+      "losses": 4,
+      "pnl": -8095.06
     }
   ]
 }
