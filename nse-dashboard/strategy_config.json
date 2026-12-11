@@ -62,7 +62,8 @@
   "maxTradesPerDay": 2,
   "useKillzones": true,
   "useHtfConfluence": true,
-  "strikeMode": "ATM",
+  "strikeMode": "DYNAMIC_ATM_OTM",
+  "minDelta": 0.22,
   "slippagePct": 0.002,
   "brokeragePerTrade": 40,
   "allowedSetups": [

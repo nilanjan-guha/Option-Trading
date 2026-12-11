@@ -22,7 +22,7 @@ export const DEFAULT_STRATEGY_CONFIG = {
   trailStepR: 2.0,
   trailAtrMult: 0.5,
   rrTarget: 3.5,
-  minDelta: 0.40,
+  minDelta: 0.22,
   maxSpreadPct: 0.025,
   pcrBullMin: 1.0,
   pcrBearMax: 0.85,
@@ -47,7 +47,7 @@ export const DEFAULT_STRATEGY_CONFIG = {
   maxTradesPerDay: 5,
   useKillzones: true,
   useHtfConfluence: true,
-  strikeMode: "ATM",
+  strikeMode: "DYNAMIC_ATM_OTM",
   slippagePct: 0.002,
   brokeragePerTrade: 40,
   allowedSetups: ["SFP Sweep", "Trend Pullback", "OTE Retrace", "FVG / IFVG", "BOS Break", "Judas Swing"],
@@ -75,6 +75,7 @@ export function loadStrategyConfig() {
       merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.3)));
       merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 2.0)));
       merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.5)));
+      if (merged.strikeMode === "ITM1") merged.strikeMode = "DYNAMIC_ATM_OTM";
       return merged;
     }
   } catch {
@@ -714,14 +715,133 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
 }
 
 /**
- * Compute per-strike Buyer vs Seller Liquidity Flow & Option S/R across the visible Option Chain.
+ * Dynamically classify index trend direction ("BULLISH" | "BEARISH" | "NEUTRAL")
+ * from live 5m index structure (Spot vs VWAP / EMA20 / PDC) + dynamic constituent thrust.
  */
-export function enrichOptionChainWithFlow(symbol, ocRows = [], optCandlesByKey = {}, cfg = DEFAULT_STRATEGY_CONFIG) {
+export function getMarketTrendBias(candles = [], idxQuote = null, constituentIntel = null) {
+  let candleBias = "NEUTRAL";
+  if (Array.isArray(candles) && candles.length >= 20) {
+    const lastBarMs = new Date(candles[candles.length - 1].ts).getTime();
+    const isForming = !isNaN(lastBarMs) && Date.now() - lastBarMs < 300_000 && candles.length >= 21;
+    const idx = isForming ? candles.length - 2 : candles.length - 1;
+    const curr = candles[idx];
+    const ind = precomputeIndicators(candles);
+    const vwap = ind.vwapArr[idx] || curr.c;
+    const ema20 = ind.ema20[idx] || curr.c;
+    const emaSlope = ema20 - ind.ema20[Math.max(0, idx - 3)];
+    const pdc = ind.pdcArr[idx] || candles[0].o;
+    const dayChg = curr.c - pdc;
+
+    if (curr.c > vwap && curr.c >= ema20 && (emaSlope >= 0 || dayChg >= 0)) candleBias = "BULLISH";
+    else if (curr.c < vwap && curr.c <= ema20 && (emaSlope <= 0 || dayChg <= 0)) candleBias = "BEARISH";
+    else if (curr.c > vwap && dayChg > 0) candleBias = "BULLISH";
+    else if (curr.c < vwap && dayChg < 0) candleBias = "BEARISH";
+  }
+
+  // If constituent heavyweights strongly confirm a breakout/thrust, strengthen or break neutral ties
+  const fmb = constituentIntel?.futureMoveBias || "";
+  const wChg = Number(constituentIntel?.weightedChangePct ?? 0);
+  if (candleBias !== "NEUTRAL") return candleBias;
+  if (fmb === "BULL_BREAKOUT_LOADING" || fmb === "BULLISH_THRUST" || wChg >= 0.15) return "BULLISH";
+  if (fmb === "BEAR_BREAKDOWN_LOADING" || fmb === "BEARISH_PRESSURE" || wChg <= -0.15) return "BEARISH";
+
+  const pct = Number(idxQuote?.pChange ?? 0);
+  if (pct >= 0.05) return "BULLISH";
+  if (pct <= -0.05) return "BEARISH";
+  return "NEUTRAL";
+}
+
+function selectDynamicAtmOtmRow(ocRows, optType, optCandlesByKey, cfg) {
+  const atmRow = ocRows.find((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM") || ocRows[Math.floor(ocRows.length / 2)];
+  const atmStrike = Number(atmRow?.strike || 0);
+  const isCe = optType === "CE";
+
+  // ATM + 3 OTM strikes on the active option side only (never pick deep/wrong ITM side)
+  let pool = ocRows.filter((r) => (isCe ? Number(r.strike) >= atmStrike : Number(r.strike) <= atmStrike));
+  if (!pool.length) pool = ocRows.slice();
+  pool.sort((a, b) => (isCe ? Number(a.strike) - Number(b.strike) : Number(b.strike) - Number(a.strike)));
+  const candidates = pool.slice(0, 4); // [ATM, OTM1, OTM2, OTM3]
+
+  const mode = String(cfg.strikeMode || "DYNAMIC_ATM_OTM").toUpperCase();
+  if (mode === "ATM") return candidates[0];
+  if (mode === "OTM1") return candidates[1] || candidates[0];
+  if (mode === "OTM2") return candidates[2] || candidates[1] || candidates[0];
+  if (mode === "OTM3") return candidates[3] || candidates[2] || candidates[0];
+
+  const minDelta = cfg.minDelta ?? 0.22;
+  const maxSpread = cfg.maxSpreadPct ?? 0.025;
+  let bestRow = candidates[0];
+  let bestRank = -Infinity;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const row = candidates[i];
+    const m = extractOptionContractMetrics(row, optType);
+    if (!m.ltp || Number(m.ltp) <= 0) continue;
+    const candles = optCandlesByKey[`${row.strike}|${optType}`] || [];
+    const st = candles.length >= 8 ? analyzeOptionChartStructure(candles, null, -1, m.ltp, cfg) : null;
+
+    let rank = 0;
+    if (m.optDelta >= minDelta) rank += 25;
+    else rank -= 25;
+    if (m.optDelta >= 0.35) rank += 10;
+    if (m.spreadPct <= maxSpread) rank += 12;
+    else if (m.spreadPct > maxSpread * 1.5) rank -= 30;
+    if (st) {
+      rank += (st.buyerPct - 50) * 0.6;
+      rank += Math.min(st.volRatio, 4) * 8;
+      if (st.aboveVwap) rank += 10;
+      if (st.flippedSupport != null) rank += 16;
+      if (st.entryMode === "IMMEDIATE_SUPPORT" || st.entryMode === "IMMEDIATE_BREAKOUT") rank += 12;
+      if (st.tooExtended) rank -= 25;
+    } else {
+      // Slight preference toward ATM/OTM1 when historical option bars aren't loaded
+      rank += (4 - i) * 3;
+    }
+    if (rank > bestRank) {
+      bestRank = rank;
+      bestRow = row;
+    }
+  }
+  return bestRow;
+}
+
+/**
+ * Compute per-strike Buyer vs Seller Liquidity Flow & Option S/R across the Option Chain.
+ * Only scans ATM + 3 OTM on the active market direction (Left CE on Bullish, Right PE on Bearish).
+ */
+export function enrichOptionChainWithFlow(symbol, ocRows = [], optCandlesByKey = {}, cfg = DEFAULT_STRATEGY_CONFIG, trendBias = "NEUTRAL", atm = null) {
   const radar = [];
+  const atmRow = ocRows.find((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM");
+  const atmStrike = Number(atm || atmRow?.strike || 0);
+  const bias = String(trendBias || "NEUTRAL").toUpperCase();
+
   const enriched = ocRows.map((r) => {
-    const out = { ...r };
+    const stPrice = Number(r.strike);
+    const ceTag = atmStrike ? (stPrice < atmStrike ? "ITM" : stPrice === atmStrike ? "ATM" : "OTM") : (r.ce_tag || r.tag || "ATM");
+    const peTag = atmStrike ? (stPrice > atmStrike ? "ITM" : stPrice === atmStrike ? "ATM" : "OTM") : (r.pe_tag || "ATM");
+    const out = { ...r, ce_tag: ceTag, pe_tag: peTag };
+
     for (const side of ["CE", "PE"]) {
       const prefix = side === "CE" ? "ce" : "pe";
+      const sideTag = side === "CE" ? ceTag : peTag;
+      const inAtmOrOtm = sideTag === "ATM" || sideTag === "OTM";
+      const sideAligned =
+        side === "CE"
+          ? bias === "BULLISH" || bias === "NEUTRAL"
+          : bias === "BEARISH" || bias === "NEUTRAL";
+      const activeScan = inAtmOrOtm && sideAligned;
+
+      out[`${prefix}_active`] = activeScan;
+      if (!activeScan) {
+        out[`${prefix}_buyerPct`] = null;
+        out[`${prefix}_volRatio`] = null;
+        out[`${prefix}_surge`] = false;
+        out[`${prefix}_support`] = null;
+        out[`${prefix}_resistance`] = null;
+        out[`${prefix}_flowTag`] = !inAtmOrOtm ? "ITM (SKIPPED)" : bias === "BULLISH" ? "PAUSED (BULL)" : "PAUSED (BEAR)";
+        continue;
+      }
+
       const ltp = r[`${prefix}_ltp`];
       const candles = optCandlesByKey[`${r.strike}|${side}`] || [];
       const st = candles.length >= 8 ? analyzeOptionChartStructure(candles, null, -1, ltp, cfg) : null;
@@ -754,12 +874,12 @@ export function enrichOptionChainWithFlow(symbol, ocRows = [], optCandlesByKey =
 
       if (ltp != null && Number(ltp) > 0) {
         const deltaAbs = Math.abs(Number(r[`${prefix}_delta`] ?? 0.5));
-        const flowScore = Number((buyerPct * 0.6 + Math.min(volRatio, 4) * 15 + (st?.aboveVwap ? 12 : 0) + (deltaAbs >= 0.4 ? 8 : 0)).toFixed(1));
+        const flowScore = Number((buyerPct * 0.6 + Math.min(volRatio, 4) * 15 + (st?.aboveVwap ? 12 : 0) + (deltaAbs >= 0.25 ? 8 : 0)).toFixed(1));
         radar.push({
           symbol,
           contract: `${symbol} ${r.strike} ${side}`,
           strike: r.strike,
-          tag: r.tag,
+          tag: sideTag,
           option_type: side,
           ltp: Number(ltp),
           vol,
@@ -817,21 +937,32 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const regime = classifyRegime(candles, ind, idx);
   const setups = detectInstitutionalSignals(candles, ind, idx, cfg, htfCandles);
 
-  // Macro Context: India VIX & Heavyweights (SMT)
+  // Dynamic Macro Context: India VIX & Live Index Constituents (Zero hardcoded stock names)
   const vix = macroContext.indiaVix || null;
   const vixChgPct = Number(macroContext.vixChangePct ?? 0);
-  const heavyweights = macroContext.heavyweights || {};
-  const hwKeys = symbol === "BANKNIFTY" ? ["HDFCBANK", "ICICIBANK"] : ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY"];
+  const constIntel = macroContext.constituents?.[symbol] || null;
+  const dynamicList = constIntel?.topHeavyweights?.length
+    ? constIntel.topHeavyweights
+    : Array.isArray(macroContext.heavyweights)
+      ? macroContext.heavyweights
+      : Object.entries(macroContext.heavyweights || {}).map(([sym, q]) => ({ symbol: sym, ...(q || {}) }));
+
   let hwBullCount = 0;
   let hwBearCount = 0;
   const hwBreakdown = [];
-  for (const hk of hwKeys) {
-    const h = heavyweights[hk];
-    if (!h) continue;
+  for (const h of dynamicList.slice(0, 6)) {
+    if (!h?.symbol) continue;
     const pct = Number(h.pChange ?? 0);
     if (pct >= 0.05) hwBullCount += 1;
     else if (pct <= -0.05) hwBearCount += 1;
-    hwBreakdown.push({ symbol: hk, pChange: Number(pct.toFixed(2)), dir: pct >= 0 ? "BULL" : "BEAR" });
+    hwBreakdown.push({
+      symbol: h.symbol,
+      pChange: Number(pct.toFixed(2)),
+      weightPct: h.weightPct ?? null,
+      vwapDiffPct: h.vwapDiffPct ?? null,
+      buyPct: h.buyPct ?? null,
+      dir: pct >= 0 ? "BULL" : "BEAR",
+    });
   }
 
   const stage1Text = `Regime: ${regime} · VIX ${vix ?? "--"} (${vixChgPct >= 0 ? "+" : ""}${vixChgPct.toFixed(2)}%) · FII/DII ${macroContext.fiiDiiBias || "--"}`;
@@ -843,12 +974,22 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   });
   let chosen = validSetups[0] || null;
 
-  // Heavyweight SMT Divergence Filter: reject fake index breakouts when heavyweights disagree
-  if (chosen && hwBreakdown.length >= 2) {
-    if (chosen.dir === "BULLISH" && hwBearCount > hwBullCount && hwBullCount === 0) {
+  // Dynamic Constituent SMT & Future-Move Alignment Filter (prevents fake index breakouts)
+  const wChg = Number(constIntel?.weightedChangePct ?? 0);
+  const fmb = constIntel?.futureMoveBias || "";
+  if (chosen && (hwBreakdown.length >= 2 || constIntel?.totalStocks >= 5)) {
+    const bullBlocked = (wChg <= -0.15 || fmb === "BEAR_DIVERGENCE_TRAP") && hwBearCount > hwBullCount;
+    const bearBlocked = (wChg >= 0.15 || fmb === "BULL_DIVERGENCE_TRAP") && hwBullCount > hwBearCount;
+    if (chosen.dir === "BULLISH" && (bullBlocked || (hwBearCount > hwBullCount && hwBullCount === 0))) {
       chosen = null;
-    } else if (chosen && chosen.dir === "BEARISH" && hwBullCount > hwBearCount && hwBearCount === 0) {
+    } else if (chosen.dir === "BEARISH" && (bearBlocked || (hwBullCount > hwBearCount && hwBearCount === 0))) {
       chosen = null;
+    } else if (chosen) {
+      if (chosen.dir === "BULLISH" && (fmb === "BULL_BREAKOUT_LOADING" || fmb === "BULLISH_THRUST")) {
+        chosen = { ...chosen, score: chosen.score + 1 };
+      } else if (chosen.dir === "BEARISH" && (fmb === "BEAR_BREAKDOWN_LOADING" || fmb === "BEARISH_PRESSURE")) {
+        chosen = { ...chosen, score: chosen.score + 1 };
+      }
     }
   }
 
@@ -858,9 +999,12 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const totalPeChg = ocRows.reduce((s, r) => s + Number(r.pe_chg_oi || 0), 0);
   const pcr = totalCeOi > 0 ? Number((totalPeOi / totalCeOi).toFixed(2)) : null;
 
-  const stage2Text = hwBreakdown.length
-    ? `Heavyweights: ${hwBreakdown.map((h) => `${h.symbol} ${h.pChange >= 0 ? "✓" : "✗"}(${h.pChange}%)`).join(" ")} · PCR ${pcr ?? "--"}`
-    : `PCR ${pcr ?? "--"} · S/R Scan`;
+  const leaderNote = constIntel?.futureMoveSummary
+    ? constIntel.futureMoveSummary
+    : hwBreakdown.length
+      ? `${hwBreakdown.slice(0, 4).map((h) => `${h.symbol} ${h.pChange >= 0 ? "✓" : "✗"}(${h.pChange}%)`).join(" ")}`
+      : "S/R Scan";
+  const stage2Text = `${leaderNote} · PCR ${pcr ?? "--"}`;
 
   if (!chosen || !ocRows.length) {
     return {
@@ -891,19 +1035,14 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
 
   const trend = chosen.dir;
   const optType = trend === "BULLISH" ? "CE" : "PE";
-  const atmIndex = ocRows.findIndex((r) => r.tag === "ATM");
-  let chosenRow = ocRows[atmIndex >= 0 ? atmIndex : 0];
-  if (cfg.strikeMode === "ITM1" && atmIndex > 0 && trend === "BULLISH") {
-    chosenRow = ocRows[atmIndex - 1];
-  } else if (cfg.strikeMode === "ITM1" && atmIndex >= 0 && atmIndex + 1 < ocRows.length && trend === "BEARISH") {
-    chosenRow = ocRows[atmIndex + 1];
-  }
+  const atmIndex = ocRows.findIndex((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM");
+  let chosenRow = selectDynamicAtmOtmRow(ocRows, optType, optCandlesByKey, cfg);
 
   let optMetrics = extractOptionContractMetrics(chosenRow, optType);
-  const minDelta = cfg.minDelta ?? 0.4;
+  const minDelta = cfg.minDelta ?? 0.22;
   const maxSpread = cfg.maxSpreadPct ?? 0.025;
 
-  // Fallback to ATM strike if selected strike has weak Delta or wide illiquid spread
+  // Fallback to ATM strike if chosen OTM strike has weak Delta or wide illiquid spread
   if ((optMetrics.optDelta < minDelta || optMetrics.spreadPct > maxSpread) && atmIndex >= 0 && ocRows[atmIndex]) {
     chosenRow = ocRows[atmIndex];
     optMetrics = extractOptionContractMetrics(chosenRow, optType);

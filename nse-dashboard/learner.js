@@ -116,8 +116,8 @@ async function fetchOptionContractsInRange(instrumentKey, minSpot, maxSpot, step
   const nearest = expiries[0];
   if (!nearest) return [];
 
-  const lowStrike = Math.round(minSpot / step) * step - step;
-  const highStrike = Math.round(maxSpot / step) * step + step;
+  const lowStrike = Math.round(minSpot / step) * step - 3 * step;
+  const highStrike = Math.round(maxSpot / step) * step + 3 * step;
   const midAtm = Math.round(((minSpot + maxSpot) * 0.5) / step) * step;
   const inRange = all.filter(
     (c) =>
@@ -125,11 +125,11 @@ async function fetchOptionContractsInRange(instrumentKey, minSpot, maxSpot, step
       Number(c.strike_price) >= lowStrike &&
       Number(c.strike_price) <= highStrike
   );
-  // Up to 15 strikes across full 30-day range
+  // Up to 21 strikes across full range to cover ATM + 3 OTM on CE & PE
   const strikes = [...new Set(inRange.map((c) => Number(c.strike_price)))].sort(
     (a, b) => Math.abs(a - midAtm) - Math.abs(b - midAtm)
   );
-  const selectedStrikes = new Set(strikes.slice(0, 15));
+  const selectedStrikes = new Set(strikes.slice(0, 21));
   return inRange.filter((c) => selectedStrikes.has(Number(c.strike_price)));
 }
 
@@ -352,19 +352,13 @@ function getLatestOptionMetric(map, idxCandles, i, fallback) {
   return fallback;
 }
 
-function pickStrikeForBar(spot, step, optType, strikeMode, availableList) {
-  if (!availableList.length) return null;
-  const barAtm = Math.round(spot / step) * step;
-  const desired =
-    strikeMode === "ITM1"
-      ? optType === "CE"
-        ? barAtm - step
-        : barAtm + step
-      : barAtm;
-
-  let best = availableList[0];
+function findNearestAvailableStrike(desired, optType, barAtm, availableList) {
+  const isCe = optType === "CE";
+  const sameSide = availableList.filter((st) => (isCe ? st >= barAtm : st <= barAtm));
+  const pool = sameSide.length ? sameSide : availableList;
+  let best = pool[0];
   let bestDist = Math.abs(best - desired);
-  for (const st of availableList) {
+  for (const st of pool) {
     const d = Math.abs(st - desired);
     if (d < bestDist) {
       best = st;
@@ -372,6 +366,58 @@ function pickStrikeForBar(spot, step, optType, strikeMode, availableList) {
     }
   }
   return best;
+}
+
+function pickStrikeForBar(
+  spot,
+  step,
+  optType,
+  strikeMode,
+  availableList,
+  optDataByStrikeType = {},
+  idxCandles = [],
+  barIdx = 0,
+  cfg = DEFAULT_STRATEGY_CONFIG
+) {
+  if (!availableList.length) return null;
+  const barAtm = Math.round(spot / step) * step;
+  const dirSign = optType === "CE" ? 1 : -1;
+  const mode = String(strikeMode || "DYNAMIC_ATM_OTM").toUpperCase();
+
+  if (mode === "ATM") return findNearestAvailableStrike(barAtm, optType, barAtm, availableList);
+  if (mode === "OTM1") return findNearestAvailableStrike(barAtm + dirSign * step, optType, barAtm, availableList);
+  if (mode === "OTM2") return findNearestAvailableStrike(barAtm + dirSign * 2 * step, optType, barAtm, availableList);
+  if (mode === "OTM3") return findNearestAvailableStrike(barAtm + dirSign * 3 * step, optType, barAtm, availableList);
+
+  // DYNAMIC_ATM_OTM: scan ATM + OTM1 + OTM2 + OTM3 and choose strongest clean buyer flow
+  const uniqueTargets = [...new Set([0, 1, 2, 3].map((k) => findNearestAvailableStrike(barAtm + dirSign * k * step, optType, barAtm, availableList)))];
+  let chosen = uniqueTargets[0];
+  let bestRank = -Infinity;
+  const nextTs = idxCandles[barIdx + 1]?.ts;
+
+  for (let idx = 0; idx < uniqueTargets.length; idx++) {
+    const st = uniqueTargets[idx];
+    const bundle = optDataByStrikeType[`${st}|${optType}`];
+    if (!bundle || !nextTs) continue;
+    const execBar = bundle.barMap.get(nextTs);
+    if (!execBar || execBar.o <= 0) continue;
+    const optIdx = lookupOptionBarIdx(bundle, idxCandles, barIdx);
+    const optSt = analyzeOptionChartStructure(bundle.bars || [], bundle.optInd, optIdx, execBar.o, cfg);
+
+    let rank = (4 - idx) * 2; // slight tie-breaker toward ATM/OTM1
+    rank += (optSt.buyerPct - 50) * 0.6;
+    rank += Math.min(optSt.volRatio, 4) * 8;
+    if (optSt.aboveVwap) rank += 10;
+    if (optSt.flippedSupport != null) rank += 16;
+    if (optSt.entryMode === "IMMEDIATE_SUPPORT" || optSt.entryMode === "IMMEDIATE_BREAKOUT") rank += 10;
+    if (optSt.tooExtended) rank -= 25;
+
+    if (rank > bestRank) {
+      bestRank = rank;
+      chosen = st;
+    }
+  }
+  return chosen;
 }
 
 export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
@@ -397,7 +443,17 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
 
       const s = setups[0];
       const optType = s.dir === "BULLISH" ? "CE" : "PE";
-      const strike = pickStrikeForBar(idxCandles[i].c, step, optType, cfg.strikeMode, availableStrikes[optType]);
+      const strike = pickStrikeForBar(
+        idxCandles[i].c,
+        step,
+        optType,
+        cfg.strikeMode,
+        availableStrikes[optType],
+        optDataByStrikeType,
+        idxCandles,
+        i,
+        cfg
+      );
       if (strike == null) continue;
 
       const optBundle = optDataByStrikeType[`${strike}|${optType}`];
@@ -772,7 +828,12 @@ function generateCandidateConfigs(baseCfg, patterns) {
       maxTradesPerDay: Math.round(jitter(baseCfg.maxTradesPerDay ?? 5, 2, 3, 6, 0)),
       useKillzones: Math.random() < 0.2 ? !baseCfg.useKillzones : baseCfg.useKillzones,
       useHtfConfluence: Math.random() < 0.2 ? !baseCfg.useHtfConfluence : baseCfg.useHtfConfluence,
-      strikeMode: Math.random() < 0.25 ? (baseCfg.strikeMode === "ATM" ? "ITM1" : "ATM") : baseCfg.strikeMode,
+      strikeMode:
+        Math.random() < 0.3
+          ? ["DYNAMIC_ATM_OTM", "ATM", "OTM1", "OTM2", "OTM3"][k % 5]
+          : baseCfg.strikeMode === "ITM1"
+            ? "DYNAMIC_ATM_OTM"
+            : baseCfg.strikeMode,
       allowedSetups: usePruned ? winningSetups : allSetups,
     });
   }

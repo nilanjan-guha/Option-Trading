@@ -5,7 +5,16 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { fetchIntradayCandles, analyzeIntradaySignal, enrichOptionChainWithFlow, loadStrategyConfig, precomputeIndicators, roundTick } from "./strategy.js";
+import {
+  fetchIntradayCandles,
+  getMarketTrendBias,
+  analyzeIntradaySignal,
+  enrichOptionChainWithFlow,
+  loadStrategyConfig,
+  precomputeIndicators,
+  roundTick,
+} from "./strategy.js";
+import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
 import { learnerState, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -98,54 +107,89 @@ app.get("/api/config", (_req, res) => {
 
 const MACRO_INSTRUMENTS = {
   VIX: "NSE_INDEX|India VIX",
-  RELIANCE: "NSE_EQ|INE002A01018",
-  HDFCBANK: "NSE_EQ|INE040A01034",
-  ICICIBANK: "NSE_EQ|INE090A01021",
-  INFY: "NSE_EQ|INE009A01021",
 };
 
-let _macroCache = { ts: 0, indices: {}, vix: null, vixChgPct: 0, heavyweights: {} };
+let _macroCache = { ts: 0, indices: {}, vix: null, vixChgPct: 0, heavyweights: [], constituents: {} };
 
 async function fetchUpstoxLiveQuotes(pairs, token, extraKeys = []) {
   if (!token || !pairs.length) return {};
-  const idxKeys = pairs.map((p) => p.instrument_key).filter(Boolean);
-  const allKeys = [...new Set([...idxKeys, ...Object.values(MACRO_INSTRUMENTS), ...extraKeys.filter(Boolean)])].join(",");
-  if (Date.now() - _macroCache.ts < 1200 && Object.keys(_macroCache.indices).length && _macroCache.reqKeys === allKeys) {
+  const extraList = extraKeys.filter(Boolean);
+  const extraSig = extraList.join(",");
+  if (Date.now() - _macroCache.ts < 1200 && Object.keys(_macroCache.indices).length && _macroCache.extraSig === extraSig) {
     return _macroCache.indices;
   }
-  if (!allKeys) return {};
+
+  const constData = await resolveIndexConstituents(pairs).catch(() => ({ bySymbol: {}, allKeys: [] }));
+  const idxKeys = pairs.map((p) => p.instrument_key).filter(Boolean);
+  const allKeyArr = [...new Set([...idxKeys, ...Object.values(MACRO_INSTRUMENTS), ...(constData.allKeys || []), ...extraList])];
+  if (!allKeyArr.length) return {};
+
   try {
-    const url = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(allKeys)}`;
-    const r = await fetch(url, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-    });
-    if (!r.ok) return _macroCache.indices || {};
-    const data = (await r.json())?.data || {};
-    const out = {};
-    const hw = {};
+    const chunks = [];
+    for (let i = 0; i < allKeyArr.length; i += 95) {
+      chunks.push(allKeyArr.slice(i, i + 95));
+    }
+
+    const chunkResults = await Promise.all(
+      chunks.map(async (chunk) => {
+        const url = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(chunk.join(","))}`;
+        const r = await fetch(url, {
+          headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+        });
+        if (!r.ok) return {};
+        return (await r.json())?.data || {};
+      })
+    );
+
+    const out = { ..._macroCache.indices };
     let vix = _macroCache.vix;
     let vixChgPct = _macroCache.vixChgPct;
 
-    for (const val of Object.values(data)) {
-      if (!val?.instrument_token) continue;
-      const last = Number(val.last_price ?? 0);
-      const change = val.net_change != null ? Number(val.net_change) : (last - Number(val.ohlc?.close || last));
-      const prev = last - change;
-      const pChange = prev > 0 ? (change / prev) * 100 : 0;
-      const parsed = { last, change, pChange };
-      out[val.instrument_token] = parsed;
+    for (const data of chunkResults) {
+      for (const val of Object.values(data)) {
+        if (!val?.instrument_token) continue;
+        const last = Number(val.last_price ?? 0);
+        const change = val.net_change != null ? Number(val.net_change) : (last - Number(val.ohlc?.close || last));
+        const prev = last - change;
+        const pChange = prev > 0 ? (change / prev) * 100 : 0;
+        const parsed = {
+          last,
+          change,
+          pChange,
+          open: Number(val.ohlc?.open ?? last),
+          high: Number(val.ohlc?.high ?? last),
+          low: Number(val.ohlc?.low ?? last),
+          avgPrice: Number(val.average_price ?? last),
+          volume: Number(val.volume ?? 0),
+          tbq: Number(val.total_buy_quantity ?? 0),
+          tsq: Number(val.total_sell_quantity ?? 0),
+        };
+        out[val.instrument_token] = parsed;
 
-      if (val.instrument_token === MACRO_INSTRUMENTS.VIX) {
-        vix = last;
-        vixChgPct = Number(pChange.toFixed(2));
-      }
-      for (const [sym, key] of Object.entries(MACRO_INSTRUMENTS)) {
-        if (sym !== "VIX" && val.instrument_token === key) {
-          hw[sym] = parsed;
+        if (val.instrument_token === MACRO_INSTRUMENTS.VIX) {
+          vix = last;
+          vixChgPct = Number(pChange.toFixed(2));
         }
       }
     }
-    _macroCache = { ts: Date.now(), reqKeys: allKeys, indices: out, vix, vixChgPct, heavyweights: hw };
+
+    const constituents = {};
+    for (const p of pairs) {
+      const stockList = constData.bySymbol?.[p.symbol] || [];
+      constituents[p.symbol] = analyzeConstituentsForIndex(p.symbol, stockList, out, out[p.instrument_key]);
+    }
+    const primarySym = pairs[0]?.symbol;
+    const dynamicHeavyweights = constituents[primarySym]?.topHeavyweights || [];
+
+    _macroCache = {
+      ts: Date.now(),
+      extraSig,
+      indices: out,
+      vix,
+      vixChgPct,
+      heavyweights: dynamicHeavyweights,
+      constituents,
+    };
     return out;
   } catch {
     return _macroCache.indices || {};
@@ -168,6 +212,7 @@ function getMacroContext() {
     indiaVix: _macroCache.vix,
     vixChangePct: _macroCache.vixChgPct,
     heavyweights: _macroCache.heavyweights,
+    constituents: _macroCache.constituents,
     fiiDiiBias,
   };
 }
@@ -215,6 +260,8 @@ async function getNearestExpiry(instrumentKey, token) {
 const _ocCache = {};
 const _optCandlesBySymbol = {};
 const _buyerRadarBySymbol = {};
+const _indexCandlesBySymbol = {};
+const _trendBiasBySymbol = {};
 
 function enrichOcDataWithLiveFlow(symbol, ocData, liveQuotes = {}) {
   if (!ocData?.rows?.length) return ocData;
@@ -227,9 +274,10 @@ function enrichOcDataWithLiveFlow(symbol, ocData, liveQuotes = {}) {
       pe_ltp: peQ?.last ?? r.pe_ltp,
     };
   });
-  const flow = enrichOptionChainWithFlow(symbol, rowsWithLtp, _optCandlesBySymbol[symbol] || {}, loadStrategyConfig());
+  const trendBias = ocData.trendBias || _trendBiasBySymbol[symbol] || "NEUTRAL";
+  const flow = enrichOptionChainWithFlow(symbol, rowsWithLtp, _optCandlesBySymbol[symbol] || {}, loadStrategyConfig(), trendBias, ocData.atm);
   _buyerRadarBySymbol[symbol] = flow.radar;
-  return { ...ocData, rows: flow.rows };
+  return { ...ocData, trendBias, rows: flow.rows };
 }
 
 async function fetchOptionChainData(pair, token) {
@@ -242,7 +290,10 @@ async function fetchOptionChainData(pair, token) {
   const idx = uq[pair.instrument_key] || (await fetchYahooIndex(pair.yahoo_symbol || "^NSEI"));
   const spot = idx?.last || 0;
   const atm = spot ? Math.round(spot / step) * step : 0;
-  const strikes = atm ? [atm - step, atm, atm + step, atm + 2 * step, atm + 3 * step] : [];
+  // 7 strikes centered dynamically on live CMP/ATM: 3 below ATM (PE OTM) + ATM + 3 above ATM (CE OTM)
+  const strikes = atm ? [-3, -2, -1, 0, 1, 2, 3].map((k) => atm + k * step) : [];
+  const trendBias = getMarketTrendBias(_indexCandlesBySymbol[symbol] || [], idx, _macroCache.constituents?.[symbol]);
+  _trendBiasBySymbol[symbol] = trendBias;
 
   const instrumentKey = pair.instrument_key;
   let expiry = "--";
@@ -266,7 +317,7 @@ async function fetchOptionChainData(pair, token) {
           }
           const targetStrikes = strikes.length
             ? strikes
-            : [...byStrike.keys()].sort((a, b) => a - b).slice(0, 5);
+            : [...byStrike.keys()].sort((a, b) => a - b).slice(0, 7);
           rows = targetStrikes.map((st) => {
             const item = byStrike.get(st) || {};
             const ceMd = item.call_options?.market_data || {};
@@ -278,6 +329,8 @@ async function fetchOptionChainData(pair, token) {
             return {
               strike: st,
               tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+              ce_tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+              pe_tag: st > atm ? "ITM" : st === atm ? "ATM" : "OTM",
               ce_instrument_key: item.call_options?.instrument_key || null,
               ce_ltp: ceMd.ltp ?? null,
               ce_oi: ceOi,
@@ -318,6 +371,8 @@ async function fetchOptionChainData(pair, token) {
     rows = strikes.map((st) => ({
       strike: st,
       tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+      ce_tag: st < atm ? "ITM" : st === atm ? "ATM" : "OTM",
+      pe_tag: st > atm ? "ITM" : st === atm ? "ATM" : "OTM",
       ce_instrument_key: null,
       ce_ltp: null,
       ce_oi: null,
@@ -342,7 +397,7 @@ async function fetchOptionChainData(pair, token) {
     }));
   }
 
-  const rawData = { success: true, symbol, spot, atm, expiry, rows, note };
+  const rawData = { success: true, symbol, spot, atm, expiry, trendBias, rows, note };
   const data = enrichOcDataWithLiveFlow(symbol, rawData);
   _ocCache[symbol] = { ts: Date.now(), data };
   return data;
@@ -407,9 +462,25 @@ app.get("/api/losers", async (_req, res) => {
 
 app.get("/api/quote", async (req, res) => {
   try {
-    const symbol = (req.query.symbol || "RELIANCE").toUpperCase().trim();
+    const symbol = String(req.query.symbol || "").toUpperCase().trim();
+    if (!symbol) return res.status(400).json({ success: false, error: "symbol query param required" });
     const data = await callNseTool("get_quote", { symbol });
     res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/constituents", async (req, res) => {
+  try {
+    const pairs = getPairs();
+    const token = getUpstoxToken();
+    await fetchUpstoxLiveQuotes(pairs, token);
+    const sym = String(req.query.symbol || "").toUpperCase().trim();
+    if (sym && _macroCache.constituents?.[sym]) {
+      return res.json({ success: true, symbol: sym, data: _macroCache.constituents[sym] });
+    }
+    res.json({ success: true, data: _macroCache.constituents || {} });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -735,23 +806,34 @@ async function fetchLiveCandles(pair, interval = "5") {
           seen.add(c[0]);
           out.push({ ts: c[0], o: Number(c[1]), h: Number(c[2]), l: Number(c[3]), c: Number(c[4]), v: Number(c[5] ?? 0) });
         }
+        if (interval === "5" && out.length >= 20) {
+          _indexCandlesBySymbol[pair.symbol] = out;
+          _trendBiasBySymbol[pair.symbol] = getMarketTrendBias(out);
+        }
         return out;
       }
     } catch {
       // fallback to Yahoo
     }
   }
-  return interval === "5" ? fetchIntradayCandles(pair.yahoo_symbol || "^NSEI") : [];
+  const yf = interval === "5" ? await fetchIntradayCandles(pair.yahoo_symbol || "^NSEI") : [];
+  if (interval === "5" && yf.length >= 20) {
+    _indexCandlesBySymbol[pair.symbol] = yf;
+    _trendBiasBySymbol[pair.symbol] = getMarketTrendBias(yf);
+  }
+  return yf;
 }
 
 const _optLiveCache = {};
-async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null) {
+async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null, trendBias = "NEUTRAL") {
   const token = getUpstoxToken();
   if (!token || !ocRows.length) return {};
-  const atmRow = ocRows.find((r) => r.tag === "ATM") || ocRows[0];
+  const atmRow = ocRows.find((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM") || ocRows[Math.floor(ocRows.length / 2)];
   const atm = atmRow?.strike;
   if (!atm) return {};
-  const cacheKey = `${pair.symbol}|${atm}|${extraStrike || ""}`;
+  const bias = String(trendBias || _trendBiasBySymbol[pair.symbol] || "NEUTRAL").toUpperCase();
+  const step = pair.step || 50;
+  const cacheKey = `${pair.symbol}|${atm}|${bias}|${extraStrike || ""}`;
   if (_optLiveCache[cacheKey] && Date.now() - _optLiveCache[cacheKey].ts < 60_000) {
     return _optLiveCache[cacheKey].data;
   }
@@ -763,17 +845,23 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null)
     const all = (await r.json())?.data || [];
     const expiries = [...new Set(all.map((c) => c.expiry).filter(Boolean))].sort();
     const nearest = expiries[0];
-    const strikeSet = new Set(ocRows.map((r) => Number(r.strike)).filter(Boolean));
-    if (extraStrike) strikeSet.add(Number(extraStrike));
-    const target = all.filter(
-      (c) =>
-        c.expiry === nearest &&
-        (strikeSet.has(Number(c.strike_price)) || Math.abs(Number(c.strike_price) - atm) <= (pair.step || 50))
-    );
+    // Fetch ONLY ATM + 3 OTM option candles on the active market direction (plus any open/pending strike)
+    const target = all.filter((c) => {
+      if (c.expiry !== nearest) return false;
+      const st = Number(c.strike_price);
+      if (extraStrike && st === Number(extraStrike)) return true;
+      if (c.instrument_type === "CE" && (bias === "BULLISH" || bias === "NEUTRAL")) {
+        return st >= atm && st <= atm + 3 * step;
+      }
+      if (c.instrument_type === "PE" && (bias === "BEARISH" || bias === "NEUTRAL")) {
+        return st <= atm && st >= atm - 3 * step;
+      }
+      return false;
+    });
     const toDate = new Date().toISOString().slice(0, 10);
     const fromDate = new Date(Date.now() - 5 * 86400_000).toISOString().slice(0, 10);
     const map = {};
-    const list = target.slice(0, 12);
+    const list = target.slice(0, 10);
     for (let b = 0; b < list.length; b += 4) {
       const batch = list.slice(b, b + 4);
       await Promise.all(
@@ -820,15 +908,19 @@ app.get("/api/signal", async (req, res) => {
       fetchOptionChainData(pair, token),
     ]);
     const rows = ocRes?.rows || [];
+    const macro = getMacroContext();
+    const trendBias = getMarketTrendBias(candles, null, macro.constituents?.[pair.symbol]) || ocRes?.trendBias || "NEUTRAL";
+    _trendBiasBySymbol[pair.symbol] = trendBias;
+    ocRes.trendBias = trendBias;
     const specialStrike = _activeTrades[pair.symbol]?.status === "OPEN"
       ? _activeTrades[pair.symbol].strike
       : _pendingPlans[pair.symbol]?.strike || null;
-    const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike);
+    const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias);
     _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
     const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
-    const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, getMacroContext());
+    const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, macro);
     const activeTrade = updateActiveTrade(pair.symbol, trade, enrichedOc.rows, optCandlesByKey);
-    res.json({ success: true, trade, activeTrade, pendingPlan: _pendingPlans[pair.symbol] || null, timestamp: new Date().toLocaleTimeString("en-IN") });
+    res.json({ success: true, trade, activeTrade, trendBias, pendingPlan: _pendingPlans[pair.symbol] || null, timestamp: new Date().toLocaleTimeString("en-IN") });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -846,15 +938,19 @@ async function runScanner() {
         fetchOptionChainData(pair, token),
       ]);
       const rows = ocRes?.rows || [];
+      const macro = getMacroContext();
+      const trendBias = getMarketTrendBias(candles, null, macro.constituents?.[pair.symbol]) || ocRes?.trendBias || "NEUTRAL";
+      _trendBiasBySymbol[pair.symbol] = trendBias;
+      ocRes.trendBias = trendBias;
       const specialStrike = _activeTrades[pair.symbol]?.status === "OPEN"
         ? _activeTrades[pair.symbol].strike
         : _pendingPlans[pair.symbol]?.strike || null;
-      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike);
+      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias);
       _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
       const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
-      const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, getMacroContext());
+      const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, macro);
       const activeTrade = updateActiveTrade(pair.symbol, trade, enrichedOc.rows, optCandlesByKey);
-      _scannerState.results[pair.symbol] = { ...trade, activeTrade };
+      _scannerState.results[pair.symbol] = { ...trade, trendBias, activeTrade };
     } catch {
       // ignore transient errors
     }
@@ -873,9 +969,15 @@ function buildBestSignalPayload() {
   const maxReached = todayTrades.length >= 5;
   const buyerRadar = getGlobalBuyerRadar();
   const rawMacro = getMacroContext();
-  const hwArr = Object.entries(rawMacro.heavyweights || {}).map(([sym, q]) => ({
-    symbol: sym,
+  const hwSource = Array.isArray(rawMacro.heavyweights)
+    ? rawMacro.heavyweights
+    : Object.entries(rawMacro.heavyweights || {}).map(([sym, q]) => ({ symbol: sym, ...(q || {}) }));
+  const hwArr = hwSource.map((q) => ({
+    symbol: q.symbol,
     pChange: Number((q?.pChange ?? 0).toFixed(2)),
+    weightPct: q.weightPct ?? null,
+    vwapDiffPct: q.vwapDiffPct ?? null,
+    buyPct: q.buyPct ?? null,
     dir: Number(q?.pChange ?? 0) >= 0 ? "BULL" : "BEAR",
   }));
   const macro = { ...rawMacro, heavyweights: hwArr };
@@ -1084,7 +1186,17 @@ app.get("/api/stream", (req, res) => {
         evaluatePendingPlanTick(plan, upstoxQuotes[plan.instrument_key].last, _optCandlesBySymbol[plan.symbol] || {});
       }
 
-      const liveOc = cachedOc ? enrichOcDataWithLiveFlow(streamSymbol, cachedOc, upstoxQuotes) : null;
+      const streamPair = pairs.find((p) => p.symbol === streamSymbol) || pairs[0];
+      const liveBias = getMarketTrendBias(
+        _indexCandlesBySymbol[streamSymbol] || [],
+        upstoxQuotes[streamPair?.instrument_key],
+        _macroCache.constituents?.[streamSymbol]
+      );
+      _trendBiasBySymbol[streamSymbol] = liveBias;
+      const ocWithBias = cachedOc
+        ? { ...cachedOc, spot: upstoxQuotes[streamPair?.instrument_key]?.last ?? cachedOc.spot, trendBias: liveBias }
+        : null;
+      const liveOc = ocWithBias ? enrichOcDataWithLiveFlow(streamSymbol, ocWithBias, upstoxQuotes) : null;
 
       const indices = pairs.map((p) => {
         const uq = upstoxQuotes[p.instrument_key];
@@ -1139,7 +1251,7 @@ app.use(express.static(distDir));
 
 app.listen(PORT, () => {
   console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
-  setTimeout(runScanner, 4000);
+  setTimeout(runScanner, 1200);
   setInterval(runScanner, 60_000);
   startAutonomousLoop(getUpstoxToken);
 });

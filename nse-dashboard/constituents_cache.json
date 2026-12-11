@@ -1,0 +1,761 @@
+{
+  "ts": 1797006324177,
+  "updatedAt": "11/12/2026, 9:55:24 pm",
+  "bySymbol": {
+    "NIFTY": [
+      {
+        "symbol": "ADANIENT",
+        "name": "Adani Enterprises Ltd.",
+        "industry": "Metals & Mining",
+        "isin": "INE423A01024",
+        "instrument_key": "NSE_EQ|INE423A01024"
+      },
+      {
+        "symbol": "ADANIPORTS",
+        "name": "Adani Ports and Special Economic Zone Ltd.",
+        "industry": "Services",
+        "isin": "INE742F01042",
+        "instrument_key": "NSE_EQ|INE742F01042"
+      },
+      {
+        "symbol": "APOLLOHOSP",
+        "name": "Apollo Hospitals Enterprise Ltd.",
+        "industry": "Healthcare",
+        "isin": "INE437A01024",
+        "instrument_key": "NSE_EQ|INE437A01024"
+      },
+      {
+        "symbol": "ASIANPAINT",
+        "name": "Asian Paints Ltd.",
+        "industry": "Consumer Durables",
+        "isin": "INE021A01026",
+        "instrument_key": "NSE_EQ|INE021A01026"
+      },
+      {
+        "symbol": "AXISBANK",
+        "name": "Axis Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE238A01034",
+        "instrument_key": "NSE_EQ|INE238A01034"
+      },
+      {
+        "symbol": "BSE",
+        "name": "BSE Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE118H01025",
+        "instrument_key": "NSE_EQ|INE118H01025"
+      },
+      {
+        "symbol": "BAJAJ-AUTO",
+        "name": "Bajaj Auto Ltd.",
+        "industry": "Automobile and Auto Components",
+        "isin": "INE917I01010",
+        "instrument_key": "NSE_EQ|INE917I01010"
+      },
+      {
+        "symbol": "BAJFINANCE",
+        "name": "Bajaj Finance Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE296A01032",
+        "instrument_key": "NSE_EQ|INE296A01032"
+      },
+      {
+        "symbol": "BAJAJFINSV",
+        "name": "Bajaj Finserv Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE918I01026",
+        "instrument_key": "NSE_EQ|INE918I01026"
+      },
+      {
+        "symbol": "BEL",
+        "name": "Bharat Electronics Ltd.",
+        "industry": "Capital Goods",
+        "isin": "INE263A01024",
+        "instrument_key": "NSE_EQ|INE263A01024"
+      },
+      {
+        "symbol": "BHARTIARTL",
+        "name": "Bharti Airtel Ltd.",
+        "industry": "Telecommunication",
+        "isin": "INE397D01024",
+        "instrument_key": "NSE_EQ|INE397D01024"
+      },
+      {
+        "symbol": "CIPLA",
+        "name": "Cipla Ltd.",
+        "industry": "Healthcare",
+        "isin": "INE059A01026",
+        "instrument_key": "NSE_EQ|INE059A01026"
+      },
+      {
+        "symbol": "COALINDIA",
+        "name": "Coal India Ltd.",
+        "industry": "Oil Gas & Consumable Fuels",
+        "isin": "INE522F01014",
+        "instrument_key": "NSE_EQ|INE522F01014"
+      },
+      {
+        "symbol": "DRREDDY",
+        "name": "Dr. Reddy's Laboratories Ltd.",
+        "industry": "Healthcare",
+        "isin": "INE089A01031",
+        "instrument_key": "NSE_EQ|INE089A01031"
+      },
+      {
+        "symbol": "EICHERMOT",
+        "name": "Eicher Motors Ltd.",
+        "industry": "Automobile and Auto Components",
+        "isin": "INE066A01021",
+        "instrument_key": "NSE_EQ|INE066A01021"
+      },
+      {
+        "symbol": "ETERNAL",
+        "name": "Eternal Ltd.",
+        "industry": "Consumer Services",
+        "isin": "INE758T01015",
+        "instrument_key": "NSE_EQ|INE758T01015"
+      },
+      {
+        "symbol": "GRASIM",
+        "name": "Grasim Industries Ltd.",
+        "industry": "Construction Materials",
+        "isin": "INE047A01021",
+        "instrument_key": "NSE_EQ|INE047A01021"
+      },
+      {
+        "symbol": "HCLTECH",
+        "name": "HCL Technologies Ltd.",
+        "industry": "Information Technology",
+        "isin": "INE860A01027",
+        "instrument_key": "NSE_EQ|INE860A01027"
+      },
+      {
+        "symbol": "HDFCBANK",
+        "name": "HDFC Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE040A01034",
+        "instrument_key": "NSE_EQ|INE040A01034"
+      },
+      {
+        "symbol": "HDFCLIFE",
+        "name": "HDFC Life Insurance Company Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE795G01014",
+        "instrument_key": "NSE_EQ|INE795G01014"
+      },
+      {
+        "symbol": "HINDALCO",
+        "name": "Hindalco Industries Ltd.",
+        "industry": "Metals & Mining",
+        "isin": "INE038A01020",
+        "instrument_key": "NSE_EQ|INE038A01020"
+      },
+      {
+        "symbol": "HINDUNILVR",
+        "name": "Hindustan Unilever Ltd.",
+        "industry": "Fast Moving Consumer Goods",
+        "isin": "INE030A01027",
+        "instrument_key": "NSE_EQ|INE030A01027"
+      },
+      {
+        "symbol": "ICICIBANK",
+        "name": "ICICI Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE090A01021",
+        "instrument_key": "NSE_EQ|INE090A01021"
+      },
+      {
+        "symbol": "ITC",
+        "name": "ITC Ltd.",
+        "industry": "Fast Moving Consumer Goods",
+        "isin": "INE154A01025",
+        "instrument_key": "NSE_EQ|INE154A01025"
+      },
+      {
+        "symbol": "INFY",
+        "name": "Infosys Ltd.",
+        "industry": "Information Technology",
+        "isin": "INE009A01021",
+        "instrument_key": "NSE_EQ|INE009A01021"
+      },
+      {
+        "symbol": "INDIGO",
+        "name": "InterGlobe Aviation Ltd.",
+        "industry": "Services",
+        "isin": "INE646L01027",
+        "instrument_key": "NSE_EQ|INE646L01027"
+      },
+      {
+        "symbol": "JSWSTEEL",
+        "name": "JSW Steel Ltd.",
+        "industry": "Metals & Mining",
+        "isin": "INE019A01038",
+        "instrument_key": "NSE_EQ|INE019A01038"
+      },
+      {
+        "symbol": "JIOFIN",
+        "name": "Jio Financial Services Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE758E01017",
+        "instrument_key": "NSE_EQ|INE758E01017"
+      },
+      {
+        "symbol": "KOTAKBANK",
+        "name": "Kotak Mahindra Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE237A01036",
+        "instrument_key": "NSE_EQ|INE237A01036"
+      },
+      {
+        "symbol": "LT",
+        "name": "Larsen & Toubro Ltd.",
+        "industry": "Construction",
+        "isin": "INE018A01030",
+        "instrument_key": "NSE_EQ|INE018A01030"
+      },
+      {
+        "symbol": "M&M",
+        "name": "Mahindra & Mahindra Ltd.",
+        "industry": "Automobile and Auto Components",
+        "isin": "INE101A01026",
+        "instrument_key": "NSE_EQ|INE101A01026"
+      },
+      {
+        "symbol": "MARUTI",
+        "name": "Maruti Suzuki India Ltd.",
+        "industry": "Automobile and Auto Components",
+        "isin": "INE585B01010",
+        "instrument_key": "NSE_EQ|INE585B01010"
+      },
+      {
+        "symbol": "MAXHEALTH",
+        "name": "Max Healthcare Institute Ltd.",
+        "industry": "Healthcare",
+        "isin": "INE027H01010",
+        "instrument_key": "NSE_EQ|INE027H01010"
+      },
+      {
+        "symbol": "NTPC",
+        "name": "NTPC Ltd.",
+        "industry": "Power",
+        "isin": "INE733E01010",
+        "instrument_key": "NSE_EQ|INE733E01010"
+      },
+      {
+        "symbol": "NESTLEIND",
+        "name": "Nestle India Ltd.",
+        "industry": "Fast Moving Consumer Goods",
+        "isin": "INE239A01024",
+        "instrument_key": "NSE_EQ|INE239A01024"
+      },
+      {
+        "symbol": "ONGC",
+        "name": "Oil & Natural Gas Corporation Ltd.",
+        "industry": "Oil Gas & Consumable Fuels",
+        "isin": "INE213A01029",
+        "instrument_key": "NSE_EQ|INE213A01029"
+      },
+      {
+        "symbol": "POWERGRID",
+        "name": "Power Grid Corporation of India Ltd.",
+        "industry": "Power",
+        "isin": "INE752E01010",
+        "instrument_key": "NSE_EQ|INE752E01010"
+      },
+      {
+        "symbol": "RELIANCE",
+        "name": "Reliance Industries Ltd.",
+        "industry": "Oil Gas & Consumable Fuels",
+        "isin": "INE002A01018",
+        "instrument_key": "NSE_EQ|INE002A01018"
+      },
+      {
+        "symbol": "SBILIFE",
+        "name": "SBI Life Insurance Company Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE123W01016",
+        "instrument_key": "NSE_EQ|INE123W01016"
+      },
+      {
+        "symbol": "SHRIRAMFIN",
+        "name": "Shriram Finance Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE721A01047",
+        "instrument_key": "NSE_EQ|INE721A01047"
+      },
+      {
+        "symbol": "SBIN",
+        "name": "State Bank of India",
+        "industry": "Financial Services",
+        "isin": "INE062A01020",
+        "instrument_key": "NSE_EQ|INE062A01020"
+      },
+      {
+        "symbol": "SUNPHARMA",
+        "name": "Sun Pharmaceutical Industries Ltd.",
+        "industry": "Healthcare",
+        "isin": "INE044A01036",
+        "instrument_key": "NSE_EQ|INE044A01036"
+      },
+      {
+        "symbol": "TCS",
+        "name": "Tata Consultancy Services Ltd.",
+        "industry": "Information Technology",
+        "isin": "INE467B01029",
+        "instrument_key": "NSE_EQ|INE467B01029"
+      },
+      {
+        "symbol": "TATACONSUM",
+        "name": "Tata Consumer Products Ltd.",
+        "industry": "Fast Moving Consumer Goods",
+        "isin": "INE192A01025",
+        "instrument_key": "NSE_EQ|INE192A01025"
+      },
+      {
+        "symbol": "TMPV",
+        "name": "Tata Motors Passenger Vehicles Ltd.",
+        "industry": "Automobile and Auto Components",
+        "isin": "INE155A01022",
+        "instrument_key": "NSE_EQ|INE155A01022"
+      },
+      {
+        "symbol": "TATASTEEL",
+        "name": "Tata Steel Ltd.",
+        "industry": "Metals & Mining",
+        "isin": "INE081A01020",
+        "instrument_key": "NSE_EQ|INE081A01020"
+      },
+      {
+        "symbol": "TECHM",
+        "name": "Tech Mahindra Ltd.",
+        "industry": "Information Technology",
+        "isin": "INE669C01036",
+        "instrument_key": "NSE_EQ|INE669C01036"
+      },
+      {
+        "symbol": "TITAN",
+        "name": "Titan Company Ltd.",
+        "industry": "Consumer Durables",
+        "isin": "INE280A01028",
+        "instrument_key": "NSE_EQ|INE280A01028"
+      },
+      {
+        "symbol": "TRENT",
+        "name": "Trent Ltd.",
+        "industry": "Consumer Services",
+        "isin": "INE849A01020",
+        "instrument_key": "NSE_EQ|INE849A01020"
+      },
+      {
+        "symbol": "ULTRACEMCO",
+        "name": "UltraTech Cement Ltd.",
+        "industry": "Construction Materials",
+        "isin": "INE481G01011",
+        "instrument_key": "NSE_EQ|INE481G01011"
+      }
+    ],
+    "BANKNIFTY": [
+      {
+        "symbol": "AUBANK",
+        "name": "AU Small Finance Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE949L01017",
+        "instrument_key": "NSE_EQ|INE949L01017"
+      },
+      {
+        "symbol": "AXISBANK",
+        "name": "Axis Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE238A01034",
+        "instrument_key": "NSE_EQ|INE238A01034"
+      },
+      {
+        "symbol": "BANKBARODA",
+        "name": "Bank of Baroda",
+        "industry": "Financial Services",
+        "isin": "INE028A01039",
+        "instrument_key": "NSE_EQ|INE028A01039"
+      },
+      {
+        "symbol": "CANBK",
+        "name": "Canara Bank",
+        "industry": "Financial Services",
+        "isin": "INE476A01022",
+        "instrument_key": "NSE_EQ|INE476A01022"
+      },
+      {
+        "symbol": "FEDERALBNK",
+        "name": "Federal Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE171A01029",
+        "instrument_key": "NSE_EQ|INE171A01029"
+      },
+      {
+        "symbol": "HDFCBANK",
+        "name": "HDFC Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE040A01034",
+        "instrument_key": "NSE_EQ|INE040A01034"
+      },
+      {
+        "symbol": "ICICIBANK",
+        "name": "ICICI Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE090A01021",
+        "instrument_key": "NSE_EQ|INE090A01021"
+      },
+      {
+        "symbol": "IDFCFIRSTB",
+        "name": "IDFC First Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE092T01019",
+        "instrument_key": "NSE_EQ|INE092T01019"
+      },
+      {
+        "symbol": "INDUSINDBK",
+        "name": "IndusInd Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE095A01012",
+        "instrument_key": "NSE_EQ|INE095A01012"
+      },
+      {
+        "symbol": "KOTAKBANK",
+        "name": "Kotak Mahindra Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE237A01036",
+        "instrument_key": "NSE_EQ|INE237A01036"
+      },
+      {
+        "symbol": "PNB",
+        "name": "Punjab National Bank",
+        "industry": "Financial Services",
+        "isin": "INE160A01022",
+        "instrument_key": "NSE_EQ|INE160A01022"
+      },
+      {
+        "symbol": "SBIN",
+        "name": "State Bank of India",
+        "industry": "Financial Services",
+        "isin": "INE062A01020",
+        "instrument_key": "NSE_EQ|INE062A01020"
+      },
+      {
+        "symbol": "UNIONBANK",
+        "name": "Union Bank of India",
+        "industry": "Financial Services",
+        "isin": "INE692A01016",
+        "instrument_key": "NSE_EQ|INE692A01016"
+      },
+      {
+        "symbol": "YESBANK",
+        "name": "Yes Bank Ltd.",
+        "industry": "Financial Services",
+        "isin": "INE528G01035",
+        "instrument_key": "NSE_EQ|INE528G01035"
+      }
+    ],
+    "SENSEX": [
+      {
+        "symbol": "ADANIPORTS",
+        "name": "ADANI PORTS AND SPECIAL ECONOM",
+        "scripCode": "532921",
+        "isin": "INE742F01042",
+        "instrument_key": "BSE_EQ|INE742F01042"
+      },
+      {
+        "symbol": "ASIANPAINT",
+        "name": "ASIAN PAINTS LTD.",
+        "scripCode": "500820",
+        "isin": "INE021A01026",
+        "instrument_key": "BSE_EQ|INE021A01026"
+      },
+      {
+        "symbol": "AXISBANK",
+        "name": "AXIS BANK LTD.",
+        "scripCode": "532215",
+        "isin": "INE238A01034",
+        "instrument_key": "BSE_EQ|INE238A01034"
+      },
+      {
+        "symbol": "BAJFINANCE",
+        "name": "BAJAJ FINANCE LIMITED",
+        "scripCode": "500034",
+        "isin": "INE296A01032",
+        "instrument_key": "BSE_EQ|INE296A01032"
+      },
+      {
+        "symbol": "BAJAJFINSV",
+        "name": "BAJAJ FINSERV LTD.",
+        "scripCode": "532978",
+        "isin": "INE918I01026",
+        "instrument_key": "BSE_EQ|INE918I01026"
+      },
+      {
+        "symbol": "BEL",
+        "name": "BHARAT ELECTRONICS LTD.",
+        "scripCode": "500049",
+        "isin": "INE263A01024",
+        "instrument_key": "BSE_EQ|INE263A01024"
+      },
+      {
+        "symbol": "BHARTIARTL",
+        "name": "BHARTI AIRTEL LTD.",
+        "scripCode": "532454",
+        "isin": "INE397D01024",
+        "instrument_key": "BSE_EQ|INE397D01024"
+      },
+      {
+        "symbol": "ETERNAL",
+        "name": "Eternal Limited",
+        "scripCode": "543320",
+        "isin": "INE758T01015",
+        "instrument_key": "BSE_EQ|INE758T01015"
+      },
+      {
+        "symbol": "HCLTECH",
+        "name": "HCL TECHNOLOGIES LTD.",
+        "scripCode": "532281",
+        "isin": "INE860A01027",
+        "instrument_key": "BSE_EQ|INE860A01027"
+      },
+      {
+        "symbol": "HDFCBANK",
+        "name": "HDFC BANK LTD.",
+        "scripCode": "500180",
+        "isin": "INE040A01034",
+        "instrument_key": "BSE_EQ|INE040A01034"
+      },
+      {
+        "symbol": "HINDUNILVR",
+        "name": "HINDUSTAN UNILEVER LTD.",
+        "scripCode": "500696",
+        "isin": "INE030A01027",
+        "instrument_key": "BSE_EQ|INE030A01027"
+      },
+      {
+        "symbol": "ICICIBANK",
+        "name": "ICICI BANK LTD.",
+        "scripCode": "532174",
+        "isin": "INE090A01021",
+        "instrument_key": "BSE_EQ|INE090A01021"
+      },
+      {
+        "symbol": "INDIGO",
+        "name": "InterGlobe Aviation Limited",
+        "scripCode": "539448",
+        "isin": "INE646L01027",
+        "instrument_key": "BSE_EQ|INE646L01027"
+      },
+      {
+        "symbol": "INFY",
+        "name": "INFOSYS LTD.",
+        "scripCode": "500209",
+        "isin": "INE009A01021",
+        "instrument_key": "BSE_EQ|INE009A01021"
+      },
+      {
+        "symbol": "ITC",
+        "name": "ITC LTD.",
+        "scripCode": "500875",
+        "isin": "INE154A01025",
+        "instrument_key": "BSE_EQ|INE154A01025"
+      },
+      {
+        "symbol": "KOTAKBANK",
+        "name": "KOTAK MAHINDRA BANK LTD.",
+        "scripCode": "500247",
+        "isin": "INE237A01036",
+        "instrument_key": "BSE_EQ|INE237A01036"
+      },
+      {
+        "symbol": "LT",
+        "name": "LARSEN & TOUBRO LTD.",
+        "scripCode": "500510",
+        "isin": "INE018A01030",
+        "instrument_key": "BSE_EQ|INE018A01030"
+      },
+      {
+        "symbol": "M&M",
+        "name": "MAHINDRA & MAHINDRA LTD.",
+        "scripCode": "500520",
+        "isin": "INE101A01026",
+        "instrument_key": "BSE_EQ|INE101A01026"
+      },
+      {
+        "symbol": "MARUTI",
+        "name": "MARUTI SUZUKI INDIA LTD.",
+        "scripCode": "532500",
+        "isin": "INE585B01010",
+        "instrument_key": "BSE_EQ|INE585B01010"
+      },
+      {
+        "symbol": "NTPC",
+        "name": "NTPC LTD.",
+        "scripCode": "532555",
+        "isin": "INE733E01010",
+        "instrument_key": "BSE_EQ|INE733E01010"
+      },
+      {
+        "symbol": "POWERGRID",
+        "name": "POWER GRID CORPORATION OF INDI",
+        "scripCode": "532898",
+        "isin": "INE752E01010",
+        "instrument_key": "BSE_EQ|INE752E01010"
+      },
+      {
+        "symbol": "RELIANCE",
+        "name": "RELIANCE INDUSTRIES LTD.",
+        "scripCode": "500325",
+        "isin": "INE002A01018",
+        "instrument_key": "BSE_EQ|INE002A01018"
+      },
+      {
+        "symbol": "SBIN",
+        "name": "STATE BANK OF INDIA",
+        "scripCode": "500112",
+        "isin": "INE062A01020",
+        "instrument_key": "BSE_EQ|INE062A01020"
+      },
+      {
+        "symbol": "SUNPHARMA",
+        "name": "SUN PHARMACEUTICAL INDUSTRIES",
+        "scripCode": "524715",
+        "isin": "INE044A01036",
+        "instrument_key": "BSE_EQ|INE044A01036"
+      },
+      {
+        "symbol": "TCS",
+        "name": "TATA CONSULTANCY SERVICES LTD.",
+        "scripCode": "532540",
+        "isin": "INE467B01029",
+        "instrument_key": "BSE_EQ|INE467B01029"
+      },
+      {
+        "symbol": "TATASTEEL",
+        "name": "TATA STEEL LTD.",
+        "scripCode": "500470",
+        "isin": "INE081A01020",
+        "instrument_key": "BSE_EQ|INE081A01020"
+      },
+      {
+        "symbol": "TECHM",
+        "name": "TECH MAHINDRA LTD.",
+        "scripCode": "532755",
+        "isin": "INE669C01036",
+        "instrument_key": "BSE_EQ|INE669C01036"
+      },
+      {
+        "symbol": "TITAN",
+        "name": "TITAN COMPANY LIMITED",
+        "scripCode": "500114",
+        "isin": "INE280A01028",
+        "instrument_key": "BSE_EQ|INE280A01028"
+      },
+      {
+        "symbol": "TRENT",
+        "name": "TRENT LTD.",
+        "scripCode": "500251",
+        "isin": "INE849A01020",
+        "instrument_key": "BSE_EQ|INE849A01020"
+      },
+      {
+        "symbol": "ULTRACEMCO",
+        "name": "ULTRATECH CEMENT LTD.",
+        "scripCode": "532538",
+        "isin": "INE481G01011",
+        "instrument_key": "BSE_EQ|INE481G01011"
+      }
+    ]
+  },
+  "allKeys": [
+    "NSE_EQ|INE423A01024",
+    "NSE_EQ|INE742F01042",
+    "NSE_EQ|INE437A01024",
+    "NSE_EQ|INE021A01026",
+    "NSE_EQ|INE238A01034",
+    "NSE_EQ|INE118H01025",
+    "NSE_EQ|INE917I01010",
+    "NSE_EQ|INE296A01032",
+    "NSE_EQ|INE918I01026",
+    "NSE_EQ|INE263A01024",
+    "NSE_EQ|INE397D01024",
+    "NSE_EQ|INE059A01026",
+    "NSE_EQ|INE522F01014",
+    "NSE_EQ|INE089A01031",
+    "NSE_EQ|INE066A01021",
+    "NSE_EQ|INE758T01015",
+    "NSE_EQ|INE047A01021",
+    "NSE_EQ|INE860A01027",
+    "NSE_EQ|INE040A01034",
+    "NSE_EQ|INE795G01014",
+    "NSE_EQ|INE038A01020",
+    "NSE_EQ|INE030A01027",
+    "NSE_EQ|INE090A01021",
+    "NSE_EQ|INE154A01025",
+    "NSE_EQ|INE009A01021",
+    "NSE_EQ|INE646L01027",
+    "NSE_EQ|INE019A01038",
+    "NSE_EQ|INE758E01017",
+    "NSE_EQ|INE237A01036",
+    "NSE_EQ|INE018A01030",
+    "NSE_EQ|INE101A01026",
+    "NSE_EQ|INE585B01010",
+    "NSE_EQ|INE027H01010",
+    "NSE_EQ|INE733E01010",
+    "NSE_EQ|INE239A01024",
+    "NSE_EQ|INE213A01029",
+    "NSE_EQ|INE752E01010",
+    "NSE_EQ|INE002A01018",
+    "NSE_EQ|INE123W01016",
+    "NSE_EQ|INE721A01047",
+    "NSE_EQ|INE062A01020",
+    "NSE_EQ|INE044A01036",
+    "NSE_EQ|INE467B01029",
+    "NSE_EQ|INE192A01025",
+    "NSE_EQ|INE155A01022",
+    "NSE_EQ|INE081A01020",
+    "NSE_EQ|INE669C01036",
+    "NSE_EQ|INE280A01028",
+    "NSE_EQ|INE849A01020",
+    "NSE_EQ|INE481G01011",
+    "NSE_EQ|INE949L01017",
+    "NSE_EQ|INE028A01039",
+    "NSE_EQ|INE476A01022",
+    "NSE_EQ|INE171A01029",
+    "NSE_EQ|INE092T01019",
+    "NSE_EQ|INE095A01012",
+    "NSE_EQ|INE160A01022",
+    "NSE_EQ|INE692A01016",
+    "NSE_EQ|INE528G01035",
+    "BSE_EQ|INE742F01042",
+    "BSE_EQ|INE021A01026",
+    "BSE_EQ|INE238A01034",
+    "BSE_EQ|INE296A01032",
+    "BSE_EQ|INE918I01026",
+    "BSE_EQ|INE263A01024",
+    "BSE_EQ|INE397D01024",
+    "BSE_EQ|INE758T01015",
+    "BSE_EQ|INE860A01027",
+    "BSE_EQ|INE040A01034",
+    "BSE_EQ|INE030A01027",
+    "BSE_EQ|INE090A01021",
+    "BSE_EQ|INE646L01027",
+    "BSE_EQ|INE009A01021",
+    "BSE_EQ|INE154A01025",
+    "BSE_EQ|INE237A01036",
+    "BSE_EQ|INE018A01030",
+    "BSE_EQ|INE101A01026",
+    "BSE_EQ|INE585B01010",
+    "BSE_EQ|INE733E01010",
+    "BSE_EQ|INE752E01010",
+    "BSE_EQ|INE002A01018",
+    "BSE_EQ|INE062A01020",
+    "BSE_EQ|INE044A01036",
+    "BSE_EQ|INE467B01029",
+    "BSE_EQ|INE081A01020",
+    "BSE_EQ|INE669C01036",
+    "BSE_EQ|INE280A01028",
+    "BSE_EQ|INE849A01020",
+    "BSE_EQ|INE481G01011"
+  ]
+}

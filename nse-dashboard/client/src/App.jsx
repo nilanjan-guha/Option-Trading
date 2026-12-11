@@ -121,7 +121,7 @@ export default function App() {
   const [fiiDii, setFiiDii] = useState({ rows: [], bias: null, totalNet: 0 });
   const [gainers, setGainers] = useState([]);
   const [losers, setLosers] = useState([]);
-  const [symbol, setSymbol] = useState("RELIANCE");
+  const [symbol, setSymbol] = useState("");
   const [quote, setQuote] = useState(null);
   const [lastSync, setLastSync] = useState("--");
 
@@ -221,7 +221,6 @@ export default function App() {
     fetchLive();
     fetchSlow();
     fetchSignal();
-    fetchQuote("RELIANCE");
     const slowTimer = setInterval(fetchSlow, 10000);
     return () => clearInterval(slowTimer);
   }, []);
@@ -758,21 +757,30 @@ export default function App() {
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span style={{ color: "#8B95A5", marginRight: 2 }}>SMT Heavyweights:</span>
+            <span style={{ color: "#8B95A5", marginRight: 2 }}>{activeSymbol} Top Leaders:</span>
             {(() => {
-              const rawHw = signal?.hwBreakdown?.length ? signal.hwBreakdown : macro?.heavyweights;
+              const activeConst = macro?.constituents?.[activeSymbol]?.topHeavyweights;
+              const rawHw = activeConst?.length
+                ? activeConst
+                : signal?.hwBreakdown?.length
+                  ? signal.hwBreakdown
+                  : macro?.heavyweights;
               const hwList = Array.isArray(rawHw)
                 ? rawHw
                 : rawHw && typeof rawHw === "object"
                   ? Object.entries(rawHw).map(([sym, q]) => ({ symbol: sym, ...(q || {}) }))
                   : [];
-              return hwList.map((hw) => {
+              if (!hwList.length) {
+                return <span style={{ color: "#64748b" }}>Resolving dynamic index constituents...</span>;
+              }
+              return hwList.slice(0, 6).map((hw) => {
                 const pChg = Number(hw.pChange || 0);
                 const up = pChg > 0;
                 const dn = pChg < 0;
                 return (
                   <span
                     key={hw.symbol}
+                    title={hw.weightPct != null ? `Weight: ${hw.weightPct}% · vs VWAP: ${hw.vwapDiffPct ?? 0}% · Buy Bids: ${hw.buyPct ?? 50}%` : ""}
                     style={{
                       padding: "2px 8px",
                       borderRadius: 6,
@@ -783,6 +791,7 @@ export default function App() {
                     }}
                   >
                     {hw.symbol} {up ? "↑" : dn ? "↓" : "→"} {pChg >= 0 ? "+" : ""}{pChg.toFixed(2)}%
+                    {hw.nearHigh ? " 🚀" : hw.nearLow ? " ⚠️" : ""}
                   </span>
                 );
               });
@@ -1051,10 +1060,14 @@ export default function App() {
           <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 14, marginBottom: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
               <div style={{ fontWeight: 800, fontSize: "0.88rem", color: "#00D68F" }}>
-                LIVE OPTION BUYER FLOW RADAR (TOP ACCUMULATING CE / PE PREMIUMS)
+                LIVE OPTION BUYER FLOW RADAR ({ocData.trendBias || "DYNAMIC"} · ATM + 3 OTM ONLY)
               </div>
               <span style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#64748b" }}>
-                Click strike to view Option Chain · Animated Volume Surge
+                {ocData.trendBias === "BULLISH"
+                  ? "Bullish Market · Scanning Left Side (CE ATM+3 OTM)"
+                  : ocData.trendBias === "BEARISH"
+                    ? "Bearish Market · Scanning Right Side (PE ATM+3 OTM)"
+                    : "Scanning Active Trend Side (ATM + 3 OTM · ITM Excluded)"}
               </span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, fontFamily: "monospace" }}>
@@ -1088,11 +1101,40 @@ export default function App() {
           </div>
         )}
 
-        {/* Option Chain (1 ITM · 1 ATM · 3 OTM) */}
+        {/* Option Chain (7 Strikes Centered at ATM · Dynamic CMP & Trend-Side Flow) */}
         <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-            <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>{activeSymbol} Option Chain (1 ITM · 1 ATM · 3 OTM · Live Buyer/Seller Flow)</div>
-            <div style={{ fontSize: "0.78rem", color: "#48DBFB", fontFamily: "monospace" }}>Expiry: {ocData.expiry || "--"}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                {activeSymbol} Option Chain (7 Strikes · ATM + 3 OTM · CMP Driven)
+              </div>
+              <span style={{
+                fontSize: "0.7rem",
+                fontWeight: 800,
+                padding: "3px 9px",
+                borderRadius: 999,
+                fontFamily: "monospace",
+                background: ocData.trendBias === "BULLISH"
+                  ? "rgba(0,214,143,0.16)"
+                  : ocData.trendBias === "BEARISH"
+                    ? "rgba(255,107,107,0.16)"
+                    : "rgba(254,202,87,0.15)",
+                color: ocData.trendBias === "BULLISH"
+                  ? "#00D68F"
+                  : ocData.trendBias === "BEARISH"
+                    ? "#FF6B6B"
+                    : "#FECA57",
+              }}>
+                {ocData.trendBias === "BULLISH"
+                  ? "BULLISH -> SCAN LEFT (CE ATM+3 OTM)"
+                  : ocData.trendBias === "BEARISH"
+                    ? "BEARISH -> SCAN RIGHT (PE ATM+3 OTM)"
+                    : "NEUTRAL -> SCAN ATM+3 OTM (CE/PE)"}
+              </span>
+            </div>
+            <div style={{ fontSize: "0.78rem", color: "#48DBFB", fontFamily: "monospace" }}>
+              Spot: ₹{ocData.spot ? Number(ocData.spot).toFixed(2) : "--"} · Expiry: {ocData.expiry || "--"}
+            </div>
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "center", fontFamily: "monospace", fontSize: "0.86rem" }}>
             <thead>
@@ -1107,50 +1149,194 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {(ocData.rows || []).map((r) => (
-                <tr key={r.strike} style={{ background: r.tag === "ATM" ? "rgba(108,92,231,0.14)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                  <td style={{ padding: 10 }}>
-                    <div>{fmtOI(r.ce_oi)}</div>
-                    <div>{fmtChg(r.ce_chg_oi)}</div>
-                  </td>
-                  <td style={{ padding: 10, minWidth: 165 }}>
-                    <div>{fmtOI(r.ce_vol)} <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>IV:{r.ce_iv != null ? `${Number(r.ce_iv).toFixed(1)}%` : "--"}</span></div>
-                    <OptionFlowBar
-                      buyerPct={r.ce_buyerPct}
-                      volRatio={r.ce_volRatio}
-                      surge={r.ce_surge}
-                      flowTag={r.ce_flowTag}
-                      support={r.ce_support}
-                      resistance={r.ce_resistance}
-                    />
-                  </td>
-                  <td style={{ padding: 10, color: "#00D68F", fontWeight: 700 }}>{r.ce_ltp !== null ? `₹${Number(r.ce_ltp).toFixed(2)}` : "--"}</td>
-                  <td style={{ padding: 10, fontWeight: 900 }}>
-                    <div>{r.strike} <span style={{ fontSize: "0.68rem", padding: "2px 6px", borderRadius: 999, background: "rgba(72,219,251,0.15)", color: "#48DBFB" }}>{r.tag}</span></div>
-                    <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginTop: 2 }}>PCR: {r.pcr != null ? r.pcr.toFixed(2) : "--"}</div>
-                  </td>
-                  <td style={{ padding: 10, color: "#FF6B6B", fontWeight: 700 }}>{r.pe_ltp !== null ? `₹${Number(r.pe_ltp).toFixed(2)}` : "--"}</td>
-                  <td style={{ padding: 10, minWidth: 165 }}>
-                    <div>{fmtOI(r.pe_vol)} <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>IV:{r.pe_iv != null ? `${Number(r.pe_iv).toFixed(1)}%` : "--"}</span></div>
-                    <OptionFlowBar
-                      buyerPct={r.pe_buyerPct}
-                      volRatio={r.pe_volRatio}
-                      surge={r.pe_surge}
-                      flowTag={r.pe_flowTag}
-                      support={r.pe_support}
-                      resistance={r.pe_resistance}
-                    />
-                  </td>
-                  <td style={{ padding: 10 }}>
-                    <div>{fmtOI(r.pe_oi)}</div>
-                    <div>{fmtChg(r.pe_chg_oi)}</div>
-                  </td>
-                </tr>
-              ))}
+              {(ocData.rows || []).map((r) => {
+                const ceTag = r.ce_tag || (ocData.atm ? (r.strike < ocData.atm ? "ITM" : r.strike === ocData.atm ? "ATM" : "OTM") : r.tag);
+                const peTag = r.pe_tag || (ocData.atm ? (r.strike > ocData.atm ? "ITM" : r.strike === ocData.atm ? "ATM" : "OTM") : r.tag);
+                const ceActive = r.ce_active !== undefined ? r.ce_active : ceTag !== "ITM";
+                const peActive = r.pe_active !== undefined ? r.pe_active : peTag !== "ITM";
+                const isAtm = r.tag === "ATM" || ceTag === "ATM" || peTag === "ATM";
+                const ceBg = ceTag === "ITM"
+                  ? "rgba(180,125,45,0.09)"
+                  : ceActive
+                    ? "rgba(0,214,143,0.05)"
+                    : "transparent";
+                const peBg = peTag === "ITM"
+                  ? "rgba(180,125,45,0.09)"
+                  : peActive
+                    ? "rgba(255,107,107,0.05)"
+                    : "transparent";
+
+                return (
+                  <tr key={r.strike} style={{ background: isAtm ? "rgba(108,92,231,0.14)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                    <td style={{ padding: 10, background: ceBg, opacity: ceActive ? 1 : 0.62 }}>
+                      <div>{fmtOI(r.ce_oi)}</div>
+                      <div>{fmtChg(r.ce_chg_oi)}</div>
+                    </td>
+                    <td style={{ padding: 10, minWidth: 165, background: ceBg, opacity: ceActive ? 1 : 0.55 }}>
+                      <div>
+                        {fmtOI(r.ce_vol)}{" "}
+                        <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
+                          IV:{r.ce_iv != null ? `${Number(r.ce_iv).toFixed(1)}%` : "--"}
+                        </span>
+                      </div>
+                      {ceActive ? (
+                        <OptionFlowBar
+                          buyerPct={r.ce_buyerPct}
+                          volRatio={r.ce_volRatio}
+                          surge={r.ce_surge}
+                          flowTag={r.ce_flowTag}
+                          support={r.ce_support}
+                          resistance={r.ce_resistance}
+                        />
+                      ) : (
+                        <div style={{ fontSize: "0.62rem", color: "#64748b", marginTop: 4 }}>
+                          {r.ce_flowTag || (ceTag === "ITM" ? "ITM (SKIPPED)" : "PAUSED")}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: 10, background: ceBg, color: ceActive ? "#00D68F" : "#6ee7b7", opacity: ceActive ? 1 : 0.68, fontWeight: 700 }}>
+                      {r.ce_ltp !== null ? `₹${Number(r.ce_ltp).toFixed(2)}` : "--"}
+                    </td>
+                    <td style={{ padding: 10, fontWeight: 900 }}>
+                      <div>
+                        {r.strike}{" "}
+                        {isAtm ? (
+                          <span style={{ fontSize: "0.68rem", padding: "2px 6px", borderRadius: 999, background: "rgba(72,219,251,0.18)", color: "#48DBFB" }}>
+                            ATM · CMP
+                          </span>
+                        ) : (
+                          <>
+                            <span style={{ fontSize: "0.62rem", padding: "1px 5px", borderRadius: 6, background: ceTag === "OTM" ? "rgba(0,214,143,0.15)" : "rgba(180,125,45,0.2)", color: ceTag === "OTM" ? "#00D68F" : "#f59e0b", marginRight: 3 }}>
+                              C:{ceTag}
+                            </span>
+                            <span style={{ fontSize: "0.62rem", padding: "1px 5px", borderRadius: 6, background: peTag === "OTM" ? "rgba(255,107,107,0.16)" : "rgba(180,125,45,0.2)", color: peTag === "OTM" ? "#FF6B6B" : "#f59e0b" }}>
+                              P:{peTag}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginTop: 2 }}>PCR: {r.pcr != null ? r.pcr.toFixed(2) : "--"}</div>
+                    </td>
+                    <td style={{ padding: 10, background: peBg, color: peActive ? "#FF6B6B" : "#fca5a5", opacity: peActive ? 1 : 0.68, fontWeight: 700 }}>
+                      {r.pe_ltp !== null ? `₹${Number(r.pe_ltp).toFixed(2)}` : "--"}
+                    </td>
+                    <td style={{ padding: 10, minWidth: 165, background: peBg, opacity: peActive ? 1 : 0.55 }}>
+                      <div>
+                        {fmtOI(r.pe_vol)}{" "}
+                        <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
+                          IV:{r.pe_iv != null ? `${Number(r.pe_iv).toFixed(1)}%` : "--"}
+                        </span>
+                      </div>
+                      {peActive ? (
+                        <OptionFlowBar
+                          buyerPct={r.pe_buyerPct}
+                          volRatio={r.pe_volRatio}
+                          surge={r.pe_surge}
+                          flowTag={r.pe_flowTag}
+                          support={r.pe_support}
+                          resistance={r.pe_resistance}
+                        />
+                      ) : (
+                        <div style={{ fontSize: "0.62rem", color: "#64748b", marginTop: 4 }}>
+                          {r.pe_flowTag || (peTag === "ITM" ? "ITM (SKIPPED)" : "PAUSED")}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: 10, background: peBg, opacity: peActive ? 1 : 0.62 }}>
+                      <div>{fmtOI(r.pe_oi)}</div>
+                      <div>{fmtChg(r.pe_chg_oi)}</div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {ocData.note && <div style={{ fontSize: "0.74rem", color: "#FECA57", marginTop: 10, textAlign: "center" }}>{ocData.note}</div>}
         </div>
+
+        {/* Dynamic Index Constituents: Pushers, Pullers & Future Move Predictor */}
+        {(() => {
+          const ci = macro?.constituents?.[activeSymbol];
+          if (!ci || !ci.totalStocks) return null;
+          const fmb = ci.futureMoveBias || "CHOPPY_MIXED";
+          const isBull = fmb.includes("BULL");
+          const isBear = fmb.includes("BEAR");
+          const badgeBg = isBull ? "rgba(0,214,143,0.15)" : isBear ? "rgba(255,107,107,0.15)" : "rgba(254,202,87,0.15)";
+          const badgeColor = isBull ? "#00D68F" : isBear ? "#FF6B6B" : "#FECA57";
+          return (
+            <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ fontWeight: 800, fontSize: "0.92rem", color: "#f1f5f9" }}>
+                    {activeSymbol} Sub-Stocks ({ci.totalStocks} Constituents) · Pushers, Pullers & Future Move
+                  </div>
+                  <span style={{ fontSize: "0.72rem", fontWeight: 800, padding: "3px 9px", borderRadius: 999, fontFamily: "monospace", background: badgeBg, color: badgeColor }}>
+                    {fmb.replace(/_/g, " ")} ({ci.weightedChangePct >= 0 ? "+" : ""}{ci.weightedChangePct}% WTD)
+                  </span>
+                </div>
+                <div style={{ fontSize: "0.76rem", fontFamily: "monospace", color: "#94a3b8" }}>
+                  Breadth: <strong style={{ color: "#00D68F" }}>{ci.advances} Up</strong> / <strong style={{ color: "#FF6B6B" }}>{ci.declines} Down</strong>
+                </div>
+              </div>
+              <div style={{ fontSize: "0.78rem", fontFamily: "monospace", color: badgeColor, marginBottom: 12 }}>
+                {ci.futureMoveSummary}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14, fontFamily: "monospace", fontSize: "0.78rem" }}>
+                <div style={{ background: "rgba(0,214,143,0.04)", border: "1px solid rgba(0,214,143,0.16)", borderRadius: 10, padding: 10 }}>
+                  <div style={{ fontWeight: 800, color: "#00D68F", fontSize: "0.76rem", marginBottom: 6 }}>
+                    PUSHING {activeSymbol} UP (TOP BULLISH DRIVERS)
+                  </div>
+                  {(ci.pushers || []).map((s) => (
+                    <div key={s.symbol} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div>
+                        <strong style={{ color: "#e2e8f0" }}>{s.symbol}</strong>{" "}
+                        <span style={{ color: "#94a3b8" }}>₹{s.last}</span>
+                        {s.nearHigh && (
+                          <span style={{ marginLeft: 6, fontSize: "0.62rem", padding: "1px 5px", borderRadius: 4, background: "rgba(0,214,143,0.2)", color: "#00D68F", fontWeight: 800 }}>
+                            NEAR DAY HIGH
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <span style={{ color: "#00D68F", fontWeight: 800 }}>+{s.pChange}%</span>{" "}
+                        <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
+                          · Buy:{s.buyPct}% · VWAP:{s.vwapDiffPct >= 0 ? "+" : ""}{s.vwapDiffPct}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  {!ci.pushers?.length && <div style={{ color: "#64748b" }}>No bullish constituent leaders right now</div>}
+                </div>
+
+                <div style={{ background: "rgba(255,107,107,0.04)", border: "1px solid rgba(255,107,107,0.16)", borderRadius: 10, padding: 10 }}>
+                  <div style={{ fontWeight: 800, color: "#FF6B6B", fontSize: "0.76rem", marginBottom: 6 }}>
+                    PULLING {activeSymbol} DOWN (TOP BEARISH DRAGS)
+                  </div>
+                  {(ci.pullers || []).map((s) => (
+                    <div key={s.symbol} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "5px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div>
+                        <strong style={{ color: "#e2e8f0" }}>{s.symbol}</strong>{" "}
+                        <span style={{ color: "#94a3b8" }}>₹{s.last}</span>
+                        {s.nearLow && (
+                          <span style={{ marginLeft: 6, fontSize: "0.62rem", padding: "1px 5px", borderRadius: 4, background: "rgba(255,107,107,0.2)", color: "#FF6B6B", fontWeight: 800 }}>
+                            NEAR DAY LOW
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <span style={{ color: "#FF6B6B", fontWeight: 800 }}>{s.pChange}%</span>{" "}
+                        <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
+                          · Buy:{s.buyPct}% · VWAP:{s.vwapDiffPct >= 0 ? "+" : ""}{s.vwapDiffPct}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                  {!ci.pullers?.length && <div style={{ color: "#64748b" }}>No bearish constituent drags right now</div>}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Continuous Scanner & 5D Backtest (1:3 R:R) */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, marginBottom: 20 }}>
