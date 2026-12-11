@@ -1,0 +1,741 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import {
+  computeEmaSeries,
+  DEFAULT_STRATEGY_CONFIG,
+  detectInstitutionalSignals,
+  fetchIntradayCandles,
+  getConfigHash,
+  loadStrategyConfig,
+  precomputeIndicators,
+  saveStrategyConfig,
+} from "./strategy.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const LEARNED_FILE = path.join(__dirname, "learned_patterns.json");
+const DATASET_CACHE_FILE = path.join(__dirname, "dataset_cache.json");
+
+export function loadLearnedPatterns() {
+  try {
+    if (fs.existsSync(LEARNED_FILE)) {
+      return JSON.parse(fs.readFileSync(LEARNED_FILE, "utf8"));
+    }
+  } catch {
+    // ignore
+  }
+  return { updatedAt: null, configHash: null, totals: null, patterns: [], trades: [], dailyPnl: [] };
+}
+
+function saveLearnedPatterns(data) {
+  try {
+    fs.writeFileSync(LEARNED_FILE, JSON.stringify(data, null, 2), "utf8");
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchUpstoxV3Candles(instrumentKey, token, interval = "5", daysBack = 30) {
+  const toDate = new Date().toISOString().slice(0, 10);
+  const fromDate = new Date(Date.now() - daysBack * 86400_000).toISOString().slice(0, 10);
+  const url = `https://api.upstox.com/v3/historical-candle/${encodeURIComponent(instrumentKey)}/minutes/${interval}/${toDate}/${fromDate}`;
+  const r = await fetch(url, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) return [];
+  const json = await r.json();
+  const raw = json?.data?.candles || [];
+  return raw
+    .slice()
+    .reverse()
+    .map((c) => ({
+      ts: c[0],
+      o: Number(c[1]),
+      h: Number(c[2]),
+      l: Number(c[3]),
+      c: Number(c[4]),
+      v: Number(c[5] ?? 0),
+      oi: Number(c[6] ?? 0),
+    }));
+}
+
+async function fetchOptionContractsInRange(instrumentKey, minSpot, maxSpot, step, token) {
+  const url = `https://api.upstox.com/v2/option/contract?instrument_key=${encodeURIComponent(instrumentKey)}`;
+  const r = await fetch(url, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) return [];
+  const json = await r.json();
+  const all = json?.data || [];
+  const expiries = [...new Set(all.map((c) => c.expiry).filter(Boolean))].sort();
+  const nearest = expiries[0];
+  if (!nearest) return [];
+
+  const lowStrike = Math.round(minSpot / step) * step - step;
+  const highStrike = Math.round(maxSpot / step) * step + step;
+  const midAtm = Math.round(((minSpot + maxSpot) * 0.5) / step) * step;
+  const inRange = all.filter(
+    (c) =>
+      c.expiry === nearest &&
+      Number(c.strike_price) >= lowStrike &&
+      Number(c.strike_price) <= highStrike
+  );
+  // Up to 15 strikes across full 30-day range
+  const strikes = [...new Set(inRange.map((c) => Number(c.strike_price)))].sort(
+    (a, b) => Math.abs(a - midAtm) - Math.abs(b - midAtm)
+  );
+  const selectedStrikes = new Set(strikes.slice(0, 15));
+  return inRange.filter((c) => selectedStrikes.has(Number(c.strike_price)));
+}
+
+function buildOptionIndicatorMaps(optCandles) {
+  const barMap = new Map();
+  const atrMap = new Map();
+  const ema20Map = new Map();
+  const vwapMap = new Map();
+  const volEma20Map = new Map();
+  if (!optCandles.length) return { barMap, atrMap, ema20Map, vwapMap, volEma20Map };
+
+  const ind = precomputeIndicators(optCandles);
+  for (let i = 0; i < optCandles.length; i++) {
+    const c = optCandles[i];
+    barMap.set(c.ts, c);
+    atrMap.set(c.ts, ind.atr14[i]);
+    ema20Map.set(c.ts, ind.ema20[i]);
+    vwapMap.set(c.ts, ind.vwapArr[i]);
+    volEma20Map.set(c.ts, ind.volEma20[i]);
+  }
+  return { barMap, atrMap, ema20Map, vwapMap, volEma20Map };
+}
+
+export const learnerState = {
+  isRunning: false,
+  loopActive: false,
+  iteration: 0,
+  targetRoiPct: 100,
+  bestRoiPct: 0,
+  targetAchieved: false,
+  currentAsset: "--",
+  phase: "INITIALIZING",
+  progress: "0 / 0",
+  lastCompleted: "--",
+  configVersion: 1,
+  logs: [],
+};
+
+function addLog(msg) {
+  const ts = new Date().toLocaleTimeString("en-IN");
+  learnerState.logs = [`[${ts}] ${msg}`, ...learnerState.logs].slice(0, 35);
+}
+
+let _datasetCache = null;
+let _datasetCacheTs = 0;
+let _cachedPairsKey = "";
+let _rateLimitUntil = 0;
+
+function saveDatasetToDisk(cached) {
+  try {
+    const serialized = {
+      ts: Date.now(),
+      totalCandles: cached.totalCandles,
+      dataset: cached.dataset.map((item) => ({
+        ...item,
+        ind: undefined,
+        optDataByStrikeType: Object.fromEntries(
+          Object.entries(item.optDataByStrikeType).map(([k, v]) => [
+            k,
+            { lotSize: v.lotSize, bars: [...v.barMap.values()] },
+          ])
+        ),
+      })),
+    };
+    fs.writeFileSync(DATASET_CACHE_FILE, JSON.stringify(serialized), "utf8");
+  } catch {
+    // ignore
+  }
+}
+
+function loadDatasetFromDisk() {
+  try {
+    if (!fs.existsSync(DATASET_CACHE_FILE)) return null;
+    const raw = JSON.parse(fs.readFileSync(DATASET_CACHE_FILE, "utf8"));
+    const dataset = (raw.dataset || []).map((item) => {
+      const optDataByStrikeType = {};
+      for (const [k, v] of Object.entries(item.optDataByStrikeType || {})) {
+        optDataByStrikeType[k] = {
+          ...buildOptionIndicatorMaps(v.bars || []),
+          lotSize: v.lotSize,
+        };
+      }
+      return {
+        ...item,
+        ind: precomputeIndicators(item.idxCandles),
+        optDataByStrikeType,
+      };
+    });
+    return dataset.length ? { dataset, totalCandles: raw.totalCandles } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshMarketDataset(token, pairs, force = false) {
+  const now = Date.now();
+  const pairsKey = JSON.stringify(pairs);
+  if (!force && _datasetCache && _cachedPairsKey === pairsKey && now - _datasetCacheTs < 600_000) {
+    return _datasetCache;
+  }
+  if (now < _rateLimitUntil) {
+    if (!_datasetCache) _datasetCache = loadDatasetFromDisk();
+    return _datasetCache || { dataset: [], totalCandles: 0 };
+  }
+
+  learnerState.phase = "FETCHING UPSTOX V3 CANDLES";
+  const dataset = [];
+  let totalCandles = 0;
+
+  for (let idxPos = 0; idxPos < pairs.length; idxPos++) {
+    const idxInfo = pairs[idxPos];
+    learnerState.currentAsset = `${idxInfo.symbol} (5m + 15m)`;
+    learnerState.progress = `${idxPos + 1} / ${pairs.length}`;
+
+    const idxCandles = await fetchUpstoxV3Candles(idxInfo.instrument_key, token, "5", 30);
+    await new Promise((r) => setTimeout(r, 200));
+    const htfCandles = await fetchUpstoxV3Candles(idxInfo.instrument_key, token, "15", 30);
+    await new Promise((r) => setTimeout(r, 200));
+    totalCandles += idxCandles.length;
+
+    if (idxCandles.length < 40) {
+      addLog(`${idxInfo.symbol}: Upstox rate-limited (429); backing off 60s.`);
+      _rateLimitUntil = Date.now() + 60_000;
+      const disk = loadDatasetFromDisk();
+      if (disk) return disk;
+      // Fallback to Yahoo Finance 5m index candles so UI never sits empty
+      const yfCandles = await fetchIntradayCandles(idxInfo.yahoo_symbol || "^NSEI");
+      if (yfCandles.length >= 40) {
+        addLog(`${idxInfo.symbol}: using Yahoo 5m fallback (${yfCandles.length} candles).`);
+        const ind = precomputeIndicators(yfCandles);
+        dataset.push({
+          ...idxInfo,
+          idxCandles: yfCandles,
+          htfCandles: [],
+          ind,
+          optDataByStrikeType: {},
+          availableStrikes: { CE: [], PE: [] },
+        });
+        totalCandles += yfCandles.length;
+        continue;
+      }
+      break;
+    }
+
+    // Full 30-day min/max spot range (not just last 250 bars)
+    const minSpot = Math.min(...idxCandles.map((c) => c.l));
+    const maxSpot = Math.max(...idxCandles.map((c) => c.h));
+    const contracts = await fetchOptionContractsInRange(
+      idxInfo.instrument_key,
+      minSpot,
+      maxSpot,
+      idxInfo.step,
+      token
+    );
+
+    const optDataByStrikeType = {};
+    const availableStrikes = { CE: new Set(), PE: new Set() };
+
+    for (const c of contracts) {
+      const st = Number(c.strike_price);
+      const k = `${st}|${c.instrument_type}`;
+      learnerState.currentAsset = `${idxInfo.symbol} ${st} ${c.instrument_type}`;
+      const optCandles = await fetchUpstoxV3Candles(c.instrument_key, token, "5", 14);
+      if (optCandles.length > 0) {
+        const maps = buildOptionIndicatorMaps(optCandles);
+        optDataByStrikeType[k] = {
+          ...maps,
+          lotSize: Number(c.lot_size || idxInfo.lotSize || 1),
+        };
+        availableStrikes[c.instrument_type].add(st);
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+
+    const ind = precomputeIndicators(idxCandles);
+    dataset.push({
+      ...idxInfo,
+      idxCandles,
+      htfCandles,
+      ind,
+      optDataByStrikeType,
+      availableStrikes: {
+        CE: [...availableStrikes.CE].sort((a, b) => a - b),
+        PE: [...availableStrikes.PE].sort((a, b) => a - b),
+      },
+    });
+    addLog(`${idxInfo.symbol}: loaded ${idxCandles.length} 5m + ${htfCandles.length} 15m + ${Object.keys(optDataByStrikeType).length} option series.`);
+  }
+
+  if (dataset.length) {
+    _datasetCache = { dataset, totalCandles };
+    _datasetCacheTs = now;
+    _cachedPairsKey = pairsKey;
+    saveDatasetToDisk(_datasetCache);
+    return _datasetCache;
+  }
+
+  if (!_datasetCache) _datasetCache = loadDatasetFromDisk();
+  return _datasetCache || { dataset: [], totalCandles: 0 };
+}
+
+function roundTick(price) {
+  return Number((Math.round(Number(price) * 20) / 20).toFixed(2));
+}
+
+function getLatestOptionMetric(map, idxCandles, i, fallback) {
+  if (map.has(idxCandles[i].ts)) return map.get(idxCandles[i].ts);
+  for (let b = 1; b <= 10 && i - b >= 0; b++) {
+    const val = map.get(idxCandles[i - b].ts);
+    if (val != null) return val;
+  }
+  return fallback;
+}
+
+function pickStrikeForBar(spot, step, optType, strikeMode, availableList) {
+  if (!availableList.length) return null;
+  const barAtm = Math.round(spot / step) * step;
+  const desired =
+    strikeMode === "ITM1"
+      ? optType === "CE"
+        ? barAtm - step
+        : barAtm + step
+      : barAtm;
+
+  let best = availableList[0];
+  let bestDist = Math.abs(best - desired);
+  for (const st of availableList) {
+    const d = Math.abs(st - desired);
+    if (d < bestDist) {
+      best = st;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+export function evaluateStrategyOnDataset(cached, cfg) {
+  const { dataset, totalCandles } = cached;
+  const statsMap = {};
+  const allCandidateTrades = [];
+
+  for (const item of dataset) {
+    const { symbol, step, idxCandles, htfCandles, ind, optDataByStrikeType, availableStrikes, lotSize: defLot } = item;
+    const dailyTradeCount = {};
+
+    for (let i = 30; i < idxCandles.length - 10; i++) {
+      const ts = idxCandles[i].ts;
+      const day = String(ts).slice(0, 10);
+      if ((dailyTradeCount[day] || 0) >= (cfg.maxTradesPerDay || 5)) continue;
+
+      const setups = detectInstitutionalSignals(idxCandles, ind, i, cfg, htfCandles);
+      if (!setups.length) continue;
+
+      const s = setups[0];
+      const optType = s.dir === "BULLISH" ? "CE" : "PE";
+      const strike = pickStrikeForBar(idxCandles[i].c, step, optType, cfg.strikeMode, availableStrikes[optType]);
+      if (strike == null) continue;
+
+      const optBundle = optDataByStrikeType[`${strike}|${optType}`];
+      if (!optBundle) continue;
+
+      const nextTs = idxCandles[i + 1].ts;
+      const optExecBar = optBundle.barMap.get(nextTs);
+      if (!optExecBar || optExecBar.o <= 0) continue;
+
+      const optSignalBar = optBundle.barMap.get(ts);
+      const optVwap = optBundle.vwapMap?.get(ts);
+      const optVolEma = optBundle.volEma20Map?.get(ts);
+      const optVolConfirmed =
+        optSignalBar &&
+        (!optVwap || optSignalBar.c >= optVwap) &&
+        (!optVolEma || optSignalBar.v >= optVolEma * (cfg.volMult || 1.0));
+      const effectiveScore = s.score + (optSignalBar && optSignalBar.c > optSignalBar.o ? 1 : 0) + (optVolConfirmed ? 2 : 0);
+
+      const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optExecBar.o * (cfg.minAtrFallbackPct ?? 0.04));
+
+      // Limit-Retest Entry for BOS Break vs Instant CMP (next bar Open) for S/R Sweeps
+      let entry = roundTick(optExecBar.o);
+      if (s.entryType === "LIMIT_RETEST" && optSignalBar) {
+        const limitPrice = roundTick(Math.max(optSignalBar.l, optSignalBar.c - optAtr * 0.3));
+        if (optExecBar.o <= limitPrice) {
+          entry = roundTick(optExecBar.o);
+        } else if (optExecBar.l <= limitPrice) {
+          entry = limitPrice;
+        }
+      }
+      const risk = Math.max(optAtr * (cfg.slAtrMult || 1.5), entry * (cfg.minRiskFloorPct ?? 0.02));
+      let sl = roundTick(entry - risk);
+      const beTrigger = roundTick(entry + risk * (cfg.beTriggerR || 1.4));
+      const beLockR = cfg.beLockR ?? 0.25;
+      const trailStep = roundTick(entry + risk * (cfg.trailStepR || 2.0));
+      const trailAtrMult = cfg.trailAtrMult ?? 0.5;
+      const tpTarget = roundTick(entry + risk * (cfg.rrTarget || 3.5));
+
+      let outcomeR = 0;
+      let exitPrice = entry;
+      let exitTime = nextTs;
+      let exitIdx = i + 1;
+      let exitBar = optExecBar;
+      let exitReason = "MTM";
+      let trailedLevel = 0;
+      let closed = false;
+      let lastValidBar = optExecBar;
+      let lastValidIdx = i + 1;
+
+      for (let j = i + 1; j < idxCandles.length; j++) {
+        const fwdTs = idxCandles[j].ts;
+        const fwdHhmm = Number(String(fwdTs).slice(11, 16).replace(":", ""));
+        if (String(fwdTs).slice(0, 10) !== day) {
+          const prevDayBar = optBundle.barMap.get(idxCandles[j - 1].ts) || lastValidBar;
+          if (prevDayBar) {
+            exitPrice = roundTick(prevDayBar.c);
+            exitTime = prevDayBar.ts;
+            exitIdx = j - 1;
+            exitBar = prevDayBar;
+            outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+            exitReason = "EOD";
+            closed = true;
+          }
+          break;
+        }
+
+        const fwdBar = optBundle.barMap.get(fwdTs);
+        if (!fwdBar) continue;
+        lastValidBar = fwdBar;
+        lastValidIdx = j;
+
+        const fwdAtr = optBundle.atrMap.get(fwdTs) || optAtr;
+        const fwdEma20 = optBundle.ema20Map.get(fwdTs) || entry;
+
+        if (fwdBar.l <= sl) {
+          const rawFill = fwdBar.o <= sl ? fwdBar.o : Math.max(fwdBar.l, Math.min(fwdBar.h, sl));
+          exitPrice = roundTick(rawFill);
+          exitTime = fwdTs;
+          exitIdx = j;
+          exitBar = fwdBar;
+          outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+          exitReason = trailedLevel > 0 ? "TRAIL_SL" : "SL";
+          closed = true;
+          break;
+        }
+
+        if (fwdBar.h >= tpTarget) {
+          const rawFill = fwdBar.o >= tpTarget ? fwdBar.o : Math.max(fwdBar.l, Math.min(fwdBar.h, tpTarget));
+          exitPrice = roundTick(rawFill);
+          exitTime = fwdTs;
+          exitIdx = j;
+          exitBar = fwdBar;
+          outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+          exitReason = "TARGET";
+          closed = true;
+          break;
+        }
+
+        // Intraday EOD Square-Off at 15:20-15:25 IST after checking intra-bar SL/TP
+        if (fwdHhmm >= 1520) {
+          exitPrice = roundTick(fwdBar.c);
+          exitTime = fwdTs;
+          exitIdx = j;
+          exitBar = fwdBar;
+          outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+          exitReason = "EOD";
+          closed = true;
+          break;
+        }
+
+        if (j >= i + 2 && trailedLevel < 1 && fwdBar.h >= beTrigger) {
+          sl = roundTick(Math.max(sl, entry + risk * beLockR));
+          trailedLevel = 1;
+        }
+        if (j >= i + 3 && trailedLevel < 2 && fwdBar.h >= trailStep) {
+          sl = roundTick(Math.max(sl, entry + risk * 1.0, fwdEma20 - fwdAtr * trailAtrMult));
+          trailedLevel = 2;
+        } else if (trailedLevel >= 2) {
+          sl = roundTick(Math.max(sl, fwdEma20 - fwdAtr * trailAtrMult));
+        }
+      }
+
+      if (!closed) {
+        if (lastValidIdx <= i + 1) continue;
+        exitPrice = roundTick(lastValidBar.c);
+        exitTime = lastValidBar.ts;
+        exitIdx = lastValidIdx;
+        exitBar = lastValidBar;
+        outcomeR = Number(((exitPrice - entry) / risk).toFixed(2));
+        exitReason = "MTM";
+      }
+
+      const lotSize = optBundle.lotSize || defLot || 1;
+      const grossPnl = (exitPrice - entry) * lotSize;
+      const slippageAndFees = (entry + exitPrice) * (cfg.slippagePct ?? 0.002) * lotSize + (cfg.brokeragePerTrade ?? 40);
+      const pnl = Number((grossPnl - slippageAndFees).toFixed(2));
+      const pnlPct = Number((((exitPrice - entry) / entry) * 100).toFixed(1));
+      const capitalUsed = Number((entry * lotSize).toFixed(2));
+      const label =
+        exitReason === "TARGET"
+          ? `TARGET (+${outcomeR}R)`
+          : exitReason === "TRAIL_SL"
+            ? `TRAIL SL (+${outcomeR}R)`
+            : exitReason === "EOD" || exitReason === "MTM"
+              ? `${exitReason} (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
+              : `SL (${outcomeR}R)`;
+
+      allCandidateTrades.push({
+        ts: nextTs,
+        signalTime: ts,
+        exitTime,
+        barsHeld: Math.max(1, exitIdx - (i + 1)),
+        symbol,
+        lotSize,
+        capitalUsed,
+        contract: `${symbol} ${strike} ${optType}`,
+        setup: s.name,
+        score: effectiveScore,
+        outcomeR,
+        entry,
+        exitPrice,
+        entryBar: { ts: optExecBar.ts, o: optExecBar.o, h: optExecBar.h, l: optExecBar.l, c: optExecBar.c },
+        exitBar: { ts: exitBar.ts, o: exitBar.o, h: exitBar.h, l: exitBar.l, c: exitBar.c },
+        pnl,
+        pnlPct,
+        sl,
+        tp3: tpTarget,
+        result: label,
+      });
+
+      dailyTradeCount[day] = (dailyTradeCount[day] || 0) + 1;
+      i += cfg.cooldownBars || 8;
+    }
+  }
+
+  allCandidateTrades.sort((a, b) => (b.score || 0) - (a.score || 0) || String(b.ts).localeCompare(String(a.ts)));
+  const recentTrades = allCandidateTrades;
+
+  for (const t of recentTrades) {
+    const key = `${t.symbol}|${t.setup}`;
+    if (!statsMap[key]) statsMap[key] = { symbol: t.symbol, setup: t.setup, trades: 0, wins: 0, netR: 0 };
+    statsMap[key].trades += 1;
+    if (t.pnl >= 0) statsMap[key].wins += 1;
+    statsMap[key].netR += t.outcomeR;
+  }
+
+  const patterns = Object.values(statsMap)
+    .map((st) => ({
+      ...st,
+      winRate: st.trades > 0 ? Number(((st.wins / st.trades) * 100).toFixed(1)) : 0,
+      netR: Number(st.netR.toFixed(1)),
+    }))
+    .sort((a, b) => b.netR - a.netR || b.winRate - a.winRate);
+
+  recentTrades.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+
+  const dailyMap = {};
+  for (const t of recentTrades) {
+    const day = String(t.ts).slice(0, 10);
+    if (!dailyMap[day]) {
+      const wd = new Date(day).toLocaleDateString("en-IN", { weekday: "short" });
+      dailyMap[day] = { date: day, day: wd, trades: 0, wins: 0, losses: 0, pnl: 0 };
+    }
+    dailyMap[day].trades += 1;
+    if (t.pnl >= 0) dailyMap[day].wins += 1;
+    else dailyMap[day].losses += 1;
+    dailyMap[day].pnl = Number((dailyMap[day].pnl + t.pnl).toFixed(2));
+  }
+
+  const totalTrades = recentTrades.length;
+  const totalWins = recentTrades.filter((t) => t.pnl >= 0).length;
+  const totalLosses = totalTrades - totalWins;
+  const totalProfit = Number(recentTrades.filter((t) => t.pnl >= 0).reduce((s, t) => s + t.pnl, 0).toFixed(2));
+  const totalLoss = Number(recentTrades.filter((t) => t.pnl < 0).reduce((s, t) => s + t.pnl, 0).toFixed(2));
+  const netPnl = Number((totalProfit + totalLoss).toFixed(2));
+  // Realistic concurrent capital across active pairs (sum of max 1-lot capital per active symbol)
+  const capBySym = {};
+  for (const t of recentTrades) {
+    if (!capBySym[t.symbol] || t.capitalUsed > capBySym[t.symbol]) {
+      capBySym[t.symbol] = t.capitalUsed;
+    }
+  }
+  const concurrentCapitalUsed = Object.values(capBySym).reduce((s, v) => s + v, 0);
+  const roiPct = concurrentCapitalUsed > 0 ? Number(((netPnl / concurrentCapitalUsed) * 100).toFixed(1)) : 0;
+
+  return {
+    totals: {
+      totalCandles,
+      totalTrades,
+      totalWins,
+      totalLosses,
+      winRate: totalTrades > 0 ? Number(((totalWins / totalTrades) * 100).toFixed(1)) : 0,
+      totalProfit,
+      totalLoss,
+      netPnl,
+      capitalUsed: Number(concurrentCapitalUsed.toFixed(2)),
+      roiPct,
+    },
+    patterns,
+    trades: recentTrades.slice(0, 100),
+    dailyPnl: Object.values(dailyMap).sort((a, b) => b.date.localeCompare(a.date)),
+  };
+}
+
+// Continuous adaptive perturbation around bestCfg (no fixed discrete arrays)
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function jitter(val, step, min, max, decimals = 2) {
+  const delta = (Math.random() * 2 - 1) * step;
+  return Number(clamp(val + delta, min, max).toFixed(decimals));
+}
+
+function generateCandidateConfigs(baseCfg, patterns) {
+  const candidates = [];
+  const allSetups = DEFAULT_STRATEGY_CONFIG.allowedSetups;
+  const winningSetups = [...new Set(patterns.filter((p) => p.netR > 0 || p.winRate >= 50).map((p) => p.setup))];
+
+  for (let k = 0; k < 24; k++) {
+    const explore = k % 4 === 0;
+    const usePruned = k % 3 === 0 && winningSetups.length >= 2;
+    candidates.push({
+      ...baseCfg,
+      minScore: explore ? Math.round(clamp(5 + Math.random() * 6, 4, 12)) : Math.round(jitter(baseCfg.minScore, 2, 4, 12, 0)),
+      bodyMinRatio: jitter(baseCfg.bodyMinRatio, 0.12, 0.3, 0.7, 2),
+      wickMinRatio: jitter(baseCfg.wickMinRatio, 0.10, 0.15, 0.45, 2),
+      volMult: jitter(baseCfg.volMult, 0.2, 0.9, 1.8, 2),
+      slAtrMult: jitter(baseCfg.slAtrMult ?? 1.5, 0.4, 0.8, 3.0, 2),
+      beTriggerR: jitter(baseCfg.beTriggerR ?? 1.4, 0.35, 1.0, 2.2, 2),
+      beLockR: jitter(baseCfg.beLockR ?? 0.25, 0.15, 0.1, 0.6, 2),
+      trailStepR: jitter(baseCfg.trailStepR ?? 2.0, 0.4, 1.4, 3.0, 2),
+      trailAtrMult: jitter(baseCfg.trailAtrMult ?? 0.5, 0.2, 0.2, 1.2, 2),
+      rrTarget: jitter(baseCfg.rrTarget ?? 3.5, 0.6, 2.5, 6.0, 1),
+      stretchAtrMult: jitter(baseCfg.stretchAtrMult ?? 1.5, 0.3, 1.0, 2.5, 2),
+      cooldownBars: Math.round(jitter(baseCfg.cooldownBars ?? 8, 3, 4, 16, 0)),
+      maxTradesPerDay: Math.round(jitter(baseCfg.maxTradesPerDay ?? 5, 2, 2, 8, 0)),
+      useKillzones: Math.random() < 0.2 ? !baseCfg.useKillzones : baseCfg.useKillzones,
+      useHtfConfluence: Math.random() < 0.2 ? !baseCfg.useHtfConfluence : baseCfg.useHtfConfluence,
+      strikeMode: Math.random() < 0.25 ? (baseCfg.strikeMode === "ATM" ? "ITM1" : "ATM") : baseCfg.strikeMode,
+      allowedSetups: usePruned ? winningSetups : allSetups,
+    });
+  }
+  return candidates;
+}
+
+let _loopActive = false;
+
+export async function runDeepLearningCycle(getTokenFn) {
+  if (learnerState.isRunning) return;
+  const token = getTokenFn();
+  if (!token) {
+    addLog("Skipped: UPSTOX_ACCESS_TOKEN missing.");
+    return;
+  }
+
+  learnerState.isRunning = true;
+  learnerState.iteration += 1;
+
+  try {
+    let bestCfg = loadStrategyConfig();
+    const pairs = bestCfg.pairs || DEFAULT_STRATEGY_CONFIG.pairs;
+    const cfgHash = getConfigHash(bestCfg);
+    const prevLearned = loadLearnedPatterns();
+    const configOrPairsChanged = prevLearned.configHash !== cfgHash;
+
+    if (configOrPairsChanged) {
+      addLog("Config or pairs changed — forcing fresh recalculation of learned_patterns.json...");
+    }
+
+    const forceFetch = learnerState.iteration % 10 === 1 || configOrPairsChanged;
+    const cached = await refreshMarketDataset(token, pairs, forceFetch);
+
+    if (!cached.dataset.length) {
+      addLog("No Upstox V3 candles loaded; waiting for next cycle.");
+      learnerState.isRunning = false;
+      return;
+    }
+
+    learnerState.phase = "SELF-OPTIMIZING STRATEGY";
+    let bestEval = evaluateStrategyOnDataset(cached, bestCfg);
+
+    const candidates = generateCandidateConfigs(bestCfg, bestEval.patterns);
+    let improved = false;
+
+    const activeDays = Math.max(1, bestEval.dailyPnl?.length || 1);
+    const minReqTrades = activeDays * 2;
+    for (const cand of candidates) {
+      const res = evaluateStrategyOnDataset(cached, cand);
+      if (res.totals.totalTrades < minReqTrades) continue;
+
+      const betterRoi = res.totals.roiPct > bestEval.totals.roiPct;
+      const sameRoiBetterWin =
+        res.totals.roiPct === bestEval.totals.roiPct && res.totals.winRate > bestEval.totals.winRate;
+
+      if (betterRoi || sameRoiBetterWin) {
+        bestEval = res;
+        bestCfg = {
+          ...cand,
+          version: (bestCfg.version || 1) + 1,
+          updatedAt: new Date().toLocaleString("en-IN"),
+        };
+        improved = true;
+      }
+    }
+
+    if (improved) {
+      saveStrategyConfig(bestCfg);
+      addLog(
+        `AUTO-MODIFIED strategy_config.json v${bestCfg.version}: ROI ${bestEval.totals.roiPct >= 0 ? "+" : ""}${bestEval.totals.roiPct}% | Win ${bestEval.totals.winRate}% | score≥${bestCfg.minScore}, SL=${bestCfg.slAtrMult}xATR, BE@${bestCfg.beTriggerR}R, ${bestCfg.strikeMode}`
+      );
+    } else {
+      addLog(
+        `Cycle #${learnerState.iteration}: Best ROI ${bestEval.totals.roiPct >= 0 ? "+" : ""}${bestEval.totals.roiPct}% (Win ${bestEval.totals.winRate}%, ${bestEval.totals.totalTrades} trades)`
+      );
+    }
+
+    learnerState.configVersion = bestCfg.version || 1;
+    learnerState.bestRoiPct = bestEval.totals.roiPct;
+    learnerState.targetAchieved = bestEval.totals.roiPct >= learnerState.targetRoiPct;
+    learnerState.phase = learnerState.targetAchieved
+      ? "100%+ ROI ACHIEVED · CONTINUOUS LOOP"
+      : `OPTIMIZING TO 100% ROI (NOW ${bestEval.totals.roiPct}%)`;
+    learnerState.currentAsset = "IDLE";
+    learnerState.lastCompleted = new Date().toLocaleTimeString("en-IN");
+
+    saveLearnedPatterns({
+      updatedAt: new Date().toLocaleString("en-IN"),
+      configHash: getConfigHash(bestCfg),
+      strategyVersion: bestCfg.version || 1,
+      activeConfig: bestCfg,
+      ...bestEval,
+    });
+  } catch (e) {
+    addLog(`Optimizer error: ${e.message}`);
+  } finally {
+    learnerState.isRunning = false;
+  }
+}
+
+export function startAutonomousLoop(getTokenFn) {
+  if (_loopActive) return;
+  _loopActive = true;
+  learnerState.loopActive = true;
+
+  const tick = async () => {
+    while (_loopActive) {
+      await runDeepLearningCycle(getTokenFn);
+      const rateWait = _rateLimitUntil > Date.now() ? _rateLimitUntil - Date.now() + 1000 : 0;
+      const delayMs = Math.max(rateWait, learnerState.targetAchieved ? 20_000 : 2_000);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  };
+
+  setTimeout(() => {
+    tick().catch((err) => addLog(`Loop fatal error: ${err.message}`));
+  }, 1500);
+}

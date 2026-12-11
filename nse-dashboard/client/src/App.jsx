@@ -1,0 +1,653 @@
+import { useEffect, useState } from "react";
+
+const API = "http://localhost:5002";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState("live");
+  const [indices, setIndices] = useState([]);
+  const [activeSymbol, setActiveSymbol] = useState("NIFTY");
+  const [ocData, setOcData] = useState({ rows: [], expiry: "--", note: "" });
+  const [signal, setSignal] = useState(null);
+  const [activeTrade, setActiveTrade] = useState(null);
+  const [backtest, setBacktest] = useState([]);
+  const [scanner, setScanner] = useState({ lastScan: "--", results: {} });
+  const [learning, setLearning] = useState({ state: {}, learned: { patterns: [] } });
+  const [selectedDate, setSelectedDate] = useState(null);
+  const [marketStatus, setMarketStatus] = useState(null);
+  const [fiiDii, setFiiDii] = useState({ rows: [], bias: null, totalNet: 0 });
+  const [gainers, setGainers] = useState([]);
+  const [losers, setLosers] = useState([]);
+  const [symbol, setSymbol] = useState("RELIANCE");
+  const [quote, setQuote] = useState(null);
+  const [lastSync, setLastSync] = useState("--");
+
+  async function fetchLive() {
+    try {
+      const [idxRes, mktRes] = await Promise.all([
+        fetch(`${API}/api/indices`).then((r) => r.json()),
+        fetch(`${API}/api/market-status`).then((r) => r.json()),
+      ]);
+      if (idxRes.success && Array.isArray(idxRes.data)) {
+        setIndices(idxRes.data);
+        setLastSync(idxRes.timestamp || new Date().toLocaleTimeString("en-IN"));
+      }
+      if (mktRes.success) {
+        setMarketStatus(mktRes.data);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }
+
+  async function fetchSlow() {
+    try {
+      const [fiiRes, gainRes, loseRes] = await Promise.all([
+        fetch(`${API}/api/fii-dii`).then((r) => r.json()),
+        fetch(`${API}/api/gainers`).then((r) => r.json()),
+        fetch(`${API}/api/losers`).then((r) => r.json()),
+      ]);
+      if (fiiRes.success) {
+        setFiiDii({
+          rows: Array.isArray(fiiRes.rows) ? fiiRes.rows : Array.isArray(fiiRes.data) ? fiiRes.data : [],
+          bias: fiiRes.bias || null,
+          totalNet: fiiRes.totalNet || 0,
+        });
+      }
+      if (gainRes.success && Array.isArray(gainRes.data)) setGainers(gainRes.data);
+      if (loseRes.success && Array.isArray(loseRes.data)) setLosers(loseRes.data);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchQuote(sym = symbol) {
+    try {
+      const res = await fetch(`${API}/api/quote?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
+      if (res.success) setQuote(res.data);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchOptionChain(sym = activeSymbol) {
+    try {
+      const res = await fetch(`${API}/api/option-chain?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
+      if (res.success) setOcData(res);
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    fetchLive();
+    fetchSlow();
+    fetchQuote("RELIANCE");
+    fetchOptionChain(activeSymbol);
+    const fastTimer = setInterval(fetchLive, 1000);
+    const slowTimer = setInterval(fetchSlow, 5000);
+    return () => {
+      clearInterval(fastTimer);
+      clearInterval(slowTimer);
+    };
+  }, []);
+
+  async function fetchSignal(sym = activeSymbol) {
+    try {
+      const res = await fetch(`${API}/api/signal?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
+      if (res.success) {
+        setSignal(res.trade);
+        setActiveTrade(res.activeTrade || null);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchBacktest(sym = activeSymbol) {
+    try {
+      const res = await fetch(`${API}/api/backtest?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
+      if (res.success && Array.isArray(res.stats)) setBacktest(res.stats);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchScanner() {
+    try {
+      const res = await fetch(`${API}/api/scanner`).then((r) => r.json());
+      if (res.success) setScanner({ lastScan: res.lastScan, results: res.results || {} });
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchLearning() {
+    try {
+      const res = await fetch(`${API}/api/learning`).then((r) => r.json());
+      if (res.success) setLearning({ state: res.state || {}, learned: res.learned || { patterns: [] } });
+    } catch {
+      // ignore
+    }
+  }
+
+  async function triggerDeepScan() {
+    try {
+      await fetch(`${API}/api/learning/run`, { method: "POST" });
+      fetchLearning();
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    fetchOptionChain(activeSymbol);
+    fetchSignal(activeSymbol);
+    fetchBacktest(activeSymbol);
+    fetchScanner();
+    fetchLearning();
+    const ocTimer = setInterval(() => fetchOptionChain(activeSymbol), 2000);
+    const sigTimer = setInterval(() => fetchSignal(activeSymbol), 3000);
+    const scanTimer = setInterval(fetchScanner, 5000);
+    const learnTimer = setInterval(fetchLearning, 2000);
+    return () => {
+      clearInterval(ocTimer);
+      clearInterval(sigTimer);
+      clearInterval(scanTimer);
+      clearInterval(learnTimer);
+    };
+  }, [activeSymbol]);
+
+  function fmtOI(val) {
+    if (val === null || val === undefined) return "--";
+    const n = Number(val);
+    if (Math.abs(n) >= 1e7) return `${(n / 1e7).toFixed(2)}Cr`;
+    if (Math.abs(n) >= 1e5) return `${(n / 1e5).toFixed(2)}L`;
+    return n.toLocaleString("en-IN");
+  }
+
+  function fmtChg(val) {
+    if (val === null || val === undefined) return "--";
+    const n = Number(val);
+    const sign = n > 0 ? "+" : "";
+    const color = n > 0 ? "#00D68F" : n < 0 ? "#FF6B6B" : "#94a3b8";
+    return <span style={{ color, fontSize: "0.72rem" }}>{sign}{fmtOI(n)}</span>;
+  }
+
+  const capMkt = Array.isArray(marketStatus?.marketState)
+    ? marketStatus.marketState.find((m) => m.market === "Capital Market")
+    : null;
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0a0e1a", color: "#f1f5f9", fontFamily: "Inter, system-ui, sans-serif", padding: "24px" }}>
+      <div style={{ width: "100%", margin: "0 auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: "1.35rem", fontWeight: 800 }}>NSE Real-Time Market Dashboard</h1>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button
+              onClick={() => setActiveTab("live")}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 8,
+                border: "1px solid rgba(255,255,255,0.12)",
+                background: activeTab === "live" ? "#6C5CE7" : "rgba(20,25,40,0.9)",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: "0.8rem",
+                cursor: "pointer",
+              }}
+            >
+              Live Dashboard
+            </button>
+            <button
+              onClick={() => setActiveTab("learning")}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 8,
+                border: "1px solid rgba(255,255,255,0.12)",
+                background: activeTab === "learning" ? "#6C5CE7" : "rgba(20,25,40,0.9)",
+                color: "#fff",
+                fontWeight: 700,
+                fontSize: "0.8rem",
+                cursor: "pointer",
+              }}
+            >
+              AI Learning & Deep Backtest {learning.state?.isRunning ? "●" : ""}
+            </button>
+            <span style={{
+              padding: "6px 14px",
+              borderRadius: 999,
+              fontSize: "0.78rem",
+              fontWeight: 700,
+              background: capMkt?.marketStatus === "Open" ? "rgba(0,214,143,0.15)" : "rgba(254,202,87,0.15)",
+              color: capMkt?.marketStatus === "Open" ? "#00D68F" : "#FECA57",
+              border: `1px solid ${capMkt?.marketStatus === "Open" ? "rgba(0,214,143,0.4)" : "rgba(254,202,87,0.4)"}`,
+            }}>
+              {capMkt ? `NSE ${capMkt.marketStatus}` : "NSE LIVE"}
+            </span>
+            <span style={{ fontSize: "0.78rem", color: "#64748b", fontFamily: "monospace" }}>Sync: {lastSync}</span>
+          </div>
+        </div>
+
+        {activeTab === "learning" ? (
+          <div>
+            <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <div style={{ fontSize: "0.88rem", color: "#e2e8f0", fontFamily: "monospace", fontWeight: 800 }}>
+                  {learning.state?.phase || "INITIALIZING LOOP..."} · Iteration #{learning.state?.iteration || 0} (Config v{learning.state?.configVersion || 1})
+                </div>
+                <div style={{ fontSize: "0.76rem", color: "#94a3b8", fontFamily: "monospace", marginTop: 4 }}>
+                  {learning.state?.isRunning
+                    ? `Active: ${learning.state.currentAsset} (${learning.state.progress})`
+                    : `Last Cycle: ${learning.state?.lastCompleted || "--"}`}
+                  {learning.learned?.activeConfig && (
+                    <span>
+                      {" "}· Score ≥ {learning.learned.activeConfig.minScore} · SL {learning.learned.activeConfig.slAtrMult ? `${learning.learned.activeConfig.slAtrMult}xATR` : `${(learning.learned.activeConfig.slPct * 100).toFixed(0)}%`} · BE @{learning.learned.activeConfig.beTriggerR}R · {learning.learned.activeConfig.strikeMode}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div style={{
+                padding: "7px 14px",
+                borderRadius: 999,
+                fontFamily: "monospace",
+                fontSize: "0.78rem",
+                fontWeight: 800,
+                background: learning.state?.targetAchieved ? "rgba(0,214,143,0.18)" : "rgba(254,202,87,0.16)",
+                color: learning.state?.targetAchieved ? "#00D68F" : "#FECA57",
+                border: `1px solid ${learning.state?.targetAchieved ? "#00D68F" : "#FECA57"}`,
+              }}>
+                {learning.state?.targetAchieved ? `✓ 100%+ ROI TARGET HIT (${learning.state?.bestRoiPct}%)` : `◉ LOOP OPTIMIZING (${learning.state?.bestRoiPct ?? 0}% / 100%)`}
+              </div>
+            </div>
+
+            {/* Totals Summary Bar */}
+            {learning.learned?.totals && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 18 }}>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>CANDLES SCANNED</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", marginTop: 4 }}>{learning.learned.totals.totalCandles?.toLocaleString("en-IN")}</div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>CAPITAL USED (1 LOT)</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", color: "#48DBFB", marginTop: 4 }}>₹{learning.learned.totals.capitalUsed?.toLocaleString("en-IN")}</div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>ROI ON CAPITAL</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 900, fontFamily: "monospace", color: (learning.learned.totals.roiPct ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", marginTop: 4 }}>
+                    {(learning.learned.totals.roiPct ?? 0) >= 0 ? `+${learning.learned.totals.roiPct}%` : `${learning.learned.totals.roiPct}%`}
+                  </div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>TOTAL TRADES</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", marginTop: 4 }}>
+                    {learning.learned.totals.totalTrades} <span style={{ fontSize: "0.76rem", color: "#94a3b8" }}>({learning.learned.totals.winRate}%)</span>
+                  </div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>PROFIT / SL</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", marginTop: 4 }}>
+                    <span style={{ color: "#00D68F" }}>{learning.learned.totals.totalWins}W</span> / <span style={{ color: "#FF6B6B" }}>{learning.learned.totals.totalLosses}L</span>
+                  </div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>TOTAL PROFIT</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", color: "#00D68F", marginTop: 4 }}>+₹{learning.learned.totals.totalProfit?.toLocaleString("en-IN")}</div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>TOTAL LOSS</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 800, fontFamily: "monospace", color: "#FF6B6B", marginTop: 4 }}>-₹{Math.abs(learning.learned.totals.totalLoss || 0).toLocaleString("en-IN")}</div>
+                </div>
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 12 }}>
+                  <div style={{ fontSize: "0.72rem", color: "#8B95A5" }}>NET PNL</div>
+                  <div style={{ fontSize: "1.05rem", fontWeight: 900, fontFamily: "monospace", color: learning.learned.totals.netPnl >= 0 ? "#00D68F" : "#FF6B6B", marginTop: 4 }}>
+                    {learning.learned.totals.netPnl >= 0 ? `+₹${learning.learned.totals.netPnl?.toLocaleString("en-IN")}` : `-₹${Math.abs(learning.learned.totals.netPnl || 0).toLocaleString("en-IN")}`}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 220, overflowY: "auto", marginBottom: 18 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                <h3 style={{ margin: 0, fontSize: "0.95rem", color: "#a29bfe" }}>Day-Wise PnL History <span style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 400 }}>(Click any day to filter trades)</span></h3>
+                {(() => {
+                  const days = learning.learned?.dailyPnl || [];
+                  const bestDay = days.length ? [...days].sort((a, b) => b.pnl - a.pnl)[0] : null;
+                  return bestDay ? (
+                    <span style={{ fontSize: "0.74rem", fontFamily: "monospace", color: "#00D68F", background: "rgba(0,214,143,0.12)", padding: "3px 10px", borderRadius: 999 }}>
+                      Best Day: {bestDay.day} ({bestDay.date}) · +₹{bestDay.pnl}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontFamily: "monospace", fontSize: "0.8rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8B95A5", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                      <th style={{ padding: 6 }}>DATE (DAY)</th>
+                      <th style={{ padding: 6 }}>TRADES</th>
+                      <th style={{ padding: 6 }}>W / L</th>
+                      <th style={{ padding: 6 }}>PNL (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(learning.learned?.dailyPnl || []).map((d) => {
+                      const isSel = selectedDate === d.date;
+                      return (
+                        <tr
+                          key={d.date}
+                          onClick={() => setSelectedDate(isSel ? null : d.date)}
+                          style={{
+                            borderBottom: "1px solid rgba(255,255,255,0.05)",
+                            cursor: "pointer",
+                            background: isSel ? "rgba(108,92,231,0.22)" : "transparent",
+                          }}
+                        >
+                          <td style={{ padding: 6, fontWeight: isSel ? 800 : 400 }}>{d.date} ({d.day})</td>
+                          <td style={{ padding: 6 }}>{d.trades}</td>
+                          <td style={{ padding: 6 }}>{d.wins}W / {d.losses}L</td>
+                          <td style={{ padding: 6, fontWeight: 800, color: d.pnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                            {d.pnl >= 0 ? `+₹${d.pnl}` : `-₹${Math.abs(d.pnl)}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 16, marginBottom: 18 }}>
+              <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 460, overflowY: "auto" }}>
+                <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", color: "#FECA57" }}>Learned Patterns (1:{learning.learned?.activeConfig?.rrTarget ?? 3.5} R:R)</h3>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontFamily: "monospace", fontSize: "0.82rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8B95A5", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                      <th style={{ padding: 7 }}>ASSET</th>
+                      <th style={{ padding: 7 }}>SETUP</th>
+                      <th style={{ padding: 7 }}>TRADES</th>
+                      <th style={{ padding: 7 }}>WIN %</th>
+                      <th style={{ padding: 7 }}>NET R</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(learning.learned?.patterns || []).map((p, idx) => (
+                      <tr key={`${p.symbol}-${p.setup}-${idx}`} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                        <td style={{ padding: 7, fontWeight: 700 }}>{p.symbol}</td>
+                        <td style={{ padding: 7 }}>{p.setup}</td>
+                        <td style={{ padding: 7 }}>{p.trades}</td>
+                        <td style={{ padding: 7 }}>{p.winRate}%</td>
+                        <td style={{ padding: 7, fontWeight: 800, color: p.netR >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                          {p.netR >= 0 ? `+${p.netR}R` : `${p.netR}R`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 460, overflowY: "auto" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <h3 style={{ margin: 0, fontSize: "0.95rem", color: "#00D68F" }}>Simulated Option Buy Trades (5m Premiums)</h3>
+                  {selectedDate && (
+                    <button
+                      onClick={() => setSelectedDate(null)}
+                      style={{ background: "rgba(108,92,231,0.25)", color: "#a29bfe", border: "1px solid #6C5CE7", borderRadius: 999, padding: "2px 10px", fontSize: "0.72rem", cursor: "pointer", fontFamily: "monospace" }}
+                    >
+                      {selectedDate} ✕
+                    </button>
+                  )}
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontFamily: "monospace", fontSize: "0.78rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8B95A5", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                      <th style={{ padding: 6 }}>ENTRY TIME</th>
+                      <th style={{ padding: 6 }}>EXIT TIME (DUR)</th>
+                      <th style={{ padding: 6 }}>CONTRACT</th>
+                      <th style={{ padding: 6 }}>ENTRY → EXIT</th>
+                      <th style={{ padding: 6 }}>SL / TARGET</th>
+                      <th style={{ padding: 6 }}>PNL (₹ / %)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(learning.learned?.trades || [])
+                      .filter((t) => !selectedDate || String(t.ts).startsWith(selectedDate))
+                      .slice(0, 60)
+                      .map((t, idx) => (
+                      <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                        <td style={{ padding: 6, color: "#94a3b8" }}>
+                          <div>{String(t.ts).slice(5, 16).replace("T", " ")}</div>
+                          {t.signalTime && <div style={{ fontSize: "0.68rem", color: "#64748b" }}>Sig: {String(t.signalTime).slice(11, 16)}</div>}
+                        </td>
+                        <td style={{ padding: 6, color: "#94a3b8" }}>{t.exitTime ? `${String(t.exitTime).slice(5, 16).replace("T", " ")} (${t.barsHeld || 1}c · ${(t.barsHeld || 1) * 5}m)` : "--"}</td>
+                        <td style={{ padding: 6, fontWeight: 700 }}>{t.contract} <span style={{ fontSize: "0.7rem", color: "#94a3b8" }}>({t.setup})</span></td>
+                        <td style={{ padding: 6 }} title={t.entryBar && t.exitBar ? `Entry OHLC: ${t.entryBar.o}/${t.entryBar.h}/${t.entryBar.l}/${t.entryBar.c} | Exit OHLC: ${t.exitBar.o}/${t.exitBar.h}/${t.exitBar.l}/${t.exitBar.c}` : ""}>
+                          ₹{t.entry} → ₹{t.exitPrice ?? "--"}
+                        </td>
+                        <td style={{ padding: 6, color: "#94a3b8" }}>₹{t.sl ?? "--"} / ₹{t.tp3 ?? "--"}</td>
+                        <td style={{ padding: 6, fontWeight: 800, color: (t.pnl != null ? t.pnl >= 0 : String(t.result || "").includes("TARGET")) ? "#00D68F" : "#FF6B6B" }}>
+                          <div>{t.pnl != null ? `${t.pnl >= 0 ? "+" : ""}₹${t.pnl} (${t.pnlPct >= 0 ? "+" : ""}${t.pnlPct}%)` : t.result}</div>
+                          {t.result && <div style={{ fontSize: "0.68rem", color: "#94a3b8", fontWeight: 600 }}>{t.result}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16 }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: "0.9rem", color: "#48DBFB" }}>Live Learning Logs</h3>
+              {(learning.state?.logs || []).map((log, i) => (
+                <div key={i} style={{ fontFamily: "monospace", fontSize: "0.78rem", color: "#94a3b8", padding: "3px 0" }}>{log}</div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+
+        {/* Intraday Option Signal Banner */}
+        <div style={{
+          background: "rgba(20,25,40,0.92)",
+          border: `1px solid ${signal?.option_type === "CE" ? "rgba(0,214,143,0.4)" : signal?.option_type === "PE" ? "rgba(255,107,107,0.4)" : "rgba(255,255,255,0.1)"}`,
+          borderRadius: 14,
+          padding: "14px 18px",
+          marginBottom: 18,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 12,
+        }}>
+          <div>
+            <div style={{ fontSize: "0.72rem", color: "#8B95A5", textTransform: "uppercase", fontWeight: 700 }}>
+              Intraday Option Signal ({activeSymbol})
+              <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
+                {signal?.confidence || "WAIT"}
+              </span>
+            </div>
+            <div style={{
+              fontSize: "1.1rem",
+              fontWeight: 900,
+              marginTop: 4,
+              color: signal?.option_type === "CE" ? "#00D68F" : signal?.option_type === "PE" ? "#FF6B6B" : "#FECA57",
+            }}>
+              {signal?.has_trade ? signal.action : "SCANNING..."}
+            </div>
+            {signal?.has_trade && signal?.reason && (
+              <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
+                {signal.reason}
+              </div>
+            )}
+          </div>
+          <div style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "#cbd5e1", textAlign: "right" }}>
+            {activeTrade ? (
+              <div>
+                <div style={{ fontWeight: 800, color: activeTrade.pnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                  LIVE TRACKER: {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {activeTrade.pnl >= 0 ? "+" : ""}₹{activeTrade.pnl} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
+                </div>
+                <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", marginTop: 3 }}>
+                  {activeTrade.alert || `SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
+                </div>
+              </div>
+            ) : signal?.entry ? (
+              `Entry: ₹${signal.entry} | SL: ₹${signal.sl} | TP1: ₹${signal.tp1} | TP2: ₹${signal.tp2} | TP3: ₹${signal.tp3}`
+            ) : (
+              "Entry: -- | SL: -- | TP1: -- | TP2: -- | TP3: --"
+            )}
+          </div>
+        </div>
+
+        {/* Live Indices Grid */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginBottom: 20 }}>
+          {indices.map((idx) => {
+            const chg = Number(idx.change ?? 0);
+            const pct = Number(idx.pChange ?? 0);
+            const up = chg >= 0;
+            const isActive = idx.symbol === activeSymbol;
+            return (
+              <div
+                key={idx.symbol}
+                onClick={() => setActiveSymbol(idx.symbol)}
+                style={{
+                  background: isActive ? "rgba(108,92,231,0.14)" : "rgba(20,25,40,0.92)",
+                  border: `1px solid ${isActive ? "#6C5CE7" : "rgba(255,255,255,0.08)"}`,
+                  borderRadius: 14,
+                  padding: 16,
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", fontWeight: 700, color: "#94a3b8" }}>
+                  <span>{idx.name}</span>
+                  <span>{idx.exchange}</span>
+                </div>
+                <div style={{ fontSize: "1.6rem", fontWeight: 900, fontFamily: "monospace", color: up ? "#00D68F" : "#FF6B6B", marginTop: 6 }}>
+                  {idx.last !== null ? `₹${Number(idx.last).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "--"}
+                </div>
+                <div style={{ fontSize: "0.78rem", fontFamily: "monospace", color: up ? "#00D68F" : "#FF6B6B", marginTop: 4 }}>
+                  {up ? "+" : ""}{chg.toFixed(2)} ({up ? "+" : ""}{pct.toFixed(2)}%)
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Option Chain (1 ITM · 1 ATM · 3 OTM) */}
+        <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>{activeSymbol} Option Chain (1 ITM · 1 ATM · 3 OTM)</div>
+            <div style={{ fontSize: "0.78rem", color: "#48DBFB", fontFamily: "monospace" }}>Expiry: {ocData.expiry || "--"}</div>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "center", fontFamily: "monospace", fontSize: "0.86rem" }}>
+            <thead>
+              <tr style={{ color: "#8B95A5", fontSize: "0.74rem", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                <th style={{ padding: 8 }}>CALL OI / CHG</th>
+                <th style={{ padding: 8 }}>CALL VOL / IV</th>
+                <th style={{ padding: 8 }}>CALL LTP</th>
+                <th style={{ padding: 8 }}>STRIKE / PCR</th>
+                <th style={{ padding: 8 }}>PUT LTP</th>
+                <th style={{ padding: 8 }}>PUT VOL / IV</th>
+                <th style={{ padding: 8 }}>PUT OI / CHG</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(ocData.rows || []).map((r) => (
+                <tr key={r.strike} style={{ background: r.tag === "ATM" ? "rgba(108,92,231,0.14)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                  <td style={{ padding: 10 }}>
+                    <div>{fmtOI(r.ce_oi)}</div>
+                    <div>{fmtChg(r.ce_chg_oi)}</div>
+                  </td>
+                  <td style={{ padding: 10 }}>
+                    <div>{fmtOI(r.ce_vol)}</div>
+                    <div style={{ fontSize: "0.7rem", color: "#94a3b8" }}>IV: {r.ce_iv != null ? `${Number(r.ce_iv).toFixed(1)}%` : "--"}</div>
+                  </td>
+                  <td style={{ padding: 10, color: "#00D68F", fontWeight: 700 }}>{r.ce_ltp !== null ? `₹${Number(r.ce_ltp).toFixed(2)}` : "--"}</td>
+                  <td style={{ padding: 10, fontWeight: 900 }}>
+                    <div>{r.strike} <span style={{ fontSize: "0.68rem", padding: "2px 6px", borderRadius: 999, background: "rgba(72,219,251,0.15)", color: "#48DBFB" }}>{r.tag}</span></div>
+                    <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginTop: 2 }}>PCR: {r.pcr != null ? r.pcr.toFixed(2) : "--"}</div>
+                  </td>
+                  <td style={{ padding: 10, color: "#FF6B6B", fontWeight: 700 }}>{r.pe_ltp !== null ? `₹${Number(r.pe_ltp).toFixed(2)}` : "--"}</td>
+                  <td style={{ padding: 10 }}>
+                    <div>{fmtOI(r.pe_vol)}</div>
+                    <div style={{ fontSize: "0.7rem", color: "#94a3b8" }}>IV: {r.pe_iv != null ? `${Number(r.pe_iv).toFixed(1)}%` : "--"}</div>
+                  </td>
+                  <td style={{ padding: 10 }}>
+                    <div>{fmtOI(r.pe_oi)}</div>
+                    <div>{fmtChg(r.pe_chg_oi)}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ocData.note && <div style={{ fontSize: "0.74rem", color: "#FECA57", marginTop: 10, textAlign: "center" }}>{ocData.note}</div>}
+        </div>
+
+        {/* Continuous Scanner & 5D Backtest (1:3 R:R) */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, marginBottom: 20 }}>
+          <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: "0.9rem", color: "#FECA57" }}>Live Market Scanner</h3>
+              <span style={{ fontSize: "0.72rem", color: "#64748b", fontFamily: "monospace" }}>Scan: {scanner.lastScan}</span>
+            </div>
+            {(indices.length ? indices.map((i) => i.symbol) : Object.keys(scanner.results || {})).map((sym) => {
+              const s = scanner.results?.[sym];
+              return (
+                <div key={sym} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontFamily: "monospace", fontSize: "0.8rem" }}>
+                  <span style={{ fontWeight: 700 }}>{sym}</span>
+                  <span style={{ color: s?.has_trade ? (s.option_type === "CE" ? "#00D68F" : "#FF6B6B") : "#94a3b8" }}>
+                    {s?.action || "SCANNING..."}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16 }}>
+            <h3 style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#a29bfe" }}>{activeSymbol} Learned Stats (1:{learning.learned?.activeConfig?.rrTarget ?? 3.5} R:R)</h3>
+            {backtest.map((b) => (
+              <div key={b.setup} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontFamily: "monospace", fontSize: "0.8rem" }}>
+                <span>{b.setup}</span>
+                <span>
+                  {b.trades}T · {b.winRate}% · <strong style={{ color: b.netR >= 0 ? "#00D68F" : "#FF6B6B" }}>{b.netR >= 0 ? `+${b.netR}R` : `${b.netR}R`}</strong>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* FII / DII Activity */}
+        <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <h3 style={{ margin: 0, fontSize: "0.9rem", color: "#48DBFB" }}>FII / DII Activity (₹ Cr)</h3>
+            {fiiDii.bias && (
+              <span style={{
+                padding: "3px 10px",
+                borderRadius: 999,
+                fontSize: "0.75rem",
+                fontWeight: 800,
+                background: fiiDii.bias === "BULLISH" ? "rgba(0,214,143,0.15)" : "rgba(255,107,107,0.15)",
+                color: fiiDii.bias === "BULLISH" ? "#00D68F" : "#FF6B6B",
+              }}>
+                Tomorrow Bias: {fiiDii.bias} ({fiiDii.totalNet >= 0 ? "+" : ""}{fiiDii.totalNet} Cr)
+              </span>
+            )}
+          </div>
+          {fiiDii.rows.length === 0 ? (
+            <div style={{ fontSize: "0.82rem", color: "#64748b" }}>FII / DII data unavailable right now.</div>
+          ) : (
+            fiiDii.rows.slice(0, 5).map((f, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontFamily: "monospace", fontSize: "0.82rem" }}>
+                <span>{f.category || f.date || `Row ${i + 1}`}</span>
+                <span>
+                  {f.buyValue != null ? `Buy: ₹${f.buyValue} · Sell: ₹${f.sellValue} · ` : ""}
+                  <strong style={{ color: Number(f.netValue) >= 0 ? "#00D68F" : "#FF6B6B" }}>Net: {f.netValue ?? "--"}</strong>
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
