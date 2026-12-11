@@ -5,7 +5,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { fetchIntradayCandles, analyzeIntradaySignal, loadStrategyConfig, precomputeIndicators } from "./strategy.js";
+import { fetchIntradayCandles, analyzeIntradaySignal, enrichOptionChainWithFlow, loadStrategyConfig, precomputeIndicators, roundTick } from "./strategy.js";
 import { learnerState, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +28,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const PORT = 5002;
+const PORT = Number(process.env.PORT || 5002);
 const NSE_MCP_ENTRY = path.resolve(__dirname, "..", "nse-mcp", "dist", "index.js");
 
 let mcpClient = null;
@@ -213,6 +213,24 @@ async function getNearestExpiry(instrumentKey, token) {
 }
 
 const _ocCache = {};
+const _optCandlesBySymbol = {};
+const _buyerRadarBySymbol = {};
+
+function enrichOcDataWithLiveFlow(symbol, ocData, liveQuotes = {}) {
+  if (!ocData?.rows?.length) return ocData;
+  const rowsWithLtp = ocData.rows.map((r) => {
+    const ceQ = r.ce_instrument_key ? liveQuotes[r.ce_instrument_key] : null;
+    const peQ = r.pe_instrument_key ? liveQuotes[r.pe_instrument_key] : null;
+    return {
+      ...r,
+      ce_ltp: ceQ?.last ?? r.ce_ltp,
+      pe_ltp: peQ?.last ?? r.pe_ltp,
+    };
+  });
+  const flow = enrichOptionChainWithFlow(symbol, rowsWithLtp, _optCandlesBySymbol[symbol] || {}, loadStrategyConfig());
+  _buyerRadarBySymbol[symbol] = flow.radar;
+  return { ...ocData, rows: flow.rows };
+}
 
 async function fetchOptionChainData(pair, token) {
   const symbol = pair.symbol;
@@ -324,7 +342,8 @@ async function fetchOptionChainData(pair, token) {
     }));
   }
 
-  const data = { success: true, symbol, spot, atm, expiry, rows, note };
+  const rawData = { success: true, symbol, spot, atm, expiry, rows, note };
+  const data = enrichOcDataWithLiveFlow(symbol, rawData);
   _ocCache[symbol] = { ts: Date.now(), data };
   return data;
 }
@@ -397,9 +416,11 @@ app.get("/api/quote", async (req, res) => {
 });
 
 const _activeTrades = {};
+const _pendingPlans = {};
 let _todayTradeDate = "";
 let _todayTrades = [];
 let _lastTradeClosedAt = 0;
+let _lastPlanMessage = "";
 
 function getIstDateStr() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -412,6 +433,95 @@ function getTodayTradesList() {
     _todayTrades = [];
   }
   return _todayTrades;
+}
+
+function createActiveTradeFromSignal(symbol, lotSize, entryPrice, meta, cfg) {
+  const entry = roundTick(entryPrice);
+  const rawRisk = meta.risk || Math.max(roundTick(entry * 0.04), 1);
+  const sl = meta.sl && meta.sl < entry ? roundTick(meta.sl) : roundTick(entry - rawRisk);
+  const risk = Math.max(entry - sl, 0.5);
+  const rr = meta.tier === 2 ? Math.min(cfg.rrTarget || 3.5, 3.0) : cfg.rrTarget || 3.5;
+  const newTrade = {
+    id: `${symbol}_${Date.now()}`,
+    status: "OPEN",
+    symbol,
+    lotSize,
+    contract: meta.contract || `${symbol} ${meta.strike} ${meta.option_type}`,
+    strike: meta.strike,
+    option_type: meta.option_type,
+    instrument_key: meta.instrument_key || meta.option_instrument_key || null,
+    regime: meta.regime || "RANGE",
+    setup: meta.setup,
+    entryMode: meta.entryMode || "CMP",
+    optSupport: meta.optSupport ?? null,
+    optResistance: meta.optResistance ?? null,
+    entry,
+    peakPrice: entry,
+    risk: Number(risk.toFixed(2)),
+    optAtr: meta.optAtr ?? Number(rawRisk.toFixed(2)),
+    optEma20: meta.optEma20 ?? entry,
+    currentLtp: entry,
+    sl,
+    tp1: roundTick(entry + risk * rr),
+    tp2: roundTick(entry + risk * (rr + 0.5)),
+    tp3: roundTick(entry + risk * (rr + 1.0)),
+    pnl: 0,
+    lotPnl: 0,
+    pnlPct: 0,
+    trailNote: meta.entryNote || `ATR SL (${cfg.slAtrMult || 1.5}xATR · BE@${cfg.beTriggerR}R)`,
+    orderFlow: "SCANNING ORDER FLOW...",
+    alert: null,
+    entryTs: Date.now(),
+    entryTime: new Date().toLocaleTimeString("en-IN"),
+  };
+  _activeTrades[symbol] = newTrade;
+  for (const k of Object.keys(_pendingPlans)) delete _pendingPlans[k];
+  _lastPlanMessage = "";
+  return newTrade;
+}
+
+function evaluatePendingPlanTick(plan, currLtp, optCandlesByKey = {}) {
+  if (!plan || !currLtp || Number(currLtp) <= 0) return null;
+  const curr = Number(currLtp);
+  plan.currentLtp = curr;
+  const cfg = loadStrategyConfig();
+  const pair = getPair(plan.symbol);
+  const lotSize = pair?.lotSize || plan.lotSize || 1;
+
+  if (Date.now() > plan.expiresAt) {
+    _lastPlanMessage = `Expired pending pullback for ${plan.contract} (CMP ₹${curr} did not retest ₹${plan.entryZoneLow}–₹${plan.entryZoneHigh})`;
+    delete _pendingPlans[plan.symbol];
+    return null;
+  }
+  if (curr <= plan.sl) {
+    _lastPlanMessage = `Cancelled pending plan ${plan.contract}: Option broke support ₹${plan.sl} before bounce`;
+    delete _pendingPlans[plan.symbol];
+    return null;
+  }
+
+  // Check real option candle buyer pressure before auto-filling pullback limit
+  const optList = optCandlesByKey[`${plan.strike}|${plan.option_type}`] || [];
+  let buyerPct = plan.buyerPct ?? 50;
+  if (optList.length >= 2) {
+    const last = optList[optList.length - 1];
+    const sp = Math.max(last.h - last.l, 0.05);
+    buyerPct = Math.round(Math.max(0, Math.min(1, 0.5 + ((last.c - (last.h + last.l) * 0.5) / sp) * 0.5)) * 100);
+    plan.buyerPct = buyerPct;
+  }
+
+  if (curr <= plan.entryZoneHigh && curr > plan.sl && buyerPct >= 38) {
+    return createActiveTradeFromSignal(
+      plan.symbol,
+      lotSize,
+      curr,
+      {
+        ...plan,
+        entryNote: `AUTO-FILLED PULLBACK ZONE (₹${plan.entryZoneLow}–₹${plan.entryZoneHigh})`,
+      },
+      cfg
+    );
+  }
+  return null;
 }
 
 function closeActiveTrade(existing, exitPrice, status, alertMsg) {
@@ -526,44 +636,74 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
   // Max 5 trades per day across all indices, AND strictly ONE open global trade at a time (+ 3 min cooldown)
   const anyOtherOpen = Object.values(_activeTrades).some((t) => t && t.status === "OPEN" && t.symbol !== symbol);
   if (todayList.length >= 5 || anyOtherOpen || Date.now() - _lastTradeClosedAt < 180_000) {
+    delete _pendingPlans[symbol];
     return existing || null;
   }
 
+  // Evaluate existing pending pullback/retest plan for this symbol first
+  const pending = _pendingPlans[symbol];
+  if (pending) {
+    const row = ocRows.find((r) => Number(r.strike) === Number(pending.strike));
+    const livePendLtp = pending.option_type === "CE" ? row?.ce_ltp : row?.pe_ltp;
+    if (livePendLtp != null && Number(livePendLtp) > 0) {
+      const triggered = evaluatePendingPlanTick(pending, livePendLtp, optCandlesByKey);
+      if (triggered) return triggered;
+    }
+  }
+
   if (trade.has_trade && trade.entry > 0) {
-    const risk = trade.risk || Math.max(Number((trade.entry * 0.04).toFixed(2)), 1);
-    const rr = cfg.rrTarget || 3.5;
-    const newTrade = {
-      id: `${symbol}_${Date.now()}`,
-      status: "OPEN",
-      symbol,
-      lotSize,
-      contract: `${symbol} ${trade.strike} ${trade.option_type}`,
-      strike: trade.strike,
-      option_type: trade.option_type,
-      instrument_key: trade.option_instrument_key || null,
-      regime: trade.regime || "RANGE",
-      setup: trade.setup,
-      entry: trade.entry,
-      peakPrice: trade.entry,
-      risk,
-      optAtr: trade.optAtr,
-      optEma20: trade.optEma20,
-      currentLtp: trade.entry,
-      sl: Number((trade.entry - risk).toFixed(2)),
-      tp1: Number((trade.entry + risk * rr).toFixed(2)),
-      tp2: Number((trade.entry + risk * (rr + 0.5)).toFixed(2)),
-      tp3: Number((trade.entry + risk * (rr + 1.0)).toFixed(2)),
-      pnl: 0,
-      lotPnl: 0,
-      pnlPct: 0,
-      trailNote: `ATR SL (${cfg.slAtrMult || 1.5}xATR · BE@${cfg.beTriggerR}R)`,
-      orderFlow: "SCANNING ORDER FLOW...",
-      alert: null,
-      entryTs: Date.now(),
-      entryTime: new Date().toLocaleTimeString("en-IN"),
-    };
-    _activeTrades[symbol] = newTrade;
-    return newTrade;
+    const isWaitPlan = trade.entryMode === "WAIT_PULLBACK" || trade.entryMode === "WAIT_RETEST";
+    const livePx = Number(trade.liveLtp || trade.entry);
+    const alreadyInZone = livePx <= (trade.entryZoneHigh || trade.entry) && livePx > (trade.sl || 0);
+
+    if (isWaitPlan && !alreadyInZone) {
+      const existingPlan = _pendingPlans[symbol];
+      if (!existingPlan || existingPlan.strike !== trade.strike || existingPlan.option_type !== trade.option_type) {
+        _pendingPlans[symbol] = {
+          id: `PLAN_${symbol}_${Date.now()}`,
+          status: "PENDING_ENTRY",
+          symbol,
+          lotSize,
+          contract: `${symbol} ${trade.strike} ${trade.option_type}`,
+          strike: trade.strike,
+          option_type: trade.option_type,
+          instrument_key: trade.option_instrument_key || null,
+          regime: trade.regime || "RANGE",
+          tier: trade.tier,
+          setup: trade.setup,
+          entryMode: trade.entryMode,
+          currentLtp: livePx,
+          plannedEntry: trade.entry,
+          entryZoneLow: trade.entryZoneLow,
+          entryZoneHigh: trade.entryZoneHigh,
+          optSupport: trade.optSupport,
+          optResistance: trade.optResistance,
+          flippedSupport: trade.flippedSupport,
+          buyerPct: trade.buyerPct,
+          volRatio: trade.volRatio,
+          structureNote: trade.structureNote,
+          risk: trade.risk,
+          optAtr: trade.optAtr,
+          optEma20: trade.optEma20,
+          sl: trade.sl,
+          tp1: trade.tp1,
+          tp2: trade.tp2,
+          tp3: trade.tp3,
+          score: trade.score,
+          stages: trade.stages,
+          reason: trade.reason,
+          createdAt: Date.now(),
+          expiresAt: Date.now() + 15 * 60_000,
+        };
+      } else {
+        existingPlan.currentLtp = livePx;
+        existingPlan.buyerPct = trade.buyerPct;
+        existingPlan.volRatio = trade.volRatio;
+      }
+      return existing || null;
+    }
+
+    return createActiveTradeFromSignal(symbol, lotSize, livePx, trade, cfg);
   }
 
   return existing || null;
@@ -623,38 +763,45 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null)
     const all = (await r.json())?.data || [];
     const expiries = [...new Set(all.map((c) => c.expiry).filter(Boolean))].sort();
     const nearest = expiries[0];
+    const strikeSet = new Set(ocRows.map((r) => Number(r.strike)).filter(Boolean));
+    if (extraStrike) strikeSet.add(Number(extraStrike));
     const target = all.filter(
       (c) =>
         c.expiry === nearest &&
-        (Math.abs(Number(c.strike_price) - atm) <= (pair.step || 50) ||
-          (extraStrike && Number(c.strike_price) === Number(extraStrike)))
+        (strikeSet.has(Number(c.strike_price)) || Math.abs(Number(c.strike_price) - atm) <= (pair.step || 50))
     );
     const toDate = new Date().toISOString().slice(0, 10);
     const fromDate = new Date(Date.now() - 5 * 86400_000).toISOString().slice(0, 10);
     const map = {};
-    for (const c of target.slice(0, 8)) {
-      const k = `${Number(c.strike_price)}|${c.instrument_type}`;
-      const [histRes, intraRes] = await Promise.all([
-        fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(c.instrument_key)}/minutes/5/${toDate}/${fromDate}`, {
-          headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-        }).catch(() => null),
-        fetch(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(c.instrument_key)}/minutes/5`, {
-          headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-        }).catch(() => null),
-      ]);
-      const histRaw = histRes?.ok ? (await histRes.json())?.data?.candles || [] : [];
-      const intraRaw = intraRes?.ok ? (await intraRes.json())?.data?.candles || [] : [];
-      const combined = [...histRaw.slice().reverse(), ...intraRaw.slice().reverse()];
-      if (combined.length) {
-        const seen = new Set();
-        const out = [];
-        for (const x of combined) {
-          if (seen.has(x[0])) continue;
-          seen.add(x[0]);
-          out.push({ ts: x[0], o: Number(x[1]), h: Number(x[2]), l: Number(x[3]), c: Number(x[4]), v: Number(x[5] ?? 0) });
-        }
-        map[k] = out;
-      }
+    const list = target.slice(0, 12);
+    for (let b = 0; b < list.length; b += 4) {
+      const batch = list.slice(b, b + 4);
+      await Promise.all(
+        batch.map(async (c) => {
+          const k = `${Number(c.strike_price)}|${c.instrument_type}`;
+          const [histRes, intraRes] = await Promise.all([
+            fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(c.instrument_key)}/minutes/5/${toDate}/${fromDate}`, {
+              headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+            }).catch(() => null),
+            fetch(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(c.instrument_key)}/minutes/5`, {
+              headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+            }).catch(() => null),
+          ]);
+          const histRaw = histRes?.ok ? (await histRes.json())?.data?.candles || [] : [];
+          const intraRaw = intraRes?.ok ? (await intraRes.json())?.data?.candles || [] : [];
+          const combined = [...histRaw.slice().reverse(), ...intraRaw.slice().reverse()];
+          if (combined.length) {
+            const seen = new Set();
+            const out = [];
+            for (const x of combined) {
+              if (seen.has(x[0])) continue;
+              seen.add(x[0]);
+              out.push({ ts: x[0], o: Number(x[1]), h: Number(x[2]), l: Number(x[3]), c: Number(x[4]), v: Number(x[5] ?? 0) });
+            }
+            map[k] = out;
+          }
+        })
+      );
     }
     _optLiveCache[cacheKey] = { ts: Date.now(), data: map };
     return map;
@@ -662,8 +809,6 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null)
     return {};
   }
 }
-
-const _optCandlesBySymbol = {};
 
 app.get("/api/signal", async (req, res) => {
   const pair = getPair(req.query.symbol);
@@ -675,12 +820,15 @@ app.get("/api/signal", async (req, res) => {
       fetchOptionChainData(pair, token),
     ]);
     const rows = ocRes?.rows || [];
-    const openStrike = _activeTrades[pair.symbol]?.status === "OPEN" ? _activeTrades[pair.symbol].strike : null;
-    const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, openStrike);
+    const specialStrike = _activeTrades[pair.symbol]?.status === "OPEN"
+      ? _activeTrades[pair.symbol].strike
+      : _pendingPlans[pair.symbol]?.strike || null;
+    const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike);
     _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
-    const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey, getMacroContext());
-    const activeTrade = updateActiveTrade(pair.symbol, trade, rows, optCandlesByKey);
-    res.json({ success: true, trade, activeTrade, timestamp: new Date().toLocaleTimeString("en-IN") });
+    const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
+    const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, getMacroContext());
+    const activeTrade = updateActiveTrade(pair.symbol, trade, enrichedOc.rows, optCandlesByKey);
+    res.json({ success: true, trade, activeTrade, pendingPlan: _pendingPlans[pair.symbol] || null, timestamp: new Date().toLocaleTimeString("en-IN") });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -698,11 +846,14 @@ async function runScanner() {
         fetchOptionChainData(pair, token),
       ]);
       const rows = ocRes?.rows || [];
-      const openStrike = _activeTrades[pair.symbol]?.status === "OPEN" ? _activeTrades[pair.symbol].strike : null;
-      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, openStrike);
+      const specialStrike = _activeTrades[pair.symbol]?.status === "OPEN"
+        ? _activeTrades[pair.symbol].strike
+        : _pendingPlans[pair.symbol]?.strike || null;
+      const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike);
       _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
-      const trade = analyzeIntradaySignal(pair.symbol, candles, rows, htfCandles, optCandlesByKey, getMacroContext());
-      const activeTrade = updateActiveTrade(pair.symbol, trade, rows, optCandlesByKey);
+      const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
+      const trade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, getMacroContext());
+      const activeTrade = updateActiveTrade(pair.symbol, trade, enrichedOc.rows, optCandlesByKey);
       _scannerState.results[pair.symbol] = { ...trade, activeTrade };
     } catch {
       // ignore transient errors
@@ -711,9 +862,16 @@ async function runScanner() {
   _scannerState.lastScan = new Date().toLocaleTimeString("en-IN");
 }
 
+function getGlobalBuyerRadar() {
+  const all = Object.values(_buyerRadarBySymbol).flat();
+  all.sort((a, b) => (b.flowScore || 0) - (a.flowScore || 0));
+  return all.slice(0, 8);
+}
+
 function buildBestSignalPayload() {
   const todayTrades = getTodayTradesList();
   const maxReached = todayTrades.length >= 5;
+  const buyerRadar = getGlobalBuyerRadar();
   const rawMacro = getMacroContext();
   const hwArr = Object.entries(rawMacro.heavyweights || {}).map(([sym, q]) => ({
     symbol: sym,
@@ -728,7 +886,7 @@ function buildBestSignalPayload() {
     const bestOpen = openList[0];
     const sig = _scannerState.results[bestOpen.symbol] || {};
     const agentThought = `Managing ${bestOpen.contract}: ${bestOpen.orderFlow || "Tracking option momentum"} · SL @ ₹${bestOpen.sl} (${bestOpen.trailNote})`;
-    return { success: true, trade: sig, activeTrade: bestOpen, todayTrades, maxReached, agentThought, macro };
+    return { success: true, trade: sig, activeTrade: bestOpen, pendingPlan: null, buyerRadar, todayTrades, maxReached, agentThought, macro };
   }
 
   if (maxReached) {
@@ -736,11 +894,37 @@ function buildBestSignalPayload() {
       success: true,
       trade: { has_trade: false, action: "DAILY LIMIT REACHED (5 / 5 TRADES TODAY)" },
       activeTrade: todayTrades[0] || null,
+      pendingPlan: null,
+      buyerRadar,
       todayTrades,
       maxReached: true,
       agentThought: "5 / 5 daily trades completed. Protecting profits — done for today.",
       macro,
     };
+  }
+
+  const cooldownLeftMs = 180_000 - (Date.now() - _lastTradeClosedAt);
+  if (cooldownLeftMs > 0) {
+    const secs = Math.ceil(cooldownLeftMs / 1000);
+    return {
+      success: true,
+      trade: { has_trade: false, action: `COOLDOWN (${secs}s) · WATCHING NEXT STRUCTURE` },
+      activeTrade: todayTrades[0] || null,
+      pendingPlan: null,
+      buyerRadar,
+      todayTrades,
+      maxReached: false,
+      agentThought: `3-minute post-exit reset (${secs}s left) before hunting the next clean pullback or breakout.`,
+      macro,
+    };
+  }
+
+  const pendingList = Object.values(_pendingPlans).filter(Boolean).sort((a, b) => (b.score || 0) - (a.score || 0));
+  if (pendingList.length > 0) {
+    const p = pendingList[0];
+    const sig = _scannerState.results[p.symbol] || {};
+    const agentThought = `Agent tracking ${p.contract} @ ₹${p.currentLtp}: waiting pullback into ₹${p.entryZoneLow}–₹${p.entryZoneHigh} (Opt Sup ₹${p.optSupport ?? "--"}, Buyers ${p.buyerPct ?? "--"}%).`;
+    return { success: true, trade: sig, activeTrade: todayTrades[0] || null, pendingPlan: p, buyerRadar, todayTrades, maxReached: false, agentThought, macro };
   }
 
   const allScanned = Object.values(_scannerState.results).filter(Boolean);
@@ -752,22 +936,26 @@ function buildBestSignalPayload() {
       success: true,
       trade: top,
       activeTrade: top.activeTrade || null,
+      pendingPlan: null,
+      buyerRadar,
       todayTrades,
       maxReached: false,
-      agentThought: `Fresh ${top.setup} signal on ${top.symbol} (Score ${top.score}/19) — ${top.entryType === "LIMIT_RETEST" ? "enter on pullback limit" : "ready at CMP"}.`,
+      agentThought: `Fresh ${top.setup} signal on ${top.symbol} (Score ${top.score}/19) — ${top.structureNote || "ready"}.`,
       macro,
     };
   }
 
   const skipped = allScanned.find((s) => String(s.action || "").startsWith("SKIPPED CHASE"));
-  const agentThought = skipped
-    ? skipped.reason
-    : "Scanning NIFTY, BANKNIFTY & SENSEX 5m/15m S/R + Heavyweights + Option OI — waiting for clean pre-move setup.";
+  const agentThought =
+    _lastPlanMessage ||
+    (skipped ? skipped.reason : "Scanning NIFTY, BANKNIFTY & SENSEX + Option S/R Charts & Buyer Volume Flow — awaiting clean setup.");
 
   return {
     success: true,
     trade: { has_trade: false, action: skipped ? skipped.action : "SCANNING ALL INDICES..." },
     activeTrade: todayTrades[0] || null,
+    pendingPlan: null,
+    buyerRadar,
     todayTrades,
     maxReached: false,
     agentThought,
@@ -820,19 +1008,59 @@ app.post("/api/trade/close", (req, res) => {
   res.json({ success: true, activeTrade: ex, closedTrade: ex, todayTrades: getTodayTradesList() });
 });
 
+app.post("/api/plan/cancel", (req, res) => {
+  const { symbol } = req.body || {};
+  if (symbol && _pendingPlans[symbol]) {
+    _lastPlanMessage = `User cancelled pending pullback plan for ${_pendingPlans[symbol].contract}`;
+    delete _pendingPlans[symbol];
+  } else {
+    for (const k of Object.keys(_pendingPlans)) delete _pendingPlans[k];
+    _lastPlanMessage = "User cancelled pending pullback plan";
+  }
+  res.json({ success: true, bestSignal: buildBestSignalPayload() });
+});
+
+app.post("/api/plan/execute", (req, res) => {
+  const { symbol } = req.body || {};
+  const plan = (symbol && _pendingPlans[symbol]) || Object.values(_pendingPlans)[0];
+  if (!plan) {
+    return res.status(404).json({ success: false, message: "No active pending plan found" });
+  }
+  const cfg = loadStrategyConfig();
+  const pair = getPair(plan.symbol);
+  const fill = Number(plan.currentLtp || plan.plannedEntry);
+  const activeTrade = createActiveTradeFromSignal(
+    plan.symbol,
+    pair?.lotSize || plan.lotSize || 1,
+    fill,
+    { ...plan, entryNote: `MANUAL PLAN TRIGGER @ ₹${fill}` },
+    cfg
+  );
+  res.json({ success: true, activeTrade, bestSignal: buildBestSignalPayload() });
+});
+
 // Server-Sent Events (SSE) live stream eliminating HTTP polling spam
 app.get("/api/stream", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
+  const streamSymbol = String(req.query.symbol || "").toUpperCase().trim() || getPairs()[0]?.symbol || "NIFTY";
+
   const sendTick = async () => {
     try {
       const pairs = getPairs();
       const token = getUpstoxToken();
       const openTrades = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
-      const openKeys = openTrades.map((t) => t.instrument_key).filter(Boolean);
-      const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, openKeys);
+      const pendingPlans = Object.values(_pendingPlans).filter(Boolean);
+      const cachedOc = _ocCache[streamSymbol]?.data;
+      const ocKeys = (cachedOc?.rows || []).flatMap((r) => [r.ce_instrument_key, r.pe_instrument_key]).filter(Boolean);
+      const extraKeys = [
+        ...openTrades.map((t) => t.instrument_key),
+        ...pendingPlans.map((p) => p.instrument_key),
+        ...ocKeys,
+      ].filter(Boolean);
+      const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, extraKeys);
 
       // Update any OPEN trade's live option LTP / trailing SL / exits every 1.5s tick
       for (const ot of openTrades) {
@@ -850,6 +1078,14 @@ app.get("/api/stream", (req, res) => {
         );
       }
 
+      // Track PENDING_ENTRY pullback/retest plans against live ticks every 1.5s
+      for (const plan of pendingPlans) {
+        if (!plan.instrument_key || !upstoxQuotes[plan.instrument_key]?.last) continue;
+        evaluatePendingPlanTick(plan, upstoxQuotes[plan.instrument_key].last, _optCandlesBySymbol[plan.symbol] || {});
+      }
+
+      const liveOc = cachedOc ? enrichOcDataWithLiveFlow(streamSymbol, cachedOc, upstoxQuotes) : null;
+
       const indices = pairs.map((p) => {
         const uq = upstoxQuotes[p.instrument_key];
         return {
@@ -862,6 +1098,7 @@ app.get("/api/stream", (req, res) => {
       const payload = {
         indices,
         bestSignal: buildBestSignalPayload(),
+        optionChain: liveOc,
         timestamp: new Date().toLocaleTimeString("en-IN"),
       };
       res.write(`data: ${JSON.stringify(payload)}\n\n`);

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "11/12/2026, 9:19:25 pm",
+  "updatedAt": "11/12/2026, 9:35:18 pm",
   "configHash": "{\"pairs\":[{\"symbol\":\"NIFTY\",\"name\":\"NIFTY 50\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty 50\",\"yahoo_symbol\":\"^NSEI\",\"step\":50,\"lotSize\":65},{\"symbol\":\"BANKNIFTY\",\"name\":\"BANK NIFTY\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty Bank\",\"yahoo_symbol\":\"^NSEBANK\",\"step\":100,\"lotSize\":35},{\"symbol\":\"SENSEX\",\"name\":\"SENSEX\",\"exchange\":\"BSE\",\"instrument_key\":\"BSE_INDEX|SENSEX\",\"yahoo_symbol\":\"^BSESN\",\"step\":100,\"lotSize\":20}],\"minScore\":11,\"bodyMinRatio\":0.42,\"wickMinRatio\":0.33,\"volMult\":1.21,\"slAtrMult\":2,\"beTriggerR\":1.5,\"beLockR\":0.14,\"trailStepR\":1.9,\"trailAtrMult\":0.68,\"rrTarget\":4.5,\"minDelta\":0.4,\"maxSpreadPct\":0.025,\"pcrBullMin\":1,\"pcrBearMax\":0.85,\"stretchAtrMult\":2.39,\"bodyAtrMult\":1.8,\"extremeAtrMult\":2.8,\"fvgTolAtr\":0.3,\"middayPenalty\":2,\"stretchPenalty\":2,\"killzoneStart\":920,\"killzoneEnd\":1145,\"afternoonStart\":1315,\"afternoonEnd\":1515,\"judasStart\":930,\"judasEnd\":1045,\"minAtrFallbackPct\":0.04,\"minRiskFloorPct\":0.02,\"minBlockTrades\":4,\"minBlockNetR\":-2,\"minBlockWinRate\":30,\"cooldownBars\":8,\"maxTradesPerDay\":2,\"useKillzones\":true,\"useHtfConfluence\":true,\"strikeMode\":\"ATM\",\"slippagePct\":0.002,\"brokeragePerTrade\":40,\"allowedSetups\":[\"SFP Sweep\",\"Trend Pullback\",\"OTE Retrace\",\"FVG / IFVG\",\"BOS Break\",\"Judas Swing\"]}",
   "strategyVersion": 114,
   "activeConfig": {
@@ -91,7 +91,8 @@
     "totalLoss": -47625.64,
     "netPnl": 14875.51,
     "capitalUsed": 103893,
-    "roiPct": 14.3
+    "roiPct": 14.3,
+    "liveMemoryCount": 0
   },
   "patterns": [
     {

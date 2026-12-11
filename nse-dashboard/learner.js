@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
+  analyzeOptionChartStructure,
   classifyRegime,
   computeEmaSeries,
   DEFAULT_STRATEGY_CONFIG,
@@ -10,6 +11,7 @@ import {
   getConfigHash,
   loadStrategyConfig,
   precomputeIndicators,
+  roundTick,
   saveStrategyConfig,
 } from "./strategy.js";
 
@@ -137,18 +139,20 @@ function buildOptionIndicatorMaps(optCandles) {
   const ema20Map = new Map();
   const vwapMap = new Map();
   const volEma20Map = new Map();
-  if (!optCandles.length) return { barMap, atrMap, ema20Map, vwapMap, volEma20Map };
+  const tsToIdx = new Map();
+  if (!optCandles.length) return { bars: optCandles, optInd: null, tsToIdx, barMap, atrMap, ema20Map, vwapMap, volEma20Map };
 
   const ind = precomputeIndicators(optCandles);
   for (let i = 0; i < optCandles.length; i++) {
     const c = optCandles[i];
+    tsToIdx.set(c.ts, i);
     barMap.set(c.ts, c);
     atrMap.set(c.ts, ind.atr14[i]);
     ema20Map.set(c.ts, ind.ema20[i]);
     vwapMap.set(c.ts, ind.vwapArr[i]);
     volEma20Map.set(c.ts, ind.volEma20[i]);
   }
-  return { barMap, atrMap, ema20Map, vwapMap, volEma20Map };
+  return { bars: optCandles, optInd: ind, tsToIdx, barMap, atrMap, ema20Map, vwapMap, volEma20Map };
 }
 
 export const learnerState = {
@@ -329,8 +333,14 @@ async function refreshMarketDataset(token, pairs, force = false) {
   return _datasetCache || { dataset: [], totalCandles: 0 };
 }
 
-function roundTick(price) {
-  return Number((Math.round(Number(price) * 20) / 20).toFixed(2));
+function lookupOptionBarIdx(optBundle, idxCandles, i) {
+  if (!optBundle?.tsToIdx) return -1;
+  if (optBundle.tsToIdx.has(idxCandles[i].ts)) return optBundle.tsToIdx.get(idxCandles[i].ts);
+  for (let b = 1; b <= 6 && i - b >= 0; b++) {
+    const idx = optBundle.tsToIdx.get(idxCandles[i - b].ts);
+    if (idx != null) return idx;
+  }
+  return -1;
 }
 
 function getLatestOptionMetric(map, idxCandles, i, fallback) {
@@ -407,19 +417,41 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
       const effectiveScore = s.score + (optSignalBar && optSignalBar.c > optSignalBar.o ? 1 : 0) + (optVolConfirmed ? 2 : 0);
 
       const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optExecBar.o * (cfg.minAtrFallbackPct ?? 0.04));
+      const optIdx = lookupOptionBarIdx(optBundle, idxCandles, i);
+      const optStruct = analyzeOptionChartStructure(optBundle.bars || [], optBundle.optInd, optIdx, optExecBar.o, cfg, s.entryType);
+      if (optStruct.tooExtended) continue;
 
-      // Limit-Retest Entry for BOS Break vs Instant CMP (next bar Open) for S/R Sweeps
       let entry = roundTick(optExecBar.o);
-      if (s.entryType === "LIMIT_RETEST" && optSignalBar) {
-        const limitPrice = roundTick(Math.max(optSignalBar.l, optSignalBar.c - optAtr * 0.3));
-        if (optExecBar.o <= limitPrice) {
-          entry = roundTick(optExecBar.o);
-        } else if (optExecBar.l <= limitPrice) {
-          entry = limitPrice;
+      let entryTs = nextTs;
+      let fillIdx = i + 1;
+      let fillBar = optExecBar;
+      const isPendingPlan = optStruct.entryMode === "WAIT_PULLBACK" || optStruct.entryMode === "WAIT_RETEST";
+      if (isPendingPlan && optStruct.entryZoneHigh > 0) {
+        const baseRisk = Math.max(optAtr * (cfg.slAtrMult || 1.5), optStruct.plannedEntry * (cfg.minRiskFloorPct ?? 0.02));
+        const invSl = roundTick(Math.max(0.5, Math.min(optStruct.plannedEntry - baseRisk, (optStruct.optSupport || optStruct.plannedEntry) - optAtr * 0.35)));
+        let filled = false;
+        for (let w = i + 1; w <= Math.min(i + 3, idxCandles.length - 2); w++) {
+          const wTs = idxCandles[w].ts;
+          if (String(wTs).slice(0, 10) !== day) break;
+          const wBar = optBundle.barMap.get(wTs);
+          if (!wBar) continue;
+          if (wBar.o <= invSl || wBar.l <= invSl) break; // support invalidated before clean bounce
+          if (wBar.l <= optStruct.entryZoneHigh && wBar.h >= optStruct.entryZoneLow) {
+            const targetFill = wBar.o <= optStruct.entryZoneHigh ? Math.max(wBar.l, Math.min(wBar.o, optStruct.entryZoneHigh)) : Math.max(wBar.l, optStruct.plannedEntry || optStruct.entryZoneHigh);
+            entry = roundTick(targetFill);
+            entryTs = wTs;
+            fillIdx = w;
+            fillBar = wBar;
+            filled = true;
+            break;
+          }
         }
+        if (!filled) continue; // plan expired without pulling into support/retest zone
       }
-      const risk = Math.max(optAtr * (cfg.slAtrMult || 1.5), entry * (cfg.minRiskFloorPct ?? 0.02));
-      let sl = roundTick(entry - risk);
+
+      const rawRisk = Math.max(optAtr * (cfg.slAtrMult || 1.5), entry * (cfg.minRiskFloorPct ?? 0.02));
+      let sl = roundTick(Math.max(0.5, entry - rawRisk));
+      const risk = Math.max(entry - sl, rawRisk * 0.6);
       const beTrigger = roundTick(entry + risk * (cfg.beTriggerR || 1.4));
       const beLockR = cfg.beLockR ?? 0.25;
       const trailStep = roundTick(entry + risk * (cfg.trailStepR || 2.0));
@@ -428,17 +460,17 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
 
       let outcomeR = 0;
       let exitPrice = entry;
-      let exitTime = nextTs;
-      let exitIdx = i + 1;
-      let exitBar = optExecBar;
+      let exitTime = entryTs;
+      let exitIdx = fillIdx;
+      let exitBar = fillBar;
       let exitReason = "MTM";
       let trailedLevel = 0;
       let closed = false;
-      let lastValidBar = optExecBar;
-      let lastValidIdx = i + 1;
+      let lastValidBar = fillBar;
+      let lastValidIdx = fillIdx;
       let peakPrice = entry;
 
-      for (let j = i + 1; j < idxCandles.length; j++) {
+      for (let j = fillIdx; j < idxCandles.length; j++) {
         const fwdTs = idxCandles[j].ts;
         const fwdHhmm = Number(String(fwdTs).slice(11, 16).replace(":", ""));
         if (String(fwdTs).slice(0, 10) !== day) {
@@ -481,7 +513,7 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
           break;
         }
 
-        if (fwdBar.h >= tpTarget) {
+        if (j > fillIdx && fwdBar.h >= tpTarget) {
           const rawFill = fwdBar.o >= tpTarget ? fwdBar.o : Math.max(fwdBar.l, Math.min(fwdBar.h, tpTarget));
           exitPrice = roundTick(rawFill);
           exitTime = fwdTs;
@@ -572,21 +604,22 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null) {
 
       const regime = classifyRegime(idxCandles, ind, i);
       allCandidateTrades.push({
-        ts: nextTs,
+        ts: entryTs,
         signalTime: ts,
         exitTime,
-        barsHeld: Math.max(1, exitIdx - (i + 1)),
+        barsHeld: Math.max(1, exitIdx - fillIdx),
         symbol,
         regime,
         lotSize,
         capitalUsed,
         contract: `${symbol} ${strike} ${optType}`,
         setup: s.name,
+        entryMode: optStruct.entryMode,
         score: effectiveScore,
         outcomeR,
         entry,
         exitPrice,
-        entryBar: { ts: optExecBar.ts, o: optExecBar.o, h: optExecBar.h, l: optExecBar.l, c: optExecBar.c },
+        entryBar: { ts: fillBar.ts, o: fillBar.o, h: fillBar.h, l: fillBar.l, c: fillBar.c },
         exitBar: { ts: exitBar.ts, o: exitBar.o, h: exitBar.h, l: exitBar.l, c: exitBar.c },
         pnl,
         pnlPct,

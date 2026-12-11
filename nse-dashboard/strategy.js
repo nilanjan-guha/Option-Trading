@@ -109,6 +109,15 @@ function getLearnedStat(symbol, setupName, cfgHash) {
   }
 }
 
+export function roundTick(price) {
+  return Number((Math.round(Number(price) * 20) / 20).toFixed(2));
+}
+
+function toIstIsoString(unixSec) {
+  const istMs = unixSec * 1000 + 5.5 * 3600_000;
+  return new Date(istMs).toISOString().replace("Z", "+05:30");
+}
+
 export async function fetchIntradayCandles(yahooSym) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=5m&range=5d`;
   const r = await fetch(url, {
@@ -127,7 +136,7 @@ export async function fetchIntradayCandles(yahooSym) {
     const c = q.close?.[i];
     const v = q.volume?.[i] ?? 0;
     if (o != null && h != null && l != null && c != null) {
-      candles.push({ ts: new Date(ts[i] * 1000).toISOString(), o, h, l, c, v });
+      candles.push({ ts: toIstIsoString(ts[i]), o, h, l, c, v });
     }
   }
   return candles;
@@ -550,6 +559,227 @@ function extractOptionContractMetrics(row, optType) {
   };
 }
 
+/**
+ * Analyze the Option Premium's own 5m candle chart S/R, S/R flips, Demand zones, and Volume Buyer Flow.
+ * Used identically by both live analyzeIntradaySignal() and historical learner.js backtester.
+ */
+export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1, liveLtp = null, cfg = DEFAULT_STRATEGY_CONFIG, spotEntryHint = "CMP") {
+  if (!optList || optList.length < 8) {
+    const px = roundTick(liveLtp || 0);
+    return {
+      hasStructure: false,
+      optSupport: px > 0 ? roundTick(px * 0.95) : null,
+      optResistance: px > 0 ? roundTick(px * 1.08) : null,
+      flippedSupport: null,
+      buyerPct: 50,
+      volRatio: 1,
+      aboveVwap: true,
+      optAtr: px * (cfg.minAtrFallbackPct ?? 0.04),
+      optEma20: px,
+      signalClose: px,
+      entryMode: spotEntryHint === "LIMIT_RETEST" ? "WAIT_PULLBACK" : "IMMEDIATE_CMP",
+      plannedEntry: px,
+      entryZoneLow: px > 0 ? roundTick(px * 0.98) : null,
+      entryZoneHigh: px,
+      structureTag: "INSUFFICIENT OPT BARS",
+      structureNote: "Using live premium ATR fallback",
+      tooExtended: false,
+    };
+  }
+
+  const ind = optInd || precomputeIndicators(optList);
+  const idx = barIdx >= 0 ? Math.min(barIdx, optList.length - 1) : optList.length - 1;
+  const curr = optList[idx];
+  const prev = optList[Math.max(0, idx - 1)];
+  const livePx = roundTick(liveLtp && liveLtp > 0 ? liveLtp : curr.c);
+  const optAtr = Math.max(ind.atr14[idx] || curr.c * (cfg.minAtrFallbackPct ?? 0.04), 0.5);
+  const optEma20 = ind.ema20[idx] || curr.c;
+  const optVwap = ind.vwapArr[idx] || curr.c;
+  const optVolEma = Math.max(ind.volEma20[idx] || 1, 1);
+
+  const winStart = Math.max(0, idx - 18);
+  const priorBars = optList.slice(winStart, idx);
+  const nearBars = optList.slice(Math.max(0, idx - 6), idx);
+  const prevSupport = priorBars.length ? Math.min(...priorBars.map((b) => b.l)) : curr.l;
+  const nearSupport = nearBars.length ? Math.min(...nearBars.map((b) => b.l)) : curr.l;
+  const prevResistance = priorBars.length ? Math.max(...priorBars.map((b) => b.h)) : curr.h;
+  const nearResistance = nearBars.length ? Math.max(...nearBars.map((b) => b.h)) : curr.h;
+
+  // Buyer % weighted over last 3 option candles so we see real accumulation, not just 1 wick
+  let bSum = 0;
+  let wSum = 0;
+  for (let b = Math.max(0, idx - 2); b <= idx; b++) {
+    const bar = optList[b];
+    const sp = Math.max(bar.h - bar.l, 0.05);
+    const bRatio = Math.max(0, Math.min(1, 0.5 + ((bar.c - (bar.h + bar.l) * 0.5) / sp) * 0.5));
+    const wt = b === idx ? 2 : 1;
+    bSum += bRatio * wt;
+    wSum += wt;
+  }
+  const buyerPct = Math.round((bSum / wSum) * 100);
+  const volRatio = curr.v > 0 ? Number((curr.v / optVolEma).toFixed(2)) : 1.0;
+  const aboveVwap = curr.c >= optVwap;
+
+  // Detect Option Resistance Breakout -> Flip to Support
+  const brokeNearRes = curr.c > nearResistance && prev.c <= nearResistance;
+  const brokeMajorRes = curr.c > prevResistance && prev.c <= prevResistance;
+  const flippedRes = brokeMajorRes ? prevResistance : brokeNearRes ? nearResistance : null;
+
+  // Detect Demand / FVG zone on option chart
+  let demandLow = nearSupport;
+  let demandHigh = roundTick(nearSupport + optAtr * 0.45);
+  for (let k = Math.max(2, idx - 6); k <= idx; k++) {
+    if (optList[k].l > optList[k - 2].h && optList[k - 1].c > optList[k - 1].o) {
+      demandLow = optList[k - 2].h;
+      demandHigh = optList[k].l;
+    }
+  }
+
+  const spread = Math.max(curr.h - curr.l, 0.05);
+  const currBuyerPct = Math.round(Math.max(0, Math.min(1, 0.5 + ((curr.c - (curr.h + curr.l) * 0.5) / spread) * 0.5)) * 100);
+  const upperWick = curr.h - Math.max(curr.o, curr.c);
+  const wickyTop = upperWick / spread > 0.4;
+  const distAboveSupport = livePx - Math.max(nearSupport, prevSupport);
+  const strongBreakout = (brokeNearRes || brokeMajorRes) && volRatio >= 1.3 && (buyerPct >= 60 || currBuyerPct >= 72) && !wickyTop && aboveVwap;
+  const stretched = livePx > optEma20 + optAtr * 0.6 || livePx > curr.c + optAtr * 0.45;
+  const tooExtended = livePx > curr.c + optAtr * 1.4 || distAboveSupport > optAtr * 3.5;
+
+  let entryMode = "IMMEDIATE_CMP";
+  let plannedEntry = livePx;
+  let entryZoneLow = roundTick(Math.max(0.05, nearSupport));
+  let entryZoneHigh = livePx;
+  let structureTag = "STRUCTURAL ENTRY";
+  let structureNote = `Opt Sup ₹${roundTick(nearSupport)} / Res ₹${roundTick(prevResistance)}`;
+
+  if (flippedRes != null) {
+    if (strongBreakout && livePx <= optEma20 + optAtr * 1.05 && livePx <= curr.c + optAtr * 0.45) {
+      entryMode = "IMMEDIATE_BREAKOUT";
+      plannedEntry = livePx;
+      entryZoneLow = roundTick(flippedRes);
+      entryZoneHigh = livePx;
+      structureTag = "RES BREAKOUT (VOL✓)";
+      structureNote = `Broke Opt Res ₹${roundTick(flippedRes)} (${volRatio}x Vol, ${buyerPct}% Buyers) — Buy CMP`;
+    } else {
+      entryMode = "WAIT_RETEST";
+      entryZoneLow = roundTick(Math.max(0.05, flippedRes - optAtr * 0.25));
+      entryZoneHigh = roundTick(Math.min(livePx - 0.05, flippedRes + optAtr * 0.35));
+      if (entryZoneHigh < entryZoneLow) entryZoneHigh = roundTick(flippedRes + optAtr * 0.2);
+      plannedEntry = roundTick((entryZoneLow + entryZoneHigh) * 0.5);
+      structureTag = "WAIT RES->SUP RETEST";
+      structureNote = `Broke Res ₹${roundTick(flippedRes)} (CMP ₹${livePx}) — Wait Pullback Retest ₹${entryZoneLow}–₹${entryZoneHigh}`;
+    }
+  } else {
+    const activeSupport = nearSupport >= prevSupport ? nearSupport : prevSupport;
+    const pullbackFloor = Math.max(activeSupport, optEma20 - optAtr * 0.25, demandLow);
+    const zoneTop = roundTick(Math.max(pullbackFloor + optAtr * 0.35, demandHigh));
+    if (livePx <= optEma20 + optAtr * 0.45 && (buyerPct >= 52 || currBuyerPct >= 58) && curr.c >= curr.o) {
+      entryMode = "IMMEDIATE_SUPPORT";
+      plannedEntry = livePx;
+      entryZoneLow = roundTick(pullbackFloor);
+      entryZoneHigh = zoneTop;
+      structureTag = "SUPPORT / EMA BOUNCE";
+      structureNote = `Holding Opt Support ₹${roundTick(activeSupport)} (${buyerPct}% Buyers, ${volRatio}x Vol) — Enter CMP`;
+    } else if ((stretched || (spotEntryHint === "LIMIT_RETEST" && livePx > optEma20 + optAtr * 0.3)) && !tooExtended && zoneTop < livePx - 0.05) {
+      entryMode = "WAIT_PULLBACK";
+      entryZoneLow = roundTick(Math.max(0.05, pullbackFloor));
+      entryZoneHigh = roundTick(Math.min(livePx - 0.05, zoneTop));
+      if (entryZoneHigh < entryZoneLow) entryZoneHigh = roundTick(zoneTop);
+      plannedEntry = roundTick((entryZoneLow + entryZoneHigh) * 0.5);
+      structureTag = "WAIT SUPPORT PULLBACK";
+      structureNote = `CMP ₹${livePx} stretched above Support ₹${roundTick(activeSupport)} — Limit Buy ₹${entryZoneLow}–₹${entryZoneHigh}`;
+    }
+  }
+
+  return {
+    hasStructure: true,
+    optSupport: roundTick(nearSupport),
+    optMajorSupport: roundTick(prevSupport),
+    optResistance: roundTick(prevResistance),
+    optNearResistance: roundTick(nearResistance),
+    flippedSupport: flippedRes != null ? roundTick(flippedRes) : null,
+    buyerPct,
+    volRatio,
+    aboveVwap,
+    optAtr: Number(optAtr.toFixed(2)),
+    optEma20: roundTick(optEma20),
+    signalClose: roundTick(curr.c),
+    entryMode,
+    plannedEntry,
+    entryZoneLow,
+    entryZoneHigh,
+    structureTag,
+    structureNote,
+    tooExtended,
+  };
+}
+
+/**
+ * Compute per-strike Buyer vs Seller Liquidity Flow & Option S/R across the visible Option Chain.
+ */
+export function enrichOptionChainWithFlow(symbol, ocRows = [], optCandlesByKey = {}, cfg = DEFAULT_STRATEGY_CONFIG) {
+  const radar = [];
+  const enriched = ocRows.map((r) => {
+    const out = { ...r };
+    for (const side of ["CE", "PE"]) {
+      const prefix = side === "CE" ? "ce" : "pe";
+      const ltp = r[`${prefix}_ltp`];
+      const candles = optCandlesByKey[`${r.strike}|${side}`] || [];
+      const st = candles.length >= 8 ? analyzeOptionChartStructure(candles, null, -1, ltp, cfg) : null;
+      const oiChg = Number(r[`${prefix}_chg_oi`] || 0);
+      const vol = Number(r[`${prefix}_vol`] || 0);
+      const bid = Number(r[`${prefix}_bid`] || 0);
+      const ask = Number(r[`${prefix}_ask`] || 0);
+      const midSpread = bid > 0 && ask >= bid && ltp > 0 ? Math.max(0, Math.min(1, (ltp - bid) / Math.max(ask - bid, 0.05))) : 0.5;
+      const buyerPct = st ? st.buyerPct : Math.round(45 + midSpread * 20 + (oiChg < 0 ? 10 : 0));
+      const volRatio = st ? st.volRatio : 1.0;
+      const surge = volRatio >= 1.35 && buyerPct >= 60;
+      const flowTag = st?.flippedSupport
+        ? "RES BREAK"
+        : surge
+          ? "BUYER SURGE"
+          : buyerPct >= 62
+            ? "ACCUMULATING"
+            : buyerPct <= 38
+              ? "SELL PRESSURE"
+              : st?.entryMode === "IMMEDIATE_SUPPORT"
+                ? "AT SUPPORT"
+                : "BALANCED";
+
+      out[`${prefix}_buyerPct`] = buyerPct;
+      out[`${prefix}_volRatio`] = volRatio;
+      out[`${prefix}_surge`] = surge;
+      out[`${prefix}_support`] = st?.optSupport ?? null;
+      out[`${prefix}_resistance`] = st?.optResistance ?? null;
+      out[`${prefix}_flowTag`] = flowTag;
+
+      if (ltp != null && Number(ltp) > 0) {
+        const deltaAbs = Math.abs(Number(r[`${prefix}_delta`] ?? 0.5));
+        const flowScore = Number((buyerPct * 0.6 + Math.min(volRatio, 4) * 15 + (st?.aboveVwap ? 12 : 0) + (deltaAbs >= 0.4 ? 8 : 0)).toFixed(1));
+        radar.push({
+          symbol,
+          contract: `${symbol} ${r.strike} ${side}`,
+          strike: r.strike,
+          tag: r.tag,
+          option_type: side,
+          ltp: Number(ltp),
+          vol,
+          volRatio,
+          buyerPct,
+          surge,
+          flowTag,
+          flowScore,
+          optSupport: st?.optSupport ?? null,
+          optResistance: st?.optResistance ?? null,
+        });
+      }
+    }
+    return out;
+  });
+
+  radar.sort((a, b) => b.flowScore - a.flowScore);
+  return { rows: enriched, radar };
+}
+
 export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles = [], optCandlesByKey = {}, macroContext = {}) {
   const cfg = loadStrategyConfig();
   const cfgHash = getConfigHash(cfg);
@@ -751,28 +981,15 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
 
   const entry = Number(Number(ltp).toFixed(2));
   const optList = optCandlesByKey[`${strike}|${optType}`] || [];
-  let optAtr = entry * (cfg.minAtrFallbackPct ?? 0.04);
-  let optEma20 = entry;
-  let optVolOk = true;
-  let optVwapNote = "";
-  let signalOptClose = entry;
-  if (optList.length >= 14) {
-    const optInd = precomputeIndicators(optList);
-    const oi = optList.length - 1;
-    optAtr = optInd.atr14[oi] || optAtr;
-    optEma20 = optInd.ema20[oi] || entry;
-    const optVwap = optInd.vwapArr[oi] || entry;
-    const optVolEma = optInd.volEma20[oi] || 0;
-    const optCurr = optList[oi];
-    signalOptClose = optCurr.c || entry;
-    const aboveVwap = optCurr.c >= optVwap;
-    const volExpanded = optVolEma <= 0 || optCurr.v >= optVolEma * (cfg.volMult || 1.0);
-    optVolOk = aboveVwap && volExpanded;
-    optVwapNote = aboveVwap ? "Opt>VWAP" : "Opt<VWAP";
-  }
+  const optStruct = analyzeOptionChartStructure(optList, null, -1, entry, cfg, chosen.entryType);
+  const optAtr = optStruct.optAtr;
+  const optEma20 = optStruct.optEma20;
+  const optVolOk = optStruct.aboveVwap && optStruct.volRatio >= (cfg.volMult || 1.0);
+  const optVwapNote = optStruct.aboveVwap ? "Opt>VWAP" : "Opt<VWAP";
+  const signalOptClose = optStruct.signalClose || entry;
 
-  // Human Brain Anti-Chase Check: if live CMP already ran > 0.6*ATR above signal close, skip chasing!
-  const priceRanAway = entry > signalOptClose + optAtr * 0.6;
+  // Human Brain Anti-Chase Check: skip only if option has run far beyond pullback zone & support
+  const priceRanAway = optStruct.tooExtended || (optStruct.entryMode === "IMMEDIATE_CMP" && entry > signalOptClose + optAtr * 0.85);
   if (priceRanAway) {
     return {
       has_trade: false,
@@ -782,7 +999,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       score: chosen.score,
       confidence: "WAIT (CHOPPY / RAN AWAY)",
       setup: chosen.name,
-      action: `SKIPPED CHASE: ${symbol} ${strike} ${optType} (CMP ₹${entry} ran above ₹${signalOptClose})`,
+      action: `SKIPPED CHASE: ${symbol} ${strike} ${optType} (CMP ₹${entry} extended past Opt Sup ₹${optStruct.optSupport ?? signalOptClose})`,
       strike,
       option_type: optType,
       hwBreakdown,
@@ -795,10 +1012,10 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       stages: {
         stage1: stage1Text,
         stage2: stage2Text,
-        stage3: `Skipped Chase: CMP ₹${entry} > Ideal ₹${signalOptClose}`,
+        stage3: `Skipped Chase: CMP ₹${entry} > Opt Sup ₹${optStruct.optSupport ?? signalOptClose}`,
         stage4: "Protecting capital — waiting for pullback",
       },
-      reason: `Price moved too fast (CMP ₹${entry} vs Ideal ₹${signalOptClose}) — waiting for pullback`,
+      reason: `Price extended too far above Option Support ₹${optStruct.optSupport ?? signalOptClose} — waiting for fresh structure`,
     };
   }
 
@@ -811,11 +1028,17 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   }
   const oiWallNote = maxPeRow && maxCeRow ? ` · OI Sup ${maxPeRow.strike} / Res ${maxCeRow.strike}` : "";
 
-  const risk = Math.max(optAtr * (cfg.slAtrMult || 1.5), entry * (cfg.minRiskFloorPct ?? 0.02));
+  const isPendingPlan = optStruct.entryMode === "WAIT_PULLBACK" || optStruct.entryMode === "WAIT_RETEST";
+  const plannedEntry = isPendingPlan ? optStruct.plannedEntry : entry;
+  const risk = Math.max(optAtr * (cfg.slAtrMult || 1.5), plannedEntry * (cfg.minRiskFloorPct ?? 0.02));
+  const sl = roundTick(Math.max(0.5, plannedEntry - risk));
+  const effRisk = Math.max(plannedEntry - sl, risk * 0.6);
   const rr = chosen.tier === 2 ? Math.min(cfg.rrTarget || 3.5, 3.0) : cfg.rrTarget || 3.5;
 
-  const entryTag = chosen.entryType === "LIMIT_RETEST" ? `LIMIT/RETEST ~₹${entry}` : `BUY CMP ₹${entry}`;
-  const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · IV ${optIv.toFixed(1)}% · Spread ${(spreadPct * 100).toFixed(2)}% · ${entryTag}`;
+  const entryTag = isPendingPlan
+    ? `WAIT PULLBACK ₹${optStruct.entryZoneLow}–₹${optStruct.entryZoneHigh}`
+    : `${optStruct.structureTag} @ ₹${entry}`;
+  const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · Buyers ${optStruct.buyerPct}% · ${optStruct.volRatio}xVol · ${entryTag}`;
 
   return {
     has_trade: true,
@@ -824,30 +1047,44 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     regime,
     tier: chosen.tier,
     score: chosen.score,
-    entryType: chosen.entryType,
+    entryType: isPendingPlan ? optStruct.entryMode : "CMP",
+    entryMode: optStruct.entryMode,
     confidence: `${confidence}${optVolOk ? " · VOL✓" : ""}`,
     setup: chosen.name,
-    action: `BUY ${symbol} ${strike} ${optType} (${chosen.name} · ${entryTag})`,
+    action: isPendingPlan
+      ? `PLAN ${symbol} ${strike} ${optType} (${optStruct.structureTag} · Entry ₹${optStruct.entryZoneLow}–₹${optStruct.entryZoneHigh})`
+      : `BUY ${symbol} ${strike} ${optType} (${chosen.name} · ${entryTag})`,
     strike,
     option_type: optType,
     option_instrument_key: optionInstrumentKey,
-    entry,
+    entry: plannedEntry,
+    liveLtp: entry,
+    entryZoneLow: optStruct.entryZoneLow,
+    entryZoneHigh: optStruct.entryZoneHigh,
+    optSupport: optStruct.optSupport,
+    optResistance: optStruct.optResistance,
+    flippedSupport: optStruct.flippedSupport,
+    buyerPct: optStruct.buyerPct,
+    volRatio: optStruct.volRatio,
+    structureNote: optStruct.structureNote,
     greeks: { delta: Number(optDelta.toFixed(2)), theta: Number(optTheta.toFixed(1)), iv: Number(optIv.toFixed(1)), bid: optBid, ask: optAsk, spreadPct: Number((spreadPct * 100).toFixed(2)) },
     hwBreakdown,
     optAtr: Number(optAtr.toFixed(2)),
     optEma20: Number(optEma20.toFixed(2)),
-    risk: Number(risk.toFixed(2)),
-    sl: Number((entry - risk).toFixed(2)),
-    tp1: Number((entry + risk * rr).toFixed(2)),
-    tp2: Number((entry + risk * (rr + 0.5)).toFixed(2)),
-    tp3: Number((entry + risk * (rr + 1.0)).toFixed(2)),
+    risk: Number(effRisk.toFixed(2)),
+    sl,
+    tp1: roundTick(plannedEntry + effRisk * rr),
+    tp2: roundTick(plannedEntry + effRisk * (rr + 0.5)),
+    tp3: roundTick(plannedEntry + effRisk * (rr + 1.0)),
     pcr: pcrVal,
     stages: {
       stage1: stage1Text,
-      stage2: stage2Text + oiWallNote,
+      stage2: `${stage2Text} · ${optStruct.structureNote}${oiWallNote}`,
       stage3: stage3Text,
-      stage4: "Ready to track Buyers/Sellers & EMA20 trail",
+      stage4: isPendingPlan
+        ? `Agent watching live ticks for ₹${optStruct.entryZoneLow}–₹${optStruct.entryZoneHigh} trigger`
+        : "Ready to track Buyers/Sellers & EMA20 trail",
     },
-    reason: `${reason} · ${optVwapNote}${oiWallNote}`,
+    reason: `${reason} · ${optVwapNote} · ${optStruct.structureNote}${oiWallNote}`,
   };
 }
