@@ -26,3 +26,38 @@ html, body, #root {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(108, 92, 231, 0.85);
 }
+
+@keyframes scanLaser {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+@keyframes flowTravel {
+  0% { opacity: 0.25; transform: translateX(-4px); }
+  50% { opacity: 1; transform: translateX(4px); }
+  100% { opacity: 0.25; transform: translateX(-4px); }
+}
+@keyframes borderBreathe {
+  0%, 100% { border-color: rgba(72, 219, 251, 0.28); }
+  50% { border-color: rgba(162, 155, 254, 0.65); }
+}
+.scan-laser {
+  position: relative;
+  overflow: hidden;
+}
+.scan-laser::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: scanLaser 1.6s linear infinite;
+}
+.flow-arrow {
+  display: inline-block;
+  animation: flowTravel 1.2s ease-in-out infinite;
+}
+.box-live {
+  animation: borderBreathe 2.4s ease-in-out infinite;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const API = "http://localhost:5002";
+const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
 
 function playAlertSound(type = "entry") {
   try {
@@ -106,8 +106,12 @@ export default function App() {
   const [pendingPlan, setPendingPlan] = useState(null);
   const [buyerRadar, setBuyerRadar] = useState([]);
   const [todayTrades, setTodayTrades] = useState([]);
-  const [agentThought, setAgentThought] = useState("Initializing Human Brain Agent...");
+  const [agentThought, setAgentThought] = useState("");
   const [macro, setMacro] = useState({ indiaVix: null, vixChangePct: 0, heavyweights: [], fiiDiiBias: null });
+  const [aiStatus, setAiStatus] = useState(null);
+  const [aiBrief, setAiBrief] = useState(null);
+  const [behaviorSummary, setBehaviorSummary] = useState(null);
+  const [aiResearchBusy, setAiResearchBusy] = useState(false);
   const [streamConnected, setStreamConnected] = useState(false);
   const [manualFill, setManualFill] = useState("");
   const [tradeBusy, setTradeBusy] = useState(false);
@@ -195,6 +199,9 @@ export default function App() {
     setTodayTrades(Array.isArray(res.todayTrades) ? res.todayTrades : []);
     if (res.agentThought) setAgentThought(res.agentThought);
     if (res.macro) setMacro(res.macro);
+    if (res.aiStatus) setAiStatus(res.aiStatus);
+    if (res.aiBrief) setAiBrief(res.aiBrief);
+    if (res.behaviorSummary) setBehaviorSummary(res.behaviorSummary);
 
     if (at?.id && at.status === "OPEN") {
       const soundKey = `${at.id}|OPEN`;
@@ -273,8 +280,9 @@ export default function App() {
       }).then((r) => r.json());
       if (res.success) {
         setManualFill("");
-        setTradeFeedback(`Updated entry @ ₹${res.activeTrade?.entry ?? raw}`);
-        fetchSignal();
+        setTradeFeedback(`Confirmed entry @ ₹${res.activeTrade?.entry ?? raw}`);
+        if (res.bestSignal) applyBestSignal(res.bestSignal);
+        else fetchSignal();
       } else {
         setTradeFeedback(res.message || "Entry update failed");
       }
@@ -298,12 +306,34 @@ export default function App() {
       if (res.success) {
         setManualFill("");
         setTradeFeedback(`Closed @ ₹${(res.closedTrade || res.activeTrade)?.exitPrice ?? "--"}`);
-        fetchSignal();
+        if (res.bestSignal) applyBestSignal(res.bestSignal);
+        else fetchSignal();
       } else {
         setTradeFeedback(res.message || "Manual close failed");
       }
     } catch {
       setTradeFeedback("Network error closing trade");
+    } finally {
+      setTradeBusy(false);
+    }
+  }
+
+  async function handleMissedTrade() {
+    if (!activeTrade?.symbol || tradeBusy) return;
+    setTradeBusy(true);
+    setTradeFeedback("");
+    try {
+      const res = await fetch(`${API}/api/trade/miss`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: activeTrade.symbol }),
+      }).then((r) => r.json());
+      if (res.success && res.bestSignal) {
+        applyBestSignal(res.bestSignal);
+        setTradeFeedback("Released entry window — waiting for next clean trade");
+      }
+    } catch {
+      setTradeFeedback("Network error dismissing window");
     } finally {
       setTradeBusy(false);
     }
@@ -330,7 +360,33 @@ export default function App() {
   async function fetchLearning() {
     try {
       const res = await fetch(`${API}/api/learning`).then((r) => r.json());
-      if (res.success) setLearning({ state: res.state || {}, learned: res.learned || { patterns: [] } });
+      if (res.success) {
+        setLearning({
+          state: res.state || {},
+          learned: res.learned || { patterns: [] },
+          playbook: res.playbook || res.learned?.playbook || {},
+          vault: res.vault || {},
+          aiResearch: res.aiResearch || null,
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function triggerVaultScan() {
+    try {
+      await fetch(`${API}/api/vault/run`, { method: "POST" });
+      fetchLearning();
+    } catch {
+      // ignore
+    }
+  }
+
+  async function toggleVaultAuto() {
+    try {
+      await fetch(`${API}/api/vault/toggle`, { method: "POST" });
+      fetchLearning();
     } catch {
       // ignore
     }
@@ -342,6 +398,19 @@ export default function App() {
       fetchLearning();
     } catch {
       // ignore
+    }
+  }
+
+  async function triggerAiResearch() {
+    if (aiResearchBusy) return;
+    setAiResearchBusy(true);
+    try {
+      await fetch(`${API}/api/ai/research/run`, { method: "POST" });
+      fetchLearning();
+    } catch {
+      // ignore
+    } finally {
+      setTimeout(() => setAiResearchBusy(false), 1500);
     }
   }
 
@@ -452,6 +521,30 @@ export default function App() {
             >
               AI Learning & Deep Backtest {learning.state?.isRunning ? "●" : ""}
             </button>
+            {(() => {
+              const online = aiStatus?.routerOnline || learning.aiResearch?.router?.ok;
+              const cdSec = aiStatus?.rateLimitSecondsLeft ?? learning.aiResearch?.telemetry?.rateLimitSecondsLeft ?? 0;
+              const okCalls = aiStatus?.successfulChatCalls ?? learning.aiResearch?.telemetry?.successfulChatCalls ?? 0;
+              const tok = aiStatus?.totalTokensUsed ?? learning.aiResearch?.telemetry?.totalTokensUsed ?? 0;
+              return (
+                <span style={{
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  fontSize: "0.74rem",
+                  fontWeight: 700,
+                  fontFamily: "monospace",
+                  background: !online ? "rgba(255,107,107,0.14)" : cdSec > 0 ? "rgba(254,202,87,0.14)" : "rgba(0,214,143,0.14)",
+                  color: !online ? "#FF6B6B" : cdSec > 0 ? "#FECA57" : "#00D68F",
+                  border: `1px solid ${!online ? "rgba(255,107,107,0.35)" : cdSec > 0 ? "rgba(254,202,87,0.35)" : "rgba(0,214,143,0.35)"}`,
+                }}>
+                  {!online
+                    ? `AI: OFFLINE (${ar?.router?.activeProvider || "3001"})`
+                    : cdSec > 0
+                      ? `AI: COOLDOWN ${cdSec}s · ${tok.toLocaleString("en-IN")}T`
+                      : `AI: LIVE (${okCalls} · ${tok.toLocaleString("en-IN")}T)`}
+                </span>
+              );
+            })()}
             <span style={{
               padding: "6px 14px",
               borderRadius: 999,
@@ -469,36 +562,360 @@ export default function App() {
 
         {activeTab === "learning" ? (
           <div>
-            <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-              <div>
-                <div style={{ fontSize: "0.88rem", color: "#e2e8f0", fontFamily: "monospace", fontWeight: 800 }}>
-                  {learning.state?.phase || "INITIALIZING LOOP..."} · Iteration #{learning.state?.iteration || 0} (Config v{learning.state?.configVersion || 1})
+            {/* Animated Dynamic Learning Flow Pipeline */}
+            {(() => {
+              const vm = learning.vault?.manifest || learning.learned?.vaultSummary || {};
+              const vs = learning.vault?.state || {};
+              const ar = learning.aiResearch || {};
+              const pbVer = learning.playbook?.version || learning.learned?.playbookVersion || 1;
+              const totC = learning.learned?.totals?.totalCandles || 0;
+              const roi = learning.state?.bestRoiPct ?? 0;
+              const vRound = vm.vaultRound || 1;
+              const sPct = Number(vm.strategyScanPct ?? 0);
+              const flowNodes = [
+                { title: "1. DATA", val: `${totC.toLocaleString("en-IN")} 5m`, color: "#48DBFB" },
+                { title: "2. EVOLVING", val: learning.state?.currentAsset && learning.state.currentAsset !== "IDLE" ? learning.state.currentAsset : `Iter #${learning.state?.iteration || 0}`, color: "#FECA57" },
+                { title: "3. LLM AGENT", val: ar.state?.phase || "IDLE", color: "#a29bfe" },
+                { title: `4. PLAYBOOK v${pbVer}`, val: `${roi >= 0 ? "+" : ""}${roi}% ROI`, color: roi >= 0 ? "#00D68F" : "#FF6B6B" },
+                { title: `5. VAULT R#${vRound}`, val: `${sPct}% (${vm.strategyScanUnits ?? 0}/${vm.completedUnits ?? 0})`, color: "#00D68F" },
+              ];
+              return (
+                <div className="box-live" style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(72,219,251,0.3)", borderRadius: 14, padding: 14, marginBottom: 16, fontFamily: "monospace" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+                    <div style={{ fontSize: "0.84rem", color: "#e2e8f0", fontWeight: 800 }}>
+                      {learning.state?.phase || "SCANNING"} · #{learning.state?.iteration || 0} · v{learning.state?.configVersion || 1}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      {learning.learned?.activeConfig && (
+                        <span style={{ fontSize: "0.7rem", color: "#94a3b8", padding: "3px 8px", borderRadius: 6, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                          S≥{learning.learned.activeConfig.minScore} · {learning.learned.activeConfig.slAtrMult}xATR · {learning.learned.activeConfig.beTriggerR}R · {learning.learned.activeConfig.strikeMode}
+                        </span>
+                      )}
+                      <span style={{
+                        padding: "5px 12px",
+                        borderRadius: 999,
+                        fontSize: "0.74rem",
+                        fontWeight: 800,
+                        background: learning.state?.targetAchieved ? "rgba(0,214,143,0.18)" : "rgba(254,202,87,0.16)",
+                        color: learning.state?.targetAchieved ? "#00D68F" : "#FECA57",
+                        border: `1px solid ${learning.state?.targetAchieved ? "#00D68F" : "#FECA57"}`,
+                      }}>
+                        {learning.state?.targetAchieved ? `✓ ROI ${roi}% (NONSTOP IMPROVE)` : `◉ OPTIMIZING (${roi}% / 100%)`}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                    {flowNodes.map((n, idx) => (
+                      <React.Fragment key={n.title}>
+                        <div style={{ flex: "1 1 160px", background: "rgba(10,14,26,0.72)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8, padding: "7px 10px" }}>
+                          <div style={{ fontSize: "0.62rem", color: "#64748b", fontWeight: 800 }}>{n.title}</div>
+                          <div style={{ fontSize: "0.73rem", color: n.color, fontWeight: 800, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.val}</div>
+                        </div>
+                        {idx < flowNodes.length - 1 && <span className="flow-arrow" style={{ color: "#48DBFB", fontWeight: 900, fontSize: "0.85rem" }}>➔</span>}
+                      </React.Fragment>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ fontSize: "0.76rem", color: "#94a3b8", fontFamily: "monospace", marginTop: 4 }}>
-                  {learning.state?.isRunning
-                    ? `Active: ${learning.state.currentAsset} (${learning.state.progress})`
-                    : `Last Cycle: ${learning.state?.lastCompleted || "--"}`}
-                  {learning.learned?.activeConfig && (
-                    <span>
-                      {" "}· Score ≥ {learning.learned.activeConfig.minScore} · SL {learning.learned.activeConfig.slAtrMult}xATR · BE @{learning.learned.activeConfig.beTriggerR}R · {learning.learned.activeConfig.strikeMode}
-                      {learning.learned?.totals?.liveMemoryCount > 0 ? ` · Live Memory: ${learning.learned.totals.liveMemoryCount} (2x)` : ""}
-                    </span>
+              );
+            })()}
+
+            {/* Multi-Year Vault Progress Box */}
+            {(() => {
+              const vm = learning.vault?.manifest || learning.learned?.vaultSummary || {};
+              const vs = learning.vault?.state || {};
+              const vPct = Number(vm.vaultProgressPct ?? 0);
+              const sPct = Number(vm.strategyScanPct ?? 0);
+              const done = vm.completedUnits ?? 0;
+              const tot = vm.totalUnits ?? 0;
+              const curRound = vm.vaultRound || 1;
+              return (
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(72,219,251,0.28)", borderRadius: 14, padding: 14, marginBottom: 16, fontFamily: "monospace" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "0.86rem", fontWeight: 800, color: "#48DBFB" }}>VAULT ENGINE · R#{curRound}</span>
+                      <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: 6, background: "rgba(255,255,255,0.05)", color: "#e2e8f0" }}>
+                        {vs.phase || vm.etaText || "READY"}
+                      </span>
+                      {(vs.currentWindow && vs.currentWindow !== "--") && (
+                        <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: 6, background: "rgba(162,155,254,0.14)", color: "#a29bfe" }}>
+                          {vs.currentWindow}
+                        </span>
+                      )}
+                      {vm.lastTestedFactor && vm.lastTestedFactor !== "--" && (
+                        <span style={{ fontSize: "0.68rem", color: "#FECA57" }}>Factor: {vm.lastTestedFactor}</span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        onClick={triggerVaultScan}
+                        style={{ padding: "5px 11px", borderRadius: 7, border: "none", background: "#00D68F", color: "#0a0e1a", fontWeight: 800, fontSize: "0.72rem", cursor: "pointer" }}
+                      >
+                        Run Next Batch
+                      </button>
+                      <button
+                        onClick={toggleVaultAuto}
+                        style={{ padding: "5px 11px", borderRadius: 7, border: "1px solid rgba(255,255,255,0.2)", background: vs.autoEnabled !== false ? "rgba(108,92,231,0.22)" : "rgba(255,107,107,0.18)", color: vs.autoEnabled !== false ? "#a29bfe" : "#FF6B6B", fontWeight: 800, fontSize: "0.72rem", cursor: "pointer" }}
+                      >
+                        {vs.autoEnabled !== false ? "Auto: ON" : "Auto: PAUSED"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                    <div style={{ background: "rgba(10,14,26,0.55)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 9, padding: 9 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", marginBottom: 5 }}>
+                        <span style={{ color: "#cbd5e1", fontWeight: 700 }}>HARVEST ({done}/{tot || "--"})</span>
+                        <span style={{ color: "#00D68F", fontWeight: 900 }}>{vPct}%</span>
+                      </div>
+                      <div style={{ width: "100%", height: 9, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                        <div className={vPct < 100 ? "scan-laser" : ""} style={{ width: `${Math.min(100, vPct)}%`, height: "100%", background: "linear-gradient(90deg, #00b894, #00D68F)", transition: "width 0.5s ease" }} />
+                      </div>
+                      <div style={{ fontSize: "0.66rem", color: "#94a3b8", marginTop: 4 }}>
+                        {(vm.totalHistCandles || 0).toLocaleString("en-IN")} Bars · {vm.totalHistContracts || 0} Contracts
+                      </div>
+                    </div>
+
+                    <div style={{ background: "rgba(10,14,26,0.55)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 9, padding: 9 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", marginBottom: 5 }}>
+                        <span style={{ color: "#cbd5e1", fontWeight: 700 }}>ROUND #{curRound} RE-SCAN ({vm.strategyScanUnits ?? 0}/{done || 0})</span>
+                        <span style={{ color: "#48DBFB", fontWeight: 900 }}>{sPct}%</span>
+                      </div>
+                      <div style={{ width: "100%", height: 9, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                        <div className="scan-laser" style={{ width: `${Math.max(4, Math.min(100, sPct))}%`, height: "100%", background: "linear-gradient(90deg, #6C5CE7, #48DBFB)", transition: "width 0.5s ease" }} />
+                      </div>
+                      <div style={{ fontSize: "0.66rem", color: "#94a3b8", marginTop: 4 }}>
+                        {(vm.totalHistTrades || 0).toLocaleString("en-IN")} Trades · {vm.etaText || "--"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+            })()}
+
+            {/* Autonomous Free-LLM Quant Research Lab */}
+            {(() => {
+              const ar = learning.aiResearch || {};
+              const routerOk = ar.router?.ok ?? aiStatus?.routerOnline;
+              const tel = ar.telemetry || {};
+              const mem = ar.memory || {};
+              const meta = mem.portfolioResearch || {};
+              const webList = mem.webResearch || [];
+              const exps = mem.experiments || [];
+              const customStrats = ar.customStrategies || [];
+              const isResRunning = ar.state?.isResearching;
+              const beh = ar.behavior || behaviorSummary || {};
+              const behToday = beh.todaySession || null;
+              const behStats = beh.stats || {};
+              const behIndices = Object.entries(behToday?.indices || {});
+              return (
+                <div style={{ background: "rgba(20,25,40,0.94)", border: "1px solid rgba(162,155,254,0.35)", borderRadius: 14, padding: 16, marginBottom: 18, fontFamily: "monospace" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <div style={{ fontSize: "0.88rem", fontWeight: 800, color: "#a29bfe", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        AI STRATEGY LAB
+                        <span style={{
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontSize: "0.68rem",
+                          background: routerOk ? "rgba(0,214,143,0.16)" : "rgba(255,107,107,0.16)",
+                          color: routerOk ? "#00D68F" : "#FF6B6B",
+                        }}>
+                          {routerOk ? `${ar.router?.activeProvider || "freellmapi"} (${ar.router?.modelCount || 0})` : "OFFLINE"}
+                        </span>
+                        {tel.rateLimitSecondsLeft > 0 && (
+                          <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: "0.68rem", background: "rgba(254,202,87,0.16)", color: "#FECA57" }}>
+                            COOLDOWN {tel.rateLimitSecondsLeft}s
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6, fontSize: "0.7rem" }}>
+                        <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(255,255,255,0.04)", color: "#e2e8f0" }}>{ar.state?.phase || "IDLE"}</span>
+                        <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(72,219,251,0.08)", color: "#48DBFB" }}>Calls {tel.successfulChatCalls || 0}/{tel.totalChatCalls || 0}</span>
+                        <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(72,219,251,0.08)", color: "#48DBFB" }}>Search {tel.successfulSearchCalls || 0}</span>
+                        <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(0,214,143,0.08)", color: "#00D68F" }}>{(tel.totalTokensUsed || 0).toLocaleString("en-IN")} Tok</span>
+                        <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(254,202,87,0.08)", color: "#FECA57" }}>Exp {mem.totalExperiments || 0} ({mem.promotedExperiments || 0}+)</span>
+                        {tel.lastModel && <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(255,255,255,0.04)", color: "#94a3b8" }}>{tel.lastModel}</span>}
+                      </div>
+                    </div>
+                    <button
+                      onClick={triggerAiResearch}
+                      disabled={aiResearchBusy || isResRunning}
+                      style={{
+                        padding: "7px 14px",
+                        borderRadius: 8,
+                        border: "none",
+                        background: (aiResearchBusy || isResRunning) ? "rgba(162,155,254,0.35)" : "#a29bfe",
+                        color: "#0a0e1a",
+                        fontWeight: 800,
+                        fontSize: "0.74rem",
+                        cursor: (aiResearchBusy || isResRunning) ? "wait" : "pointer",
+                      }}
+                    >
+                      {isResRunning ? "RESEARCHING..." : "RUN AI RESEARCH"}
+                    </button>
+                  </div>
+
+                  {(meta.summary || webList[0]) && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12, marginBottom: 12 }}>
+                      {meta.summary && (
+                        <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, padding: 10 }}>
+                          <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#00D68F", marginBottom: 4 }}>
+                            LLM PORTFOLIO META-DIAGNOSIS ({meta.updatedAt || "--"})
+                          </div>
+                          <div style={{ fontSize: "0.73rem", color: "#e2e8f0", lineHeight: 1.4 }}>{meta.summary}</div>
+                          {meta.marketRegimeNote && (
+                            <div style={{ fontSize: "0.69rem", color: "#48DBFB", marginTop: 4 }}>Regime: {meta.marketRegimeNote}</div>
+                          )}
+                          {meta.nextResearchPlan && (
+                            <div style={{ fontSize: "0.69rem", color: "#FECA57", marginTop: 3 }}>Next Goal: {meta.nextResearchPlan}</div>
+                          )}
+                        </div>
+                      )}
+                      {webList[0] && (
+                        <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, padding: 10 }}>
+                          <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#48DBFB", marginBottom: 4 }}>
+                            BOT AUTONOMOUS WEB RESEARCH ({webList[0].engine || "search"} · {webList[0].fetchedAt})
+                          </div>
+                          {webList[0].reasonForSearch && (
+                            <div style={{ fontSize: "0.67rem", color: "#FECA57", marginBottom: 3 }}>Trigger: {webList[0].reasonForSearch}</div>
+                          )}
+                          <div style={{ fontSize: "0.68rem", color: "#94a3b8", marginBottom: 4 }}>Bot Query: {webList[0].query}</div>
+                          {(webList[0].takeaways || []).map((tk, i) => (
+                            <div key={i} style={{ fontSize: "0.71rem", color: "#cbd5e1", marginTop: 2 }}>• {tk}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {(behToday || behStats.totalSettled > 0 || (beh.activeCounterfactuals || 0) > 0) && (
+                    <div style={{ background: "rgba(72,219,251,0.05)", border: "1px solid rgba(72,219,251,0.22)", borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+                        <span style={{ fontSize: "0.73rem", fontWeight: 800, color: "#48DBFB" }}>
+                          LIVE SESSION BEHAVIOR & COUNTERFACTUAL ACCURACY ({behToday?.date || "SESSION"} · {beh.recentSessionsCount || 0}D MEMORY)
+                        </span>
+                        <span style={{ fontSize: "0.69rem", color: "#cbd5e1" }}>
+                          Trap Shield:{" "}
+                          <strong style={{ color: "#00D68F" }}>
+                            {behStats.trapShieldAccuracyPct != null ? `${behStats.trapShieldAccuracyPct}%` : "--"}
+                          </strong>{" "}
+                          ({behStats.trapsBlockedCorrectly || 0} saved / {behStats.trapsBlockedMissedWinner || 0} missed)
+                          {" · "}Pre-Move:{" "}
+                          <strong style={{ color: "#a29bfe" }}>
+                            {behStats.preMoveAccuracyPct != null ? `${behStats.preMoveAccuracyPct}%` : "--"}
+                          </strong>{" "}
+                          ({behStats.preMovesConfirmed || 0}/{behStats.preMovesTested || 0})
+                          {" · "}Tracking: <strong style={{ color: "#FECA57" }}>{beh.activeCounterfactuals || 0}</strong>
+                        </span>
+                      </div>
+                      {behIndices.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
+                          {behIndices.map(([sym, info]) => (
+                            <div key={sym} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 6, padding: "4px 8px", fontSize: "0.68rem", color: "#cbd5e1" }}>
+                              <strong style={{ color: "#f1f5f9" }}>{sym}</strong>: {info.openType} ({info.gapPct >= 0 ? "+" : ""}{info.gapPct}%) · ORB {info.orbLow}–{info.orbHigh} · {info.lastRegime} · <span style={{ color: "#48DBFB" }}>{info.lastBehavior}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(behToday?.events?.length > 0 || beh.recentLessons?.length > 0) && (
+                        <div style={{ fontSize: "0.67rem", color: "#94a3b8", lineHeight: 1.45 }}>
+                          {(behToday?.events || []).slice(0, 2).map((ev, i) => (
+                            <div key={`ev-${i}`}>• Event: {ev}</div>
+                          ))}
+                          {(beh.recentLessons || []).slice(0, 2).map((ls, i) => (
+                            <div key={`ls-${i}`} style={{ color: "#a29bfe" }}>• Grader: {ls}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {customStrats.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#FECA57", marginBottom: 6 }}>
+                        AI-INVENTED & PROMOTED STRATEGIES ({customStrats.length} Active in Backtest & Vault)
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 8 }}>
+                        {customStrats.slice(0, 6).map((cs) => (
+                          <div key={cs.id} style={{ background: "rgba(0,214,143,0.06)", border: "1px solid rgba(0,214,143,0.28)", borderRadius: 8, padding: 8 }}>
+                            <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "#00D68F" }}>{cs.label}</div>
+                            <div style={{ fontSize: "0.66rem", color: "#cbd5e1", marginTop: 2 }}>
+                              {cs.allowedDirections} · {cs.sessionFilter} · {(cs.allowedSetups || []).join(", ")}
+                            </div>
+                            <div style={{ fontSize: "0.66rem", color: "#94a3b8", marginTop: 2 }}>
+                              Strike: {cs.strikeMode} · MinBuyer: {cs.minOptBuyerPct}% · RR: {cs.rrTarget}R
+                              {cs.stats ? ` · Backtest: +₹${cs.stats.fullPnl} (${cs.stats.winRate}% Win, PF ${cs.stats.profitFactor})` : ""}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {exps.length > 0 && (
+                    <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 10, padding: 8, marginBottom: 10 }}>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#cbd5e1", marginBottom: 6 }}>
+                        EXPERIMENTS ({exps.length})
+                      </div>
+                      <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.72rem" }}>
+                        <thead>
+                          <tr style={{ color: "#8B95A5", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                            <th style={{ padding: 4 }}>CYCLE</th>
+                            <th style={{ padding: 4 }}>BUCKET</th>
+                            <th style={{ padding: 4 }}>EXPERIMENT / HYPOTHESIS</th>
+                            <th style={{ padding: 4 }}>TRADES (WIN / PF)</th>
+                            <th style={{ padding: 4 }}>IS / OOS / FULL PNL</th>
+                            <th style={{ padding: 4 }}>VERDICT</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {exps.slice(0, 20).map((ex, i) => (
+                            <tr key={`${ex.id}-${i}`} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                              <td style={{ padding: 4, color: "#94a3b8" }}>#{ex.cycle} ({ex.ts})</td>
+                              <td style={{ padding: 4, fontWeight: 700 }}>{ex.symbol} · {ex.regime}</td>
+                              <td style={{ padding: 4 }}>
+                                <div style={{ color: "#e2e8f0", fontWeight: 700 }}>{ex.label}</div>
+                                <div style={{ fontSize: "0.65rem", color: "#94a3b8" }}>{ex.hypothesis}</div>
+                              </td>
+                              <td style={{ padding: 4 }}>{ex.trades}T ({ex.winRate}% · PF {ex.profitFactor})</td>
+                              <td style={{ padding: 4, color: ex.fullPnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                                IS ₹{ex.isPnl} / OOS ₹{ex.oosPnl} / Net ₹{ex.fullPnl}
+                              </td>
+                              <td style={{ padding: 4 }}>
+                                <span style={{
+                                  padding: "2px 6px",
+                                  borderRadius: 4,
+                                  fontSize: "0.64rem",
+                                  fontWeight: 800,
+                                  background: ex.verdict === "PROMOTED" ? "rgba(0,214,143,0.18)" : ex.verdict === "PASSED_BACKUP" ? "rgba(72,219,251,0.18)" : "rgba(255,107,107,0.16)",
+                                  color: ex.verdict === "PROMOTED" ? "#00D68F" : ex.verdict === "PASSED_BACKUP" ? "#48DBFB" : "#FF6B6B",
+                                }}>
+                                  {ex.verdict}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {tel.recentActivity?.length > 0 && (
+                    <div style={{ maxHeight: 130, overflowY: "auto", background: "rgba(10,14,26,0.65)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 8, padding: 8 }}>
+                      <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#94a3b8", marginBottom: 4 }}>
+                        LLM STREAM
+                      </div>
+                      {tel.recentActivity.slice(0, 12).map((act, idx) => (
+                        <div key={idx} style={{ fontSize: "0.68rem", color: act.type === "COOLDOWN" ? "#FECA57" : act.type === "SEARCH" ? "#48DBFB" : "#cbd5e1", marginTop: 2 }}>
+                          [{act.ts}] <strong>{act.type}</strong> ({act.model || act.provider || "freellmapi"}): {act.summary}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </div>
-              <div style={{
-                padding: "7px 14px",
-                borderRadius: 999,
-                fontFamily: "monospace",
-                fontSize: "0.78rem",
-                fontWeight: 800,
-                background: learning.state?.targetAchieved ? "rgba(0,214,143,0.18)" : "rgba(254,202,87,0.16)",
-                color: learning.state?.targetAchieved ? "#00D68F" : "#FECA57",
-                border: `1px solid ${learning.state?.targetAchieved ? "#00D68F" : "#FECA57"}`,
-              }}>
-                {learning.state?.targetAchieved ? `✓ 100%+ ROI TARGET HIT (${learning.state?.bestRoiPct}%)` : `◉ LOOP OPTIMIZING (${learning.state?.bestRoiPct ?? 0}% / 100%)`}
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Totals Summary Bar */}
             {learning.learned?.totals && (
@@ -574,6 +991,71 @@ export default function App() {
               </div>
             )}
 
+            {/* Autonomous Playbook Matrix (Index x Regime Self-Evolving Rules) */}
+            {(() => {
+              const pbMap = learning.playbook?.playbook || learning.learned?.playbook;
+              if (!pbMap || !Object.keys(pbMap).length) return null;
+              const pbVer = learning.playbook?.version || learning.learned?.playbookVersion || 1;
+              return (
+                <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, marginBottom: 18 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                    <h3 style={{ margin: 0, fontSize: "0.9rem", color: "#48DBFB" }}>
+                      PLAYBOOK MATRIX v{pbVer}
+                    </h3>
+                    <span style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#94a3b8" }}>
+                      {Object.keys(pbMap).length} INDICES · IS/OOS GUARD
+                    </span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10, fontFamily: "monospace", fontSize: "0.75rem" }}>
+                    {Object.entries(pbMap).map(([sym, regs]) => {
+                      const idxSum = learning.playbook?.indexSummary?.[sym] || learning.learned?.indexSummary?.[sym];
+                      return (
+                        <div key={sym} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 10, padding: 10 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, borderBottom: "1px solid rgba(255,255,255,0.06)", paddingBottom: 5 }}>
+                            <strong style={{ color: "#f1f5f9", fontSize: "0.85rem" }}>{sym}</strong>
+                            {idxSum && (
+                              <span style={{ color: idxSum.netPnl >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
+                                {idxSum.trades}T ({idxSum.winRate}%) · {idxSum.netPnl >= 0 ? `+₹${idxSum.netPnl}` : `-₹${Math.abs(idxSum.netPnl)}`}
+                              </span>
+                            )}
+                          </div>
+                          {["TRENDING", "RANGE", "EXPIRY"].map((reg) => {
+                            const r = regs?.[reg];
+                            if (!r) return null;
+                            const active = r.enabled !== false;
+                            return (
+                              <div key={reg} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", gap: 6 }}>
+                                <div>
+                                  <span style={{
+                                    padding: "1px 5px",
+                                    borderRadius: 4,
+                                    fontSize: "0.64rem",
+                                    fontWeight: 800,
+                                    marginRight: 6,
+                                    background: active ? "rgba(0,214,143,0.16)" : "rgba(255,107,107,0.16)",
+                                    color: active ? "#00D68F" : "#FF6B6B",
+                                  }}>
+                                    {active ? "ACTIVE" : "PAUSED"}
+                                  </span>
+                                  <strong style={{ color: "#cbd5e1" }}>{reg}</strong>
+                                  <div style={{ fontSize: "0.66rem", color: "#94a3b8", marginTop: 1 }}>
+                                    {r.label} {active && r.strikeMode ? `· ${r.strikeMode} · ${r.rrTarget}R` : ""}
+                                  </div>
+                                </div>
+                                <div style={{ textAlign: "right", color: (r.stats?.fullPnl ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
+                                  {r.stats?.trades ? `${(r.stats.fullPnl ?? 0) >= 0 ? "+" : ""}₹${r.stats.fullPnl}` : "--"}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 220, overflowY: "auto", marginBottom: 18 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: "0.95rem", color: "#a29bfe" }}>Day-Wise PnL History <span style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 400 }}>(Click any day to filter trades)</span></h3>
@@ -621,6 +1103,121 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
+
+            {/* Selected Date Index + Sub-Stock Movers Attribution */}
+            {selectedDate && (() => {
+              const dayTrades = (learning.learned?.trades || []).filter((t) => String(t.ts).startsWith(selectedDate));
+              const dayConsts = learning.learned?.dailyConstituents?.[selectedDate];
+              if (!dayTrades.length && !dayConsts) return null;
+              const byIdx = {};
+              for (const t of dayTrades) {
+                if (!byIdx[t.symbol]) byIdx[t.symbol] = { trades: 0, wins: 0, pnl: 0 };
+                byIdx[t.symbol].trades += 1;
+                if (t.pnl >= 0) byIdx[t.symbol].wins += 1;
+                byIdx[t.symbol].pnl += Number(t.pnl || 0);
+              }
+              const symList = [...new Set([
+                ...((learning.learned?.activeConfig?.pairs || []).map((p) => p.symbol)),
+                ...Object.keys(byIdx),
+                ...Object.keys(dayConsts || {}),
+              ])];
+              return (
+                <div style={{ background: "rgba(108,92,231,0.08)", border: "1px solid rgba(108,92,231,0.35)", borderRadius: 14, padding: 14, marginBottom: 18, fontFamily: "monospace", fontSize: "0.76rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <strong style={{ color: "#a29bfe", fontSize: "0.86rem" }}>
+                      Date Attribution ({selectedDate}): Which Index & Sub-Stocks Moved
+                    </strong>
+                    <button onClick={() => setSelectedDate(null)} style={{ background: "transparent", color: "#94a3b8", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 6, padding: "2px 8px", cursor: "pointer" }}>Close</button>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
+                    {symList.map((sym) => {
+                      const ib = byIdx[sym];
+                      const dc = dayConsts?.[sym];
+                      if (!ib && !dc) return null;
+                      return (
+                        <div key={sym} style={{ background: "rgba(20,25,40,0.9)", borderRadius: 10, padding: 10, border: "1px solid rgba(255,255,255,0.07)" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                            <strong>{sym}</strong>
+                            {ib ? (
+                              <span style={{ color: ib.pnl >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
+                                {ib.trades}T ({ib.wins}W) · {ib.pnl >= 0 ? `+₹${ib.pnl.toFixed(0)}` : `-₹${Math.abs(ib.pnl).toFixed(0)}`}
+                              </span>
+                            ) : <span style={{ color: "#64748b" }}>0 Trades</span>}
+                          </div>
+                          {dc && (
+                            <div style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
+                              <div>Breadth: {dc.adv}↑ / {dc.dec}↓ (Avg {dc.avgPct >= 0 ? "+" : ""}{dc.avgPct}%)</div>
+                              {dc.topPushers?.length > 0 && (
+                                <div style={{ color: "#00D68F", marginTop: 2 }}>
+                                  Pushed Up: {dc.topPushers.map((s) => `${s.symbol} +${s.pChange}%`).join(", ")}
+                                </div>
+                              )}
+                              {dc.topPullers?.length > 0 && (
+                                <div style={{ color: "#FF6B6B", marginTop: 2 }}>
+                                  Pulled Down: {dc.topPullers.map((s) => `${s.symbol} ${s.pChange}%`).join(", ")}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Repeatable Strategy Leaderboard (Ranked Priority Order for Live Trading) */}
+            {(learning.playbook?.leaderboard?.length > 0 || learning.learned?.leaderboard?.length > 0) && (
+              <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 260, overflowY: "auto", marginBottom: 18 }}>
+                <h3 style={{ margin: "0 0 10px", fontSize: "0.95rem", color: "#00D68F" }}>
+                  Strategy Repeatability Leaderboard (Live Market Priority Order)
+                </h3>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontFamily: "monospace", fontSize: "0.78rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8B95A5", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                      <th style={{ padding: 6 }}>RANK</th>
+                      <th style={{ padding: 6 }}>GRADE</th>
+                      <th style={{ padding: 6 }}>INDEX · REGIME</th>
+                      <th style={{ padding: 6 }}>SETUP</th>
+                      <th style={{ padding: 6 }}>STRIKE</th>
+                      <th style={{ padding: 6 }}>TRADES (WIN %)</th>
+                      <th style={{ padding: 6 }}>PF</th>
+                      <th style={{ padding: 6 }}>DAYS+ %</th>
+                      <th style={{ padding: 6 }}>NET PNL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(learning.playbook?.leaderboard || learning.learned?.leaderboard || []).slice(0, 15).map((row) => (
+                      <tr key={`${row.rank}-${row.symbol}-${row.regime}-${row.setup}`} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)", opacity: row.enabled ? 1 : 0.55 }}>
+                        <td style={{ padding: 6, fontWeight: 800 }}>#{row.rank}</td>
+                        <td style={{ padding: 6 }}>
+                          <span style={{
+                            padding: "2px 6px",
+                            borderRadius: 5,
+                            fontSize: "0.68rem",
+                            fontWeight: 800,
+                            background: row.grade === "A+" ? "rgba(0,214,143,0.2)" : row.grade === "A" ? "rgba(72,219,251,0.18)" : row.grade === "B" ? "rgba(254,202,87,0.18)" : "rgba(255,107,107,0.18)",
+                            color: row.grade === "A+" ? "#00D68F" : row.grade === "A" ? "#48DBFB" : row.grade === "B" ? "#FECA57" : "#FF6B6B",
+                          }}>
+                            {row.grade}
+                          </span>
+                        </td>
+                        <td style={{ padding: 6, fontWeight: 700 }}>{row.symbol} · {row.regime}</td>
+                        <td style={{ padding: 6 }}>{row.setup}</td>
+                        <td style={{ padding: 6, color: "#94a3b8" }}>{row.strikeMode}</td>
+                        <td style={{ padding: 6 }}>{row.trades}T ({row.winRate}%)</td>
+                        <td style={{ padding: 6, fontWeight: 700 }}>{row.profitFactor}</td>
+                        <td style={{ padding: 6 }}>{row.profitableDaysPct}%</td>
+                        <td style={{ padding: 6, fontWeight: 800, color: row.netPnl >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                          {row.netPnl >= 0 ? `+₹${row.netPnl}` : `-₹${Math.abs(row.netPnl)}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 16, marginBottom: 18 }}>
               <div style={{ background: "rgba(20,25,40,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: 16, maxHeight: 460, overflowY: "auto" }}>
@@ -799,6 +1396,31 @@ export default function App() {
           </div>
         </div>
 
+        {aiBrief?.headline && (
+          <div style={{
+            background: "rgba(162,155,254,0.07)",
+            border: "1px solid rgba(162,155,254,0.24)",
+            borderRadius: 10,
+            padding: "8px 14px",
+            marginBottom: 14,
+            fontFamily: "monospace",
+            fontSize: "0.73rem",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 8,
+          }}>
+            <span style={{ color: "#e2e8f0" }}>
+              <strong style={{ color: "#a29bfe" }}>AI DESK BRIEF ({aiBrief.bias}):</strong> {aiBrief.headline}
+              {aiBrief.indexPreference ? ` · Focus: ${aiBrief.indexPreference}` : ""}
+            </span>
+            {aiBrief.riskWarning && (
+              <span style={{ color: "#FECA57" }}>Guard: {aiBrief.riskWarning}</span>
+            )}
+          </div>
+        )}
+
         {/* Intraday Option Signal Banner */}
         <div style={{
           background: "rgba(20,25,40,0.92)",
@@ -817,6 +1439,51 @@ export default function App() {
                 <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
                   {signal?.confidence || "WAIT"}
                 </span>
+                {signal?.playbookRank && (
+                  <span style={{
+                    marginLeft: 8,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: signal.playbookRank.grade === "A+" ? "rgba(0,214,143,0.18)" : "rgba(72,219,251,0.18)",
+                    color: signal.playbookRank.grade === "A+" ? "#00D68F" : "#48DBFB",
+                  }}>
+                    GRADE {signal.playbookRank.grade} · RANK #{signal.playbookRank.rank} (PF {signal.playbookRank.profitFactor})
+                  </span>
+                )}
+                {signal?.isPreMove && (
+                  <span style={{
+                    marginLeft: 8,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: "rgba(162,155,254,0.22)",
+                    color: "#a29bfe",
+                    border: "1px solid rgba(162,155,254,0.45)",
+                  }}>
+                    PRE-MOVE (BEFORE BREAKOUT)
+                  </span>
+                )}
+                {signal?.fakeMoveRisk != null && (
+                  <span style={{
+                    marginLeft: 8,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: signal.fakeMoveRisk < 30 ? "rgba(0,214,143,0.14)" : "rgba(254,202,87,0.16)",
+                    color: signal.fakeMoveRisk < 30 ? "#00D68F" : "#FECA57",
+                  }}>
+                    TRAP SHIELD: {signal.fakeMoveRisk}% RISK
+                  </span>
+                )}
+                {signal?.aiVerdict && (
+                  <span style={{
+                    marginLeft: 8,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: signal.aiVerdict.verdict === "AVOID" ? "rgba(255,107,107,0.18)" : signal.aiVerdict.verdict === "CAUTION" ? "rgba(254,202,87,0.18)" : "rgba(162,155,254,0.22)",
+                    color: signal.aiVerdict.verdict === "AVOID" ? "#FF6B6B" : signal.aiVerdict.verdict === "CAUTION" ? "#FECA57" : "#a29bfe",
+                  }}>
+                    AI 2ND OPINION: {signal.aiVerdict.verdict} ({signal.aiVerdict.confidence}%)
+                  </span>
+                )}
                 <span style={{ marginLeft: 8, padding: "2px 8px", borderRadius: 999, background: "rgba(108,92,231,0.2)", color: "#a29bfe" }}>
                   {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)} / 5 TRADES TODAY
                 </span>
@@ -836,9 +1503,11 @@ export default function App() {
                         : "#FECA57",
               }}>
                 {activeTrade?.status === "OPEN"
-                  ? `ACTIVE: BUY ${activeTrade.contract} (${activeTrade.setup})`
+                  ? activeTrade.userConfirmed
+                    ? `ACTIVE (CONFIRMED): BUY ${activeTrade.contract} (${activeTrade.setup})`
+                    : `🟢 CMP ENTRY WINDOW OPEN: BUY ${activeTrade.contract} @ ₹${activeTrade.entryWindowLow ?? activeTrade.entry}–₹${activeTrade.entryWindowHigh ?? activeTrade.entry}`
                   : pendingPlan
-                    ? `⏳ WATCHING PULLBACK: ${pendingPlan.contract} @ ₹${pendingPlan.currentLtp} → TARGET ZONE ₹${pendingPlan.entryZoneLow}–₹${pendingPlan.entryZoneHigh}`
+                    ? `⏳ PULLBACK LIMIT PLAN: ${pendingPlan.contract} · WAIT ₹${pendingPlan.plannedEntry ?? pendingPlan.entryZoneHigh} (Live ₹${pendingPlan.currentLtp})`
                     : signal?.has_trade
                       ? signal.action
                       : signal?.action || "SCANNING..."}
@@ -846,6 +1515,12 @@ export default function App() {
               <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
                 {pendingPlan ? pendingPlan.structureNote : (signal?.has_trade && signal?.reason ? signal.reason : agentThought)}
               </div>
+              {signal?.aiVerdict?.summary && (
+                <div style={{ fontSize: "0.74rem", color: "#a29bfe", marginTop: 4, fontFamily: "monospace" }}>
+                  AI Co-Pilot ({signal.aiVerdict.model || "freellmapi"}): {signal.aiVerdict.summary}
+                  {signal.aiVerdict.riskNote ? ` · Watch: ${signal.aiVerdict.riskNote}` : ""}
+                </div>
+              )}
               {signal?.greeks && (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, fontFamily: "monospace", fontSize: "0.74rem" }}>
                   <span style={{ padding: "2px 8px", borderRadius: 6, background: "rgba(72,219,251,0.1)", color: "#48DBFB" }}>
@@ -872,13 +1547,14 @@ export default function App() {
               {pendingPlan && activeTrade?.status !== "OPEN" ? (
                 <div style={{ background: "rgba(72,219,251,0.08)", border: "1px solid rgba(72,219,251,0.3)", borderRadius: 10, padding: "10px 12px" }}>
                   <div style={{ fontWeight: 800, color: "#48DBFB" }}>
-                    PENDING LIMIT ({pendingPlan.entryMode === "WAIT_RETEST" ? "S/R FLIP RETEST" : "SUPPORT PULLBACK"}): CMP ₹{pendingPlan.currentLtp}
+                    PULLBACK ENTRY TARGET ₹{pendingPlan.plannedEntry ?? pendingPlan.entryZoneHigh} (CMP ₹{pendingPlan.currentLtp})
                   </div>
                   <div style={{ fontSize: "0.74rem", color: "#cbd5e1", marginTop: 3 }}>
                     Zone: ₹{pendingPlan.entryZoneLow}–₹{pendingPlan.entryZoneHigh} | SL: ₹{pendingPlan.sl} | TP1: ₹{pendingPlan.tp1} | TP3: ₹{pendingPlan.tp3}
                   </div>
                   <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginTop: 2 }}>
-                    Opt Sup: ₹{pendingPlan.optSupport ?? "--"} · Res: ₹{pendingPlan.optResistance ?? "--"} · Buyers: {pendingPlan.buyerPct ?? 50}% ({Math.max(0, Math.ceil((pendingPlan.expiresAt - Date.now()) / 60000))}m left)
+                    Opt Sup: ₹{pendingPlan.optSupport ?? "--"} · Res: ₹{pendingPlan.optResistance ?? "--"}
+                    {pendingPlan.invalidAbovePrice ? ` · Auto-Cancel > ₹${pendingPlan.invalidAbovePrice}` : ""} · {Math.max(0, Math.ceil((pendingPlan.expiresAt - Date.now()) / 60000))}m left
                   </div>
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 8 }}>
                     <button
@@ -901,14 +1577,24 @@ export default function App() {
               ) : activeTrade ? (
                 <div>
                   <div style={{ fontWeight: 800, color: (activeTrade.lotPnl ?? activeTrade.pnl) >= 0 ? "#00D68F" : "#FF6B6B" }}>
-                    LIVE TRACKER ({activeTrade.lotSize || 1} Qty): {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{(activeTrade.lotPnl ?? activeTrade.pnl)?.toLocaleString("en-IN")} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
+                    {activeTrade.userConfirmed ? "CONFIRMED TRACKER" : "CMP WINDOW TRACKER"} ({activeTrade.lotSize || 1} Qty): {activeTrade.contract} · LTP ₹{activeTrade.currentLtp} · PnL {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{(activeTrade.lotPnl ?? activeTrade.pnl)?.toLocaleString("en-IN")} ({activeTrade.pnlPct >= 0 ? "+" : ""}{activeTrade.pnlPct}%)
                   </div>
+                  {!activeTrade.userConfirmed && activeTrade.status === "OPEN" && (
+                    <div style={{ fontSize: "0.72rem", color: "#FECA57", fontWeight: 800, marginTop: 3 }}>
+                      Valid CMP Window: ₹{activeTrade.entryWindowLow ?? activeTrade.entry}–₹{activeTrade.entryWindowHigh ?? activeTrade.entry} (Cancels above ₹{activeTrade.entryWindowHigh ?? activeTrade.entry} · {activeTrade.windowSecsLeft ?? 180}s left)
+                    </div>
+                  )}
                   <div style={{ fontSize: "0.75rem", color: activeTrade.alert ? "#FECA57" : "#94a3b8", fontWeight: activeTrade.alert ? 800 : 400, marginTop: 3 }}>
                     {activeTrade.alert || `Entry: ₹${activeTrade.entry} | SL: ₹${activeTrade.sl} (${activeTrade.trailNote}) | TP1: ₹${activeTrade.tp1} | TP3: ₹${activeTrade.tp3}`}
                   </div>
                   {activeTrade.orderFlow && (
                     <div style={{ fontSize: "0.72rem", color: "#48DBFB", marginTop: 2 }}>
                       Option Order Flow: {activeTrade.orderFlow}
+                    </div>
+                  )}
+                  {activeTrade.aiAdvice?.note && (
+                    <div style={{ fontSize: "0.72rem", color: "#a29bfe", marginTop: 2 }}>
+                      AI Manager ({activeTrade.aiAdvice.stance}): {activeTrade.aiAdvice.note}
                     </div>
                   )}
                   {activeTrade.status === "OPEN" && (
@@ -944,8 +1630,26 @@ export default function App() {
                           cursor: tradeBusy ? "wait" : "pointer",
                         }}
                       >
-                        I Entered @ ₹{manualFill || activeTrade.currentLtp || activeTrade.entry}
+                        {activeTrade.userConfirmed ? `Update Fill @ ₹${manualFill || activeTrade.currentLtp || activeTrade.entry}` : `✓ I Took Trade @ ₹${manualFill || activeTrade.currentLtp || activeTrade.entry}`}
                       </button>
+                      {!activeTrade.userConfirmed && (
+                        <button
+                          onClick={handleMissedTrade}
+                          disabled={tradeBusy}
+                          style={{
+                            padding: "5px 10px",
+                            borderRadius: 6,
+                            border: "1px solid rgba(254,202,87,0.45)",
+                            background: "rgba(254,202,87,0.15)",
+                            color: "#FECA57",
+                            fontWeight: 800,
+                            fontSize: "0.74rem",
+                            cursor: tradeBusy ? "wait" : "pointer",
+                          }}
+                        >
+                          Missed / Wait Next
+                        </button>
+                      )}
                       <button
                         onClick={handleManualClose}
                         disabled={tradeBusy}
@@ -1007,6 +1711,102 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {/* Live Session Behavior & Counterfactual Strip */}
+        {(behaviorSummary?.todaySession || (behaviorSummary?.stats?.totalSettled || 0) > 0 || (behaviorSummary?.activeCounterfactuals || 0) > 0) && (() => {
+          const idxSess = behaviorSummary?.todaySession?.indices?.[activeSymbol] || Object.values(behaviorSummary?.todaySession?.indices || {})[0] || null;
+          const idxLabel = behaviorSummary?.todaySession?.indices?.[activeSymbol] ? activeSymbol : Object.keys(behaviorSummary?.todaySession?.indices || {})[0] || activeSymbol;
+          const bSt = behaviorSummary?.stats || {};
+          const latestLesson = behaviorSummary?.todaySession?.events?.[0] || behaviorSummary?.recentLessons?.[0] || null;
+          return (
+            <div style={{
+              background: "rgba(72,219,251,0.06)",
+              border: "1px solid rgba(72,219,251,0.22)",
+              borderRadius: 10,
+              padding: "8px 14px",
+              marginBottom: 14,
+              fontFamily: "monospace",
+              fontSize: "0.72rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}>
+              <span style={{ color: "#e2e8f0" }}>
+                <strong style={{ color: "#48DBFB" }}>LIVE BEHAVIOR ({idxLabel}):</strong>{" "}
+                {idxSess ? `${idxSess.openType} (${idxSess.gapPct >= 0 ? "+" : ""}${idxSess.gapPct}%) · ORB ${idxSess.orbLow}–${idxSess.orbHigh} · ${idxSess.lastRegime} · ${idxSess.lastBehavior}` : "Collecting session microstructure"}
+              </span>
+              <span style={{ color: "#cbd5e1" }}>
+                Trap Shield: <strong style={{ color: "#00D68F" }}>{bSt.trapShieldAccuracyPct != null ? `${bSt.trapShieldAccuracyPct}%` : "--"}</strong>
+                {" · "}Pre-Move: <strong style={{ color: "#a29bfe" }}>{bSt.preMoveAccuracyPct != null ? `${bSt.preMoveAccuracyPct}%` : "--"}</strong>
+                {" · "}Active Checks: <strong style={{ color: "#FECA57" }}>{behaviorSummary?.activeCounterfactuals || 0}</strong>
+                {latestLesson ? ` · ${latestLesson}` : ""}
+              </span>
+            </div>
+          );
+        })()}
+
+        {/* Live Order Flow, OI Walls & Constituent Microstructure */}
+        {(() => {
+          const rows = ocData?.rows || [];
+          const atmRow = rows.find((r) => r.tag === "ATM") || rows[Math.floor(rows.length / 2)] || null;
+          let maxPe = null;
+          let maxCe = null;
+          for (const r of rows) {
+            if (!maxPe || Number(r.pe_oi || 0) > Number(maxPe.pe_oi || 0)) maxPe = r;
+            if (!maxCe || Number(r.ce_oi || 0) > Number(maxCe.ce_oi || 0)) maxCe = r;
+          }
+          const idxSess = behaviorSummary?.todaySession?.indices?.[activeSymbol] || null;
+          const pushers = idxSess?.topPushers || [];
+          const pullers = idxSess?.topPullers || [];
+          const hw = Array.isArray(macro?.heavyweights) ? macro.heavyweights.slice(0, 6) : [];
+          return (
+            <div style={{
+              background: "rgba(20,25,40,0.9)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              borderRadius: 10,
+              padding: "9px 14px",
+              marginBottom: 14,
+              fontFamily: "monospace",
+              fontSize: "0.71rem",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+              gap: 10,
+            }}>
+              <div>
+                <span style={{ color: "#8B95A5", fontWeight: 700 }}>ORDER FLOW ({activeSymbol} ATM {atmRow?.strike ?? "--"}): </span>
+                <span style={{ color: "#00D68F" }}>CE Buy {atmRow?.ce_buyer_pct ?? "--"}% ({atmRow?.ce_vol_ratio ?? "--"}xV)</span>
+                {" · "}
+                <span style={{ color: "#FF6B6B" }}>PE Buy {atmRow?.pe_buyer_pct ?? "--"}% ({atmRow?.pe_vol_ratio ?? "--"}xV)</span>
+              </div>
+              <div>
+                <span style={{ color: "#8B95A5", fontWeight: 700 }}>OI WALLS & MACRO: </span>
+                <span style={{ color: "#48DBFB" }}>Sup {maxPe?.strike ?? "--"} / Res {maxCe?.strike ?? "--"}</span>
+                {" · "}
+                <span style={{ color: "#FECA57" }}>VIX {macro?.indiaVix ?? "--"} ({Number(macro?.vixChangePct || 0) >= 0 ? "+" : ""}{Number(macro?.vixChangePct || 0).toFixed(2)}%)</span>
+                {macro?.fiiDiiBias ? ` · FII/DII ${macro.fiiDiiBias}` : ""}
+              </div>
+              <div>
+                <span style={{ color: "#8B95A5", fontWeight: 700 }}>CONSTITUENTS: </span>
+                {pushers.length > 0 || pullers.length > 0 ? (
+                  <>
+                    <span style={{ color: "#00D68F" }}>{pushers.join(" ")}</span>
+                    {pullers.length > 0 ? <span style={{ color: "#FF6B6B", marginLeft: 6 }}>{pullers.join(" ")}</span> : null}
+                  </>
+                ) : hw.length > 0 ? (
+                  hw.map((h) => (
+                    <span key={h.symbol} style={{ color: Number(h.pChange || 0) >= 0 ? "#00D68F" : "#FF6B6B", marginRight: 6 }}>
+                      {h.symbol}({Number(h.pChange || 0) >= 0 ? "+" : ""}{Number(h.pChange || 0).toFixed(1)}%)
+                    </span>
+                  ))
+                ) : (
+                  <span style={{ color: "#64748b" }}>Awaiting constituent tick</span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Today's Completed Live Trades (Max 5/Day) */}
         {todayTrades.length > 0 && (

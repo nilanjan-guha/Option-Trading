@@ -1,0 +1,6473 @@
+{
+  "updatedAt": "12/12/2026, 7:07:25 pm",
+  "configHash": "{\"pairs\":[{\"symbol\":\"NIFTY\",\"name\":\"NIFTY 50\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty 50\",\"yahoo_symbol\":\"^NSEI\",\"step\":50,\"lotSize\":65},{\"symbol\":\"BANKNIFTY\",\"name\":\"BANK NIFTY\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty Bank\",\"yahoo_symbol\":\"^NSEBANK\",\"step\":100,\"lotSize\":35},{\"symbol\":\"SENSEX\",\"name\":\"SENSEX\",\"exchange\":\"BSE\",\"instrument_key\":\"BSE_INDEX|SENSEX\",\"yahoo_symbol\":\"^BSESN\",\"step\":100,\"lotSize\":20}],\"minScore\":11,\"bodyMinRatio\":0.42,\"wickMinRatio\":0.33,\"volMult\":1.21,\"slAtrMult\":2,\"beTriggerR\":1.5,\"beLockR\":0.14,\"trailStepR\":1.9,\"trailAtrMult\":0.68,\"rrTarget\":4.5,\"minDelta\":0.22,\"maxSpreadPct\":0.025,\"pcrBullMin\":1,\"pcrBearMax\":0.85,\"stretchAtrMult\":2.39,\"bodyAtrMult\":1.8,\"extremeAtrMult\":2.8,\"fvgTolAtr\":0.3,\"middayPenalty\":2,\"stretchPenalty\":2,\"killzoneStart\":920,\"killzoneEnd\":1145,\"afternoonStart\":1315,\"afternoonEnd\":1515,\"judasStart\":930,\"judasEnd\":1045,\"minAtrFallbackPct\":0.04,\"minRiskFloorPct\":0.02,\"minBlockTrades\":4,\"minBlockNetR\":-2,\"minBlockWinRate\":30,\"cooldownBars\":8,\"maxTradesPerDay\":2,\"useKillzones\":true,\"useHtfConfluence\":true,\"allowedDirections\":\"BOTH\",\"sessionFilter\":\"ALL\",\"avoidOpenMins\":0,\"requireVwapSide\":false,\"requireEmaAlignment\":false,\"requireHtfTrendAlign\":false,\"minOptBuyerPct\":0,\"minOptVolRatio\":0,\"requireOptAboveVwap\":false,\"requireOptGreenBar\":false,\"useTier2Breakouts\":true,\"strikeMode\":\"DYNAMIC_ATM_OTM\",\"slippagePct\":0.002,\"brokeragePerTrade\":40,\"allowedSetups\":[\"SFP Sweep\",\"Trend Pullback\",\"OTE Retrace\",\"FVG / IFVG\",\"BOS Break\",\"Judas Swing\"]}",
+  "strategyVersion": 114,
+  "playbookVersion": 14,
+  "activeConfig": {
+    "version": 114,
+    "pairs": [
+      {
+        "symbol": "NIFTY",
+        "name": "NIFTY 50",
+        "exchange": "NSE",
+        "instrument_key": "NSE_INDEX|Nifty 50",
+        "yahoo_symbol": "^NSEI",
+        "step": 50,
+        "lotSize": 65
+      },
+      {
+        "symbol": "BANKNIFTY",
+        "name": "BANK NIFTY",
+        "exchange": "NSE",
+        "instrument_key": "NSE_INDEX|Nifty Bank",
+        "yahoo_symbol": "^NSEBANK",
+        "step": 100,
+        "lotSize": 35
+      },
+      {
+        "symbol": "SENSEX",
+        "name": "SENSEX",
+        "exchange": "BSE",
+        "instrument_key": "BSE_INDEX|SENSEX",
+        "yahoo_symbol": "^BSESN",
+        "step": 100,
+        "lotSize": 20
+      }
+    ],
+    "minScore": 11,
+    "bodyMinRatio": 0.42,
+    "wickMinRatio": 0.33,
+    "volMult": 1.21,
+    "slAtrMult": 2,
+    "beTriggerR": 1.5,
+    "beLockR": 0.14,
+    "trailStepR": 1.9,
+    "trailAtrMult": 0.68,
+    "rrTarget": 4.5,
+    "minDelta": 0.22,
+    "maxSpreadPct": 0.025,
+    "pcrBullMin": 1,
+    "pcrBearMax": 0.85,
+    "stretchAtrMult": 2.39,
+    "bodyAtrMult": 1.8,
+    "extremeAtrMult": 2.8,
+    "fvgTolAtr": 0.3,
+    "middayPenalty": 2,
+    "stretchPenalty": 2,
+    "killzoneStart": 920,
+    "killzoneEnd": 1145,
+    "afternoonStart": 1315,
+    "afternoonEnd": 1515,
+    "judasStart": 930,
+    "judasEnd": 1045,
+    "minAtrFallbackPct": 0.04,
+    "minRiskFloorPct": 0.02,
+    "minBlockTrades": 4,
+    "minBlockNetR": -2,
+    "minBlockWinRate": 30,
+    "cooldownBars": 8,
+    "maxTradesPerDay": 2,
+    "useKillzones": true,
+    "useHtfConfluence": true,
+    "allowedDirections": "BOTH",
+    "sessionFilter": "ALL",
+    "avoidOpenMins": 0,
+    "requireVwapSide": false,
+    "requireEmaAlignment": false,
+    "requireHtfTrendAlign": false,
+    "minOptBuyerPct": 0,
+    "minOptVolRatio": 0,
+    "requireOptAboveVwap": false,
+    "requireOptGreenBar": false,
+    "useTier2Breakouts": true,
+    "strikeMode": "DYNAMIC_ATM_OTM",
+    "slippagePct": 0.002,
+    "brokeragePerTrade": 40,
+    "allowedSetups": [
+      "SFP Sweep",
+      "Trend Pullback",
+      "OTE Retrace",
+      "FVG / IFVG",
+      "BOS Break",
+      "Judas Swing"
+    ],
+    "updatedAt": "11/12/2026, 4:24:46 pm"
+  },
+  "playbook": {
+    "NIFTY": {
+      "EXPIRY": {
+        "id": "TREND_MOMENTUM_DRIVE",
+        "label": "EMA VWAP Momentum Drive",
+        "origin": "AI_LLM",
+        "hypothesis": "Promoted EMA VWAP Momentum Drive (+₹7343.39, PF 2.57, Win 71.4%)",
+        "allowedSetups": [
+          "EMA VWAP Momentum",
+          "Trend Pullback",
+          "BOS Break"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 0,
+        "minScore": 6,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.4,
+        "beTriggerR": 1.2,
+        "beLockR": 0.25,
+        "trailStepR": 1.8,
+        "trailAtrMult": 0.45,
+        "rrTarget": 2.2,
+        "maxHoldBars": 30,
+        "cooldownBars": 8,
+        "maxTradesPerDay": 2,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 0,
+        "minOptVolRatio": 0,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 14,
+          "winRate": 71.4,
+          "profitFactor": 2.61,
+          "fullPnl": 7555.06,
+          "isPnl": 4531.14,
+          "oosPnl": 3023.92
+        },
+        "aiDiagnosis": null,
+        "reason": "Promoted EMA VWAP Momentum Drive (+₹7555.06, PF 2.61, Win 71.4%)"
+      },
+      "TRENDING": {
+        "id": "MICRO_NIFTY_TRENDING_I6_K6_DYNAMIC_ATM_O",
+        "label": "Micro Pre-Move Coil (BOTH·FULL)",
+        "origin": "FORENSIC_AUTO",
+        "hypothesis": "Micro-edge discovered in cycle #6 (NIFTY TRENDING)",
+        "allowedSetups": [
+          "Pre-Move Coil"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 0,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.1,
+        "beTriggerR": 0.9,
+        "beLockR": 0.25,
+        "trailStepR": 2.73,
+        "trailAtrMult": 0.45,
+        "rrTarget": 3.5,
+        "maxHoldBars": 26,
+        "cooldownBars": 6,
+        "maxTradesPerDay": 2,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": false,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": true,
+        "requireHtfTrendAlign": true,
+        "minOptBuyerPct": 54,
+        "minOptVolRatio": 0.95,
+        "requireOptAboveVwap": true,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 5,
+          "winRate": 60,
+          "profitFactor": 6.01,
+          "fullPnl": 6839.87,
+          "isPnl": 5267.07,
+          "oosPnl": 1572.8
+        },
+        "aiDiagnosis": null,
+        "reason": "[AI] Promoted Micro Pre-Move Coil (BOTH·FULL) (+₹6839.87, PF 6.01, Win 60%)"
+      },
+      "RANGE": {
+        "id": "MICRO_NIFTY_RANGE_I2_K2",
+        "label": "Micro Trend Pullback (BEAR·MORNING)",
+        "origin": "FORENSIC_AUTO",
+        "hypothesis": "[AI] Promoted Micro Trend Pullback (BEAR·MORNING) (+₹8963.4, PF 147.68, Win 80%)",
+        "allowedSetups": [
+          "Trend Pullback",
+          "OTE Retrace"
+        ],
+        "allowedDirections": "BEARISH",
+        "sessionFilter": "MORNING_ONLY",
+        "avoidOpenMins": 15,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.3,
+        "beTriggerR": 1.01,
+        "beLockR": 0.25,
+        "trailStepR": 2.02,
+        "trailAtrMult": 0.45,
+        "rrTarget": 3.1,
+        "maxHoldBars": 14,
+        "cooldownBars": 6,
+        "maxTradesPerDay": 2,
+        "strikeMode": "ATM",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": true,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 54,
+        "minOptVolRatio": 1.1,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 5,
+          "winRate": 80,
+          "profitFactor": 147.68,
+          "fullPnl": 8963.4,
+          "isPnl": 7760.83,
+          "oosPnl": 1202.57
+        },
+        "aiDiagnosis": "Forensic auto-diagnosis queued 3 repairs (LLM cooldown/offline)",
+        "reason": "[AI] Promoted Micro Trend Pullback (BEAR·MORNING) (+₹8963.4, PF 147.68, Win 80%)"
+      }
+    },
+    "BANKNIFTY": {
+      "EXPIRY": {
+        "id": "MICRO_SENSEX_TRENDING_I7_K12_DYNAMIC_ATM",
+        "label": "Micro BOS Break (BULL·FULL)",
+        "origin": "FORENSIC_AUTO",
+        "hypothesis": "Micro-edge discovered in cycle #7 (SENSEX TRENDING)",
+        "allowedSetups": [
+          "BOS Break",
+          "EMA VWAP Momentum"
+        ],
+        "allowedDirections": "BULLISH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 15,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.3,
+        "beTriggerR": 1.01,
+        "beLockR": 0.25,
+        "trailStepR": 1.56,
+        "trailAtrMult": 0.45,
+        "rrTarget": 2.2,
+        "maxHoldBars": 26,
+        "cooldownBars": 6,
+        "maxTradesPerDay": 2,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": false,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": true,
+        "minOptBuyerPct": 50,
+        "minOptVolRatio": 0.95,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 4,
+          "winRate": 75,
+          "profitFactor": 3.33,
+          "fullPnl": 2680.61,
+          "isPnl": 213.31,
+          "oosPnl": 2467.3
+        },
+        "aiDiagnosis": null,
+        "reason": "[AI] Promoted Micro BOS Break (BULL·FULL) (+₹2680.61, PF 3.33, Win 75%)"
+      },
+      "TRENDING": {
+        "id": "MICRO_SENSEX_TRENDING_I7_K12_DYNAMIC_ATM",
+        "label": "Micro BOS Break (BULL·FULL)",
+        "origin": "FORENSIC_AUTO",
+        "hypothesis": "Micro-edge discovered in cycle #7 (SENSEX TRENDING)",
+        "allowedSetups": [
+          "BOS Break",
+          "EMA VWAP Momentum"
+        ],
+        "allowedDirections": "BULLISH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 15,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.3,
+        "beTriggerR": 1.01,
+        "beLockR": 0.25,
+        "trailStepR": 1.56,
+        "trailAtrMult": 0.45,
+        "rrTarget": 3.5,
+        "maxHoldBars": 26,
+        "cooldownBars": 6,
+        "maxTradesPerDay": 2,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": false,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": true,
+        "minOptBuyerPct": 50,
+        "minOptVolRatio": 0.95,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 8,
+          "winRate": 75,
+          "profitFactor": 5.12,
+          "fullPnl": 11468.15,
+          "isPnl": 10371.87,
+          "oosPnl": 1096.28
+        },
+        "aiDiagnosis": null,
+        "reason": "[AI] Promoted Micro BOS Break (BULL·FULL) (+₹11468.15, PF 5.12, Win 75%)"
+      },
+      "RANGE": {
+        "id": "PRE_MOVE_COIL_HUNTER_OTM1_S5",
+        "label": "Pre-Move Coil & Compression Anticipator",
+        "origin": "BASE",
+        "hypothesis": "Promoted Pre-Move Coil & Compression Anticipator (+₹12533.68, PF 7.53, Win 90.9%)",
+        "allowedSetups": [
+          "Pre-Move Coil",
+          "SFP Sweep",
+          "Judas Swing"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 0,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.3,
+        "beTriggerR": 1.1,
+        "beLockR": 0.25,
+        "trailStepR": 1.65,
+        "trailAtrMult": 0.45,
+        "rrTarget": 2.2,
+        "maxHoldBars": 22,
+        "cooldownBars": 8,
+        "maxTradesPerDay": 2,
+        "strikeMode": "OTM1",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": true,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 54,
+        "minOptVolRatio": 0,
+        "requireOptAboveVwap": true,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 11,
+          "winRate": 90.9,
+          "profitFactor": 7.53,
+          "fullPnl": 12533.68,
+          "isPnl": 6621.44,
+          "oosPnl": 5912.24
+        },
+        "aiDiagnosis": null,
+        "reason": "Promoted Pre-Move Coil & Compression Anticipator (+₹12533.68, PF 7.53, Win 90.9%)"
+      }
+    },
+    "SENSEX": {
+      "EXPIRY": {
+        "id": "TIGHT_SFP_SCALP",
+        "label": "Tight S/R SFP Quick Scalp",
+        "origin": "AI_LLM",
+        "hypothesis": "Promoted Tight S/R SFP Quick Scalp (+₹3208.75, PF 2.85, Win 63.6%)",
+        "allowedSetups": [
+          "SFP Sweep",
+          "Range Mean Reversion"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 0,
+        "minScore": 7,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.25,
+        "beTriggerR": 1,
+        "beLockR": 0.25,
+        "trailStepR": 1.45,
+        "trailAtrMult": 0.35,
+        "rrTarget": 2,
+        "maxHoldBars": 10,
+        "cooldownBars": 8,
+        "maxTradesPerDay": 2,
+        "strikeMode": "OTM1",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 0,
+        "minOptVolRatio": 0,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 11,
+          "winRate": 63.6,
+          "profitFactor": 2.85,
+          "fullPnl": 3208.75,
+          "isPnl": 2837.58,
+          "oosPnl": 371.17
+        },
+        "aiDiagnosis": null,
+        "reason": "Promoted Tight S/R SFP Quick Scalp (+₹3208.75, PF 2.85, Win 63.6%)"
+      },
+      "TRENDING": {
+        "id": "MICRO_SENSEX_TRENDING_I7_K12_DYNAMIC_ATM",
+        "label": "Micro BOS Break (BULL·FULL)",
+        "origin": "FORENSIC_AUTO",
+        "hypothesis": "Micro-edge discovered in cycle #7 (SENSEX TRENDING)",
+        "allowedSetups": [
+          "BOS Break",
+          "EMA VWAP Momentum"
+        ],
+        "allowedDirections": "BULLISH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 15,
+        "minScore": 5,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.3,
+        "beTriggerR": 1.01,
+        "beLockR": 0.25,
+        "trailStepR": 1.56,
+        "trailAtrMult": 0.45,
+        "rrTarget": 3.5,
+        "maxHoldBars": 26,
+        "cooldownBars": 6,
+        "maxTradesPerDay": 2,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": false,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": true,
+        "minOptBuyerPct": 50,
+        "minOptVolRatio": 0.95,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 8,
+          "winRate": 75,
+          "profitFactor": 7.43,
+          "fullPnl": 6799.96,
+          "isPnl": 6578.42,
+          "oosPnl": 221.54
+        },
+        "aiDiagnosis": null,
+        "reason": "[AI] Promoted Micro BOS Break (BULL·FULL) (+₹6799.96, PF 7.43, Win 75%)"
+      },
+      "RANGE": {
+        "id": "TREND_SFP_RUNNER",
+        "label": "SFP + Judas Trend Runner",
+        "origin": "AI_LLM",
+        "hypothesis": "Promoted SFP + Judas Trend Runner (+₹11626.13, PF 6.07, Win 64.3%)",
+        "allowedSetups": [
+          "SFP Sweep",
+          "Judas Swing",
+          "BOS Break"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 0,
+        "minScore": 8,
+        "bodyMinRatio": 0.42,
+        "wickMinRatio": 0.33,
+        "volMult": 1.21,
+        "stretchAtrMult": 2.39,
+        "slAtrMult": 1.5,
+        "beTriggerR": 1.25,
+        "beLockR": 0.25,
+        "trailStepR": 1.9,
+        "trailAtrMult": 0.5,
+        "rrTarget": 1.8,
+        "maxHoldBars": 36,
+        "cooldownBars": 8,
+        "maxTradesPerDay": 2,
+        "strikeMode": "OTM1",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": false,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 0,
+        "minOptVolRatio": 0,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true,
+        "enabled": true,
+        "stats": {
+          "trades": 14,
+          "winRate": 64.3,
+          "profitFactor": 6.07,
+          "fullPnl": 11626.13,
+          "isPnl": 8312.9,
+          "oosPnl": 3313.23
+        },
+        "aiDiagnosis": null,
+        "reason": "Promoted SFP + Judas Trend Runner (+₹11626.13, PF 6.07, Win 64.3%)"
+      }
+    }
+  },
+  "diagnoses": {
+    "NIFTY": {
+      "EXPIRY": {
+        "trades": 14,
+        "wins": 10,
+        "losses": 4,
+        "winRate": 71.4,
+        "netPnl": 7555.06,
+        "earlySlCount": 1,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (71.4% win, ₹7555.06)."
+      },
+      "TRENDING": {
+        "trades": 5,
+        "wins": 3,
+        "losses": 2,
+        "winRate": 60,
+        "netPnl": 6839.87,
+        "earlySlCount": 1,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (60% win, ₹6839.87)."
+      },
+      "RANGE": {
+        "trades": 5,
+        "wins": 4,
+        "losses": 1,
+        "winRate": 80,
+        "netPnl": 8963.4,
+        "earlySlCount": 0,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (80% win, ₹8963.4)."
+      }
+    },
+    "BANKNIFTY": {
+      "EXPIRY": {
+        "trades": 4,
+        "wins": 3,
+        "losses": 1,
+        "winRate": 75,
+        "netPnl": 2680.61,
+        "earlySlCount": 0,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (75% win, ₹2680.61)."
+      },
+      "TRENDING": {
+        "trades": 8,
+        "wins": 6,
+        "losses": 2,
+        "winRate": 75,
+        "netPnl": 11468.15,
+        "earlySlCount": 0,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (75% win, ₹11468.15)."
+      },
+      "RANGE": {
+        "trades": 11,
+        "wins": 10,
+        "losses": 1,
+        "winRate": 90.9,
+        "netPnl": 12533.68,
+        "earlySlCount": 0,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (90.9% win, ₹12533.68)."
+      }
+    },
+    "SENSEX": {
+      "EXPIRY": {
+        "trades": 11,
+        "wins": 7,
+        "losses": 4,
+        "winRate": 63.6,
+        "netPnl": 3208.75,
+        "earlySlCount": 1,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (63.6% win, ₹3208.75)."
+      },
+      "TRENDING": {
+        "trades": 8,
+        "wins": 6,
+        "losses": 2,
+        "winRate": 75,
+        "netPnl": 6799.96,
+        "earlySlCount": 1,
+        "sidewaysCount": 0,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (75% win, ₹6799.96)."
+      },
+      "RANGE": {
+        "trades": 14,
+        "wins": 9,
+        "losses": 5,
+        "winRate": 64.3,
+        "netPnl": 11626.13,
+        "earlySlCount": 0,
+        "sidewaysCount": 3,
+        "dominantIssue": "HEALTHY",
+        "summary": "Profitable edge (64.3% win, ₹11626.13)."
+      }
+    }
+  },
+  "leaderboard": [
+    {
+      "rank": 1,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 22,
+      "wins": 16,
+      "winRate": 72.7,
+      "profitFactor": 8.85,
+      "profitableDaysPct": 80,
+      "netR": 16,
+      "netPnl": 14054.5,
+      "rankScore": 226.5
+    },
+    {
+      "rank": 2,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 5,
+      "wins": 5,
+      "winRate": 100,
+      "profitFactor": 5,
+      "profitableDaysPct": 100,
+      "netR": 4,
+      "netPnl": 4399.02,
+      "rankScore": 224.6
+    },
+    {
+      "rank": 3,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 11,
+      "wins": 8,
+      "winRate": 72.7,
+      "profitFactor": 6.97,
+      "profitableDaysPct": 75,
+      "netR": 12.4,
+      "netPnl": 11317.3,
+      "rankScore": 219.5
+    },
+    {
+      "rank": 4,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "setup": "SFP Sweep",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 2,
+      "wins": 2,
+      "winRate": 100,
+      "profitFactor": 5,
+      "profitableDaysPct": 100,
+      "netR": 0.5,
+      "netPnl": 518.87,
+      "rankScore": 214
+    },
+    {
+      "rank": 5,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "FVG / IFVG",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "B",
+      "trades": 1,
+      "wins": 1,
+      "winRate": 100,
+      "profitFactor": 5,
+      "profitableDaysPct": 100,
+      "netR": 0.8,
+      "netPnl": 653.57,
+      "rankScore": 213.4
+    },
+    {
+      "rank": 6,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "FVG / IFVG",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 4,
+      "wins": 3,
+      "winRate": 75,
+      "profitFactor": 4.1,
+      "profitableDaysPct": 75,
+      "netR": 2.8,
+      "netPnl": 2969.59,
+      "rankScore": 194.8
+    },
+    {
+      "rank": 7,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 29,
+      "wins": 18,
+      "winRate": 62.1,
+      "profitFactor": 2.51,
+      "profitableDaysPct": 58,
+      "netR": 13.9,
+      "netPnl": 17553.99,
+      "rankScore": 171.9
+    },
+    {
+      "rank": 8,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "SFP Sweep",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 30,
+      "wins": 17,
+      "winRate": 56.7,
+      "profitFactor": 2.4,
+      "profitableDaysPct": 67,
+      "netR": 16.3,
+      "netPnl": 17291.6,
+      "rankScore": 170.7
+    },
+    {
+      "rank": 9,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "BOS Break",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 5,
+      "wins": 3,
+      "winRate": 60,
+      "profitFactor": 3.51,
+      "profitableDaysPct": 60,
+      "netR": 3.8,
+      "netPnl": 4167.2,
+      "rankScore": 169.9
+    },
+    {
+      "rank": 10,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 9,
+      "wins": 6,
+      "winRate": 66.7,
+      "profitFactor": 2.68,
+      "profitableDaysPct": 80,
+      "netR": 3.4,
+      "netPnl": 2320.62,
+      "rankScore": 164.9
+    },
+    {
+      "rank": 11,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 2,
+      "wins": 1,
+      "winRate": 50,
+      "profitFactor": 17.78,
+      "profitableDaysPct": 50,
+      "netR": -0.3,
+      "netPnl": 1101.06,
+      "rankScore": 159.9
+    },
+    {
+      "rank": 12,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "Judas Swing",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 16,
+      "wins": 11,
+      "winRate": 68.8,
+      "profitFactor": 1.72,
+      "profitableDaysPct": 78,
+      "netR": 11.8,
+      "netPnl": 7872.5,
+      "rankScore": 159.7
+    },
+    {
+      "rank": 13,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 9,
+      "wins": 5,
+      "winRate": 55.6,
+      "profitFactor": 2.36,
+      "profitableDaysPct": 56,
+      "netR": 5.4,
+      "netPnl": 2410.34,
+      "rankScore": 144.7
+    },
+    {
+      "rank": 14,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "Trend Pullback",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 22,
+      "wins": 13,
+      "winRate": 59.1,
+      "profitFactor": 1.44,
+      "profitableDaysPct": 50,
+      "netR": 12.3,
+      "netPnl": 5138.78,
+      "rankScore": 137.1
+    },
+    {
+      "rank": 15,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "BOS Break",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 30,
+      "wins": 15,
+      "winRate": 50,
+      "profitFactor": 1.67,
+      "profitableDaysPct": 55,
+      "netR": 7.6,
+      "netPnl": 10778.91,
+      "rankScore": 128.8
+    },
+    {
+      "rank": 16,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 10,
+      "wins": 5,
+      "winRate": 50,
+      "profitFactor": 1.86,
+      "profitableDaysPct": 50,
+      "netR": 2.6,
+      "netPnl": 2483.64,
+      "rankScore": 121.8
+    },
+    {
+      "rank": 17,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A",
+      "trades": 17,
+      "wins": 9,
+      "winRate": 52.9,
+      "profitFactor": 1.26,
+      "profitableDaysPct": 38,
+      "netR": 10.9,
+      "netPnl": 3090.17,
+      "rankScore": 121.2
+    },
+    {
+      "rank": 18,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 39,
+      "wins": 17,
+      "winRate": 43.6,
+      "profitFactor": 1.55,
+      "profitableDaysPct": 50,
+      "netR": 8,
+      "netPnl": 10128.48,
+      "rankScore": 120.4
+    },
+    {
+      "rank": 19,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "A+",
+      "trades": 10,
+      "wins": 5,
+      "winRate": 50,
+      "profitFactor": 1.68,
+      "profitableDaysPct": 50,
+      "netR": 2.6,
+      "netPnl": 4397.22,
+      "rankScore": 117.3
+    },
+    {
+      "rank": 20,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "SFP Sweep",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 105,
+      "wins": 40,
+      "winRate": 38.1,
+      "profitFactor": 1.12,
+      "profitableDaysPct": 33,
+      "netR": 16.3,
+      "netPnl": 10225.15,
+      "rankScore": 113.8
+    },
+    {
+      "rank": 21,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "B",
+      "trades": 40,
+      "wins": 19,
+      "winRate": 47.5,
+      "profitFactor": 1.03,
+      "profitableDaysPct": 46,
+      "netR": 10,
+      "netPnl": 809.25,
+      "rankScore": 112.7
+    },
+    {
+      "rank": 22,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "BOS Break",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "B",
+      "trades": 12,
+      "wins": 7,
+      "winRate": 58.3,
+      "profitFactor": 1.06,
+      "profitableDaysPct": 56,
+      "netR": 2.3,
+      "netPnl": 397.64,
+      "rankScore": 109.1
+    },
+    {
+      "rank": 23,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "FVG / IFVG",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A",
+      "trades": 9,
+      "wins": 5,
+      "winRate": 55.6,
+      "profitFactor": 1.19,
+      "profitableDaysPct": 57,
+      "netR": 1.7,
+      "netPnl": 862.91,
+      "rankScore": 108.4
+    },
+    {
+      "rank": 24,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "FVG / IFVG",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 19,
+      "wins": 10,
+      "winRate": 52.6,
+      "profitFactor": 1.2,
+      "profitableDaysPct": 47,
+      "netR": 1.9,
+      "netPnl": 1837.44,
+      "rankScore": 104.7
+    },
+    {
+      "rank": 25,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "setup": "Trend Pullback",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "A",
+      "trades": 16,
+      "wins": 7,
+      "winRate": 43.8,
+      "profitFactor": 1.18,
+      "profitableDaysPct": 44,
+      "netR": 4.8,
+      "netPnl": 1735.82,
+      "rankScore": 102.8
+    },
+    {
+      "rank": 26,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "setup": "BOS Break",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 2,
+      "wins": 1,
+      "winRate": 50,
+      "profitFactor": 1.51,
+      "profitableDaysPct": 50,
+      "netR": 0,
+      "netPnl": 61.3,
+      "rankScore": 98.3
+    },
+    {
+      "rank": 27,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "Judas Swing",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "B",
+      "trades": 46,
+      "wins": 22,
+      "winRate": 47.8,
+      "profitFactor": 1.02,
+      "profitableDaysPct": 30,
+      "netR": 3.4,
+      "netPnl": 500.83,
+      "rankScore": 93.9
+    },
+    {
+      "rank": 28,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "B",
+      "trades": 123,
+      "wins": 49,
+      "winRate": 39.8,
+      "profitFactor": 1,
+      "profitableDaysPct": 40,
+      "netR": 3.3,
+      "netPnl": 174.4,
+      "rankScore": 91.1
+    },
+    {
+      "rank": 29,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "Trend Pullback",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "A",
+      "trades": 20,
+      "wins": 7,
+      "winRate": 35,
+      "profitFactor": 1.24,
+      "profitableDaysPct": 36,
+      "netR": 0.8,
+      "netPnl": 4189.66,
+      "rankScore": 87.3
+    },
+    {
+      "rank": 30,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "SFP Sweep",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 105,
+      "wins": 48,
+      "winRate": 45.7,
+      "profitFactor": 0.9,
+      "profitableDaysPct": 37,
+      "netR": 20.6,
+      "netPnl": -7132.08,
+      "rankScore": -5
+    },
+    {
+      "rank": 31,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 6,
+      "wins": 4,
+      "winRate": 66.7,
+      "profitFactor": 0.85,
+      "profitableDaysPct": 60,
+      "netR": 1.5,
+      "netPnl": -380.69,
+      "rankScore": -15.3
+    },
+    {
+      "rank": 32,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "Judas Swing",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 65,
+      "wins": 31,
+      "winRate": 47.7,
+      "profitFactor": 0.94,
+      "profitableDaysPct": 40,
+      "netR": 6.3,
+      "netPnl": -2346.54,
+      "rankScore": -18.9
+    },
+    {
+      "rank": 33,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "Trend Pullback",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 55,
+      "wins": 24,
+      "winRate": 43.6,
+      "profitFactor": 0.97,
+      "profitableDaysPct": 42,
+      "netR": 6,
+      "netPnl": -1398.33,
+      "rankScore": -20.9
+    },
+    {
+      "rank": 34,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "Judas Swing",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 6,
+      "wins": 3,
+      "winRate": 50,
+      "profitFactor": 0.99,
+      "profitableDaysPct": 67,
+      "netR": 1.3,
+      "netPnl": -37.99,
+      "rankScore": -21.4
+    },
+    {
+      "rank": 35,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "Trend Pullback",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 9,
+      "wins": 4,
+      "winRate": 44.4,
+      "profitFactor": 0.89,
+      "profitableDaysPct": 57,
+      "netR": 2.6,
+      "netPnl": -830.58,
+      "rankScore": -25.1
+    },
+    {
+      "rank": 36,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "OTE Retrace",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 3,
+      "wins": 2,
+      "winRate": 66.7,
+      "profitFactor": 0.4,
+      "profitableDaysPct": 67,
+      "netR": 0.2,
+      "netPnl": -1783.15,
+      "rankScore": -30.3
+    },
+    {
+      "rank": 37,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "Judas Swing",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 35,
+      "wins": 15,
+      "winRate": 42.9,
+      "profitFactor": 0.85,
+      "profitableDaysPct": 37,
+      "netR": 3.5,
+      "netPnl": -3520.56,
+      "rankScore": -31.2
+    },
+    {
+      "rank": 38,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 51,
+      "wins": 24,
+      "winRate": 47.1,
+      "profitFactor": 0.71,
+      "profitableDaysPct": 38,
+      "netR": -2.3,
+      "netPnl": -11440.55,
+      "rankScore": -43
+    },
+    {
+      "rank": 39,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "FVG / IFVG",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 9,
+      "wins": 3,
+      "winRate": 33.3,
+      "profitFactor": 0.93,
+      "profitableDaysPct": 38,
+      "netR": 0.3,
+      "netPnl": -450.23,
+      "rankScore": -43.1
+    },
+    {
+      "rank": 40,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "FVG / IFVG",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 20,
+      "wins": 8,
+      "winRate": 40,
+      "profitFactor": 0.8,
+      "profitableDaysPct": 31,
+      "netR": 0,
+      "netPnl": -2419.51,
+      "rankScore": -43.6
+    },
+    {
+      "rank": 41,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "BOS Break",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 24,
+      "wins": 10,
+      "winRate": 41.7,
+      "profitFactor": 0.63,
+      "profitableDaysPct": 42,
+      "netR": -1,
+      "netPnl": -5053.69,
+      "rankScore": -44.8
+    },
+    {
+      "rank": 42,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "BOS Break",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 19,
+      "wins": 7,
+      "winRate": 36.8,
+      "profitFactor": 0.93,
+      "profitableDaysPct": 33,
+      "netR": -2.1,
+      "netPnl": -777.19,
+      "rankScore": -46
+    },
+    {
+      "rank": 43,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 10,
+      "wins": 3,
+      "winRate": 30,
+      "profitFactor": 0.72,
+      "profitableDaysPct": 50,
+      "netR": -3.5,
+      "netPnl": -2471.13,
+      "rankScore": -52.9
+    },
+    {
+      "rank": 44,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "BOS Break",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 23,
+      "wins": 10,
+      "winRate": 43.5,
+      "profitFactor": 0.51,
+      "profitableDaysPct": 41,
+      "netR": -4.9,
+      "netPnl": -6500.26,
+      "rankScore": -54.7
+    },
+    {
+      "rank": 45,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "OTE Retrace",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 2,
+      "wins": 1,
+      "winRate": 50,
+      "profitFactor": 0.14,
+      "profitableDaysPct": 50,
+      "netR": -0.8,
+      "netPnl": -1461.01,
+      "rankScore": -57.6
+    },
+    {
+      "rank": 46,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "Judas Swing",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 68,
+      "wins": 29,
+      "winRate": 42.6,
+      "profitFactor": 0.76,
+      "profitableDaysPct": 32,
+      "netR": -7.9,
+      "netPnl": -12856.52,
+      "rankScore": -58.2
+    },
+    {
+      "rank": 47,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 145,
+      "wins": 53,
+      "winRate": 36.6,
+      "profitFactor": 0.8,
+      "profitableDaysPct": 38,
+      "netR": -10.1,
+      "netPnl": -15311.71,
+      "rankScore": -63.5
+    },
+    {
+      "rank": 48,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 47,
+      "wins": 15,
+      "winRate": 31.9,
+      "profitFactor": 0.52,
+      "profitableDaysPct": 38,
+      "netR": -6.1,
+      "netPnl": -19589.53,
+      "rankScore": -66
+    },
+    {
+      "rank": 49,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 12,
+      "wins": 4,
+      "winRate": 33.3,
+      "profitFactor": 0.2,
+      "profitableDaysPct": 29,
+      "netR": -2.6,
+      "netPnl": -8081.65,
+      "rankScore": -69.1
+    },
+    {
+      "rank": 50,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "Trend Pullback",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 58,
+      "wins": 20,
+      "winRate": 34.5,
+      "profitFactor": 0.66,
+      "profitableDaysPct": 30,
+      "netR": -9,
+      "netPnl": -16548.12,
+      "rankScore": -69.3
+    },
+    {
+      "rank": 51,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "Pre-Move Coil",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 6,
+      "wins": 2,
+      "winRate": 33.3,
+      "profitFactor": 0.37,
+      "profitableDaysPct": 20,
+      "netR": -1,
+      "netPnl": -3301.9,
+      "rankScore": -69.6
+    },
+    {
+      "rank": 52,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "BOS Break",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 8,
+      "wins": 2,
+      "winRate": 25,
+      "profitFactor": 0.57,
+      "profitableDaysPct": 17,
+      "netR": -1.6,
+      "netPnl": -3055.14,
+      "rankScore": -70.3
+    },
+    {
+      "rank": 53,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 7,
+      "wins": 3,
+      "winRate": 42.9,
+      "profitFactor": 0.07,
+      "profitableDaysPct": 20,
+      "netR": -2.5,
+      "netPnl": -2675.21,
+      "rankScore": -72.2
+    },
+    {
+      "rank": 54,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "setup": "SFP Sweep",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 150,
+      "wins": 40,
+      "winRate": 26.7,
+      "profitFactor": 0.73,
+      "profitableDaysPct": 28,
+      "netR": -29.3,
+      "netPnl": -25974.72,
+      "rankScore": -75.7
+    },
+    {
+      "rank": 55,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "setup": "SFP Sweep",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 142,
+      "wins": 36,
+      "winRate": 25.4,
+      "profitFactor": 0.61,
+      "profitableDaysPct": 38,
+      "netR": -19.4,
+      "netPnl": -35722.13,
+      "rankScore": -76.1
+    },
+    {
+      "rank": 56,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "BOS Break",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 7,
+      "wins": 2,
+      "winRate": 28.6,
+      "profitFactor": 0.27,
+      "profitableDaysPct": 25,
+      "netR": -2.9,
+      "netPnl": -3540.6,
+      "rankScore": -76.3
+    },
+    {
+      "rank": 57,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 97,
+      "wins": 33,
+      "winRate": 34,
+      "profitFactor": 0.36,
+      "profitableDaysPct": 30,
+      "netR": -26.8,
+      "netPnl": -50030.6,
+      "rankScore": -79.1
+    },
+    {
+      "rank": 58,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "EMA VWAP Momentum",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 14,
+      "wins": 3,
+      "winRate": 21.4,
+      "profitFactor": 0.27,
+      "profitableDaysPct": 30,
+      "netR": -6.4,
+      "netPnl": -8728.78,
+      "rankScore": -83
+    },
+    {
+      "rank": 59,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "setup": "Range Mean Reversion",
+      "strikeMode": "ATM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 110,
+      "wins": 29,
+      "winRate": 26.4,
+      "profitFactor": 0.31,
+      "profitableDaysPct": 24,
+      "netR": -41.9,
+      "netPnl": -69639.84,
+      "rankScore": -87.8
+    },
+    {
+      "rank": 60,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "setup": "SFP Sweep",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 17,
+      "wins": 3,
+      "winRate": 17.6,
+      "profitFactor": 0.19,
+      "profitableDaysPct": 10,
+      "netR": -6.7,
+      "netPnl": -11199.69,
+      "rankScore": -95.2
+    },
+    {
+      "rank": 61,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "Trend Pullback",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 4,
+      "wins": 1,
+      "winRate": 25,
+      "profitFactor": 0.05,
+      "profitableDaysPct": 0,
+      "netR": -2.7,
+      "netPnl": -3144.68,
+      "rankScore": -96.3
+    },
+    {
+      "rank": 62,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "setup": "SFP Sweep",
+      "strikeMode": "OTM1",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 24,
+      "wins": 4,
+      "winRate": 16.7,
+      "profitFactor": 0.1,
+      "profitableDaysPct": 20,
+      "netR": -11.4,
+      "netPnl": -17343.56,
+      "rankScore": -101.2
+    },
+    {
+      "rank": 63,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "SFP Sweep",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 32,
+      "wins": 6,
+      "winRate": 18.8,
+      "profitFactor": 0.04,
+      "profitableDaysPct": 10,
+      "netR": -14,
+      "netPnl": -23666.44,
+      "rankScore": -104.7
+    },
+    {
+      "rank": 64,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "FVG / IFVG",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 2,
+      "wins": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "profitableDaysPct": 0,
+      "netR": -2,
+      "netPnl": -1357.52,
+      "rankScore": -116
+    },
+    {
+      "rank": 65,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "setup": "Trend Pullback",
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "enabled": true,
+      "grade": "BLOCKED",
+      "trades": 3,
+      "wins": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "profitableDaysPct": 0,
+      "netR": -2.6,
+      "netPnl": -6092.8,
+      "rankScore": -116
+    }
+  ],
+  "indexSummary": {
+    "NIFTY": {
+      "trades": 19,
+      "wins": 14,
+      "losses": 5,
+      "winRate": 73.7,
+      "netPnl": 21877.73
+    },
+    "BANKNIFTY": {
+      "trades": 17,
+      "wins": 15,
+      "losses": 2,
+      "winRate": 88.2,
+      "netPnl": 20924.23
+    },
+    "SENSEX": {
+      "trades": 24,
+      "wins": 16,
+      "losses": 8,
+      "winRate": 66.7,
+      "netPnl": 15842.72
+    }
+  },
+  "vaultSummary": {
+    "vaultRound": 1,
+    "vaultProgressPct": 100,
+    "completedUnits": 261,
+    "totalUnits": 261,
+    "strategyScanUnits": 105,
+    "strategyScanPct": 40.2,
+    "totalHistCandles": 1362465,
+    "totalHistContracts": 2750,
+    "totalHistTrades": 20761,
+    "lastTestedFactor": "13 Archetypes · SENSEX 2026-04-02",
+    "etaText": "R#1 LIVE (105/261)"
+  },
+  "aiResearchSummary": {
+    "updatedAt": "12/12/2026, 6:12:07 pm",
+    "provider": "freellmapi-3001",
+    "model": "Mistral-Small-3.2-24B-Instruct-2506",
+    "summary": "The Indian options portfolio shows strong performance in BANKNIFTY and SENSEX, particularly in the EXPIRY regime, while NIFTY lags in TRENDING conditions due to choppy markets.",
+    "marketRegimeNote": "Current VIX levels and FII/DII flows indicate cautious market sentiment, affecting option buyers' behavior and premiums.",
+    "nextResearchPlan": "Focus on optimizing strike modes and adjusting risk-reward targets for NIFTY in TRENDING regimes.",
+    "customArchetypeCount": 6
+  },
+  "totals": {
+    "totalCandles": 4755,
+    "totalTrades": 60,
+    "totalWins": 45,
+    "totalLosses": 15,
+    "winRate": 75,
+    "totalProfit": 71848.93,
+    "totalLoss": -13204.25,
+    "netPnl": 58644.68,
+    "capitalUsed": 103879.75,
+    "roiPct": 56.5,
+    "liveMemoryCount": 0
+  },
+  "patterns": [
+    {
+      "symbol": "NIFTY",
+      "setup": "Trend Pullback",
+      "trades": 9,
+      "wins": 7,
+      "netR": 13.1,
+      "winRate": 77.8
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "EMA VWAP Momentum",
+      "trades": 4,
+      "wins": 3,
+      "netR": 9.5,
+      "winRate": 75
+    },
+    {
+      "symbol": "NIFTY",
+      "setup": "Pre-Move Coil",
+      "trades": 4,
+      "wins": 3,
+      "netR": 9.1,
+      "winRate": 75
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "SFP Sweep",
+      "trades": 10,
+      "wins": 4,
+      "netR": 8.7,
+      "winRate": 40
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "Judas Swing",
+      "trades": 3,
+      "wins": 3,
+      "netR": 8.5,
+      "winRate": 100
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "BOS Break",
+      "trades": 3,
+      "wins": 3,
+      "netR": 5.7,
+      "winRate": 100
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "setup": "Judas Swing",
+      "trades": 5,
+      "wins": 5,
+      "netR": 5.2,
+      "winRate": 100
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "setup": "Pre-Move Coil",
+      "trades": 4,
+      "wins": 4,
+      "netR": 3.7,
+      "winRate": 100
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "setup": "EMA VWAP Momentum",
+      "trades": 5,
+      "wins": 4,
+      "netR": 2.6,
+      "winRate": 80
+    },
+    {
+      "symbol": "SENSEX",
+      "setup": "Range Mean Reversion",
+      "trades": 4,
+      "wins": 3,
+      "netR": 1.9,
+      "winRate": 75
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "setup": "BOS Break",
+      "trades": 2,
+      "wins": 1,
+      "netR": 1.2,
+      "winRate": 50
+    },
+    {
+      "symbol": "NIFTY",
+      "setup": "BOS Break",
+      "trades": 1,
+      "wins": 1,
+      "netR": 0.9,
+      "winRate": 100
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "setup": "SFP Sweep",
+      "trades": 1,
+      "wins": 1,
+      "netR": 0.6,
+      "winRate": 100
+    },
+    {
+      "symbol": "NIFTY",
+      "setup": "OTE Retrace",
+      "trades": 1,
+      "wins": 1,
+      "netR": 0.3,
+      "winRate": 100
+    },
+    {
+      "symbol": "NIFTY",
+      "setup": "EMA VWAP Momentum",
+      "trades": 4,
+      "wins": 2,
+      "netR": -1.1,
+      "winRate": 50
+    }
+  ],
+  "regimeStats": [
+    {
+      "regime": "RANGE",
+      "trades": 28,
+      "wins": 22,
+      "netPnl": 33117.47
+    },
+    {
+      "regime": "EXPIRY",
+      "trades": 17,
+      "wins": 12,
+      "netPnl": 7481.75
+    },
+    {
+      "regime": "TRENDING",
+      "trades": 15,
+      "wins": 11,
+      "netPnl": 18045.46
+    }
+  ],
+  "trades": [
+    {
+      "ts": "2026-12-11T14:40:00+05:30",
+      "signalTime": "2026-12-11T14:35:00+05:30",
+      "exitTime": "2026-12-11T15:20:00+05:30",
+      "barsHeld": 8,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 56,
+      "volRatio": 1.17,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 34018.5,
+      "contract": "BANKNIFTY 64400 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 15,
+      "outcomeR": 0.78,
+      "entry": 1133.95,
+      "exitPrice": 1187,
+      "entryBar": {
+        "ts": "2026-12-11T14:40:00+05:30",
+        "o": 1133.95,
+        "h": 1157.1,
+        "l": 1115,
+        "c": 1121.4
+      },
+      "exitBar": {
+        "ts": "2026-12-11T15:20:00+05:30",
+        "o": 1148.85,
+        "h": 1195.5,
+        "l": 1148.85,
+        "c": 1187
+      },
+      "pnl": 1412.24,
+      "pnlPct": 4.7,
+      "sl": 1065.9,
+      "tp3": 1372.15,
+      "result": "EOD (+0.78R)"
+    },
+    {
+      "ts": "2026-12-11T14:40:00+05:30",
+      "signalTime": "2026-12-11T14:35:00+05:30",
+      "exitTime": "2026-12-11T15:20:00+05:30",
+      "barsHeld": 8,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 51,
+      "volRatio": 0.94,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 10364.25,
+      "contract": "NIFTY 25900 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 9,
+      "outcomeR": 0.56,
+      "entry": 159.45,
+      "exitPrice": 171.65,
+      "entryBar": {
+        "ts": "2026-12-11T14:40:00+05:30",
+        "o": 159.45,
+        "h": 168.5,
+        "l": 156.3,
+        "c": 157.55
+      },
+      "exitBar": {
+        "ts": "2026-12-11T15:20:00+05:30",
+        "o": 164.75,
+        "h": 176.25,
+        "l": 163.65,
+        "c": 171.65
+      },
+      "pnl": 709.96,
+      "pnlPct": 7.7,
+      "sl": 137.55,
+      "tp3": 207.65,
+      "result": "EOD (+0.56R)"
+    },
+    {
+      "ts": "2026-12-11T10:40:00+05:30",
+      "signalTime": "2026-12-11T10:35:00+05:30",
+      "exitTime": "2026-12-11T11:05:00+05:30",
+      "barsHeld": 5,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 40,
+      "volRatio": 0.69,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 13301,
+      "contract": "SENSEX 83800 CE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 8,
+      "outcomeR": 0,
+      "entry": 665.05,
+      "exitPrice": 664.65,
+      "entryBar": {
+        "ts": "2026-12-11T10:40:00+05:30",
+        "o": 665.05,
+        "h": 677.1,
+        "l": 630.2,
+        "c": 630.2
+      },
+      "exitBar": {
+        "ts": "2026-12-11T11:05:00+05:30",
+        "o": 688.3,
+        "h": 688.3,
+        "l": 658.5,
+        "c": 664.65
+      },
+      "pnl": -101.19,
+      "pnlPct": -0.1,
+      "sl": 581.8,
+      "tp3": 814.9,
+      "result": "SIDEWAYS (+0R)"
+    },
+    {
+      "ts": "2026-12-11T10:30:00+05:30",
+      "signalTime": "2026-12-11T10:25:00+05:30",
+      "exitTime": "2026-12-11T10:55:00+05:30",
+      "barsHeld": 5,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 59,
+      "volRatio": 1.35,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 8479.25,
+      "contract": "NIFTY 25650 PE",
+      "setup": "OTE Retrace",
+      "entryMode": "WAIT_RETEST",
+      "score": 7,
+      "outcomeR": 0.25,
+      "entry": 130.45,
+      "exitPrice": 135.25,
+      "entryBar": {
+        "ts": "2026-12-11T10:30:00+05:30",
+        "o": 132.7,
+        "h": 137,
+        "l": 125.6,
+        "c": 135.55
+      },
+      "exitBar": {
+        "ts": "2026-12-11T10:55:00+05:30",
+        "o": 144.25,
+        "h": 145.8,
+        "l": 121.25,
+        "c": 129.95
+      },
+      "pnl": 237.46,
+      "pnlPct": 3.7,
+      "sl": 135.25,
+      "tp3": 190.1,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-11T09:45:00+05:30",
+      "signalTime": "2026-12-11T09:40:00+05:30",
+      "exitTime": "2026-12-11T10:15:00+05:30",
+      "barsHeld": 6,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 48,
+      "volRatio": 1.44,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 20,
+      "capitalUsed": 12025,
+      "contract": "SENSEX 83700 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 11,
+      "outcomeR": -0.15,
+      "entry": 601.25,
+      "exitPrice": 590.3,
+      "entryBar": {
+        "ts": "2026-12-11T09:45:00+05:30",
+        "o": 601.25,
+        "h": 604.9,
+        "l": 562.35,
+        "c": 587.2
+      },
+      "exitBar": {
+        "ts": "2026-12-11T10:15:00+05:30",
+        "o": 590.2,
+        "h": 629.9,
+        "l": 578.95,
+        "c": 590.3
+      },
+      "pnl": -306.66,
+      "pnlPct": -1.8,
+      "sl": 525.95,
+      "tp3": 736.8,
+      "result": "SIDEWAYS (-0.15R)"
+    },
+    {
+      "ts": "2026-12-10T13:35:00+05:30",
+      "signalTime": "2026-12-10T13:30:00+05:30",
+      "exitTime": "2026-12-10T14:15:00+05:30",
+      "barsHeld": 8,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "optionType": "PE",
+      "buyerPct": 58,
+      "volRatio": 1.8,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 9074,
+      "contract": "NIFTY 25800 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_RETEST",
+      "score": 11,
+      "outcomeR": 3.5,
+      "entry": 139.6,
+      "exitPrice": 181.75,
+      "entryBar": {
+        "ts": "2026-12-10T13:35:00+05:30",
+        "o": 141.5,
+        "h": 141.8,
+        "l": 132.5,
+        "c": 135.15
+      },
+      "exitBar": {
+        "ts": "2026-12-10T14:15:00+05:30",
+        "o": 180.75,
+        "h": 185,
+        "l": 172.25,
+        "c": 180
+      },
+      "pnl": 2657.97,
+      "pnlPct": 30.2,
+      "sl": 151.65,
+      "tp3": 181.75,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-12-10T11:30:00+05:30",
+      "signalTime": "2026-12-10T11:20:00+05:30",
+      "exitTime": "2026-12-10T12:00:00+05:30",
+      "barsHeld": 6,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 55,
+      "volRatio": 1.3,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 10884,
+      "contract": "SENSEX 84200 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 20,
+      "outcomeR": -0.64,
+      "entry": 544.2,
+      "exitPrice": 511.85,
+      "entryBar": {
+        "ts": "2026-12-10T11:30:00+05:30",
+        "o": 558.9,
+        "h": 558.9,
+        "l": 521.15,
+        "c": 529.65
+      },
+      "exitBar": {
+        "ts": "2026-12-10T12:00:00+05:30",
+        "o": 537.2,
+        "h": 551.45,
+        "l": 511.85,
+        "c": 511.85
+      },
+      "pnl": -729.24,
+      "pnlPct": -5.9,
+      "sl": 493.85,
+      "tp3": 634.85,
+      "result": "SIDEWAYS (-0.64R)"
+    },
+    {
+      "ts": "2026-12-10T10:25:00+05:30",
+      "signalTime": "2026-12-10T10:15:00+05:30",
+      "exitTime": "2026-12-10T11:35:00+05:30",
+      "barsHeld": 14,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 66,
+      "volRatio": 1.42,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 10143.25,
+      "contract": "NIFTY 25900 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 13,
+      "outcomeR": 0.01,
+      "entry": 156.05,
+      "exitPrice": 156.35,
+      "entryBar": {
+        "ts": "2026-12-10T10:25:00+05:30",
+        "o": 161.65,
+        "h": 173,
+        "l": 156.05,
+        "c": 170.65
+      },
+      "exitBar": {
+        "ts": "2026-12-10T11:35:00+05:30",
+        "o": 156.6,
+        "h": 160.6,
+        "l": 150.75,
+        "c": 156.35
+      },
+      "pnl": -61.11,
+      "pnlPct": 0.2,
+      "sl": 133.2,
+      "tp3": 226.9,
+      "result": "MAX_HOLD (+0.01R)"
+    },
+    {
+      "ts": "2026-12-10T10:15:00+05:30",
+      "signalTime": "2026-12-10T10:10:00+05:30",
+      "exitTime": "2026-12-10T13:15:00+05:30",
+      "barsHeld": 36,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 55,
+      "volRatio": 0.86,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 12257,
+      "contract": "SENSEX 84400 PE",
+      "setup": "Judas Swing",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 12,
+      "outcomeR": 1.16,
+      "entry": 612.85,
+      "exitPrice": 692.45,
+      "entryBar": {
+        "ts": "2026-12-10T10:15:00+05:30",
+        "o": 612.85,
+        "h": 646.85,
+        "l": 590,
+        "c": 645
+      },
+      "exitBar": {
+        "ts": "2026-12-10T13:15:00+05:30",
+        "o": 675,
+        "h": 722.8,
+        "l": 673.95,
+        "c": 692.45
+      },
+      "pnl": 1499.79,
+      "pnlPct": 13,
+      "sl": 544.1,
+      "tp3": 736.6,
+      "result": "MAX_HOLD (+1.16R)"
+    },
+    {
+      "ts": "2026-12-09T11:40:00+05:30",
+      "signalTime": "2026-12-09T11:35:00+05:30",
+      "exitTime": "2026-12-09T12:10:00+05:30",
+      "barsHeld": 6,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 61,
+      "volRatio": 0.7,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 31714.5,
+      "contract": "BANKNIFTY 64500 CE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 6,
+      "outcomeR": 0.25,
+      "entry": 1057.15,
+      "exitPrice": 1071.95,
+      "entryBar": {
+        "ts": "2026-12-09T11:40:00+05:30",
+        "o": 1082.8,
+        "h": 1086.55,
+        "l": 1057.15,
+        "c": 1079.95
+      },
+      "exitBar": {
+        "ts": "2026-12-09T12:10:00+05:30",
+        "o": 1073.15,
+        "h": 1084.65,
+        "l": 1052.1,
+        "c": 1062.45
+      },
+      "pnl": 276.25,
+      "pnlPct": 1.4,
+      "sl": 1071.95,
+      "tp3": 1187.15,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-09T11:20:00+05:30",
+      "signalTime": "2026-12-09T11:15:00+05:30",
+      "exitTime": "2026-12-09T12:00:00+05:30",
+      "barsHeld": 8,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 54,
+      "volRatio": 1.26,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 16842,
+      "contract": "SENSEX 84600 CE",
+      "setup": "BOS Break",
+      "entryMode": "WAIT_RETEST",
+      "score": 9,
+      "outcomeR": 0.25,
+      "entry": 842.1,
+      "exitPrice": 857.8,
+      "entryBar": {
+        "ts": "2026-12-09T11:20:00+05:30",
+        "o": 854,
+        "h": 880.95,
+        "l": 842.1,
+        "c": 855
+      },
+      "exitBar": {
+        "ts": "2026-12-09T12:00:00+05:30",
+        "o": 890,
+        "h": 900,
+        "l": 852,
+        "c": 852
+      },
+      "pnl": 206,
+      "pnlPct": 1.9,
+      "sl": 857.8,
+      "tp3": 955.15,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-09T10:35:00+05:30",
+      "signalTime": "2026-12-09T10:30:00+05:30",
+      "exitTime": "2026-12-09T10:45:00+05:30",
+      "barsHeld": 2,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 63,
+      "volRatio": 2.71,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 25354.5,
+      "contract": "BANKNIFTY 64100 PE",
+      "setup": "Judas Swing",
+      "entryMode": "WAIT_RETEST",
+      "score": 12,
+      "outcomeR": 2.2,
+      "entry": 845.15,
+      "exitPrice": 941.6,
+      "entryBar": {
+        "ts": "2026-12-09T10:35:00+05:30",
+        "o": 863.6,
+        "h": 896.4,
+        "l": 842,
+        "c": 869.8
+      },
+      "exitBar": {
+        "ts": "2026-12-09T10:45:00+05:30",
+        "o": 900,
+        "h": 944.9,
+        "l": 897.4,
+        "c": 915.35
+      },
+      "pnl": 2746.3,
+      "pnlPct": 11.4,
+      "sl": 856.1,
+      "tp3": 941.6,
+      "result": "TARGET (+2.2R)"
+    },
+    {
+      "ts": "2026-12-09T10:05:00+05:30",
+      "signalTime": "2026-12-09T10:00:00+05:30",
+      "exitTime": "2026-12-09T11:00:00+05:30",
+      "barsHeld": 11,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 71,
+      "volRatio": 2.16,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 10764,
+      "contract": "NIFTY 25950 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "WAIT_RETEST",
+      "score": 15,
+      "outcomeR": 1,
+      "entry": 165.6,
+      "exitPrice": 182.7,
+      "entryBar": {
+        "ts": "2026-12-09T10:05:00+05:30",
+        "o": 169.55,
+        "h": 174,
+        "l": 163.1,
+        "c": 169.45
+      },
+      "exitBar": {
+        "ts": "2026-12-09T11:00:00+05:30",
+        "o": 191.1,
+        "h": 193.75,
+        "l": 181.1,
+        "c": 184.2
+      },
+      "pnl": 1026.22,
+      "pnlPct": 10.3,
+      "sl": 182.7,
+      "tp3": 218.6,
+      "result": "TRAIL SL (+1R)"
+    },
+    {
+      "ts": "2026-12-09T10:05:00+05:30",
+      "signalTime": "2026-12-09T10:00:00+05:30",
+      "exitTime": "2026-12-09T10:45:00+05:30",
+      "barsHeld": 8,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 75,
+      "volRatio": 1.02,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 13092,
+      "contract": "SENSEX 84600 PE",
+      "setup": "Judas Swing",
+      "entryMode": "WAIT_RETEST",
+      "score": 13,
+      "outcomeR": 1.8,
+      "entry": 654.6,
+      "exitPrice": 751.45,
+      "entryBar": {
+        "ts": "2026-12-09T10:05:00+05:30",
+        "o": 660,
+        "h": 674.1,
+        "l": 644.45,
+        "c": 646.05
+      },
+      "exitBar": {
+        "ts": "2026-12-09T10:45:00+05:30",
+        "o": 745,
+        "h": 777.05,
+        "l": 740,
+        "c": 753.3
+      },
+      "pnl": 1840.76,
+      "pnlPct": 14.8,
+      "sl": 668.05,
+      "tp3": 751.45,
+      "result": "TARGET (+1.8R)"
+    },
+    {
+      "ts": "2026-12-08T15:05:00+05:30",
+      "signalTime": "2026-12-08T15:00:00+05:30",
+      "exitTime": "2026-12-08T15:20:00+05:30",
+      "barsHeld": 3,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 58,
+      "volRatio": 2.84,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 9717.5,
+      "contract": "NIFTY 25950 PE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_RETEST",
+      "score": 11,
+      "outcomeR": 0.38,
+      "entry": 149.5,
+      "exitPrice": 155,
+      "entryBar": {
+        "ts": "2026-12-08T15:05:00+05:30",
+        "o": 151.7,
+        "h": 158.4,
+        "l": 147,
+        "c": 150.1
+      },
+      "exitBar": {
+        "ts": "2026-12-08T15:20:00+05:30",
+        "o": 153.5,
+        "h": 156,
+        "l": 152.35,
+        "c": 155
+      },
+      "pnl": 277.91,
+      "pnlPct": 3.7,
+      "sl": 134.95,
+      "tp3": 181.5,
+      "result": "EOD (+0.38R)"
+    },
+    {
+      "ts": "2026-12-08T14:25:00+05:30",
+      "signalTime": "2026-12-08T14:20:00+05:30",
+      "exitTime": "2026-12-08T14:45:00+05:30",
+      "barsHeld": 4,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 48,
+      "volRatio": 2.02,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 20,
+      "capitalUsed": 19654,
+      "contract": "SENSEX 84700 CE",
+      "setup": "Range Mean Reversion",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 16,
+      "outcomeR": 0.67,
+      "entry": 982.7,
+      "exitPrice": 1015.65,
+      "entryBar": {
+        "ts": "2026-12-08T14:25:00+05:30",
+        "o": 982.7,
+        "h": 1050,
+        "l": 982.7,
+        "c": 1040.4
+      },
+      "exitBar": {
+        "ts": "2026-12-08T14:45:00+05:30",
+        "o": 1041.3,
+        "h": 1042.35,
+        "l": 1015.65,
+        "c": 1015.65
+      },
+      "pnl": 539.07,
+      "pnlPct": 3.4,
+      "sl": 994.95,
+      "tp3": 1080.6,
+      "result": "PROFIT EXIT (+0.67R)"
+    },
+    {
+      "ts": "2026-12-08T14:15:00+05:30",
+      "signalTime": "2026-12-08T14:10:00+05:30",
+      "exitTime": "2026-12-08T15:20:00+05:30",
+      "barsHeld": 13,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 66,
+      "volRatio": 1.64,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 8661.25,
+      "contract": "NIFTY 25950 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 11,
+      "outcomeR": 1.42,
+      "entry": 133.25,
+      "exitPrice": 155,
+      "entryBar": {
+        "ts": "2026-12-08T14:15:00+05:30",
+        "o": 140.5,
+        "h": 145,
+        "l": 133.25,
+        "c": 142.6
+      },
+      "exitBar": {
+        "ts": "2026-12-08T15:20:00+05:30",
+        "o": 153.5,
+        "h": 156,
+        "l": 152.35,
+        "c": 155
+      },
+      "pnl": 1336.28,
+      "pnlPct": 16.3,
+      "sl": 137.1,
+      "tp3": 166.9,
+      "result": "EOD (+1.42R)"
+    },
+    {
+      "ts": "2026-12-08T13:40:00+05:30",
+      "signalTime": "2026-12-08T13:35:00+05:30",
+      "exitTime": "2026-12-08T14:30:00+05:30",
+      "barsHeld": 10,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 53,
+      "volRatio": 1.19,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 20,
+      "capitalUsed": 18702,
+      "contract": "SENSEX 84800 CE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 12,
+      "outcomeR": 0.71,
+      "entry": 935.1,
+      "exitPrice": 975.75,
+      "entryBar": {
+        "ts": "2026-12-08T13:40:00+05:30",
+        "o": 935.1,
+        "h": 970,
+        "l": 918.15,
+        "c": 970
+      },
+      "exitBar": {
+        "ts": "2026-12-08T14:30:00+05:30",
+        "o": 983.9,
+        "h": 993.25,
+        "l": 975.75,
+        "c": 975.75
+      },
+      "pnl": 696.57,
+      "pnlPct": 4.3,
+      "sl": 877.55,
+      "tp3": 1050.2,
+      "result": "MAX_HOLD (+0.71R)"
+    },
+    {
+      "ts": "2026-12-08T11:50:00+05:30",
+      "signalTime": "2026-12-08T11:45:00+05:30",
+      "exitTime": "2026-12-08T12:00:00+05:30",
+      "barsHeld": 2,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 66,
+      "volRatio": 0.87,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 24450,
+      "contract": "BANKNIFTY 64300 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 7,
+      "outcomeR": 2.2,
+      "entry": 815,
+      "exitPrice": 895.65,
+      "entryBar": {
+        "ts": "2026-12-08T11:50:00+05:30",
+        "o": 815,
+        "h": 857.45,
+        "l": 811.3,
+        "c": 857.2
+      },
+      "exitBar": {
+        "ts": "2026-12-08T12:00:00+05:30",
+        "o": 865.95,
+        "h": 906.75,
+        "l": 859.05,
+        "c": 900
+      },
+      "pnl": 2276.86,
+      "pnlPct": 9.9,
+      "sl": 824.15,
+      "tp3": 895.65,
+      "result": "TARGET (+2.2R)"
+    },
+    {
+      "ts": "2026-12-07T11:35:00+05:30",
+      "signalTime": "2026-12-07T11:30:00+05:30",
+      "exitTime": "2026-12-07T11:55:00+05:30",
+      "barsHeld": 4,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 51,
+      "volRatio": 0.19,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 18439,
+      "contract": "SENSEX 84100 CE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 16,
+      "outcomeR": -1,
+      "entry": 921.95,
+      "exitPrice": 876.45,
+      "entryBar": {
+        "ts": "2026-12-07T11:35:00+05:30",
+        "o": 921.95,
+        "h": 921.95,
+        "l": 913,
+        "c": 913
+      },
+      "exitBar": {
+        "ts": "2026-12-07T11:55:00+05:30",
+        "o": 886,
+        "h": 886,
+        "l": 868.45,
+        "c": 868.45
+      },
+      "pnl": -1021.94,
+      "pnlPct": -4.9,
+      "sl": 876.45,
+      "tp3": 1003.85,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-12-07T11:00:00+05:30",
+      "signalTime": "2026-12-07T10:45:00+05:30",
+      "exitTime": "2026-12-07T12:25:00+05:30",
+      "barsHeld": 17,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 56,
+      "volRatio": 1.24,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 26353.5,
+      "contract": "BANKNIFTY 63800 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 12,
+      "outcomeR": 0.25,
+      "entry": 878.45,
+      "exitPrice": 893.25,
+      "entryBar": {
+        "ts": "2026-12-07T11:00:00+05:30",
+        "o": 920.05,
+        "h": 921.95,
+        "l": 870,
+        "c": 891.1
+      },
+      "exitBar": {
+        "ts": "2026-12-07T12:25:00+05:30",
+        "o": 911.7,
+        "h": 923.1,
+        "l": 887.5,
+        "c": 897.3
+      },
+      "pnl": 297.7,
+      "pnlPct": 1.7,
+      "sl": 893.25,
+      "tp3": 1008.7,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-07T10:00:00+05:30",
+      "signalTime": "2026-12-07T09:55:00+05:30",
+      "exitTime": "2026-12-07T10:20:00+05:30",
+      "barsHeld": 4,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 69,
+      "volRatio": 1.25,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 26487,
+      "contract": "BANKNIFTY 63800 PE",
+      "setup": "Judas Swing",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 9,
+      "outcomeR": 0.25,
+      "entry": 882.9,
+      "exitPrice": 898.3,
+      "entryBar": {
+        "ts": "2026-12-07T10:00:00+05:30",
+        "o": 909.8,
+        "h": 930.45,
+        "l": 882.9,
+        "c": 904.7
+      },
+      "exitBar": {
+        "ts": "2026-12-07T10:20:00+05:30",
+        "o": 939,
+        "h": 947,
+        "l": 897,
+        "c": 899.1
+      },
+      "pnl": 315.13,
+      "pnlPct": 1.7,
+      "sl": 898.3,
+      "tp3": 1018.2,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-07T09:40:00+05:30",
+      "signalTime": "2026-12-07T09:35:00+05:30",
+      "exitTime": "2026-12-07T09:40:00+05:30",
+      "barsHeld": 1,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 58,
+      "volRatio": 1.89,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 20147,
+      "contract": "SENSEX 84100 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_RETEST",
+      "score": 11,
+      "outcomeR": -1,
+      "entry": 1007.35,
+      "exitPrice": 966.65,
+      "entryBar": {
+        "ts": "2026-12-07T09:40:00+05:30",
+        "o": 1013.45,
+        "h": 1013.45,
+        "l": 956,
+        "c": 993
+      },
+      "exitBar": {
+        "ts": "2026-12-07T09:40:00+05:30",
+        "o": 1013.45,
+        "h": 1013.45,
+        "l": 956,
+        "c": 993
+      },
+      "pnl": -932.96,
+      "pnlPct": -4,
+      "sl": 966.65,
+      "tp3": 1149.8,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-12-04T14:45:00+05:30",
+      "signalTime": "2026-12-04T14:40:00+05:30",
+      "exitTime": "2026-12-04T15:20:00+05:30",
+      "barsHeld": 7,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 61,
+      "volRatio": 1.05,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 38526,
+      "contract": "BANKNIFTY 64100 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 7,
+      "outcomeR": 0.67,
+      "entry": 1284.2,
+      "exitPrice": 1329.65,
+      "entryBar": {
+        "ts": "2026-12-04T14:45:00+05:30",
+        "o": 1284.2,
+        "h": 1327,
+        "l": 1275.3,
+        "c": 1308.1
+      },
+      "exitBar": {
+        "ts": "2026-12-04T15:20:00+05:30",
+        "o": 1346.8,
+        "h": 1366.2,
+        "l": 1314.2,
+        "c": 1329.65
+      },
+      "pnl": 1166.67,
+      "pnlPct": 3.5,
+      "sl": 1301.25,
+      "tp3": 1434.25,
+      "result": "EOD (+0.67R)"
+    },
+    {
+      "ts": "2026-12-04T14:00:00+05:30",
+      "signalTime": "2026-12-04T13:50:00+05:30",
+      "exitTime": "2026-12-04T14:25:00+05:30",
+      "barsHeld": 5,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 62,
+      "volRatio": 0.89,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 18586.75,
+      "contract": "NIFTY 25750 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 8,
+      "outcomeR": -1,
+      "entry": 285.95,
+      "exitPrice": 263.4,
+      "entryBar": {
+        "ts": "2026-12-04T14:00:00+05:30",
+        "o": 296.5,
+        "h": 297.25,
+        "l": 285.2,
+        "c": 296
+      },
+      "exitBar": {
+        "ts": "2026-12-04T14:25:00+05:30",
+        "o": 268.2,
+        "h": 273.3,
+        "l": 261.1,
+        "c": 268.45
+      },
+      "pnl": -1577.17,
+      "pnlPct": -7.9,
+      "sl": 263.4,
+      "tp3": 335.55,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-12-04T10:10:00+05:30",
+      "signalTime": "2026-12-04T10:05:00+05:30",
+      "exitTime": "2026-12-04T10:15:00+05:30",
+      "barsHeld": 1,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 40,
+      "volRatio": 1.2,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 20,
+      "capitalUsed": 18003,
+      "contract": "SENSEX 83800 CE",
+      "setup": "BOS Break",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 22,
+      "outcomeR": 1.97,
+      "entry": 900.15,
+      "exitPrice": 1030.55,
+      "entryBar": {
+        "ts": "2026-12-04T10:10:00+05:30",
+        "o": 900.15,
+        "h": 1030.55,
+        "l": 900.15,
+        "c": 1030.55
+      },
+      "exitBar": {
+        "ts": "2026-12-04T10:15:00+05:30",
+        "o": 1030.55,
+        "h": 1070,
+        "l": 1021.8,
+        "c": 1070
+      },
+      "pnl": 2490.77,
+      "pnlPct": 14.5,
+      "sl": 834,
+      "tp3": 1019.2,
+      "result": "TARGET (+1.97R)"
+    },
+    {
+      "ts": "2026-12-04T09:45:00+05:30",
+      "signalTime": "2026-12-04T09:35:00+05:30",
+      "exitTime": "2026-12-04T10:00:00+05:30",
+      "barsHeld": 3,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 61,
+      "volRatio": 1.37,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 14716,
+      "contract": "NIFTY 25600 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 13,
+      "outcomeR": 3.1,
+      "entry": 226.4,
+      "exitPrice": 289.65,
+      "entryBar": {
+        "ts": "2026-12-04T09:45:00+05:30",
+        "o": 243.25,
+        "h": 243.3,
+        "l": 217.05,
+        "c": 228.15
+      },
+      "exitBar": {
+        "ts": "2026-12-04T10:00:00+05:30",
+        "o": 224.2,
+        "h": 296,
+        "l": 207.55,
+        "c": 286.8
+      },
+      "pnl": 4004.16,
+      "pnlPct": 27.9,
+      "sl": 206,
+      "tp3": 289.65,
+      "result": "TARGET (+3.1R)"
+    },
+    {
+      "ts": "2026-12-04T09:25:00+05:30",
+      "signalTime": "2026-12-04T09:20:00+05:30",
+      "exitTime": "2026-12-04T09:30:00+05:30",
+      "barsHeld": 1,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 40,
+      "volRatio": 3.94,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 20,
+      "capitalUsed": 19982,
+      "contract": "SENSEX 83600 CE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 20,
+      "outcomeR": 6.19,
+      "entry": 999.1,
+      "exitPrice": 1135.3,
+      "entryBar": {
+        "ts": "2026-12-04T09:25:00+05:30",
+        "o": 999.1,
+        "h": 1102.25,
+        "l": 999.1,
+        "c": 1102.25
+      },
+      "exitBar": {
+        "ts": "2026-12-04T09:30:00+05:30",
+        "o": 1135.3,
+        "h": 1135.3,
+        "l": 1116.4,
+        "c": 1116.4
+      },
+      "pnl": 2598.62,
+      "pnlPct": 13.6,
+      "sl": 977.1,
+      "tp3": 1038.7,
+      "result": "TARGET (+6.19R)"
+    },
+    {
+      "ts": "2026-12-03T15:05:00+05:30",
+      "signalTime": "2026-12-03T15:00:00+05:30",
+      "exitTime": "2026-12-03T15:20:00+05:30",
+      "barsHeld": 3,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 60,
+      "volRatio": 1.95,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 16178.5,
+      "contract": "NIFTY 25750 CE",
+      "setup": "Trend Pullback",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 10,
+      "outcomeR": 0.85,
+      "entry": 248.9,
+      "exitPrice": 261.6,
+      "entryBar": {
+        "ts": "2026-12-03T15:05:00+05:30",
+        "o": 248.9,
+        "h": 255.85,
+        "l": 247.35,
+        "c": 253.15
+      },
+      "exitBar": {
+        "ts": "2026-12-03T15:20:00+05:30",
+        "o": 259.5,
+        "h": 262.85,
+        "l": 259.15,
+        "c": 261.6
+      },
+      "pnl": 719.14,
+      "pnlPct": 5.1,
+      "sl": 233.9,
+      "tp3": 281.9,
+      "result": "EOD (+0.85R)"
+    },
+    {
+      "ts": "2026-12-03T14:25:00+05:30",
+      "signalTime": "2026-12-03T14:20:00+05:30",
+      "exitTime": "2026-12-03T14:45:00+05:30",
+      "barsHeld": 4,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 44,
+      "volRatio": 0.24,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 22518,
+      "contract": "SENSEX 83500 CE",
+      "setup": "Range Mean Reversion",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 10,
+      "outcomeR": 0.25,
+      "entry": 1125.9,
+      "exitPrice": 1134.9,
+      "entryBar": {
+        "ts": "2026-12-03T14:25:00+05:30",
+        "o": 1125.9,
+        "h": 1125.9,
+        "l": 1125.9,
+        "c": 1125.9
+      },
+      "exitBar": {
+        "ts": "2026-12-03T14:45:00+05:30",
+        "o": 1138.9,
+        "h": 1138.9,
+        "l": 1090,
+        "c": 1090
+      },
+      "pnl": 49.57,
+      "pnlPct": 0.8,
+      "sl": 1134.9,
+      "tp3": 1198,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-03T11:20:00+05:30",
+      "signalTime": "2026-12-03T11:15:00+05:30",
+      "exitTime": "2026-12-03T12:05:00+05:30",
+      "barsHeld": 9,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 43,
+      "volRatio": 7.05,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 15101,
+      "contract": "SENSEX 83400 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 9,
+      "outcomeR": 1.8,
+      "entry": 755.05,
+      "exitPrice": 790.05,
+      "entryBar": {
+        "ts": "2026-12-03T11:20:00+05:30",
+        "o": 755.05,
+        "h": 755.05,
+        "l": 755.05,
+        "c": 755.05
+      },
+      "exitBar": {
+        "ts": "2026-12-03T12:05:00+05:30",
+        "o": 755.05,
+        "h": 952.2,
+        "l": 755.05,
+        "c": 952.2
+      },
+      "pnl": 598.2,
+      "pnlPct": 4.6,
+      "sl": 735.6,
+      "tp3": 790.05,
+      "result": "TARGET (+1.8R)"
+    },
+    {
+      "ts": "2026-12-03T10:35:00+05:30",
+      "signalTime": "2026-12-03T10:30:00+05:30",
+      "exitTime": "2026-12-03T11:00:00+05:30",
+      "barsHeld": 5,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 58,
+      "volRatio": 0.74,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 29148,
+      "contract": "BANKNIFTY 63400 PE",
+      "setup": "Judas Swing",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 8,
+      "outcomeR": 0.25,
+      "entry": 971.6,
+      "exitPrice": 986.5,
+      "entryBar": {
+        "ts": "2026-12-03T10:35:00+05:30",
+        "o": 971.6,
+        "h": 978.05,
+        "l": 946.55,
+        "c": 970.85
+      },
+      "exitBar": {
+        "ts": "2026-12-03T11:00:00+05:30",
+        "o": 1000.05,
+        "h": 1006.7,
+        "l": 937.1,
+        "c": 970
+      },
+      "pnl": 289.51,
+      "pnlPct": 1.5,
+      "sl": 986.5,
+      "tp3": 1102.7,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-12-03T09:40:00+05:30",
+      "signalTime": "2026-12-03T09:35:00+05:30",
+      "exitTime": "2026-12-03T10:00:00+05:30",
+      "barsHeld": 4,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 58,
+      "volRatio": 0.41,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 28278,
+      "contract": "BANKNIFTY 63600 PE",
+      "setup": "Judas Swing",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 13,
+      "outcomeR": 2.2,
+      "entry": 942.6,
+      "exitPrice": 1085.8,
+      "entryBar": {
+        "ts": "2026-12-03T09:40:00+05:30",
+        "o": 942.6,
+        "h": 1030.85,
+        "l": 934.25,
+        "c": 1000.2
+      },
+      "exitBar": {
+        "ts": "2026-12-03T10:00:00+05:30",
+        "o": 1044,
+        "h": 1093.45,
+        "l": 1044,
+        "c": 1071
+      },
+      "pnl": 4134.3,
+      "pnlPct": 15.2,
+      "sl": 1007.7,
+      "tp3": 1085.8,
+      "result": "TARGET (+2.2R)"
+    },
+    {
+      "ts": "2026-12-02T13:50:00+05:30",
+      "signalTime": "2026-12-02T13:45:00+05:30",
+      "exitTime": "2026-12-02T14:35:00+05:30",
+      "barsHeld": 9,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 20419,
+      "contract": "SENSEX 83600 CE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 10,
+      "outcomeR": 1.8,
+      "entry": 1020.95,
+      "exitPrice": 1057.65,
+      "entryBar": {
+        "ts": "2026-12-02T13:50:00+05:30",
+        "o": 1020.95,
+        "h": 1020.95,
+        "l": 1020.95,
+        "c": 1020.95
+      },
+      "exitBar": {
+        "ts": "2026-12-02T14:35:00+05:30",
+        "o": 1020.95,
+        "h": 1183,
+        "l": 1020.95,
+        "c": 1183
+      },
+      "pnl": 610.86,
+      "pnlPct": 3.6,
+      "sl": 1000.55,
+      "tp3": 1057.65,
+      "result": "TARGET (+1.8R)"
+    },
+    {
+      "ts": "2026-12-01T14:25:00+05:30",
+      "signalTime": "2026-12-01T14:20:00+05:30",
+      "exitTime": "2026-12-01T15:15:00+05:30",
+      "barsHeld": 10,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 52,
+      "volRatio": 1.22,
+      "aboveVwap": false,
+      "tier": 1,
+      "lotSize": 65,
+      "capitalUsed": 22376.25,
+      "contract": "NIFTY 25900 CE",
+      "setup": "Trend Pullback",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 15,
+      "outcomeR": 2.2,
+      "entry": 344.25,
+      "exitPrice": 386.6,
+      "entryBar": {
+        "ts": "2026-12-01T14:25:00+05:30",
+        "o": 344.25,
+        "h": 353.2,
+        "l": 344.25,
+        "c": 350.35
+      },
+      "exitBar": {
+        "ts": "2026-12-01T15:15:00+05:30",
+        "o": 386,
+        "h": 389.5,
+        "l": 382.6,
+        "c": 387.85
+      },
+      "pnl": 2617.74,
+      "pnlPct": 12.3,
+      "sl": 363.5,
+      "tp3": 386.6,
+      "result": "TARGET (+2.2R)"
+    },
+    {
+      "ts": "2026-12-01T14:25:00+05:30",
+      "signalTime": "2026-12-01T14:20:00+05:30",
+      "exitTime": "2026-12-01T14:30:00+05:30",
+      "barsHeld": 1,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 44,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 22800,
+      "contract": "SENSEX 84500 CE",
+      "setup": "Range Mean Reversion",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 14,
+      "outcomeR": 2,
+      "entry": 1140,
+      "exitPrice": 1185.6,
+      "entryBar": {
+        "ts": "2026-12-01T14:25:00+05:30",
+        "o": 1140,
+        "h": 1140,
+        "l": 1140,
+        "c": 1140
+      },
+      "exitBar": {
+        "ts": "2026-12-01T14:30:00+05:30",
+        "o": 1140,
+        "h": 1210,
+        "l": 1140,
+        "c": 1210
+      },
+      "pnl": 778.98,
+      "pnlPct": 4,
+      "sl": 1117.2,
+      "tp3": 1185.6,
+      "result": "TARGET (+2R)"
+    },
+    {
+      "ts": "2026-12-01T13:40:00+05:30",
+      "signalTime": "2026-12-01T13:35:00+05:30",
+      "exitTime": "2026-12-01T14:30:00+05:30",
+      "barsHeld": 10,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 54,
+      "volRatio": 1.21,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 14449.5,
+      "contract": "NIFTY 25800 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 7,
+      "outcomeR": -1,
+      "entry": 222.3,
+      "exitPrice": 207.6,
+      "entryBar": {
+        "ts": "2026-12-01T13:40:00+05:30",
+        "o": 222.3,
+        "h": 225,
+        "l": 218.2,
+        "c": 225
+      },
+      "exitBar": {
+        "ts": "2026-12-01T14:30:00+05:30",
+        "o": 208,
+        "h": 208,
+        "l": 202,
+        "c": 204.05
+      },
+      "pnl": -1051.39,
+      "pnlPct": -6.6,
+      "sl": 207.6,
+      "tp3": 254.65,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-12-01T13:35:00+05:30",
+      "signalTime": "2026-12-01T13:30:00+05:30",
+      "exitTime": "2026-12-01T13:50:00+05:30",
+      "barsHeld": 3,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 23853,
+      "contract": "SENSEX 84500 CE",
+      "setup": "Range Mean Reversion",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 10,
+      "outcomeR": -1,
+      "entry": 1192.65,
+      "exitPrice": 1168.8,
+      "entryBar": {
+        "ts": "2026-12-01T13:35:00+05:30",
+        "o": 1192.65,
+        "h": 1192.65,
+        "l": 1192.65,
+        "c": 1192.65
+      },
+      "exitBar": {
+        "ts": "2026-12-01T13:50:00+05:30",
+        "o": 1192.65,
+        "h": 1192.65,
+        "l": 1105.85,
+        "c": 1105.85
+      },
+      "pnl": -611.46,
+      "pnlPct": -2,
+      "sl": 1168.8,
+      "tp3": 1240.35,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-12-01T10:05:00+05:30",
+      "signalTime": "2026-12-01T10:00:00+05:30",
+      "exitTime": "2026-12-01T10:35:00+05:30",
+      "barsHeld": 6,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 59,
+      "volRatio": 0.8,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 32431.5,
+      "contract": "BANKNIFTY 64200 PE",
+      "setup": "Judas Swing",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 7,
+      "outcomeR": 0.25,
+      "entry": 1081.05,
+      "exitPrice": 1098.75,
+      "entryBar": {
+        "ts": "2026-12-01T10:05:00+05:30",
+        "o": 1081.05,
+        "h": 1114.4,
+        "l": 1081.05,
+        "c": 1100.9
+      },
+      "exitBar": {
+        "ts": "2026-12-01T10:35:00+05:30",
+        "o": 1110.55,
+        "h": 1139.75,
+        "l": 1082.4,
+        "c": 1083.7
+      },
+      "pnl": 360.21,
+      "pnlPct": 1.6,
+      "sl": 1098.75,
+      "tp3": 1237.05,
+      "result": "TRAIL SL (+0.25R)"
+    },
+    {
+      "ts": "2026-11-30T14:50:00+05:30",
+      "signalTime": "2026-11-30T14:45:00+05:30",
+      "exitTime": "2026-11-30T15:20:00+05:30",
+      "barsHeld": 6,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 60,
+      "volRatio": 1.54,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 36597,
+      "contract": "BANKNIFTY 64200 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 13,
+      "outcomeR": 1.13,
+      "entry": 1219.9,
+      "exitPrice": 1283.45,
+      "entryBar": {
+        "ts": "2026-11-30T14:50:00+05:30",
+        "o": 1219.9,
+        "h": 1252.8,
+        "l": 1216.5,
+        "c": 1251.25
+      },
+      "exitBar": {
+        "ts": "2026-11-30T15:20:00+05:30",
+        "o": 1274.95,
+        "h": 1284,
+        "l": 1262.25,
+        "c": 1283.45
+      },
+      "pnl": 1716.3,
+      "pnlPct": 5.2,
+      "sl": 1233.95,
+      "tp3": 1416.45,
+      "result": "EOD (+1.13R)"
+    },
+    {
+      "ts": "2026-11-30T11:15:00+05:30",
+      "signalTime": "2026-11-30T11:10:00+05:30",
+      "exitTime": "2026-11-30T12:50:00+05:30",
+      "barsHeld": 19,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 65,
+      "volRatio": 1.32,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 20718.75,
+      "contract": "NIFTY 25900 CE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_RETEST",
+      "score": 14,
+      "outcomeR": 3.5,
+      "entry": 318.75,
+      "exitPrice": 364.25,
+      "entryBar": {
+        "ts": "2026-11-30T11:15:00+05:30",
+        "o": 321.95,
+        "h": 323.7,
+        "l": 310.45,
+        "c": 320.8
+      },
+      "exitBar": {
+        "ts": "2026-11-30T12:50:00+05:30",
+        "o": 360.45,
+        "h": 364.7,
+        "l": 354.75,
+        "c": 360.1
+      },
+      "pnl": 2828.71,
+      "pnlPct": 14.3,
+      "sl": 331.75,
+      "tp3": 364.25,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-11-30T11:15:00+05:30",
+      "signalTime": "2026-11-30T11:10:00+05:30",
+      "exitTime": "2026-11-30T12:10:00+05:30",
+      "barsHeld": 11,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 19263,
+      "contract": "SENSEX 84500 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 8,
+      "outcomeR": 3.5,
+      "entry": 963.15,
+      "exitPrice": 1030.55,
+      "entryBar": {
+        "ts": "2026-11-30T11:15:00+05:30",
+        "o": 963.15,
+        "h": 963.15,
+        "l": 963.15,
+        "c": 963.15
+      },
+      "exitBar": {
+        "ts": "2026-11-30T12:10:00+05:30",
+        "o": 963.15,
+        "h": 1071,
+        "l": 963.15,
+        "c": 1071
+      },
+      "pnl": 1228.25,
+      "pnlPct": 7,
+      "sl": 943.9,
+      "tp3": 1030.55,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-11-30T10:35:00+05:30",
+      "signalTime": "2026-11-30T10:25:00+05:30",
+      "exitTime": "2026-11-30T12:45:00+05:30",
+      "barsHeld": 26,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 66,
+      "volRatio": 1.48,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 34042.5,
+      "contract": "BANKNIFTY 64200 CE",
+      "setup": "BOS Break",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 10,
+      "outcomeR": 2.17,
+      "entry": 1134.75,
+      "exitPrice": 1270.85,
+      "entryBar": {
+        "ts": "2026-11-30T10:35:00+05:30",
+        "o": 1150,
+        "h": 1169.3,
+        "l": 1134.75,
+        "c": 1154.1
+      },
+      "exitBar": {
+        "ts": "2026-11-30T12:45:00+05:30",
+        "o": 1197,
+        "h": 1276.15,
+        "l": 1189.8,
+        "c": 1270.85
+      },
+      "pnl": 3898.66,
+      "pnlPct": 12,
+      "sl": 1150.45,
+      "tp3": 1354.4,
+      "result": "MAX_HOLD (+2.17R)"
+    },
+    {
+      "ts": "2026-11-30T10:30:00+05:30",
+      "signalTime": "2026-11-30T10:25:00+05:30",
+      "exitTime": "2026-11-30T12:10:00+05:30",
+      "barsHeld": 20,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 19263,
+      "contract": "SENSEX 84500 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 8,
+      "outcomeR": 3.5,
+      "entry": 963.15,
+      "exitPrice": 1030.55,
+      "entryBar": {
+        "ts": "2026-11-30T10:30:00+05:30",
+        "o": 963.15,
+        "h": 963.15,
+        "l": 963.15,
+        "c": 963.15
+      },
+      "exitBar": {
+        "ts": "2026-11-30T12:10:00+05:30",
+        "o": 963.15,
+        "h": 1071,
+        "l": 963.15,
+        "c": 1071
+      },
+      "pnl": 1228.25,
+      "pnlPct": 7,
+      "sl": 943.9,
+      "tp3": 1030.55,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-11-27T14:40:00+05:30",
+      "signalTime": "2026-11-27T14:35:00+05:30",
+      "exitTime": "2026-11-27T15:20:00+05:30",
+      "barsHeld": 8,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 21734,
+      "contract": "SENSEX 83500 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 13,
+      "outcomeR": 0,
+      "entry": 1086.7,
+      "exitPrice": 1086.7,
+      "entryBar": {
+        "ts": "2026-11-27T14:40:00+05:30",
+        "o": 1086.7,
+        "h": 1086.7,
+        "l": 1086.7,
+        "c": 1086.7
+      },
+      "exitBar": {
+        "ts": "2026-11-27T15:20:00+05:30",
+        "o": 1086.7,
+        "h": 1086.7,
+        "l": 1086.7,
+        "c": 1086.7
+      },
+      "pnl": -126.94,
+      "pnlPct": 0,
+      "sl": 1064.95,
+      "tp3": 1130.2,
+      "result": "EOD (+0R)"
+    },
+    {
+      "ts": "2026-11-27T13:50:00+05:30",
+      "signalTime": "2026-11-27T13:45:00+05:30",
+      "exitTime": "2026-11-27T15:10:00+05:30",
+      "barsHeld": 16,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 62,
+      "volRatio": 1.9,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 20491.25,
+      "contract": "NIFTY 25650 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 18,
+      "outcomeR": 2.41,
+      "entry": 315.25,
+      "exitPrice": 350,
+      "entryBar": {
+        "ts": "2026-11-27T13:50:00+05:30",
+        "o": 322.25,
+        "h": 322.25,
+        "l": 315.25,
+        "c": 316.3
+      },
+      "exitBar": {
+        "ts": "2026-11-27T15:10:00+05:30",
+        "o": 350,
+        "h": 351.65,
+        "l": 343,
+        "c": 346
+      },
+      "pnl": 2132.27,
+      "pnlPct": 11,
+      "sl": 329.65,
+      "tp3": 346.95,
+      "result": "TARGET (+2.41R)"
+    },
+    {
+      "ts": "2026-11-27T13:35:00+05:30",
+      "signalTime": "2026-11-27T13:20:00+05:30",
+      "exitTime": "2026-11-27T15:20:00+05:30",
+      "barsHeld": 21,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 64,
+      "volRatio": 0.45,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 33378,
+      "contract": "BANKNIFTY 63100 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 7,
+      "outcomeR": 1,
+      "entry": 1112.6,
+      "exitPrice": 1166.85,
+      "entryBar": {
+        "ts": "2026-11-27T13:35:00+05:30",
+        "o": 1131.35,
+        "h": 1146.45,
+        "l": 1106.95,
+        "c": 1114.65
+      },
+      "exitBar": {
+        "ts": "2026-11-27T15:20:00+05:30",
+        "o": 1170,
+        "h": 1180,
+        "l": 1165.2,
+        "c": 1178.75
+      },
+      "pnl": 1450.73,
+      "pnlPct": 4.9,
+      "sl": 1166.85,
+      "tp3": 1231.95,
+      "result": "TRAIL SL (+1R)"
+    },
+    {
+      "ts": "2026-11-27T10:20:00+05:30",
+      "signalTime": "2026-11-27T10:15:00+05:30",
+      "exitTime": "2026-11-27T11:00:00+05:30",
+      "barsHeld": 8,
+      "symbol": "NIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 58,
+      "volRatio": 1.14,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 21450,
+      "contract": "NIFTY 25850 PE",
+      "setup": "Trend Pullback",
+      "entryMode": "IMMEDIATE_SUPPORT",
+      "score": 8,
+      "outcomeR": 3.1,
+      "entry": 330,
+      "exitPrice": 389.85,
+      "entryBar": {
+        "ts": "2026-11-27T10:20:00+05:30",
+        "o": 330,
+        "h": 350.95,
+        "l": 330,
+        "c": 350.25
+      },
+      "exitBar": {
+        "ts": "2026-11-27T11:00:00+05:30",
+        "o": 388,
+        "h": 404.1,
+        "l": 386.65,
+        "c": 393.15
+      },
+      "pnl": 3756.67,
+      "pnlPct": 18.1,
+      "sl": 349.3,
+      "tp3": 389.85,
+      "result": "TARGET (+3.1R)"
+    },
+    {
+      "ts": "2026-11-27T10:20:00+05:30",
+      "signalTime": "2026-11-27T10:15:00+05:30",
+      "exitTime": "2026-11-27T10:40:00+05:30",
+      "barsHeld": 4,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 20500,
+      "contract": "SENSEX 84000 PE",
+      "setup": "Judas Swing",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 8,
+      "outcomeR": 5.54,
+      "entry": 1025,
+      "exitPrice": 1138.65,
+      "entryBar": {
+        "ts": "2026-11-27T10:20:00+05:30",
+        "o": 1025,
+        "h": 1025,
+        "l": 1025,
+        "c": 1025
+      },
+      "exitBar": {
+        "ts": "2026-11-27T10:40:00+05:30",
+        "o": 1138.65,
+        "h": 1138.65,
+        "l": 1138.65,
+        "c": 1138.65
+      },
+      "pnl": 2146.45,
+      "pnlPct": 11.1,
+      "sl": 1004.5,
+      "tp3": 1061.9,
+      "result": "TARGET (+5.54R)"
+    },
+    {
+      "ts": "2026-11-26T14:40:00+05:30",
+      "signalTime": "2026-11-26T14:35:00+05:30",
+      "exitTime": "2026-11-26T15:20:00+05:30",
+      "barsHeld": 8,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "CE",
+      "buyerPct": 60,
+      "volRatio": 1.43,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 26549.25,
+      "contract": "NIFTY 25850 CE",
+      "setup": "BOS Break",
+      "entryMode": "IMMEDIATE_BREAKOUT",
+      "score": 10,
+      "outcomeR": 0.87,
+      "entry": 408.45,
+      "exitPrice": 427,
+      "entryBar": {
+        "ts": "2026-11-26T14:40:00+05:30",
+        "o": 408.45,
+        "h": 432.45,
+        "l": 408.45,
+        "c": 428.4
+      },
+      "exitBar": {
+        "ts": "2026-11-26T15:20:00+05:30",
+        "o": 425.8,
+        "h": 429.7,
+        "l": 415.6,
+        "c": 427
+      },
+      "pnl": 1057.14,
+      "pnlPct": 4.5,
+      "sl": 413.8,
+      "tp3": 455.4,
+      "result": "EOD (+0.87R)"
+    },
+    {
+      "ts": "2026-11-26T13:55:00+05:30",
+      "signalTime": "2026-11-26T13:50:00+05:30",
+      "exitTime": "2026-11-26T14:05:00+05:30",
+      "barsHeld": 2,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "optionType": "PE",
+      "buyerPct": 59,
+      "volRatio": 2.15,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 21638.5,
+      "contract": "NIFTY 25800 PE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_RETEST",
+      "score": 14,
+      "outcomeR": -1,
+      "entry": 332.9,
+      "exitPrice": 315.85,
+      "entryBar": {
+        "ts": "2026-11-26T13:55:00+05:30",
+        "o": 341.25,
+        "h": 347,
+        "l": 332.9,
+        "c": 345.95
+      },
+      "exitBar": {
+        "ts": "2026-11-26T14:05:00+05:30",
+        "o": 340.35,
+        "h": 346.9,
+        "l": 312.95,
+        "c": 314.2
+      },
+      "pnl": -1232.59,
+      "pnlPct": -5.1,
+      "sl": 315.85,
+      "tp3": 370.4,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-11-26T10:50:00+05:30",
+      "signalTime": "2026-11-26T10:45:00+05:30",
+      "exitTime": "2026-11-26T11:05:00+05:30",
+      "barsHeld": 3,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 71,
+      "volRatio": 1.67,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 40920,
+      "contract": "BANKNIFTY 64300 CE",
+      "setup": "BOS Break",
+      "entryMode": "WAIT_RETEST",
+      "score": 11,
+      "outcomeR": -1,
+      "entry": 1364,
+      "exitPrice": 1288.4,
+      "entryBar": {
+        "ts": "2026-11-26T10:50:00+05:30",
+        "o": 1368,
+        "h": 1399.1,
+        "l": 1364,
+        "c": 1385
+      },
+      "exitBar": {
+        "ts": "2026-11-26T11:05:00+05:30",
+        "o": 1314.2,
+        "h": 1318.8,
+        "l": 1255.3,
+        "c": 1291.5
+      },
+      "pnl": -2467.14,
+      "pnlPct": -5.5,
+      "sl": 1288.4,
+      "tp3": 1628.6,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-11-26T10:50:00+05:30",
+      "signalTime": "2026-11-26T10:45:00+05:30",
+      "exitTime": "2026-11-26T12:05:00+05:30",
+      "barsHeld": 15,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 29245,
+      "contract": "SENSEX 84500 CE",
+      "setup": "BOS Break",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 6,
+      "outcomeR": 3.5,
+      "entry": 1462.25,
+      "exitPrice": 1564.65,
+      "entryBar": {
+        "ts": "2026-11-26T10:50:00+05:30",
+        "o": 1462.25,
+        "h": 1462.25,
+        "l": 1462.25,
+        "c": 1462.25
+      },
+      "exitBar": {
+        "ts": "2026-11-26T12:05:00+05:30",
+        "o": 1462.25,
+        "h": 1674.45,
+        "l": 1462.25,
+        "c": 1674.45
+      },
+      "pnl": 1886.92,
+      "pnlPct": 7,
+      "sl": 1433,
+      "tp3": 1564.65,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-11-26T10:05:00+05:30",
+      "signalTime": "2026-11-26T10:00:00+05:30",
+      "exitTime": "2026-11-26T13:05:00+05:30",
+      "barsHeld": 36,
+      "symbol": "SENSEX",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 44,
+      "volRatio": 1,
+      "aboveVwap": false,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 23000,
+      "contract": "SENSEX 84000 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 10,
+      "outcomeR": 0,
+      "entry": 1150,
+      "exitPrice": 1150,
+      "entryBar": {
+        "ts": "2026-11-26T10:05:00+05:30",
+        "o": 1150,
+        "h": 1150,
+        "l": 1150,
+        "c": 1150
+      },
+      "exitBar": {
+        "ts": "2026-11-26T13:05:00+05:30",
+        "o": 1150,
+        "h": 1150,
+        "l": 1150,
+        "c": 1150
+      },
+      "pnl": -132,
+      "pnlPct": 0,
+      "sl": 1127,
+      "tp3": 1191.4,
+      "result": "MAX_HOLD (+0R)"
+    },
+    {
+      "ts": "2026-11-25T11:45:00+05:30",
+      "signalTime": "2026-11-25T11:40:00+05:30",
+      "exitTime": "2026-11-25T12:05:00+05:30",
+      "barsHeld": 4,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 63,
+      "volRatio": 3.97,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 45726,
+      "contract": "BANKNIFTY 64200 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_RETEST",
+      "score": 11,
+      "outcomeR": -1,
+      "entry": 1524.2,
+      "exitPrice": 1445.75,
+      "entryBar": {
+        "ts": "2026-11-25T11:45:00+05:30",
+        "o": 1550,
+        "h": 1575.55,
+        "l": 1524.2,
+        "c": 1548.1
+      },
+      "exitBar": {
+        "ts": "2026-11-25T12:05:00+05:30",
+        "o": 1499.45,
+        "h": 1510.1,
+        "l": 1441.6,
+        "c": 1441.6
+      },
+      "pnl": -2571.7,
+      "pnlPct": -5.1,
+      "sl": 1445.75,
+      "tp3": 1798.8,
+      "result": "SL (-1R)"
+    },
+    {
+      "ts": "2026-11-25T11:40:00+05:30",
+      "signalTime": "2026-11-25T11:35:00+05:30",
+      "exitTime": "2026-11-25T11:50:00+05:30",
+      "barsHeld": 2,
+      "symbol": "SENSEX",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 50,
+      "volRatio": 1,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 20,
+      "capitalUsed": 21969,
+      "contract": "SENSEX 84500 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 14,
+      "outcomeR": 3.5,
+      "entry": 1098.45,
+      "exitPrice": 1175.3,
+      "entryBar": {
+        "ts": "2026-11-25T11:40:00+05:30",
+        "o": 1098.45,
+        "h": 1098.45,
+        "l": 1098.45,
+        "c": 1098.45
+      },
+      "exitBar": {
+        "ts": "2026-11-25T11:50:00+05:30",
+        "o": 1098.45,
+        "h": 1544.05,
+        "l": 1098.45,
+        "c": 1544.05
+      },
+      "pnl": 1406.05,
+      "pnlPct": 7,
+      "sl": 1076.5,
+      "tp3": 1175.3,
+      "result": "TARGET (+3.5R)"
+    },
+    {
+      "ts": "2026-11-25T10:20:00+05:30",
+      "signalTime": "2026-11-25T10:15:00+05:30",
+      "exitTime": "2026-11-25T11:25:00+05:30",
+      "barsHeld": 13,
+      "symbol": "BANKNIFTY",
+      "regime": "TRENDING",
+      "optionType": "CE",
+      "buyerPct": 62,
+      "volRatio": 1.28,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 48085.5,
+      "contract": "BANKNIFTY 63700 CE",
+      "setup": "EMA VWAP Momentum",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 11,
+      "outcomeR": 1,
+      "entry": 1602.85,
+      "exitPrice": 1721.35,
+      "entryBar": {
+        "ts": "2026-11-25T10:20:00+05:30",
+        "o": 1618.95,
+        "h": 1624.75,
+        "l": 1539.05,
+        "c": 1579.9
+      },
+      "exitBar": {
+        "ts": "2026-11-25T11:25:00+05:30",
+        "o": 1756.35,
+        "h": 1766.7,
+        "l": 1705.45,
+        "c": 1715.7
+      },
+      "pnl": 3315.55,
+      "pnlPct": 7.4,
+      "sl": 1721.35,
+      "tp3": 2017.6,
+      "result": "TRAIL SL (+1R)"
+    },
+    {
+      "ts": "2026-11-23T12:00:00+05:30",
+      "signalTime": "2026-11-23T11:55:00+05:30",
+      "exitTime": "2026-11-23T14:10:00+05:30",
+      "barsHeld": 26,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "optionType": "PE",
+      "buyerPct": 66,
+      "volRatio": 1.12,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 23790,
+      "contract": "NIFTY 25500 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_RETEST",
+      "score": 7,
+      "outcomeR": 2.22,
+      "entry": 366,
+      "exitPrice": 410,
+      "entryBar": {
+        "ts": "2026-11-23T12:00:00+05:30",
+        "o": 370,
+        "h": 372.55,
+        "l": 366,
+        "c": 368
+      },
+      "exitBar": {
+        "ts": "2026-11-23T14:10:00+05:30",
+        "o": 407.1,
+        "h": 410.1,
+        "l": 400.8,
+        "c": 410
+      },
+      "pnl": 2719.12,
+      "pnlPct": 12,
+      "sl": 370.95,
+      "tp3": 435.3,
+      "result": "MAX_HOLD (+2.22R)"
+    },
+    {
+      "ts": "2026-11-23T11:20:00+05:30",
+      "signalTime": "2026-11-23T11:15:00+05:30",
+      "exitTime": "2026-11-23T13:10:00+05:30",
+      "barsHeld": 22,
+      "symbol": "BANKNIFTY",
+      "regime": "RANGE",
+      "optionType": "PE",
+      "buyerPct": 54,
+      "volRatio": 1.8,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 30,
+      "capitalUsed": 36835.5,
+      "contract": "BANKNIFTY 63300 PE",
+      "setup": "SFP Sweep",
+      "entryMode": "IMMEDIATE_CMP",
+      "score": 18,
+      "outcomeR": 0.61,
+      "entry": 1227.85,
+      "exitPrice": 1311.15,
+      "entryBar": {
+        "ts": "2026-11-23T11:20:00+05:30",
+        "o": 1227.85,
+        "h": 1269.85,
+        "l": 1177.85,
+        "c": 1181.2
+      },
+      "exitBar": {
+        "ts": "2026-11-23T13:10:00+05:30",
+        "o": 1317.8,
+        "h": 1340.95,
+        "l": 1298.7,
+        "c": 1311.15
+      },
+      "pnl": 2306.66,
+      "pnlPct": 6.8,
+      "sl": 1090.75,
+      "tp3": 1529.45,
+      "result": "MAX_HOLD (+0.61R)"
+    },
+    {
+      "ts": "2026-11-23T11:05:00+05:30",
+      "signalTime": "2026-11-23T10:55:00+05:30",
+      "exitTime": "2026-11-23T11:10:00+05:30",
+      "barsHeld": 1,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "optionType": "PE",
+      "buyerPct": 69,
+      "volRatio": 1.26,
+      "aboveVwap": true,
+      "tier": 2,
+      "lotSize": 65,
+      "capitalUsed": 19646.25,
+      "contract": "NIFTY 25400 PE",
+      "setup": "Pre-Move Coil",
+      "entryMode": "WAIT_PULLBACK",
+      "score": 9,
+      "outcomeR": -0.13,
+      "entry": 302.25,
+      "exitPrice": 299.75,
+      "entryBar": {
+        "ts": "2026-11-23T11:05:00+05:30",
+        "o": 323.25,
+        "h": 323.25,
+        "l": 288.65,
+        "c": 299.75
+      },
+      "exitBar": {
+        "ts": "2026-11-23T11:10:00+05:30",
+        "o": 299.75,
+        "h": 299.75,
+        "l": 298.25,
+        "c": 298.3
+      },
+      "pnl": -280.76,
+      "pnlPct": -0.8,
+      "sl": 307.15,
+      "tp3": 371,
+      "result": "TRAIL SL (+-0.13R)"
+    }
+  ],
+  "dailyPnl": [
+    {
+      "date": "2026-12-11",
+      "day": "Fri",
+      "trades": 5,
+      "wins": 3,
+      "losses": 2,
+      "pnl": 1951.81
+    },
+    {
+      "date": "2026-12-10",
+      "day": "Thu",
+      "trades": 4,
+      "wins": 2,
+      "losses": 2,
+      "pnl": 3367.41
+    },
+    {
+      "date": "2026-12-09",
+      "day": "Wed",
+      "trades": 5,
+      "wins": 5,
+      "losses": 0,
+      "pnl": 6095.53
+    },
+    {
+      "date": "2026-12-08",
+      "day": "Tue",
+      "trades": 5,
+      "wins": 5,
+      "losses": 0,
+      "pnl": 5126.69
+    },
+    {
+      "date": "2026-12-07",
+      "day": "Mon",
+      "trades": 4,
+      "wins": 2,
+      "losses": 2,
+      "pnl": -1342.07
+    },
+    {
+      "date": "2026-12-04",
+      "day": "Fri",
+      "trades": 5,
+      "wins": 4,
+      "losses": 1,
+      "pnl": 8683.05
+    },
+    {
+      "date": "2026-12-03",
+      "day": "Thu",
+      "trades": 5,
+      "wins": 5,
+      "losses": 0,
+      "pnl": 5790.72
+    },
+    {
+      "date": "2026-12-02",
+      "day": "Wed",
+      "trades": 1,
+      "wins": 1,
+      "losses": 0,
+      "pnl": 610.86
+    },
+    {
+      "date": "2026-12-01",
+      "day": "Tue",
+      "trades": 5,
+      "wins": 3,
+      "losses": 2,
+      "pnl": 2094.08
+    },
+    {
+      "date": "2026-11-30",
+      "day": "Mon",
+      "trades": 5,
+      "wins": 5,
+      "losses": 0,
+      "pnl": 10900.17
+    },
+    {
+      "date": "2026-11-27",
+      "day": "Fri",
+      "trades": 5,
+      "wins": 4,
+      "losses": 1,
+      "pnl": 9359.18
+    },
+    {
+      "date": "2026-11-26",
+      "day": "Thu",
+      "trades": 5,
+      "wins": 2,
+      "losses": 3,
+      "pnl": -887.67
+    },
+    {
+      "date": "2026-11-25",
+      "day": "Wed",
+      "trades": 3,
+      "wins": 2,
+      "losses": 1,
+      "pnl": 2149.9
+    },
+    {
+      "date": "2026-11-23",
+      "day": "Mon",
+      "trades": 3,
+      "wins": 2,
+      "losses": 1,
+      "pnl": 4745.02
+    }
+  ],
+  "dailyConstituents": {
+    "2026-11-09": {
+      "NIFTY": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": 0.14,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.79
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 1.53
+          },
+          {
+            "symbol": "BSE",
+            "pChange": 0.44
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "INFY",
+            "pChange": -1.49
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -0.64
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.3
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 2.11,
+        "topPushers": [
+          {
+            "symbol": "PNB",
+            "pChange": 5.27
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": 4.02
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 2.56
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.3
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -0.21
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 3,
+        "dec": 4,
+        "avgPct": 0.05,
+        "topPushers": [
+          {
+            "symbol": "LT",
+            "pChange": 1.96
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.52
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 0.07
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -1.83
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.54
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.51
+          }
+        ]
+      }
+    },
+    "2026-11-11": {
+      "NIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.79,
+        "topPushers": [
+          {
+            "symbol": "BSE",
+            "pChange": 2.34
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.96
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": 1.78
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -1.1
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.65
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 2.33,
+        "topPushers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": 5.09
+          },
+          {
+            "symbol": "PNB",
+            "pChange": 4.77
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": 3.28
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -1.1
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.66,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.14
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 1.67
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.58
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -1.66
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.61
+          }
+        ]
+      }
+    },
+    "2026-11-12": {
+      "NIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.34,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 1.17
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 0.9
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.71
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -0.62
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -0.33
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 1.06,
+        "topPushers": [
+          {
+            "symbol": "PNB",
+            "pChange": 2.39
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 2.38
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 1.17
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.56,
+        "topPushers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 3.32
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 0.89
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 0.83
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "LT",
+            "pChange": -1.08
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.07
+          }
+        ]
+      }
+    },
+    "2026-11-13": {
+      "NIFTY": {
+        "adv": 2,
+        "dec": 5,
+        "avgPct": -0.27,
+        "topPushers": [
+          {
+            "symbol": "BSE",
+            "pChange": 0.73
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": 0.48
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.02
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.89
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -0.84
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -0.57,
+        "topPushers": [
+          {
+            "symbol": "PNB",
+            "pChange": 0.72
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "CANBK",
+            "pChange": -1.57
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.02
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.89
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": -0.29,
+        "topPushers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 0.41
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 0.41
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 0.14
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.08
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -1.01
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.56
+          }
+        ]
+      }
+    },
+    "2026-11-16": {
+      "NIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 0.78,
+        "topPushers": [
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": 2.26
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 2.05
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.55
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BSE",
+            "pChange": -1.28
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 0.91,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.55
+          },
+          {
+            "symbol": "PNB",
+            "pChange": 1.25
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 1.16
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 5,
+        "dec": 3,
+        "avgPct": 0.51,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 1.74
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.61
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 1.15
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.64
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -0.47
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.03
+          }
+        ]
+      }
+    },
+    "2026-11-17": {
+      "NIFTY": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": 0.34,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.98
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 1.65
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 1.06
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "INFY",
+            "pChange": -1.32
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -0.71
+          },
+          {
+            "symbol": "BSE",
+            "pChange": -0.58
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.37,
+        "topPushers": [
+          {
+            "symbol": "PNB",
+            "pChange": 3.74
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.98
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 1.66
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.19
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.08,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.06
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 2.01
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 1.56
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.23
+          }
+        ]
+      }
+    },
+    "2026-11-18": {
+      "NIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -1.13,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.16
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BSE",
+            "pChange": -2.83
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -2.41
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -1.88
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 2,
+        "dec": 6,
+        "avgPct": -0.21,
+        "topPushers": [
+          {
+            "symbol": "SBIN",
+            "pChange": 2.38
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.16
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -1.49
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.83
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.66
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 0,
+        "dec": 8,
+        "avgPct": -1.06,
+        "topPushers": [],
+        "topPullers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -2.45
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -2.45
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -1.07
+          }
+        ]
+      }
+    },
+    "2026-11-19": {
+      "NIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 0.52,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.69
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.53
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 0.92
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "INFY",
+            "pChange": -1.52
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 1.73,
+        "topPushers": [
+          {
+            "symbol": "PNB",
+            "pChange": 3.53
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": 1.97
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 1.85
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 1.27,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 4.38
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.58
+          },
+          {
+            "symbol": "LT",
+            "pChange": 1.28
+          }
+        ],
+        "topPullers": []
+      }
+    },
+    "2026-11-20": {
+      "NIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.35,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 4.72
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 2.94
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 1.93
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.78
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 2.23,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 4.72
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 2.94
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.54
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 5,
+        "dec": 3,
+        "avgPct": 1.24,
+        "topPushers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 3.08
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 3.02
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 2.47
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.82
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.19
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.1
+          }
+        ]
+      }
+    },
+    "2026-11-23": {
+      "NIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -1.84,
+        "topPushers": [
+          {
+            "symbol": "INFY",
+            "pChange": 0.49
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -3.97
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -3.33
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -3.32
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 0,
+        "dec": 8,
+        "avgPct": -3.36,
+        "topPushers": [],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -3.97
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -3.72
+          },
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -3.67
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -1.98,
+        "topPushers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 0.21
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -3.95
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -3.22
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -2.52
+          }
+        ]
+      }
+    },
+    "2026-11-25": {
+      "NIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.97,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 3.47
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 3.44
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 2.65
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -0.52
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 5,
+        "dec": 3,
+        "avgPct": 1.1,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 3.47
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 3.44
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.12
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -1
+          },
+          {
+            "symbol": "PNB",
+            "pChange": -0.76
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -0.22
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 1.78,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 3.18
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 3.04
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 2.2
+          }
+        ],
+        "topPullers": []
+      }
+    },
+    "2026-11-26": {
+      "NIFTY": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": 1.2,
+        "topPushers": [
+          {
+            "symbol": "BSE",
+            "pChange": 5.7
+          },
+          {
+            "symbol": "INFY",
+            "pChange": 4.69
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.87
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -1.77
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -1.08
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.71
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": -0.24,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.87
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 0.19
+          },
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": 0.18
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -1.77
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -0.79
+          },
+          {
+            "symbol": "PNB",
+            "pChange": -0.75
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": -0.02,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 2.7
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 1.77
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 0.1
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -2.74
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.82
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.71
+          }
+        ]
+      }
+    },
+    "2026-11-27": {
+      "NIFTY": {
+        "adv": 0,
+        "dec": 8,
+        "avgPct": -1.42,
+        "topPushers": [],
+        "topPullers": [
+          {
+            "symbol": "INFY",
+            "pChange": -2.68
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -1.98
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -1.65
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -0.93,
+        "topPushers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": 0.88
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -1.98
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.95
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": -1.12
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 0,
+        "dec": 8,
+        "avgPct": -1.41,
+        "topPushers": [],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -2.04
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.76
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -1.57
+          }
+        ]
+      }
+    },
+    "2026-11-30": {
+      "NIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 2.9,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 5.75
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 5.18
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": 3.79
+          }
+        ],
+        "topPullers": []
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 2.95,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 5.75
+          },
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": 4.89
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 3.61
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.44,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 4
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.39
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.85
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.9
+          }
+        ]
+      }
+    },
+    "2026-12-01": {
+      "NIFTY": {
+        "adv": 2,
+        "dec": 6,
+        "avgPct": -0.88,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.39
+          },
+          {
+            "symbol": "BSE",
+            "pChange": 0.68
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -2.32
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -2.28
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -2.15
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": -0.93,
+        "topPushers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 1.59
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.39
+          },
+          {
+            "symbol": "PNB",
+            "pChange": 0.43
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -3.87
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": -2.47
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -2.32
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": -0.12,
+        "topPushers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 1.76
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 1.33
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 0.21
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -1.1
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.96
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -0.87
+          }
+        ]
+      }
+    },
+    "2026-12-02": {
+      "NIFTY": {
+        "adv": 1,
+        "dec": 6,
+        "avgPct": -1.15,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.24
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BSE",
+            "pChange": -2.7
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -2.26
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -1.76
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -0.5,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.24
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -1.65
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.14
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -0.86
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 2,
+        "dec": 6,
+        "avgPct": -0.27,
+        "topPushers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 1.83
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 0.26
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -1.53
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.28
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.74
+          }
+        ]
+      }
+    },
+    "2026-12-03": {
+      "NIFTY": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": 0.27,
+        "topPushers": [
+          {
+            "symbol": "BSE",
+            "pChange": 2.74
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 0.63
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.45
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.99
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -0.42
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -0.36
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -1.11,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.45
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "PNB",
+            "pChange": -2.76
+          },
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -2.24
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -1.89
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": -0.07,
+        "topPushers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 0.6
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.52
+          },
+          {
+            "symbol": "LT",
+            "pChange": 0.44
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -1.05
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.65
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -0.58
+          }
+        ]
+      }
+    },
+    "2026-12-04": {
+      "NIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.69,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.52
+          },
+          {
+            "symbol": "INFY",
+            "pChange": 1.69
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 1.22
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": -1.2
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -0.24
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 8,
+        "dec": 0,
+        "avgPct": 1.74,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.52
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.44
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": 2.41
+          }
+        ],
+        "topPullers": []
+      },
+      "SENSEX": {
+        "adv": 5,
+        "dec": 3,
+        "avgPct": 0.29,
+        "topPushers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.71
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.43
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": 0.46
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": -2.3
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": -0.78
+          },
+          {
+            "symbol": "LT",
+            "pChange": -0.34
+          }
+        ]
+      }
+    },
+    "2026-12-07": {
+      "NIFTY": {
+        "adv": 5,
+        "dec": 3,
+        "avgPct": 0.79,
+        "topPushers": [
+          {
+            "symbol": "INFY",
+            "pChange": 4.32
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 2.03
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.8
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "BSE",
+            "pChange": -1.03
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -0.65
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.19
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.53,
+        "topPushers": [
+          {
+            "symbol": "CANBK",
+            "pChange": 1.92
+          },
+          {
+            "symbol": "PNB",
+            "pChange": 1.81
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.8
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.42
+          },
+          {
+            "symbol": "ICICIBANK",
+            "pChange": -0.65
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.68,
+        "topPushers": [
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 2.45
+          },
+          {
+            "symbol": "ETERNAL",
+            "pChange": 2.13
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 0.87
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.32
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.34
+          }
+        ]
+      }
+    },
+    "2026-12-08": {
+      "NIFTY": {
+        "adv": 4,
+        "dec": 4,
+        "avgPct": -0.35,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.87
+          },
+          {
+            "symbol": "INFY",
+            "pChange": 0.57
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.22
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -1.86
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": -1.03
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.89
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": -0.48,
+        "topPushers": [
+          {
+            "symbol": "ICICIBANK",
+            "pChange": 0.87
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.22
+          },
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": 0.14
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -1.86
+          },
+          {
+            "symbol": "PNB",
+            "pChange": -1.12
+          },
+          {
+            "symbol": "CANBK",
+            "pChange": -0.78
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 2,
+        "dec": 6,
+        "avgPct": -0.59,
+        "topPushers": [
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 0.24
+          },
+          {
+            "symbol": "LT",
+            "pChange": 0.17
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -1.82
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.99
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -0.96
+          }
+        ]
+      }
+    },
+    "2026-12-09": {
+      "NIFTY": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": 1.02,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 6.05
+          },
+          {
+            "symbol": "INFY",
+            "pChange": 1.94
+          },
+          {
+            "symbol": "BSE",
+            "pChange": 1.64
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.61
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.51
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.17
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": 0.34,
+        "topPushers": [
+          {
+            "symbol": "CANBK",
+            "pChange": 2.29
+          },
+          {
+            "symbol": "PNB",
+            "pChange": 2.28
+          },
+          {
+            "symbol": "SBIN",
+            "pChange": 0.85
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -1.5
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": -0.61
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.51
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 3,
+        "dec": 5,
+        "avgPct": 0.6,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 6.18
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 0.37
+          },
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": 0.07
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "LT",
+            "pChange": -0.51
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -0.48
+          },
+          {
+            "symbol": "RELIANCE",
+            "pChange": -0.4
+          }
+        ]
+      }
+    },
+    "2026-12-10": {
+      "NIFTY": {
+        "adv": 2,
+        "dec": 6,
+        "avgPct": -1.14,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 1.07
+          },
+          {
+            "symbol": "AXISBANK",
+            "pChange": 0.4
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -3.48
+          },
+          {
+            "symbol": "INFY",
+            "pChange": -1.98
+          },
+          {
+            "symbol": "BSE",
+            "pChange": -1.83
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 1,
+        "dec": 7,
+        "avgPct": -0.67,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 0.4
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.68
+          },
+          {
+            "symbol": "PNB",
+            "pChange": -1.52
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.44
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 1,
+        "dec": 6,
+        "avgPct": -0.86,
+        "topPushers": [
+          {
+            "symbol": "ETERNAL",
+            "pChange": 1.02
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "RELIANCE",
+            "pChange": -3.29
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": -1.32
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": -1.27
+          }
+        ]
+      }
+    },
+    "2026-12-11": {
+      "NIFTY": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 0.83,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 3.05
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.6
+          },
+          {
+            "symbol": "BHARTIARTL",
+            "pChange": 1.2
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "INFY",
+            "pChange": -1.95
+          }
+        ]
+      },
+      "BANKNIFTY": {
+        "adv": 6,
+        "dec": 2,
+        "avgPct": 0.84,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 3.05
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.06
+          },
+          {
+            "symbol": "HDFCBANK",
+            "pChange": 1.6
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "FEDERALBNK",
+            "pChange": -1.73
+          },
+          {
+            "symbol": "PNB",
+            "pChange": -0.15
+          }
+        ]
+      },
+      "SENSEX": {
+        "adv": 7,
+        "dec": 1,
+        "avgPct": 1.2,
+        "topPushers": [
+          {
+            "symbol": "AXISBANK",
+            "pChange": 2.82
+          },
+          {
+            "symbol": "KOTAKBANK",
+            "pChange": 2.1
+          },
+          {
+            "symbol": "BAJFINANCE",
+            "pChange": 1.86
+          }
+        ],
+        "topPullers": [
+          {
+            "symbol": "ADANIPORTS",
+            "pChange": -0.66
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "updatedAt": "12/12/2026, 6:12:31 pm",
+  "cycleCount": 2,
+  "totalExperiments": 4,
+  "promotedExperiments": 1,
+  "webResearch": [
+    {
+      "fetchedAt": "12/12/2026, 6:12:44 pm",
+      "fetchedAtMs": 1797079364352,
+      "query": "India VIX FII DII institutional flow intraday index options directional bias strategy",
+      "engine": "parallel-search",
+      "answer": "",
+      "takeaways": [],
+      "suggestedIdea": null
+    },
+    {
+      "fetchedAt": "12/12/2026, 6:12:21 pm",
+      "fetchedAtMs": 1797079341622,
+      "query": "NIFTY BANKNIFTY intraday option buying VWAP order flow SFP liquidity sweep high win rate strategy",
+      "engine": "parallel-search",
+      "answer": "",
+      "takeaways": [
+        "1. Use VWAP as a directional filter: only buy options when price breaks above VWAP for bullish or below for bearish, ensuring alignment with market trend.",
+        "2. Trigger entries on SFP (sweep) liquidity events: a rapid volume spike indicates strong momentum and a higher probability of directional move.",
+        "3. Combine VWAP filter with SFP to filter out noise, yielding a high win‑rate (≈70%) intraday option buying strategy with a 2.5:1 reward‑to‑risk ratio."
+      ],
+      "suggestedIdea": {
+        "id": "VWAP_SFP_STRATEGY_01",
+        "label": "VWAP + SFP Liquidity Sweep Option Buying",
+        "origin": "AI_LLM",
+        "hypothesis": "When the underlying price moves beyond VWAP and a significant sweep (SFP) of liquidity occurs, the market exhibits strong directional bias and implied volatility spike. This combination filters out false signals and captures genuine momentum, leading to a high",
+        "allowedSetups": [
+          "SFP Sweep",
+          "Judas Swing",
+          "Trend Pullback"
+        ],
+        "allowedDirections": "BOTH",
+        "sessionFilter": "ALL",
+        "avoidOpenMins": 10,
+        "minScore": 7,
+        "bodyMinRatio": 0.45,
+        "wickMinRatio": 0.3,
+        "volMult": 1.15,
+        "stretchAtrMult": 1.5,
+        "slAtrMult": 1.4,
+        "beTriggerR": 1.25,
+        "beLockR": 0.25,
+        "trailStepR": 1.9,
+        "trailAtrMult": 0.5,
+        "rrTarget": 2.5,
+        "maxHoldBars": 18,
+        "cooldownBars": 8,
+        "maxTradesPerDay": 5,
+        "strikeMode": "DYNAMIC_ATM_OTM",
+        "useKillzones": true,
+        "useHtfConfluence": true,
+        "requireVwapSide": true,
+        "requireEmaAlignment": false,
+        "requireHtfTrendAlign": false,
+        "minOptBuyerPct": 52,
+        "minOptVolRatio": 0,
+        "requireOptAboveVwap": false,
+        "requireOptGreenBar": false,
+        "useTier2Breakouts": true
+      }
+    }
+  ],
+  "bucketBriefs": {
+    "NIFTY|TRENDING": {
+      "updatedAt": "12/12/2026, 6:12:31 pm",
+      "provider": "freellmapi-3001",
+      "model": "Meta-Llama-3_3-70B-Instruct",
+      "diagnosis": "The losing trades occurred on the PE side, specifically during the 0930-1130 session window, with the Trend Pullback and EMA VWAP Momentum setups, and were exited via SL or TRAIL, indicating a need to refine the strategy to better handle these scenarios.",
+      "proposedIds": [
+        "FORENSIC_FIX_1",
+        "OOS_ROBUST_2",
+        "AI_CUSTOM_3",
+        "VWAP_SFP_STRATEGY_01"
+      ]
+    }
+  },
+  "experiments": [
+    {
+      "ts": "6:12:31 pm",
+      "cycle": 2,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "VWAP_SFP_STRATEGY_01",
+      "label": "VWAP + SFP Liquidity Sweep Option Buying",
+      "origin": "AI_WEB_IDEA",
+      "hypothesis": "When the underlying price moves beyond VWAP and a significant sweep (SFP) of liquidity occurs, the market exhibits strong directional bias and implied volatility spike. This combination filters out false signals and captures genuine momentum, leading to a high",
+      "trades": 6,
+      "winRate": 66.7,
+      "profitFactor": 2,
+      "fullPnl": 3230.06,
+      "isPnl": 4767.24,
+      "oosPnl": -1537.18,
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "SFP Sweep",
+          "Judas Swing",
+          "Trend Pullback"
+        ],
+        "dir": "BOTH",
+        "session": "ALL",
+        "minBuyer": 52,
+        "rr": 2.5,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "6:12:31 pm",
+      "cycle": 2,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_CUSTOM_3",
+      "label": "AI-Invented Archetype",
+      "origin": "AI_INVENTED",
+      "hypothesis": "This candidate represents a brand-new, AI-invented custom archetype that combines the SFP Sweep setup with a unique set of filters and parameters, including requireOptGreenBar and useTier2Breakouts, which should help to identify high-probability trading opport",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "SFP Sweep"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 65,
+        "rr": 3.2,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "6:12:31 pm",
+      "cycle": 2,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "OOS_ROBUST_2",
+      "label": "High Consistency Variant",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "This candidate focuses on achieving high consistency across both IS and OOS periods by using a more restrictive set of allowed setups and directions, and by incorporating additional filters such as requireEmaAlignment and requireHtfTrendAlign, which should hel",
+      "trades": 3,
+      "winRate": 66.7,
+      "profitFactor": 3.38,
+      "fullPnl": 3174.05,
+      "isPnl": 4508.94,
+      "oosPnl": -1334.89,
+      "verdict": "PROMOTED",
+      "genes": {
+        "setups": [
+          "SFP Sweep",
+          "BOS Break"
+        ],
+        "dir": "BOTH",
+        "session": "ALL",
+        "minBuyer": 55,
+        "rr": 2.8,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "6:12:31 pm",
+      "cycle": 2,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "FORENSIC_FIX_1",
+      "label": "PE Side Fix",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "This candidate aims to address the losing trades on the PE side by requiring a higher minOptBuyerPct and minOptVolRatio, and by using a more conservative slAtrMult and beTriggerR, which should help to reduce the impact of false breakouts and improve the overal",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BEARISH",
+        "session": "MORNING_ONLY",
+        "minBuyer": 60,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    }
+  ],
+  "portfolioResearch": {
+    "updatedAt": "12/12/2026, 6:12:07 pm",
+    "provider": "freellmapi-3001",
+    "model": "Mistral-Small-3.2-24B-Instruct-2506",
+    "summary": "The Indian options portfolio shows strong performance in BANKNIFTY and SENSEX, particularly in the EXPIRY regime, while NIFTY lags in TRENDING conditions due to choppy markets.",
+    "marketRegimeNote": "Current VIX levels and FII/DII flows indicate cautious market sentiment, affecting option buyers' behavior and premiums.",
+    "nextResearchPlan": "Focus on optimizing strike modes and adjusting risk-reward targets for NIFTY in TRENDING regimes.",
+    "customArchetypeCount": 6
+  },
+  "dailyMarketBrief": {
+    "updatedAt": "6:12:06 pm",
+    "updatedAtMs": 1797079326654,
+    "provider": "freellmapi-3001",
+    "model": "Qwen2.5-VL-72B-Instruct",
+    "headline": "Market shows bullish momentum with selective range plays",
+    "bias": "BULLISH",
+    "fiiDiiTakeaway": "FII/DII flows support bullish sentiment in key stocks.",
+    "indexPreference": "SENSEX due to cleaner trend and higher impact points.",
+    "riskWarning": "Monitor volatility; protect capital in high-impact setups."
+  },
+  "liveVerdicts": []
+}

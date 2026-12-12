@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "agent": "node src/strategy_agent.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "updatedAt": "12/12/2026, 7:07:08 pm",
+  "sessions": {
+    "2026-12-12": {
+      "date": "2026-12-12",
+      "fiiDiiBias": "BULLISH",
+      "vixOpen": 14.85,
+      "vixLatest": 14.85,
+      "indices": {
+        "NIFTY": {
+          "openType": "FLAT_OPEN",
+          "gapPct": 0.08,
+          "orbHigh": 25941.95,
+          "orbLow": 25921.8,
+          "lastSpot": 25921.8,
+          "dayMovePct": 0,
+          "lastRegime": "EXPIRY",
+          "lastBehavior": "BULL_BREAKOUT_LOADING",
+          "aboveOrb": false,
+          "belowOrb": false,
+          "topPushers": [
+            "AXISBANK(+3.05%)",
+            "HDFCBANK(+1.6%)",
+            "TMPV(+3.35%)"
+          ],
+          "topPullers": [
+            "INFY(-1.95%)",
+            "DRREDDY(-3.47%)",
+            "ADANIENT(-1.48%)"
+          ],
+          "updatedTime": "19:07",
+          "hhmm": 1907
+        },
+        "BANKNIFTY": {
+          "openType": "FLAT_OPEN",
+          "gapPct": 0.07,
+          "orbHigh": 64599.55,
+          "orbLow": 64552.9,
+          "lastSpot": 64552.9,
+          "dayMovePct": 0,
+          "lastRegime": "TRENDING",
+          "lastBehavior": "BULLISH_THRUST",
+          "aboveOrb": false,
+          "belowOrb": false,
+          "topPushers": [
+            "AXISBANK(+3.05%)",
+            "HDFCBANK(+1.6%)",
+            "KOTAKBANK(+2.06%)"
+          ],
+          "topPullers": [
+            "FEDERALBNK(-1.73%)",
+            "UNIONBANK(-0.27%)",
+            "PNB(-0.15%)"
+          ],
+          "updatedTime": "19:07",
+          "hhmm": 1907
+        },
+        "SENSEX": {
+          "openType": "FLAT_OPEN",
+          "gapPct": 0.07,
+          "orbHigh": 84652.26,
+          "orbLow": 84591.6,
+          "lastSpot": 84591.6,
+          "dayMovePct": 0,
+          "lastRegime": "EXPIRY",
+          "lastBehavior": "BULLISH_THRUST",
+          "aboveOrb": false,
+          "belowOrb": false,
+          "topPushers": [
+            "HDFCBANK(+1.6%)",
+            "BAJFINANCE(+1.86%)",
+            "AXISBANK(+2.82%)"
+          ],
+          "topPullers": [
+            "ADANIPORTS(-0.66%)",
+            "INFY(-1.63%)",
+            "HCLTECH(-1.57%)"
+          ],
+          "updatedTime": "19:07",
+          "hhmm": 1907
+        }
+      },
+      "events": [
+        "19:07 NIFTY constituents: BULL_BREAKOUT_LOADING (0.67% wtd)",
+        "19:01 NIFTY constituents: BULL_BREAKOUT_LOADING (0.67% wtd)",
+        "18:55 NIFTY constituents: BULL_BREAKOUT_LOADING (0.67% wtd)",
+        "18:49 NIFTY constituents: BULL_BREAKOUT_LOADING (0.67% wtd)"
+      ]
+    }
+  },
+  "counterfactuals": [],
+  "stats": {
+    "totalSettled": 0,
+    "trapsBlockedCorrectly": 0,
+    "trapsBlockedMissedWinner": 0,
+    "trapShieldAccuracyPct": null,
+    "preMovesTested": 0,
+    "preMovesConfirmed": 0,
+    "preMoveAccuracyPct": null
+  },
+  "lessons": []
+}

@@ -1,0 +1,473 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const STRATEGY_PLAYBOOK_FILE = path.join(__dirname, "..", "data", "strategy_playbook.json");
+export const AI_CUSTOM_STRATEGIES_FILE = path.join(__dirname, "..", "data", "ai_custom_strategies.json");
+
+export const ALL_STRATEGY_SETUPS = [
+  "Pre-Move Coil",
+  "SFP Sweep",
+  "Judas Swing",
+  "Trend Pullback",
+  "OTE Retrace",
+  "FVG / IFVG",
+  "BOS Break",
+  "Range Mean Reversion",
+  "EMA VWAP Momentum",
+];
+
+export const REGIMES = ["TRENDING", "RANGE", "EXPIRY"];
+
+export const STRATEGY_ARCHETYPES = [
+  {
+    id: "TREND_SFP_RUNNER",
+    label: "SFP + Judas Trend Runner",
+    allowedSetups: ["SFP Sweep", "Judas Swing", "BOS Break"],
+    minScore: 8,
+    slAtrMult: 1.5,
+    beTriggerR: 1.25,
+    beLockR: 0.25,
+    trailStepR: 1.9,
+    trailAtrMult: 0.5,
+    rrTarget: 3.5,
+    maxHoldBars: 36,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: true,
+    useHtfConfluence: true,
+  },
+  {
+    id: "TREND_MOMENTUM_DRIVE",
+    label: "EMA VWAP Momentum Drive",
+    allowedSetups: ["EMA VWAP Momentum", "Trend Pullback", "BOS Break"],
+    minScore: 7,
+    slAtrMult: 1.4,
+    beTriggerR: 1.2,
+    beLockR: 0.25,
+    trailStepR: 1.8,
+    trailAtrMult: 0.45,
+    rrTarget: 3.2,
+    maxHoldBars: 30,
+    strikeMode: "ATM",
+    useKillzones: true,
+    useHtfConfluence: true,
+  },
+  {
+    id: "TREND_SMC_SNIPER",
+    label: "All-Setup Institutional Sniper",
+    allowedSetups: ["SFP Sweep", "Judas Swing", "Trend Pullback", "OTE Retrace", "FVG / IFVG", "EMA VWAP Momentum"],
+    minScore: 8,
+    slAtrMult: 1.5,
+    beTriggerR: 1.2,
+    beLockR: 0.2,
+    trailStepR: 1.8,
+    trailAtrMult: 0.5,
+    rrTarget: 3.0,
+    maxHoldBars: 28,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: true,
+    useHtfConfluence: true,
+  },
+  {
+    id: "RANGE_MEAN_REVERT",
+    label: "Range VWAP Mean-Reversion Scalp",
+    allowedSetups: ["Range Mean Reversion", "SFP Sweep"],
+    minScore: 6,
+    slAtrMult: 1.25,
+    beTriggerR: 1.0,
+    beLockR: 0.2,
+    trailStepR: 1.5,
+    trailAtrMult: 0.4,
+    rrTarget: 2.0,
+    maxHoldBars: 14,
+    strikeMode: "OTM1",
+    useKillzones: true,
+    useHtfConfluence: false,
+  },
+  {
+    id: "RANGE_SR_FADE",
+    label: "Range Extreme Rejection Scalp",
+    allowedSetups: ["Range Mean Reversion", "Judas Swing", "FVG / IFVG"],
+    minScore: 7,
+    slAtrMult: 1.2,
+    beTriggerR: 1.0,
+    beLockR: 0.25,
+    trailStepR: 1.45,
+    trailAtrMult: 0.35,
+    rrTarget: 1.8,
+    maxHoldBars: 12,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: false,
+    useHtfConfluence: false,
+  },
+  {
+    id: "EXPIRY_GAMMA_SCALP",
+    label: "Expiry Quick Gamma Scalp",
+    allowedSetups: ["SFP Sweep", "Range Mean Reversion", "EMA VWAP Momentum"],
+    minScore: 8,
+    slAtrMult: 1.2,
+    beTriggerR: 1.0,
+    beLockR: 0.25,
+    trailStepR: 1.4,
+    trailAtrMult: 0.35,
+    rrTarget: 2.2,
+    maxHoldBars: 10,
+    strikeMode: "OTM1",
+    useKillzones: true,
+    useHtfConfluence: true,
+  },
+  {
+    id: "PRE_MOVE_COIL_HUNTER",
+    label: "Pre-Move Coil & Compression Anticipator",
+    allowedSetups: ["Pre-Move Coil", "SFP Sweep", "Judas Swing"],
+    minScore: 6,
+    slAtrMult: 1.3,
+    beTriggerR: 1.1,
+    beLockR: 0.25,
+    trailStepR: 1.65,
+    trailAtrMult: 0.45,
+    rrTarget: 2.8,
+    maxHoldBars: 22,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: true,
+    useHtfConfluence: true,
+    minOptBuyerPct: 54,
+    requireOptAboveVwap: true,
+    requireVwapSide: true,
+  },
+];
+
+let _playbookCache = { ts: 0, mtimeMs: 0, data: null };
+
+export function loadStrategyPlaybook() {
+  try {
+    if (fs.existsSync(STRATEGY_PLAYBOOK_FILE)) {
+      const stat = fs.statSync(STRATEGY_PLAYBOOK_FILE);
+      if (_playbookCache.data && _playbookCache.mtimeMs === stat.mtimeMs) {
+        return _playbookCache.data;
+      }
+      const parsed = JSON.parse(fs.readFileSync(STRATEGY_PLAYBOOK_FILE, "utf8"));
+      _playbookCache = { ts: Date.now(), mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
+    }
+  } catch {
+    // ignore corrupt playbook file
+  }
+  return { version: 0, updatedAt: null, playbook: {}, leaderboard: [], diagnoses: {} };
+}
+
+export function saveStrategyPlaybook(pb) {
+  try {
+    fs.writeFileSync(STRATEGY_PLAYBOOK_FILE, JSON.stringify(pb, null, 2), "utf8");
+    const stat = fs.statSync(STRATEGY_PLAYBOOK_FILE);
+    _playbookCache = { ts: Date.now(), mtimeMs: stat.mtimeMs, data: pb };
+  } catch {
+    // ignore write error
+  }
+}
+
+export function getPlaybookRule(playbookData, symbol, regime) {
+  return playbookData?.playbook?.[symbol]?.[regime] || null;
+}
+
+/**
+ * Diagnose why a specific (Symbol, Regime) bucket underperformed in backtesting.
+ */
+export function diagnoseBucketTrades(trades = []) {
+  if (!trades.length) {
+    return {
+      trades: 0,
+      netPnl: 0,
+      dominantIssue: "NO_SIGNALS",
+      summary: "No trades generated under current filters.",
+    };
+  }
+  const losses = trades.filter((t) => t.pnl < 0);
+  const netPnl = Number(trades.reduce((s, t) => s + Number(t.pnl || 0), 0).toFixed(2));
+  const winRate = Number((((trades.length - losses.length) / trades.length) * 100).toFixed(1));
+  const earlySlCount = losses.filter((t) => (t.barsHeld || 0) <= 2 && String(t.result || "").startsWith("SL")).length;
+  const sidewaysCount = losses.filter((t) => String(t.result || "").includes("SIDEWAYS")).length;
+  const avgEntry = trades.reduce((s, t) => s + Number(t.entry || 0), 0) / trades.length;
+
+  let dominantIssue = "HEALTHY";
+  let summary = `Profitable edge (${winRate}% win, ₹${netPnl}).`;
+  if (netPnl < 0) {
+    if (earlySlCount >= Math.max(2, losses.length * 0.45)) {
+      dominantIssue = "EARLY_SL_WHIPSAW";
+      summary = `${earlySlCount}/${losses.length} losses hit SL within 2 bars — switch to tighter S/R fade or higher minScore.`;
+    } else if (sidewaysCount >= Math.max(2, losses.length * 0.4)) {
+      dominantIssue = "CHOP_DECAY";
+      summary = `${sidewaysCount}/${losses.length} losses bled sideways — lower RR target (1.8–2.2R) + shorten max hold bars.`;
+    } else if (avgEntry > 600 && trades[0]?.symbol === "BANKNIFTY") {
+      dominantIssue = "DEEP_PREMIUM_RISK";
+      summary = `High option premium (avg ₹${avgEntry.toFixed(0)}) inflated loss size — favor OTM1/OTM2 or Range Scalp.`;
+    } else {
+      dominantIssue = "NEGATIVE_EXPECTANCY";
+      summary = `Low win rate (${winRate}%) — test alternative archetype or auto-pause regime.`;
+    }
+  }
+
+  return {
+    trades: trades.length,
+    wins: trades.length - losses.length,
+    losses: losses.length,
+    winRate,
+    netPnl,
+    earlySlCount,
+    sidewaysCount,
+    dominantIssue,
+    summary,
+  };
+}
+
+/**
+ * Rank (Symbol, Regime, Setup) strategies by repeatability (Profit Factor, Win%, Day Consistency, NetR).
+ * Incorporates closed live trades at 2x weight.
+ */
+export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], playbookMap = {}) {
+  const buckets = {};
+  const addTrade = (t, weight = 1) => {
+    const sym = t.symbol;
+    const regime = t.regime || "RANGE";
+    const setup = t.setup || "SFP Sweep";
+    const k = `${sym}|${regime}|${setup}`;
+    if (!buckets[k]) {
+      buckets[k] = {
+        symbol: sym,
+        regime,
+        setup,
+        trades: 0,
+        wins: 0,
+        grossProfit: 0,
+        grossLoss: 0,
+        netPnl: 0,
+        netR: 0,
+        dayMap: {},
+      };
+    }
+    const b = buckets[k];
+    const pnl = Number(t.pnl || 0);
+    const outR = Number(t.outcomeR || 0);
+    const day = String(t.ts || t.entryTime || "2026-01-01").slice(0, 10);
+
+    b.trades += weight;
+    if (pnl >= 0) {
+      b.wins += weight;
+      b.grossProfit += pnl * weight;
+    } else {
+      b.grossLoss += pnl * weight;
+    }
+    b.netPnl += pnl * weight;
+    b.netR += outR * weight;
+    b.dayMap[day] = (b.dayMap[day] || 0) + pnl * weight;
+  };
+
+  for (const t of backtestTrades) addTrade(t, 1);
+  for (const lt of liveTrades) addTrade(lt, 2);
+
+  const ranked = Object.values(buckets).map((b) => {
+    const winRate = b.trades > 0 ? Number(((b.wins / b.trades) * 100).toFixed(1)) : 0;
+    const profitFactor =
+      b.grossLoss < 0
+        ? Number((b.grossProfit / Math.abs(b.grossLoss)).toFixed(2))
+        : b.grossProfit > 0
+          ? 5.0
+          : 0;
+    const days = Object.values(b.dayMap);
+    const profDays = days.filter((v) => v > 0).length;
+    const profitableDaysPct = days.length ? Number(((profDays / days.length) * 100).toFixed(0)) : 0;
+    const netPnl = Number(b.netPnl.toFixed(2));
+    const netR = Number(b.netR.toFixed(1));
+
+    const rule = playbookMap?.[b.symbol]?.[b.regime];
+    const enabled = rule ? rule.enabled !== false : netPnl > 0;
+
+    let grade = "BLOCKED";
+    if (enabled && netPnl > 0) {
+      if (profitFactor >= 1.35 && profitableDaysPct >= 50 && b.trades >= 3) grade = "A+";
+      else if (profitFactor >= 1.1 && b.trades >= 2) grade = "A";
+      else grade = "B";
+    }
+
+    const rankScore = Number(
+      (
+        (enabled && netPnl > 0 ? 60 : -60) +
+        (Math.min(profitFactor, 4) - 1) * 25 +
+        (winRate - 42) * 0.7 +
+        profitableDaysPct * 0.35 +
+        Math.max(-20, Math.min(30, netR * 2)) +
+        Math.min(b.trades, 10) * 1.2
+      ).toFixed(1)
+    );
+
+    return {
+      symbol: b.symbol,
+      regime: b.regime,
+      setup: b.setup,
+      strikeMode: rule?.strikeMode || "DYNAMIC_ATM_OTM",
+      enabled,
+      grade,
+      trades: b.trades,
+      wins: b.wins,
+      winRate,
+      profitFactor,
+      profitableDaysPct,
+      netR,
+      netPnl,
+      rankScore,
+    };
+  });
+
+  ranked.sort((a, b) => b.rankScore - a.rankScore || b.netPnl - a.netPnl);
+  return ranked.map((item, idx) => ({ rank: idx + 1, ...item }));
+}
+
+const VALID_STRIKE_MODES = new Set(["DYNAMIC_ATM_OTM", "ATM", "OTM1", "OTM2", "OTM3"]);
+const VALID_DIRS = new Set(["BOTH", "BULLISH", "BEARISH"]);
+const VALID_SESSIONS = new Set(["ALL", "MORNING_ONLY", "AFTERNOON_ONLY"]);
+
+/**
+ * Clamp and validate any LLM-proposed strategy / rule gene object so it executes safely
+ * across both historical backtests and live signals.
+ */
+export function sanitizeStrategyGenes(raw = {}, fallback = {}) {
+  const clampNum = (v, min, max, def) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return def;
+    return Number(Math.max(min, Math.min(max, n)).toFixed(2));
+  };
+
+  const rawSetups = Array.isArray(raw.allowedSetups)
+    ? raw.allowedSetups.filter((s) => ALL_STRATEGY_SETUPS.includes(s))
+    : [];
+  const allowedSetups = rawSetups.length
+    ? rawSetups
+    : Array.isArray(fallback.allowedSetups) && fallback.allowedSetups.length
+      ? fallback.allowedSetups
+      : ALL_STRATEGY_SETUPS;
+
+  const idClean = String(raw.id || fallback.id || `AI_STRAT_${Date.now().toString(36).toUpperCase()}`)
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, "_")
+    .slice(0, 40);
+
+  const strikeMode = VALID_STRIKE_MODES.has(String(raw.strikeMode || "").toUpperCase())
+    ? String(raw.strikeMode).toUpperCase()
+    : VALID_STRIKE_MODES.has(fallback.strikeMode)
+      ? fallback.strikeMode
+      : "DYNAMIC_ATM_OTM";
+
+  const allowedDirections = VALID_DIRS.has(String(raw.allowedDirections || "").toUpperCase())
+    ? String(raw.allowedDirections).toUpperCase()
+    : fallback.allowedDirections || "BOTH";
+
+  const sessionFilter = VALID_SESSIONS.has(String(raw.sessionFilter || "").toUpperCase())
+    ? String(raw.sessionFilter).toUpperCase()
+    : fallback.sessionFilter || "ALL";
+
+  const slAtrMult = clampNum(raw.slAtrMult, 1.0, 2.2, fallback.slAtrMult ?? 1.5);
+  const beTriggerR = clampNum(raw.beTriggerR, 0.9, 1.6, fallback.beTriggerR ?? 1.25);
+  const trailStepR = clampNum(raw.trailStepR, Number((beTriggerR + 0.35).toFixed(2)), 2.8, fallback.trailStepR ?? 1.9);
+
+  return {
+    id: idClean,
+    label: String(raw.label || fallback.label || idClean).slice(0, 64),
+    origin: raw.origin || fallback.origin || "AI_LLM",
+    hypothesis: String(raw.hypothesis || raw.reason || fallback.hypothesis || "").slice(0, 260),
+    allowedSetups,
+    allowedDirections,
+    sessionFilter,
+    avoidOpenMins: Math.round(clampNum(raw.avoidOpenMins, 0, 30, fallback.avoidOpenMins ?? 0)),
+    minScore: Math.round(clampNum(raw.minScore, 4, 12, fallback.minScore ?? 7)),
+    bodyMinRatio: clampNum(raw.bodyMinRatio, 0.25, 0.72, fallback.bodyMinRatio ?? 0.45),
+    wickMinRatio: clampNum(raw.wickMinRatio, 0.15, 0.55, fallback.wickMinRatio ?? 0.3),
+    volMult: clampNum(raw.volMult, 0.85, 2.0, fallback.volMult ?? 1.15),
+    stretchAtrMult: clampNum(raw.stretchAtrMult, 0.9, 2.6, fallback.stretchAtrMult ?? 1.5),
+    slAtrMult,
+    beTriggerR,
+    beLockR: clampNum(raw.beLockR, 0.15, 0.5, fallback.beLockR ?? 0.25),
+    trailStepR,
+    trailAtrMult: clampNum(raw.trailAtrMult, 0.25, 1.0, fallback.trailAtrMult ?? 0.5),
+    rrTarget: clampNum(raw.rrTarget, 1.8, 4.5, fallback.rrTarget ?? 3.0),
+    maxHoldBars: Math.round(clampNum(raw.maxHoldBars, 6, 48, fallback.maxHoldBars ?? 24)),
+    cooldownBars: Math.round(clampNum(raw.cooldownBars, 3, 18, fallback.cooldownBars ?? 8)),
+    maxTradesPerDay: Math.round(clampNum(raw.maxTradesPerDay, 1, 5, fallback.maxTradesPerDay ?? 5)),
+    strikeMode,
+    useKillzones: typeof raw.useKillzones === "boolean" ? raw.useKillzones : (fallback.useKillzones ?? true),
+    useHtfConfluence: typeof raw.useHtfConfluence === "boolean" ? raw.useHtfConfluence : (fallback.useHtfConfluence ?? true),
+    requireVwapSide: typeof raw.requireVwapSide === "boolean" ? raw.requireVwapSide : (fallback.requireVwapSide ?? false),
+    requireEmaAlignment: typeof raw.requireEmaAlignment === "boolean" ? raw.requireEmaAlignment : (fallback.requireEmaAlignment ?? false),
+    requireHtfTrendAlign: typeof raw.requireHtfTrendAlign === "boolean" ? raw.requireHtfTrendAlign : (fallback.requireHtfTrendAlign ?? false),
+    minOptBuyerPct: Math.round(clampNum(raw.minOptBuyerPct, 0, 70, fallback.minOptBuyerPct ?? 0)),
+    minOptVolRatio: clampNum(raw.minOptVolRatio, 0, 1.8, fallback.minOptVolRatio ?? 0),
+    requireOptAboveVwap: typeof raw.requireOptAboveVwap === "boolean" ? raw.requireOptAboveVwap : (fallback.requireOptAboveVwap ?? false),
+    requireOptGreenBar: typeof raw.requireOptGreenBar === "boolean" ? raw.requireOptGreenBar : (fallback.requireOptGreenBar ?? false),
+    useTier2Breakouts: typeof raw.useTier2Breakouts === "boolean" ? raw.useTier2Breakouts : (fallback.useTier2Breakouts ?? true),
+  };
+}
+
+export function loadCustomArchetypes() {
+  try {
+    if (fs.existsSync(AI_CUSTOM_STRATEGIES_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(AI_CUSTOM_STRATEGIES_FILE, "utf8"));
+      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed?.strategies)) return parsed.strategies;
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveCustomArchetypes(list = []) {
+  try {
+    fs.writeFileSync(
+      AI_CUSTOM_STRATEGIES_FILE,
+      JSON.stringify({ updatedAt: new Date().toISOString(), strategies: list.slice(0, 24) }, null, 2),
+      "utf8"
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function upsertCustomArchetype(rawArch, backtestStats = null) {
+  const clean = sanitizeStrategyGenes(rawArch);
+  const entry = {
+    ...clean,
+    origin: rawArch.origin || "AI_INVENTED",
+    promotedAt: new Date().toISOString(),
+    stats: backtestStats || rawArch.stats || null,
+  };
+  const existing = loadCustomArchetypes().filter((s) => s.id !== entry.id);
+  const updated = [entry, ...existing].slice(0, 24);
+  saveCustomArchetypes(updated);
+  return entry;
+}
+
+export function pruneInvalidCustomArchetypes() {
+  const list = loadCustomArchetypes();
+  const valid = list.filter((s) => {
+    const st = s?.stats;
+    if (!st) return true;
+    const minT = st.regime === "EXPIRY" ? 3 : 4;
+    return Number(st.trades || 0) >= minT && Number(st.fullPnl || 0) > 0 && Number(st.isPnl || 0) > 0 && Number(st.oosPnl || 0) > 0;
+  });
+  if (valid.length !== list.length) {
+    saveCustomArchetypes(valid);
+  }
+  return list.length - valid.length;
+}
+
+export function getAllStrategyArchetypes() {
+  const custom = loadCustomArchetypes();
+  const seen = new Set();
+  const out = [];
+  for (const a of [...STRATEGY_ARCHETYPES, ...custom]) {
+    if (!a?.id || seen.has(a.id)) continue;
+    seen.add(a.id);
+    out.push(a);
+  }
+  return out;
+}
