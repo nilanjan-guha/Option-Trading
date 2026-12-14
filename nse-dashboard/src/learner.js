@@ -18,7 +18,7 @@ import {
   saveStrategyConfig,
 } from "./strategy.js";
 import { resolveIndexConstituents } from "./constituents.js";
-import { getPlaybookRule } from "./strategy_library.js";
+import { getPlaybookRule, resolveRuleForDirection } from "./strategy_library.js";
 import { chatWithFreeLLM } from "./ai_router.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -67,10 +67,18 @@ export function recordLiveTradeMemory(trade) {
   return updated;
 }
 
+let _learnedMemCache = { mtimeMs: 0, data: null };
+
 export function loadLearnedPatterns() {
   try {
     if (fs.existsSync(LEARNED_FILE)) {
-      return JSON.parse(fs.readFileSync(LEARNED_FILE, "utf8"));
+      const stat = fs.statSync(LEARNED_FILE);
+      if (_learnedMemCache.data && _learnedMemCache.mtimeMs === stat.mtimeMs) {
+        return _learnedMemCache.data;
+      }
+      const parsed = JSON.parse(fs.readFileSync(LEARNED_FILE, "utf8"));
+      _learnedMemCache = { mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
     }
   } catch {
     // ignore
@@ -81,6 +89,8 @@ export function loadLearnedPatterns() {
 export function saveLearnedPatterns(data) {
   try {
     fs.writeFileSync(LEARNED_FILE, JSON.stringify(data, null, 2), "utf8");
+    const stat = fs.statSync(LEARNED_FILE);
+    _learnedMemCache = { mtimeMs: stat.mtimeMs, data };
   } catch {
     // ignore
   }
@@ -345,27 +355,45 @@ function saveDatasetToDisk(cached) {
   }
 }
 
+let _diskDatasetMemCache = { mtimeMs: 0, data: null };
+
 export function loadDatasetFromDisk() {
   try {
+    if (_datasetCache?.dataset?.length) return _datasetCache;
     if (!fs.existsSync(DATASET_CACHE_FILE)) return null;
+    const stat = fs.statSync(DATASET_CACHE_FILE);
+    const pairs = loadStrategyConfig().pairs || DEFAULT_STRATEGY_CONFIG.pairs;
+    if (_diskDatasetMemCache.data && _diskDatasetMemCache.mtimeMs === stat.mtimeMs) {
+      // Keep lotSize synced even from RAM cache
+      for (const item of _diskDatasetMemCache.data.dataset || []) {
+        const pairCfg = pairs.find((p) => p.symbol === item.symbol);
+        if (pairCfg?.lotSize) item.lotSize = pairCfg.lotSize;
+      }
+      return _diskDatasetMemCache.data;
+    }
     const raw = JSON.parse(fs.readFileSync(DATASET_CACHE_FILE, "utf8"));
     const dataset = (raw.dataset || []).map((item) => {
+      const pairCfg = pairs.find((p) => p.symbol === item.symbol);
+      const authLot = pairCfg?.lotSize || item.lotSize || 1;
       const optDataByStrikeType = {};
       for (const [k, v] of Object.entries(item.optDataByStrikeType || {})) {
         optDataByStrikeType[k] = {
           ...buildOptionIndicatorMaps(v.bars || []),
-          lotSize: v.lotSize,
+          lotSize: authLot,
         };
       }
       return {
         ...item,
+        lotSize: authLot,
         ind: precomputeIndicators(item.idxCandles),
         optDataByStrikeType,
       };
     });
-    return dataset.length
+    const out = dataset.length
       ? { dataset, totalCandles: raw.totalCandles, constituentHistory: raw.constituentHistory || {} }
       : null;
+    if (out) _diskDatasetMemCache = { mtimeMs: stat.mtimeMs, data: out };
+    return out;
   } catch {
     return null;
   }
@@ -475,7 +503,7 @@ export async function refreshMarketDataset(token, pairs, force = false) {
         const maps = buildOptionIndicatorMaps(optCandles);
         optDataByStrikeType[k] = {
           ...maps,
-          lotSize: Number(c.lot_size || idxInfo.lotSize || 1),
+          lotSize: Number(idxInfo.lotSize || c.lot_size || 1),
         };
         availableStrikes[c.instrument_type].add(st);
       }
@@ -597,6 +625,7 @@ function pickStrikeForBar(
     if (optSt.aboveVwap) rank += 10;
     if (optSt.flippedSupport != null) rank += 16;
     if (optSt.entryMode === "IMMEDIATE_SUPPORT" || optSt.entryMode === "IMMEDIATE_BREAKOUT") rank += 10;
+    if (execBar.o < (cfg.minOptionPremium ?? 25)) rank -= 40;
     if (optSt.tooExtended) rank -= 25;
 
     if (rank > bestRank) {
@@ -644,17 +673,20 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
       if (!setups.length) continue;
 
       const s = setups[0];
+      const sideRule = pbRule ? resolveRuleForDirection(pbRule, s.dir) : null;
+      if (sideRule && sideRule.enabled === false) continue;
+      const tradeCfg = sideRule ? { ...effCfg, ...sideRule } : effCfg;
       const optType = s.dir === "BULLISH" ? "CE" : "PE";
       const strike = pickStrikeForBar(
         idxCandles[i].c,
         step,
         optType,
-        effCfg.strikeMode,
+        tradeCfg.strikeMode,
         availableStrikes[optType],
         optDataByStrikeType,
         idxCandles,
         i,
-        effCfg
+        tradeCfg
       );
       if (strike == null) continue;
 
@@ -671,14 +703,14 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
       const optVolConfirmed =
         optSignalBar &&
         (!optVwap || optSignalBar.c >= optVwap) &&
-        (!optVolEma || optSignalBar.v >= optVolEma * (effCfg.volMult || 1.0));
+        (!optVolEma || optSignalBar.v >= optVolEma * (tradeCfg.volMult || 1.0));
       const effectiveScore = s.score + (optSignalBar && optSignalBar.c > optSignalBar.o ? 1 : 0) + (optVolConfirmed ? 2 : 0);
 
-      const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optExecBar.o * (effCfg.minAtrFallbackPct ?? 0.04));
+      const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optExecBar.o * (tradeCfg.minAtrFallbackPct ?? 0.04));
       const optIdx = lookupOptionBarIdx(optBundle, idxCandles, i);
-      const optStruct = analyzeOptionChartStructure(optBundle.bars || [], optBundle.optInd, optIdx, optExecBar.o, effCfg, s.entryType);
+      const optStruct = analyzeOptionChartStructure(optBundle.bars || [], optBundle.optInd, optIdx, optExecBar.o, tradeCfg, s.entryType);
       if (optStruct.tooExtended) continue;
-      if (!checkOptionFlowGenes(optSignalBar, optStruct, effCfg).ok) continue;
+      if (!checkOptionFlowGenes(optSignalBar, optStruct, tradeCfg, s.name).ok) continue;
 
       const optSlice = optIdx >= 0 && optBundle.bars ? optBundle.bars.slice(Math.max(0, optIdx - 10), optIdx + 1) : [];
       const dayConstInfo = cached.constituentHistory?.[day]?.[symbol];
@@ -692,7 +724,7 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
       let fillBar = optExecBar;
       const isPendingPlan = optStruct.entryMode === "WAIT_PULLBACK" || optStruct.entryMode === "WAIT_RETEST";
       if (isPendingPlan && optStruct.entryZoneHigh > 0) {
-        const baseRisk = Math.max(optAtr * (effCfg.slAtrMult || 1.5), optStruct.plannedEntry * (effCfg.minRiskFloorPct ?? 0.02));
+        const baseRisk = Math.max(optAtr * (tradeCfg.slAtrMult || 1.5), optStruct.plannedEntry * (tradeCfg.minRiskFloorPct ?? 0.02));
         const invSl = roundTick(Math.max(0.5, Math.min(optStruct.plannedEntry - baseRisk, (optStruct.optSupport || optStruct.plannedEntry) - optAtr * 0.35)));
         let filled = false;
         for (let w = i + 1; w <= Math.min(i + 3, idxCandles.length - 2); w++) {
@@ -714,15 +746,15 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         if (!filled) continue;
       }
 
-      const rawRisk = Math.max(optAtr * (effCfg.slAtrMult || 1.5), entry * (effCfg.minRiskFloorPct ?? 0.02));
+      const rawRisk = Math.max(optAtr * (tradeCfg.slAtrMult || 1.5), entry * (tradeCfg.minRiskFloorPct ?? 0.02));
       let sl = roundTick(Math.max(0.5, entry - rawRisk));
       const risk = Math.max(entry - sl, rawRisk * 0.6);
-      const beTrigger = roundTick(entry + risk * (effCfg.beTriggerR || 1.4));
-      const beLockR = effCfg.beLockR ?? 0.25;
-      const trailStep = roundTick(entry + risk * (effCfg.trailStepR || 2.0));
-      const trailAtrMult = effCfg.trailAtrMult ?? 0.5;
-      const tpTarget = roundTick(entry + risk * (effCfg.rrTarget || 3.5));
-      const maxHoldBars = effCfg.maxHoldBars || 48;
+      const beTrigger = roundTick(entry + risk * (tradeCfg.beTriggerR || 1.4));
+      const beLockR = tradeCfg.beLockR ?? 0.25;
+      const trailStep = roundTick(entry + risk * (tradeCfg.trailStepR || 2.0));
+      const trailAtrMult = tradeCfg.trailAtrMult ?? 0.5;
+      const tpTarget = roundTick(entry + risk * (tradeCfg.rrTarget || 3.5));
+      const maxHoldBars = tradeCfg.maxHoldBars || 48;
 
       let outcomeR = 0;
       let exitPrice = entry;
@@ -861,7 +893,7 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         exitReason = "MTM";
       }
 
-      const lotSize = optBundle.lotSize || defLot || 1;
+      const lotSize = defLot || optBundle.lotSize || 1;
       const grossPnl = (exitPrice - entry) * lotSize;
       const slippageAndFees = (entry + exitPrice) * (cfg.slippagePct ?? 0.002) * lotSize + (cfg.brokeragePerTrade ?? 40);
       const pnl = Number((grossPnl - slippageAndFees).toFixed(2));
@@ -880,6 +912,16 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
                   ? `${exitReason} (${outcomeR >= 0 ? "+" : ""}${outcomeR}R)`
                   : `SL (${outcomeR}R)`;
 
+      const openGapPct = ind.pdcArr[i] > 0 ? Number((((ind.sessionOpenArr[i] - ind.pdcArr[i]) / ind.pdcArr[i]) * 100).toFixed(2)) : 0;
+      const gapType = openGapPct >= 0.22 ? "GAP_UP" : openGapPct <= -0.22 ? "GAP_DOWN" : "FLAT";
+      const optExecMode = isPendingPlan ? "OPT_PULL_FILL" : "CMP_EXEC";
+      const optAlign = optStruct.optOrbBreak && optStruct.aboveOptEma8
+        ? "OPT_BREAK_E8"
+        : optStruct.aboveOptEma8 && optStruct.aboveVwap
+          ? "OPT_GT_E8_VWAP"
+          : optStruct.aboveOptEma8
+            ? "OPT_GT_E8"
+            : "OPT_LT_E8_REV";
       allCandidateTrades.push({
         ts: entryTs,
         signalTime: ts,
@@ -887,7 +929,11 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         barsHeld: Math.max(1, exitIdx - fillIdx),
         symbol,
         regime,
+        gapType,
+        openGapPct,
         optionType: optType,
+        optExecMode,
+        optAlign,
         buyerPct: optStruct.buyerPct ?? 50,
         volRatio: optStruct.volRatio ?? 1,
         aboveVwap: optStruct.aboveVwap ?? true,
@@ -968,16 +1014,68 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
   recentTrades.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
 
   const dailyMap = {};
+  const gapStatsMap = {};
   for (const t of recentTrades) {
     const day = String(t.ts).slice(0, 10);
     if (!dailyMap[day]) {
       const wd = new Date(day).toLocaleDateString("en-IN", { weekday: "short" });
-      dailyMap[day] = { date: day, day: wd, trades: 0, wins: 0, losses: 0, pnl: 0 };
+      dailyMap[day] = { date: day, day: wd, gapType: t.gapType || "FLAT", openGapPct: t.openGapPct ?? 0, trades: 0, wins: 0, losses: 0, pnl: 0 };
     }
     dailyMap[day].trades += 1;
     if (t.pnl >= 0) dailyMap[day].wins += 1;
     else dailyMap[day].losses += 1;
     dailyMap[day].pnl = Number((dailyMap[day].pnl + t.pnl).toFixed(2));
+
+    const gk = t.gapType || "FLAT";
+    if (!gapStatsMap[gk]) gapStatsMap[gk] = { gapType: gk, trades: 0, wins: 0, netPnl: 0 };
+    gapStatsMap[gk].trades += 1;
+    if (t.pnl >= 0) gapStatsMap[gk].wins += 1;
+    gapStatsMap[gk].netPnl = Number((gapStatsMap[gk].netPnl + t.pnl).toFixed(2));
+  }
+  const gapStats = Object.values(gapStatsMap).map((g) => ({
+    ...g,
+    winRate: g.trades > 0 ? Number(((g.wins / g.trades) * 100).toFixed(1)) : 0,
+  }));
+
+  // Index vs Option Empirical Alignment Learner (learns whether CE/PE wins more on Pullback vs CMP & above/below EMA8)
+  const ioStats = {};
+  for (const t of recentTrades) {
+    const symSide = `${t.symbol}|${t.optionType || "CE"}`;
+    const combo = `${t.optExecMode || "CMP_EXEC"}|${t.optAlign || "OPT_GT_E8_VWAP"}`;
+    if (!ioStats[symSide]) ioStats[symSide] = {};
+    if (!ioStats[symSide][combo]) ioStats[symSide][combo] = { combo, mode: t.optExecMode || "CMP_EXEC", align: t.optAlign || "OPT_GT_E8_VWAP", trades: 0, wins: 0, gp: 0, gl: 0, netPnl: 0 };
+    const b = ioStats[symSide][combo];
+    b.trades += 1;
+    if (t.pnl >= 0) {
+      b.wins += 1;
+      b.gp += t.pnl;
+    } else {
+      b.gl += Math.abs(t.pnl);
+    }
+    b.netPnl = Number((b.netPnl + t.pnl).toFixed(2));
+  }
+  const indexOptionMatrix = {};
+  for (const [symSide, combos] of Object.entries(ioStats)) {
+    const arr = Object.values(combos)
+      .map((c) => ({
+        ...c,
+        winRate: c.trades > 0 ? Number(((c.wins / c.trades) * 100).toFixed(1)) : 0,
+        profitFactor: c.gl > 0 ? Number((c.gp / c.gl).toFixed(2)) : (c.gp > 0 ? 5.0 : 0),
+      }))
+      .sort((a, b) => b.netPnl - a.netPnl || b.profitFactor - a.profitFactor);
+    const best = arr[0];
+    if (best) {
+      indexOptionMatrix[symSide] = {
+        key: symSide,
+        bestEntryMode: best.mode,
+        bestOptAlign: best.align,
+        trades: best.trades,
+        winRate: best.winRate,
+        profitFactor: best.profitFactor,
+        netPnl: best.netPnl,
+        variants: arr.slice(0, 4),
+      };
+    }
   }
 
   const totalTrades = recentTrades.length;
@@ -995,6 +1093,32 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
   }
   const concurrentCapitalUsed = Object.values(capBySym).reduce((s, v) => s + v, 0);
   const roiPct = concurrentCapitalUsed > 0 ? Number(((netPnl / concurrentCapitalUsed) * 100).toFixed(1)) : 0;
+  const overallPf = Math.abs(totalLoss) > 0
+    ? Number((totalProfit / Math.abs(totalLoss)).toFixed(2))
+    : totalProfit > 0 ? 5.0 : 0;
+
+  const summarizeSubset = (arr) => {
+    const n = arr.length;
+    const wins = arr.filter((t) => t.pnl >= 0).length;
+    const gp = arr.filter((t) => t.pnl >= 0).reduce((s, t) => s + t.pnl, 0);
+    const gl = Math.abs(arr.filter((t) => t.pnl < 0).reduce((s, t) => s + t.pnl, 0));
+    return {
+      trades: n,
+      wins,
+      losses: n - wins,
+      winRate: n > 0 ? Number(((wins / n) * 100).toFixed(1)) : 0,
+      pf: gl > 0 ? Number((gp / gl).toFixed(2)) : gp > 0 ? 5.0 : 0,
+      netPnl: Number((gp - gl).toFixed(2)),
+    };
+  };
+  const ceSummary = summarizeSubset(recentTrades.filter((t) => t.optionType === "CE"));
+  const peSummary = summarizeSubset(recentTrades.filter((t) => t.optionType === "PE"));
+  const bySymRaw = {};
+  for (const t of recentTrades) {
+    if (!bySymRaw[t.symbol]) bySymRaw[t.symbol] = [];
+    bySymRaw[t.symbol].push(t);
+  }
+  const symbolSummary = Object.fromEntries(Object.entries(bySymRaw).map(([sym, arr]) => [sym, summarizeSubset(arr)]));
 
   return {
     totals: {
@@ -1003,6 +1127,7 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
       totalWins,
       totalLosses,
       winRate: totalTrades > 0 ? Number(((totalWins / totalTrades) * 100).toFixed(1)) : 0,
+      profitFactor: overallPf,
       totalProfit,
       totalLoss,
       netPnl,
@@ -1010,8 +1135,13 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
       roiPct,
       liveMemoryCount: liveMemory.length,
     },
+    ceSummary,
+    peSummary,
+    symbolSummary,
     patterns,
     regimeStats: Object.values(regimeMap),
+    gapStats,
+    indexOptionMatrix,
     trades: recentTrades.slice(0, 150),
     dailyPnl: Object.values(dailyMap).sort((a, b) => b.date.localeCompare(a.date)),
     dailyConstituents: cached.constituentHistory || {},
@@ -1036,7 +1166,7 @@ function jitter(val, step, min, max, decimals = 2) {
 export async function analyzeBacktestWithLLM(baseCfg, summary = {}, patterns = []) {
   try {
     const compactPatterns = patterns.slice(0, 8).map((p) => ({
-      asset: p.asset,
+      symbol: p.symbol || p.asset,
       setup: p.setup,
       trades: p.trades,
       winRate: p.winRate,

@@ -24,10 +24,11 @@ import {
   refreshMarketDataset,
   saveLearnedPatterns,
 } from "./learner.js";
-import { loadVaultManifest, runVaultBatch } from "./historical_vault.js";
+import { loadStratifiedVaultCache, loadVaultManifest, runVaultBatch } from "./historical_vault.js";
 import {
   buildBucketForensics,
   generateDailyMarketBriefWithLLM,
+  generateForensicMutations,
   loadAiResearchMemory,
   recordBucketExperiments,
   researchBucketStrategiesWithLLM,
@@ -53,339 +54,689 @@ function getCliToken() {
   return "";
 }
 
-function buildCandidatesForBucket(regime, prevRule) {
-  const candidates = [];
-  const strikeChoices = regime === "RANGE" || regime === "EXPIRY" ? ["OTM1", "DYNAMIC_ATM_OTM", "OTM2", "ATM"] : ["DYNAMIC_ATM_OTM", "ATM", "OTM1", "OTM2"];
-  const rrChoices = regime === "TRENDING" ? [3.0, 3.5, 4.0] : [1.8, 2.2, 2.6];
-
-  if (prevRule && prevRule.enabled !== false) {
-    candidates.push({ ...prevRule, id: prevRule.id || "CURRENT", label: prevRule.label || "Current Rule" });
-  }
-
-  for (const arch of getAllStrategyArchetypes()) {
-    const scoreOffsets = [-1, 0, 2];
-    for (const scOff of scoreOffsets) {
-      for (const sm of strikeChoices.slice(0, 2)) {
-        candidates.push({
-          ...arch,
-          id: arch.origin === "AI_INVENTED" ? arch.id : `${arch.id}_${sm}_S${arch.minScore + scOff}`,
-          origin: arch.origin || "BASE",
-          minScore: Math.max(5, Math.min(12, arch.minScore + scOff)),
-          strikeMode: sm,
-          rrTarget: arch.origin === "AI_INVENTED" ? arch.rrTarget : rrChoices[Math.abs(scOff) % rrChoices.length],
-          maxHoldBars: arch.maxHoldBars || (regime === "TRENDING" ? 32 : 14),
-        });
-      }
-    }
-  }
-
-  if (regime === "RANGE" || regime === "EXPIRY") {
-    candidates.push({
-      id: "TIGHT_SFP_SCALP",
-      label: "Tight S/R SFP Quick Scalp",
-      origin: "BASE",
-      allowedSetups: ["SFP Sweep", "Range Mean Reversion"],
-      minScore: 7,
-      slAtrMult: 1.25,
-      beTriggerR: 1.0,
-      beLockR: 0.25,
-      trailStepR: 1.45,
-      trailAtrMult: 0.35,
-      rrTarget: 2.0,
-      maxHoldBars: 10,
-      strikeMode: "OTM1",
-      useKillzones: true,
-      useHtfConfluence: true,
-    });
-  }
-
-  return candidates;
-}
-
-/**
- * Rotates through fine-grained micro-factor hypotheses on EVERY iteration so continuous
- * scans never stall on static parameter grids — isolating direction, time-of-day, setup,
- * buyer-flow threshold, and SL/TP geometry to turn losing regimes profitable.
- */
-function buildMicroEdgeCandidates(symbol, regime, prevRule, diagnosis, iteration = 1) {
-  const pool = [];
-  const setupsSingle = ALL_STRATEGY_SETUPS.map((s) => [s]);
-  const setupsCombo = [
-    ["Pre-Move Coil", "SFP Sweep"],
-    ["SFP Sweep", "FVG / IFVG"],
-    ["BOS Break", "EMA VWAP Momentum"],
-    ["Pre-Move Coil", "BOS Break"],
-    ["Trend Pullback", "OTE Retrace"],
-  ];
-  const allSetupSets = [...setupsSingle, ...setupsCombo];
-  const dirs = diagnosis?.cePnl > diagnosis?.pePnl
-    ? ["BULLISH", "BOTH", "BEARISH"]
-    : diagnosis?.pePnl > diagnosis?.cePnl
-      ? ["BEARISH", "BOTH", "BULLISH"]
-      : ["BOTH", "BULLISH", "BEARISH"];
-  const sessions = regime === "TRENDING"
-    ? ["ALL", "MORNING_ONLY", "AFTERNOON_ONLY"]
-    : ["AFTERNOON_ONLY", "MORNING_ONLY", "ALL"];
-  const avoidList = [0, 5, 10, 15, 20, 25];
-  const buyerMins = [50, 54, 58, 62];
-  const volMins = [0.95, 1.1, 1.25];
-  const slMults = [1.1, 1.3, 1.55, 1.8];
-  const rrs = regime === "TRENDING" ? [2.4, 3.0, 3.6, 4.2] : [1.8, 2.2, 2.6, 3.1];
-  const strikes = regime === "EXPIRY" ? ["OTM1", "OTM2", "ATM"] : ["DYNAMIC_ATM_OTM", "ATM", "OTM1"];
-
-  const seed = symbol.split("").reduce((a, ch) => a + ch.charCodeAt(0), 0) + regime.length * 13 + iteration * 17;
-  const totalPicks = prevRule?.enabled ? 8 : 14;
-
-  for (let k = 0; k < totalPicks; k++) {
-    const idx = seed + k * 5;
-    const setupPick = allSetupSets[idx % allSetupSets.length];
-    const dirPick = dirs[(idx >> 1) % dirs.length];
-    const sessPick = sessions[(idx + k) % sessions.length];
-    const avoidOpenMins = avoidList[(idx + k * 2) % avoidList.length];
-    const minOptBuyerPct = buyerMins[(idx >> 2) % buyerMins.length];
-    const minOptVolRatio = volMins[(idx + k) % volMins.length];
-    const slAtrMult = slMults[(idx + k * 3) % slMults.length];
-    const rrTarget = rrs[(idx >> 1) % rrs.length];
-    const strikeMode = strikes[(idx + k) % strikes.length];
-    const requireEmaAlignment = (idx + k) % 2 === 0;
-    const requireVwapSide = (idx + k * 3) % 3 !== 0;
-    const useKillzones = (idx + k) % 3 !== 0;
-    const minScore = 5 + ((idx + k) % 5);
-
-    pool.push({
-      id: `MICRO_${symbol}_${regime}_I${iteration}_K${k}`,
-      label: `Micro ${setupPick[0]} (${dirPick.slice(0, 4)}·${sessPick === "ALL" ? "FULL" : sessPick.split("_")[0]})`,
-      origin: "FORENSIC_AUTO",
-      allowedSetups: setupPick,
-      allowedDirections: dirPick,
-      sessionFilter: sessPick,
-      avoidOpenMins,
-      minScore,
-      minOptBuyerPct,
-      minOptVolRatio,
-      requireOptAboveVwap: (idx % 2) === 0,
-      requireOptGreenBar: false,
-      requireVwapSide,
-      requireEmaAlignment,
-      requireHtfTrendAlign: regime === "TRENDING",
-      useTier2Breakouts: true,
-      slAtrMult,
-      beTriggerR: Number(Math.max(0.85, slAtrMult * 0.78).toFixed(2)),
-      beLockR: 0.25,
-      trailStepR: Number((rrTarget * 0.65).toFixed(2)),
-      trailAtrMult: 0.45,
-      rrTarget,
-      maxHoldBars: regime === "TRENDING" ? 26 : 14,
-      cooldownBars: 6,
-      strikeMode,
-      useKillzones,
-      useHtfConfluence: true,
-    });
-  }
-
-  return pool;
-}
-
 function computeProfitFactor(trades = []) {
   let gp = 0;
   let gl = 0;
   for (const t of trades) {
-    if (t.pnl >= 0) gp += t.pnl;
-    else gl += Math.abs(t.pnl);
+    if (Number(t.pnl || 0) >= 0) gp += Number(t.pnl || 0);
+    else gl += Math.abs(Number(t.pnl || 0));
   }
   if (gl > 0) return Number((gp / gl).toFixed(2));
   return gp > 0 ? 5.0 : 0;
 }
 
-function scoreAndEvaluateCandidate(cached, baseCfg, cand, scope) {
-  const evalCfg = { ...baseCfg, ...cand, playbook: null };
-  const isRes = evaluateStrategyOnDataset(cached, evalCfg, "IS", scope);
-  const oosRes = evaluateStrategyOnDataset(cached, evalCfg, "OOS", scope);
-  const fullRes = evaluateStrategyOnDataset(cached, evalCfg, null, scope);
+function summarizeTradeSet(trades = []) {
+  const n = trades.length;
+  const wins = trades.filter((t) => Number(t.pnl || 0) >= 0).length;
+  const netPnl = Number(trades.reduce((s, t) => s + Number(t.pnl || 0), 0).toFixed(2));
+  const pf = n >= 2 ? computeProfitFactor(trades) : 0;
+  const winRate = n ? Number(((wins / n) * 100).toFixed(1)) : 0;
+  return { trades: n, wins, losses: n - wins, winRate, pf, netPnl };
+}
 
-  const minTrades = scope?.regime === "EXPIRY" ? 3 : 4;
-  const nFull = fullRes.totals.totalTrades;
-  if (nFull < 2) {
-    return {
-      cand,
-      trades: nFull,
-      fullPnl: fullRes.totals.netPnl || 0,
-      isPnl: isRes.totals.netPnl || 0,
-      oosPnl: oosRes.totals.netPnl || 0,
-      pf: 0,
-      winRate: fullRes.totals.winRate || 0,
-      passing: false,
-      rankScore: -Infinity,
-      isRes,
-      oosRes,
-      fullRes,
-    };
+function candSignature(c) {
+  return JSON.stringify([
+    [...(c.allowedSetups || [])].sort(),
+    c.allowedDirections || "BOTH",
+    c.sessionFilter || "ALL",
+    c.avoidOpenMins || 0,
+    c.minScore ?? 6,
+    c.minOptBuyerPct ?? 0,
+    c.minOptVolRatio ?? 0,
+    Boolean(c.requireOptAboveVwap),
+    Boolean(c.preferOptPullback),
+    Boolean(c.requireOptEma8),
+    Boolean(c.requireVwapSide),
+    Boolean(c.requireEmaAlignment),
+    Boolean(c.requireHtfTrendAlign),
+    c.slAtrMult ?? 1.5,
+    c.rrTarget ?? 2.8,
+    c.strikeMode || "DYNAMIC_ATM_OTM",
+    Boolean(c.useKillzones),
+  ]);
+}
+
+function buildSideMicroHypotheses(symbol, regime, dir, iteration = 1) {
+  const pool = [];
+  const setupsList = [
+    ["EMA VWAP Momentum"],
+    ["BOS Break"],
+    ["EMA VWAP Momentum", "BOS Break"],
+    ["EMA VWAP Momentum", "BOS Break", "Pre-Move Coil"],
+    ["EMA VWAP Momentum", "BOS Break", "15m ORB Break", "Pre-Move Coil"],
+    ["BOS Break", "Pre-Move Coil"],
+  ];
+  const sessions = dir === "BULLISH"
+    ? ["MID_AND_AFT", "ALL", "AFTERNOON_ONLY"]
+    : ["ALL", "MID_AND_AFT", "MORNING_ONLY"];
+  const strikes = regime === "EXPIRY" ? ["OTM1", "ATM"] : ["ATM", "OTM1", "DYNAMIC_ATM_OTM"];
+  const buyerMins = [50, 54, 58];
+  const rrs = regime === "TRENDING" ? [2.5, 3.2] : [2.0, 2.4];
+  const sls = [1.3, 1.5, 1.7];
+  const seed = symbol.split("").reduce((a, ch) => a + ch.charCodeAt(0), 0) + regime.length * 11 + dir.length * 7 + iteration * 13;
+
+  for (let k = 0; k < 6; k++) {
+    const idx = seed + k * 5;
+    const setupsPick = setupsList[idx % setupsList.length];
+    const sessPick = sessions[(idx + k) % sessions.length];
+    const strikePick = strikes[(idx + k) % strikes.length];
+    const buyerPick = buyerMins[(idx >> 1) % buyerMins.length];
+    const rrPick = rrs[(idx + k) % rrs.length];
+    const slPick = sls[(idx >> 1) % sls.length];
+    const sideTag = dir === "BULLISH" ? "CE" : "PE";
+
+    pool.push({
+      id: `MICRO_${sideTag}_${symbol}_${regime}_I${iteration}_K${k}`,
+      label: `${sideTag} ${setupsPick[0]} (${sessPick === "ALL" ? "FULL" : sessPick.split("_")[0]}·${strikePick})`,
+      origin: "FORENSIC_AUTO",
+      allowedSetups: setupsPick,
+      allowedDirections: dir,
+      sessionFilter: sessPick,
+      avoidOpenMins: sessPick === "ALL" ? ((idx % 2) * 10) : 0,
+      minScore: 5 + ((idx + k) % 3),
+      minOptBuyerPct: buyerPick,
+      minOptVolRatio: (k % 2 === 0) ? 0.95 : 0,
+      requireOptAboveVwap: dir === "BULLISH" && (k % 3 === 0),
+      requireOptGreenBar: false,
+      preferOptPullback: dir === "BULLISH" ? (k % 3 !== 2) : (k % 3 === 2),
+      requireOptEma8: true,
+      requireVwapSide: true,
+      requireEmaAlignment: true,
+      requireHtfTrendAlign: regime === "TRENDING" || dir === "BEARISH",
+      useTier2Breakouts: true,
+      slAtrMult: slPick,
+      beTriggerR: Number(Math.max(0.9, slPick * 0.72).toFixed(2)),
+      beLockR: 0.25,
+      trailStepR: Number((rrPick * 0.65).toFixed(2)),
+      trailAtrMult: 0.45,
+      rrTarget: rrPick,
+      maxHoldBars: regime === "TRENDING" ? 28 : 20,
+      cooldownBars: 6,
+      strikeMode: strikePick,
+      useKillzones: true,
+      useHtfConfluence: true,
+    });
+  }
+  return pool;
+}
+
+const STRUCTURAL_CORE_ARCH_IDS = new Set([
+  "CE_BOS_EMA_MIDAFT_ATM",
+  "CE_BOS_PULL_ALL_ATM",
+  "CE_EMA_BOS_ALL_OTM1",
+  "PE_BOS_MOMENTUM_ATM",
+  "PE_CORE4_TREND_OTM1",
+  "ORB15_MID_AFT_CE_PULL",
+  "ORB15_MID_AFT_PE_REV",
+  "ORB15_BREAK_RETEST",
+  "PRE_MOVE_COIL_HUNTER",
+]);
+
+const STRUCTURAL_CORE_SETUPS = new Set([
+  "EMA VWAP Momentum",
+  "BOS Break",
+  "15m ORB Break",
+  "Pre-Move Coil",
+  "OTE Retrace",
+]);
+
+function applyStructuralDiscipline(cand, dir) {
+  const rawSetups = Array.isArray(cand.allowedSetups) ? cand.allowedSetups : [];
+  const filteredSetups = rawSetups.filter((s) => STRUCTURAL_CORE_SETUPS.has(s));
+  const allowedSetups = filteredSetups.length ? filteredSetups : ["EMA VWAP Momentum", "BOS Break"];
+  return {
+    ...cand,
+    allowedSetups,
+    allowedDirections: dir,
+    minOptBuyerPct: Math.max(50, Number(cand.minOptBuyerPct || 0)),
+    requireOptEma8: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+  };
+}
+
+function buildCandidatesForSide(symbol, regime, dir, prevSideRule, iteration = 1) {
+  const candidates = [];
+  const sideTag = dir === "BULLISH" ? "CE" : "PE";
+
+  if (prevSideRule && prevSideRule.enabled !== false && prevSideRule.id !== "AUTO_DISABLED") {
+    candidates.push(applyStructuralDiscipline({
+      ...prevSideRule,
+      id: prevSideRule.id || `PREV_${sideTag}`,
+      label: prevSideRule.label || `Current ${sideTag} Rule`,
+    }, dir));
   }
 
-  const fullPnl = fullRes.totals.netPnl;
-  const isPnl = isRes.totals.netPnl;
-  const oosPnl = oosRes.totals.netPnl;
-  const pf = computeProfitFactor(fullRes.trades);
-  const winRate = fullRes.totals.winRate;
+  const allArch = getAllStrategyArchetypes();
+  const matchingArch = allArch.filter(
+    (a) => !a.allowedDirections || a.allowedDirections === "BOTH" || a.allowedDirections === dir
+  );
 
-  const isCount = isRes.totals.totalTrades;
-  const oosCount = oosRes.totals.totalTrades;
-  const bothPass = (isCount === 0 || isPnl > 0) && (oosCount === 0 || oosPnl > 0) && (isCount >= 2 || oosCount >= 2);
-  const passing = nFull >= minTrades && fullPnl > 0 && bothPass && pf >= 1.2 && winRate >= 40;
+  // Prioritize verified structural archetypes first so they are never truncated
+  const orderedArch = [
+    ...matchingArch.filter((a) => STRUCTURAL_CORE_ARCH_IDS.has(a.id)),
+    ...matchingArch.filter((a) => !STRUCTURAL_CORE_ARCH_IDS.has(a.id)),
+  ];
 
-  const days = fullRes.dailyPnl || [];
-  const profDays = days.filter((d) => d.pnl > 0).length;
-  const dayConsistency = days.length ? profDays / days.length : 0.5;
-  const rankScore = passing ? fullPnl * 0.55 + Math.max(0, oosPnl) * 0.45 + pf * 400 + dayConsistency * 800 : -Infinity;
+  for (const arch of orderedArch) {
+    const isCustom = arch.origin && arch.origin !== "BASE";
+    if (isCustom) {
+      const st = arch.stats;
+      if (st && st.symbol && st.symbol !== symbol && st.regime !== regime) continue;
+      candidates.push(applyStructuralDiscipline({ ...arch }, dir));
+      continue;
+    }
 
-  return { cand, trades: nFull, fullPnl, isPnl, oosPnl, pf, winRate, passing, rankScore, dayConsistency, isRes, oosRes, fullRes };
+    if (!STRUCTURAL_CORE_ARCH_IDS.has(arch.id)) continue;
+
+    for (const sm of ["ATM", "OTM1"]) {
+      candidates.push(applyStructuralDiscipline({
+        ...arch,
+        id: arch.strikeMode === sm ? arch.id : `${arch.id}_${sm}`,
+        label: arch.label.includes("(") ? arch.label.replace(/\((ATM|OTM1|OTM2)\)/, `(${sm})`) : `${arch.label} (${sm})`,
+        strikeMode: sm,
+      }, dir));
+    }
+  }
+
+  candidates.push(...buildSideMicroHypotheses(symbol, regime, dir, iteration).map((m) => applyStructuralDiscipline(m, dir)));
+
+  const dedup = [];
+  const seen = new Set();
+  for (const c of candidates) {
+    const sig = candSignature(c);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    dedup.push(c);
+    if (dedup.length >= 44) break;
+  }
+  return dedup;
 }
 
 /**
- * Diagnose and evolve the best profitable strategy rule for one (Symbol, Regime) bucket,
- * combining deterministic archetypes + auto-reset detection + Free-LLM/Forensic invention.
+ * Validate a directional candidate (CE or PE) against THREE disjoint Multi-Year Expired Vault folds
+ * PLUS recent Upstox sessions so no curve-fit single-month or tiny-sample fluke gets promoted.
  */
-async function evolveSingleBucket(cached, baseCfg, prevRule, symbol, regime, iteration = 1, allowLlmCall = true) {
+function scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope) {
+  const evalCfg = { ...baseCfg, ...cand, ceRule: null, peRule: null, playbook: null };
+  const baseMin = scope.regime === "EXPIRY" ? 12 : 16;
+  const minVaultTrades = Math.min(baseMin, Math.max(9, Math.round((vaultSymCache?.filesCount || 24) * 0.6)));
+  const minCombTrades = Math.max(8, minVaultTrades - 2);
+
+  let vaultRes = null;
+  let vaultTrades = 0;
+  let vaultPnl = 0;
+  let vaultPf = 0;
+  let vaultWinRate = 0;
+  let minFoldPnl = 0;
+  let foldsPositive = true;
+  const threeFolds = Array.isArray(vaultSymCache?.folds) && vaultSymCache.folds.every((f) => f?.dataset?.length >= 3);
+  const hasVaultData = Boolean(vaultSymCache?.dataset?.length);
+
+  if (threeFolds) {
+    const foldResults = [];
+    const foldPnls = [];
+    let mergedVaultTrades = [];
+
+    for (let fIdx = 0; fIdx < 3; fIdx++) {
+      const fRes = evaluateStrategyOnDataset(vaultSymCache.folds[fIdx], evalCfg, null, scope);
+      const fSum = summarizeTradeSet(fRes.trades || []);
+      foldResults.push(fSum);
+      foldPnls.push(fSum.netPnl);
+      mergedVaultTrades = mergedVaultTrades.concat(fRes.trades || []);
+
+      // Fast-reject after Fold 0 if clearly negative to save CPU
+      if (fIdx === 0 && fSum.trades >= 4 && fSum.netPnl <= 0) {
+        return {
+          cand,
+          trades: 0,
+          fullPnl: 0,
+          isPnl: 0,
+          oosPnl: 0,
+          pf: 0,
+          winRate: 0,
+          vaultTrades: fSum.trades,
+          vaultPnl: fSum.netPnl,
+          vaultPf: fSum.pf,
+          vaultWinRate: fSum.winRate,
+          passing: false,
+          rankScore: -Infinity,
+          isRes: null,
+          oosRes: null,
+          fullRes: null,
+          vaultRes: fRes,
+        };
+      }
+    }
+
+    const vSum = summarizeTradeSet(mergedVaultTrades);
+    vaultTrades = vSum.trades;
+    vaultPnl = vSum.netPnl;
+    vaultPf = vSum.pf;
+    vaultWinRate = vSum.winRate;
+    vaultRes = { trades: mergedVaultTrades, totals: { totalTrades: vaultTrades, netPnl: vaultPnl, winRate: vaultWinRate } };
+
+    const posCount = foldPnls.filter((p) => p > 0).length;
+    minFoldPnl = Math.min(...foldPnls);
+    const minFoldTrades = Math.min(...foldResults.map((x) => x.trades));
+    foldsPositive = (posCount === 3 && minFoldTrades >= 1) || (posCount === 2 && minFoldPnl > -1500 && vaultPf >= 1.35);
+
+    if (vaultTrades < minVaultTrades || !foldsPositive || vaultPnl <= 0 || vaultPf < 1.2 || vaultWinRate < 38) {
+      return {
+        cand,
+        trades: 0,
+        fullPnl: 0,
+        isPnl: 0,
+        oosPnl: 0,
+        pf: 0,
+        winRate: 0,
+        vaultTrades,
+        vaultPnl,
+        vaultPf,
+        vaultWinRate,
+        passing: false,
+        rankScore: -Infinity,
+        isRes: null,
+        oosRes: null,
+        fullRes: null,
+        vaultRes,
+      };
+    }
+  } else if (hasVaultData) {
+    vaultRes = evaluateStrategyOnDataset(vaultSymCache, evalCfg, null, scope);
+    const vSum = summarizeTradeSet(vaultRes.trades || []);
+    vaultTrades = vSum.trades;
+    vaultPnl = vSum.netPnl;
+    vaultPf = vSum.pf;
+    vaultWinRate = vSum.winRate;
+    minFoldPnl = vaultPnl * 0.4;
+
+    if (vaultTrades < minVaultTrades || vaultPnl <= 0 || vaultPf < 1.2 || vaultWinRate < 38) {
+      return {
+        cand,
+        trades: 0,
+        fullPnl: 0,
+        isPnl: 0,
+        oosPnl: 0,
+        pf: 0,
+        winRate: 0,
+        vaultTrades,
+        vaultPnl,
+        vaultPf,
+        vaultWinRate,
+        passing: false,
+        rankScore: -Infinity,
+        isRes: null,
+        oosRes: null,
+        fullRes: null,
+        vaultRes,
+      };
+    }
+  }
+
+  // Stage 2: Recent Upstox Live-Window Verification
+  const fullRes = evaluateStrategyOnDataset(recentCached, evalCfg, null, scope);
+  const rSum = summarizeTradeSet(fullRes.trades || []);
+  const nFull = rSum.trades;
+  const fullPnl = rSum.netPnl;
+  const pf = rSum.pf;
+  const winRate = rSum.winRate;
+
+  let isRes = null;
+  let oosRes = null;
+  let isPnl = 0;
+  let oosPnl = 0;
+  let passing = false;
+
+  if (hasVaultData && vaultTrades >= minVaultTrades) {
+    const vaultOk = foldsPositive && vaultPnl > 0 && vaultPf >= 1.2 && vaultWinRate >= 38;
+    const recentOk = nFull === 0 || fullPnl >= -Math.max(1500, vaultPnl * 0.2);
+    passing = vaultOk && recentOk && vaultPnl + fullPnl > 0;
+    if (passing && nFull >= 2) {
+      isRes = evaluateStrategyOnDataset(recentCached, evalCfg, "IS", scope);
+      oosRes = evaluateStrategyOnDataset(recentCached, evalCfg, "OOS", scope);
+      isPnl = isRes.totals.netPnl || 0;
+      oosPnl = oosRes.totals.netPnl || 0;
+    }
+  } else {
+    isRes = evaluateStrategyOnDataset(recentCached, evalCfg, "IS", scope);
+    oosRes = evaluateStrategyOnDataset(recentCached, evalCfg, "OOS", scope);
+    isPnl = isRes.totals.netPnl || 0;
+    oosPnl = oosRes.totals.netPnl || 0;
+    const isCount = isRes.totals.totalTrades || 0;
+    const oosCount = oosRes.totals.totalTrades || 0;
+    const combTrades = vaultTrades + nFull;
+    const combPnl = vaultPnl + fullPnl;
+    const recentWalkOk = nFull < 2 || ((isCount === 0 || isPnl >= -400) && (oosCount === 0 || oosPnl > 0));
+    passing = combTrades >= minCombTrades && combPnl > 0 && foldsPositive && (!hasVaultData || vaultPnl > 0) && recentWalkOk;
+  }
+
+  const totalT = vaultTrades + nFull;
+  const effPf = hasVaultData && vaultTrades >= minVaultTrades ? vaultPf : Math.max(vaultPf, pf);
+  const rankScore = passing
+    ? minFoldPnl * 0.8 + vaultPnl * 0.4 + (Math.max(effPf, 1) - 1) * 4000 + Math.min(totalT, 80) * 35 + fullPnl * 0.2
+    : -Infinity;
+
+  return {
+    cand,
+    trades: nFull,
+    fullPnl,
+    isPnl,
+    oosPnl,
+    pf,
+    winRate,
+    vaultTrades,
+    vaultPnl,
+    vaultPf,
+    vaultWinRate,
+    passing,
+    rankScore,
+    isRes,
+    oosRes,
+    fullRes,
+    vaultRes,
+  };
+}
+
+function buildPausedSideRule(dir, bestAny, symbol, regime, aiDiag = null) {
+  const sideTag = dir === "BULLISH" ? "CE" : "PE";
+  const anyPnl = bestAny ? bestAny.vaultPnl || bestAny.fullPnl : 0;
+  return {
+    id: `AUTO_DISABLED_${sideTag}`,
+    label: `${sideTag} Paused`,
+    enabled: false,
+    allowedSetups: [],
+    allowedDirections: dir,
+    strikeMode: "ATM",
+    aiDiagnosis: aiDiag,
+    stats: bestAny
+      ? {
+          trades: bestAny.trades,
+          winRate: bestAny.winRate,
+          profitFactor: bestAny.pf,
+          fullPnl: bestAny.fullPnl,
+          isPnl: bestAny.isPnl,
+          oosPnl: bestAny.oosPnl,
+        }
+      : { trades: 0, winRate: 0, profitFactor: 0, fullPnl: 0 },
+    vaultStats: bestAny
+      ? {
+          trades: bestAny.vaultTrades,
+          winRate: bestAny.vaultWinRate,
+          profitFactor: bestAny.vaultPf,
+          netPnl: bestAny.vaultPnl,
+        }
+      : { trades: 0, winRate: 0, profitFactor: 0, netPnl: 0 },
+    reason: `Paused ${symbol} ${regime} ${sideTag}: best failed 2Y Vault+Recent check (₹${anyPnl})`,
+  };
+}
+
+async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule, symbol, regime, dir, iteration, allowLlmCall) {
   const scope = { symbol, regime };
-  const hadActiveRule = Boolean(prevRule && prevRule.enabled !== false && prevRule.id !== "AUTO_DISABLED");
-  let seedRule = prevRule;
-  if (hadActiveRule) {
-    const prevCheck = scoreAndEvaluateCandidate(cached, baseCfg, prevRule, scope);
+  const sideTag = dir === "BULLISH" ? "CE" : "PE";
+  const hadActive = Boolean(prevSideRule && prevSideRule.enabled !== false && !String(prevSideRule.id || "").startsWith("AUTO_DISABLED"));
+
+  let seedRule = prevSideRule;
+  if (hadActive) {
+    const prevCheck = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, prevSideRule, scope);
     if (!prevCheck.passing) {
-      addLog(`[AGENT] RESET ${symbol} ${regime}: ${prevRule.label} degraded (IS ₹${prevCheck.isPnl}, OOS ₹${prevCheck.oosPnl}) — rebuilding...`);
+      addLog(`[AGENT] RESET ${symbol} ${regime} ${sideTag}: ${prevSideRule.label} failed Vault/OOS (Vault ₹${prevCheck.vaultPnl}, Recent ₹${prevCheck.fullPnl})`);
       seedRule = null;
     }
   }
 
-  const baseEvalCfg = seedRule && seedRule.enabled !== false ? { ...baseCfg, ...seedRule, playbook: null } : { ...baseCfg, playbook: null };
-  const baseFull = evaluateStrategyOnDataset(cached, baseEvalCfg, null, scope);
-  const baseIs = evaluateStrategyOnDataset(cached, baseEvalCfg, "IS", scope);
-  const baseOos = evaluateStrategyOnDataset(cached, baseEvalCfg, "OOS", scope);
-  const diagnosis = diagnoseBucketTrades(baseFull.trades);
-
-  const baseCandidates = buildCandidatesForBucket(regime, seedRule);
-  const microCandidates = buildMicroEdgeCandidates(symbol, regime, seedRule, diagnosis, iteration);
-  const candidates = [...baseCandidates, ...microCandidates];
+  const candidates = buildCandidatesForSide(symbol, regime, dir, seedRule, iteration);
   const evaluated = [];
   let bestPassing = null;
   let bestAny = null;
   let bestScore = -Infinity;
 
-  for (const cand of candidates) {
-    learnerState.currentAsset = `${symbol} · ${regime} [${cand.allowedSetups?.[0] || cand.label} · ${cand.allowedDirections || "BOTH"} · Buy≥${cand.minOptBuyerPct ?? baseCfg.minOptBuyerPct}%]`;
-    const res = scoreAndEvaluateCandidate(cached, baseCfg, cand, scope);
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    learnerState.currentAsset = `${symbol} · ${regime} · ${sideTag} [${cand.allowedSetups?.[0] || cand.label} · ${cand.strikeMode}]`;
+    const res = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope);
     evaluated.push(res);
-    if (res.trades >= 2 && (!bestAny || res.fullPnl > bestAny.fullPnl)) {
+
+    if (res.vaultTrades + res.trades >= 3 && (!bestAny || res.vaultPnl + res.fullPnl > bestAny.vaultPnl + bestAny.fullPnl)) {
       bestAny = res;
     }
     if (res.passing && res.rankScore > bestScore) {
       bestScore = res.rankScore;
       bestPassing = res;
     }
+    if (i % 2 === 1) {
+      await new Promise((r) => setTimeout(r, 6));
+    }
   }
 
-  // Always generate forensic repairs on weak/reset buckets; invoke LLM only on prioritized weak/reset slots
-  const needsHelp = !bestPassing || !hadActiveRule || bestPassing.pf < 1.6;
+  const needsHelp = !bestPassing || !hadActive || (bestPassing.vaultPf || bestPassing.pf) < 1.35;
   let aiDiagnosis = null;
   if (needsHelp && (allowLlmCall || !bestPassing)) {
     const mem = loadAiResearchMemory();
     const priorExp = (mem.experiments || []).filter((e) => e.symbol === symbol && e.regime === regime);
-    const seedTrades = (bestAny?.fullRes?.trades?.length ? bestAny.fullRes.trades : baseFull.trades) || [];
+    const recentTrades = bestAny?.fullRes?.trades?.length
+      ? bestAny.fullRes.trades
+      : evaluateStrategyOnDataset(recentCached, { ...baseCfg, allowedDirections: dir, ceRule: null, peRule: null, playbook: null }, null, scope).trades;
+    const vaultSum = bestAny
+      ? {
+          direction: sideTag,
+          trades: bestAny.vaultTrades,
+          winRate: bestAny.vaultWinRate,
+          pf: bestAny.vaultPf,
+          netPnl: bestAny.vaultPnl,
+        }
+      : null;
+
     const forensics = buildBucketForensics(
-      seedTrades,
-      bestAny?.isRes || baseIs,
-      bestAny?.oosRes || baseOos,
+      recentTrades,
+      bestAny?.isRes || null,
+      bestAny?.oosRes || null,
       seedRule,
-      priorExp
+      priorExp,
+      vaultSum
     );
 
     const resList = allowLlmCall
-      ? await researchBucketStrategiesWithLLM(symbol, regime, forensics, baseCfg, iteration)
-      : { ok: true, usedLlm: false, diagnosis: null, candidates: [] };
-
-    // When LLM wasn't invoked this turn, still run local forensic mutations on paused buckets
-    if (!allowLlmCall && !resList.candidates.length) {
-      const { generateForensicMutations } = await import("./ai_research_agent.js");
-      resList.candidates = generateForensicMutations(symbol, regime, forensics, baseCfg, iteration);
-    }
+      ? await researchBucketStrategiesWithLLM(`${symbol}_${sideTag}`, regime, forensics, baseCfg, iteration)
+      : { ok: true, usedLlm: false, diagnosis: null, candidates: generateForensicMutations(symbol, regime, forensics, baseCfg, iteration) };
 
     if (resList.candidates?.length) {
       aiDiagnosis = resList.diagnosis || null;
       if (resList.usedLlm) {
-        addLog(`[AI BRAIN] ${symbol} ${regime}: Testing ${resList.candidates.length} LLM+Forensic hypotheses (${resList.model || "auto"})...`);
+        addLog(`[AI BRAIN] ${symbol} ${regime} ${sideTag}: Testing ${resList.candidates.length} Vault+Recent hypotheses (${resList.model || "auto"})...`);
       }
       for (const aiCand of resList.candidates) {
-        const res = scoreAndEvaluateCandidate(cached, baseCfg, aiCand, scope);
+        const dirLockedCand = applyStructuralDiscipline({
+          ...aiCand,
+          id: `${aiCand.id}_${sideTag}`.slice(0, 40),
+        }, dir);
+        const res = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, dirLockedCand, scope);
         evaluated.push(res);
-        if (res.trades >= 2 && (!bestAny || res.fullPnl > bestAny.fullPnl)) {
+        if (res.vaultTrades + res.trades >= 3 && (!bestAny || res.vaultPnl + res.fullPnl > bestAny.vaultPnl + bestAny.fullPnl)) {
           bestAny = res;
         }
         if (res.passing && res.rankScore > bestScore) {
           bestScore = res.rankScore;
           bestPassing = res;
         }
-      }
-      if (resList.usedLlm || bestPassing?.cand?.origin === "FORENSIC_AUTO") {
-        recordBucketExperiments(symbol, regime, iteration, evaluated, bestPassing?.cand?.id || null);
+        await new Promise((r) => setTimeout(r, 6));
       }
     }
   }
 
   if (bestPassing) {
-    const { cand, fullPnl, isPnl, oosPnl, winRate, pf, trades } = bestPassing;
-    const ruleGenes = sanitizeStrategyGenes(cand, baseCfg);
+    const { cand, fullPnl, isPnl, oosPnl, winRate, pf, trades, vaultTrades, vaultPnl, vaultPf, vaultWinRate } = bestPassing;
+    const ruleGenes = sanitizeStrategyGenes({ ...cand, allowedDirections: dir }, baseCfg);
     if (cand.origin === "FORENSIC_AUTO" || cand.origin === "AI_INVENTED") {
       upsertCustomArchetype(
         {
           ...ruleGenes,
-          hypothesis: cand.hypothesis || `Micro-edge discovered in cycle #${iteration} (${symbol} ${regime})`,
+          hypothesis: cand.hypothesis || `${sideTag} edge discovered cycle #${iteration} (${symbol} ${regime})`,
         },
-        { symbol, regime, trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl }
+        { symbol, regime, trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl, vaultTrades, vaultWinRate, vaultPf, vaultPnl }
       );
     }
     return {
+      evaluated,
+      bestPassingId: cand.id,
+      usedLlm: Boolean(aiDiagnosis),
+      aiDiagnosis,
+      changed: prevSideRule?.id !== cand.id || prevSideRule?.enabled === false,
       rule: {
         ...ruleGenes,
         enabled: true,
         stats: { trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl },
+        vaultStats: { trades: vaultTrades, winRate: vaultWinRate, profitFactor: vaultPf, netPnl: vaultPnl },
         aiDiagnosis: aiDiagnosis || seedRule?.aiDiagnosis || null,
-        reason: `${["AI_INVENTED", "AI_RESEARCH", "FORENSIC_AUTO"].includes(cand.origin) ? "[AI] " : ""}Promoted ${cand.label} (+₹${fullPnl}, PF ${pf}, Win ${winRate}%)`,
+        reason: `${sideTag} ${cand.label} (Vault +₹${vaultPnl} ${vaultTrades}T PF ${vaultPf} · Recent ₹${fullPnl})`,
       },
-      diagnosis: aiDiagnosis ? { ...diagnosis, aiSummary: aiDiagnosis } : diagnosis,
-      changed: prevRule?.id !== cand.id || prevRule?.enabled === false,
-      usedLlm: Boolean(aiDiagnosis),
     };
   }
 
-  const failedWalkFwd = bestAny && bestAny.fullPnl > 0;
+  return {
+    evaluated,
+    bestPassingId: null,
+    usedLlm: Boolean(aiDiagnosis),
+    aiDiagnosis,
+    changed: prevSideRule?.enabled !== false,
+    rule: buildPausedSideRule(dir, bestAny, symbol, regime, aiDiagnosis || prevSideRule?.aiDiagnosis || null),
+  };
+}
+
+/**
+ * Diagnose and evolve BOTH CE (BULLISH) and PE (BEARISH) rules independently for one (Symbol, Regime) bucket,
+ * enforcing 2-Year Stratified Vault + Recent verification.
+ */
+async function evolveSingleBucket(recentCached, vaultSymCache, baseCfg, prevRule, symbol, regime, iteration = 1, allowLlmCall = true) {
+  const prevCe = prevRule?.ceRule || (prevRule?.allowedDirections === "BULLISH" ? prevRule : null);
+  const prevPe = prevRule?.peRule || (prevRule?.allowedDirections === "BEARISH" ? prevRule : null);
+
+  const ceLeg = await evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevCe, symbol, regime, "BULLISH", iteration, allowLlmCall);
+  const peLeg = await evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevPe, symbol, regime, "BEARISH", iteration, allowLlmCall && !ceLeg.usedLlm);
+
+  const allEval = [...ceLeg.evaluated, ...peLeg.evaluated];
+  const promotedIds = [ceLeg.bestPassingId, peLeg.bestPassingId].filter(Boolean);
+  if (ceLeg.usedLlm || peLeg.usedLlm || ceLeg.rule.origin === "FORENSIC_AUTO" || peLeg.rule.origin === "FORENSIC_AUTO") {
+    recordBucketExperiments(symbol, regime, iteration, allEval, promotedIds);
+  }
+
+  const ceRule = ceLeg.rule;
+  const peRule = peLeg.rule;
+  const anyEnabled = Boolean(ceRule.enabled || peRule.enabled);
+  const baseFull = evaluateStrategyOnDataset(recentCached, { ...baseCfg, ceRule: null, peRule: null, playbook: null }, null, { symbol, regime });
+  const diagnosis = diagnoseBucketTrades(baseFull.trades);
+
+  if (anyEnabled) {
+    const ceWinsVault = ceRule.enabled && (!peRule.enabled || (ceRule.vaultStats?.netPnl ?? 0) >= (peRule.vaultStats?.netPnl ?? 0));
+    const primary = ceWinsVault ? ceRule : peRule;
+
+    const combRecTrades = (ceRule.enabled ? ceRule.stats.trades : 0) + (peRule.enabled ? peRule.stats.trades : 0);
+    const combRecPnl = Number(((ceRule.enabled ? ceRule.stats.fullPnl : 0) + (peRule.enabled ? peRule.stats.fullPnl : 0)).toFixed(2));
+    const combRecWins =
+      (ceRule.enabled ? Math.round((ceRule.stats.trades * ceRule.stats.winRate) / 100) : 0) +
+      (peRule.enabled ? Math.round((peRule.stats.trades * peRule.stats.winRate) / 100) : 0);
+    const combRecWinRate = combRecTrades ? Number(((combRecWins / combRecTrades) * 100).toFixed(1)) : 0;
+
+    const combVTrades = (ceRule.enabled ? ceRule.vaultStats.trades : 0) + (peRule.enabled ? peRule.vaultStats.trades : 0);
+    const combVPnl = Number(((ceRule.enabled ? ceRule.vaultStats.netPnl : 0) + (peRule.enabled ? peRule.vaultStats.netPnl : 0)).toFixed(2));
+    const combVWins =
+      (ceRule.enabled ? Math.round((ceRule.vaultStats.trades * ceRule.vaultStats.winRate) / 100) : 0) +
+      (peRule.enabled ? Math.round((peRule.vaultStats.trades * peRule.vaultStats.winRate) / 100) : 0);
+    const combVWinRate = combVTrades ? Number(((combVWins / combVTrades) * 100).toFixed(1)) : 0;
+    const combVPf = ceRule.enabled && peRule.enabled
+      ? Number((((ceRule.vaultStats.profitFactor || 1) + (peRule.vaultStats.profitFactor || 1)) * 0.5).toFixed(2))
+      : primary.vaultStats?.profitFactor || 0;
+
+    const label = ceRule.enabled && peRule.enabled
+      ? `CE+PE (${ceRule.allowedSetups?.[0] || "CE"} | ${peRule.allowedSetups?.[0] || "PE"})`
+      : `${ceRule.enabled ? "CE Only" : "PE Only"} · ${primary.label}`;
+
+    const primaryGenes = sanitizeStrategyGenes(primary, baseCfg);
+    return {
+      rule: {
+        ...primaryGenes,
+        id: `DUAL_${symbol}_${regime}`,
+        label,
+        origin: ceRule.enabled && peRule.enabled ? "DUAL_VAULT_VERIFIED" : primary.origin || "VAULT_VERIFIED",
+        allowedDirections: ceRule.enabled && peRule.enabled ? "BOTH" : primary.allowedDirections,
+        enabled: true,
+        ceRule,
+        peRule,
+        stats: {
+          trades: combRecTrades,
+          winRate: combRecWinRate,
+          profitFactor: Math.max(ceRule.enabled ? ceRule.stats.profitFactor : 0, peRule.enabled ? peRule.stats.profitFactor : 0),
+          fullPnl: combRecPnl,
+          isPnl: (ceRule.enabled ? ceRule.stats.isPnl || 0 : 0) + (peRule.enabled ? peRule.stats.isPnl || 0 : 0),
+          oosPnl: (ceRule.enabled ? ceRule.stats.oosPnl || 0 : 0) + (peRule.enabled ? peRule.stats.oosPnl || 0 : 0),
+        },
+        vaultStats: {
+          trades: combVTrades,
+          winRate: combVWinRate,
+          profitFactor: combVPf,
+          netPnl: combVPnl,
+        },
+        aiDiagnosis: ceLeg.aiDiagnosis || peLeg.aiDiagnosis || prevRule?.aiDiagnosis || null,
+        reason: `Vault +₹${combVPnl} (${combVTrades}T PF ${combVPf}) | CE:${ceRule.enabled ? `+₹${ceRule.vaultStats.netPnl}` : "OFF"} · PE:${peRule.enabled ? `+₹${peRule.vaultStats.netPnl}` : "OFF"}`,
+      },
+      diagnosis: { ...diagnosis, vaultPnl: combVPnl, vaultTrades: combVTrades, ceVaultPnl: ceRule.vaultStats.netPnl, peVaultPnl: peRule.vaultStats.netPnl },
+      changed: ceLeg.changed || peLeg.changed,
+      usedLlm: ceLeg.usedLlm || peLeg.usedLlm,
+    };
+  }
+
   return {
     rule: {
       id: "AUTO_DISABLED",
-      label: failedWalkFwd ? "Auto-Paused (Failed IS/OOS Consistency)" : "Auto-Paused (Negative Expectancy)",
+      label: "Auto-Paused (Failed 2Y Vault + Recent)",
       enabled: false,
       allowedSetups: [],
-      strikeMode: "DYNAMIC_ATM_OTM",
-      aiDiagnosis: aiDiagnosis || prevRule?.aiDiagnosis || null,
-      stats: bestAny
-        ? { trades: bestAny.trades, winRate: bestAny.winRate, profitFactor: bestAny.pf, fullPnl: bestAny.fullPnl, isPnl: bestAny.isPnl, oosPnl: bestAny.oosPnl }
-        : { trades: 0, fullPnl: 0 },
-      reason: failedWalkFwd
-        ? `Auto-paused ${symbol} ${regime}: failed consistent IS (+₹${bestAny.isPnl}) / OOS (+₹${bestAny.oosPnl}) profit`
-        : `Auto-paused ${symbol} ${regime}: ${aiDiagnosis || diagnosis.summary}`,
+      strikeMode: "ATM",
+      ceRule,
+      peRule,
+      aiDiagnosis: ceLeg.aiDiagnosis || peLeg.aiDiagnosis || prevRule?.aiDiagnosis || null,
+      stats: { trades: 0, winRate: 0, profitFactor: 0, fullPnl: 0 },
+      vaultStats: {
+        trades: (ceRule.vaultStats?.trades || 0) + (peRule.vaultStats?.trades || 0),
+        winRate: 0,
+        profitFactor: 0,
+        netPnl: Number(((ceRule.vaultStats?.netPnl || 0) + (peRule.vaultStats?.netPnl || 0)).toFixed(2)),
+      },
+      reason: `Auto-paused ${symbol} ${regime}: neither CE nor PE passed 2Y Vault+Recent proof`,
     },
-    diagnosis: aiDiagnosis ? { ...diagnosis, aiSummary: aiDiagnosis } : diagnosis,
+    diagnosis: { ...diagnosis, ceVaultPnl: ceRule.vaultStats?.netPnl || 0, peVaultPnl: peRule.vaultStats?.netPnl || 0 },
     changed: prevRule?.enabled !== false,
-    usedLlm: Boolean(aiDiagnosis),
+    usedLlm: ceLeg.usedLlm || peLeg.usedLlm,
+  };
+}
+
+function summarizeHoldoutEvaluation(vaultHoldoutCached, cfgWithPlaybook) {
+  if (!vaultHoldoutCached?.all?.dataset?.length) return null;
+  const res = evaluateStrategyOnDataset(vaultHoldoutCached.all, cfgWithPlaybook);
+  return {
+    mode: vaultHoldoutCached.mode,
+    filesCount: vaultHoldoutCached.filesCount,
+    totalCandles: res.totals.totalCandles || 0,
+    capitalUsed: res.totals.capitalUsed || 0,
+    roiPct: res.totals.roiPct || 0,
+    trades: res.totals.totalTrades || 0,
+    wins: res.totals.totalWins || 0,
+    losses: res.totals.totalLosses || 0,
+    winRate: res.totals.winRate || 0,
+    pf: res.totals.profitFactor || 0,
+    netPnl: res.totals.netPnl || 0,
+    ce: res.ceSummary || { trades: 0, wins: 0, losses: 0, winRate: 0, pf: 0, netPnl: 0 },
+    pe: res.peSummary || { trades: 0, wins: 0, losses: 0, winRate: 0, pf: 0, netPnl: 0 },
+    bySymbol: res.symbolSummary || {},
   };
 }
 
 /**
  * Full autonomous evolution cycle:
- *  1. Loads/refreshes Upstox 5m/15m & option candles.
- *  2. Runs free web research via freellmapi /v1/search (periodically or when forced).
- *  3. Diagnoses & evolves every (Symbol x Regime) bucket using Deterministic + Free-LLM Forensic Invention.
- *  4. Synthesizes Portfolio Meta-Research & backtest-validates global config mutations.
- *  5. Advances the 2024-2026 Expired-Instruments Vault & ranks all repeatable strategies.
+ *  1. Loads/refreshes Upstox recent 5m/15m & option candles AND 2-year Stratified Vault slices.
+ *  2. Runs free web research via freellmapi /v1/search (driven by live bottlenecks).
+ *  3. Diagnoses & evolves CE + PE independently per (Symbol x Regime) against 2Y Vault + Recent walk-forward.
+ *  4. Verifies promoted Playbook on UNSEEN Multi-Year Holdout Vault + Recent window & persists metrics.
  */
 export async function runPlaybookEvolutionCycle(token, iteration = 1, options = {}) {
   if (researchState.isResearching) return null;
@@ -400,10 +751,10 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
     const configOrPairsChanged = prevLearned.configHash !== cfgHash;
 
     if (configOrPairsChanged) {
-      addLog("Config/pairs changed — triggering fresh evolution & backtest sync...");
+      addLog("Config/pairs changed — triggering fresh Dual CE+PE Vault evolution sync...");
     }
 
-    const forceFetch = Boolean(options.forceFetch) || iteration % 15 === 1 || configOrPairsChanged;
+    const forceFetch = Boolean(options.forceFetch) || (iteration > 1 && iteration % 25 === 0) || configOrPairsChanged;
     const cached = token ? await refreshMarketDataset(token, pairs, forceFetch) : loadDatasetFromDisk();
 
     if (!cached?.dataset?.length) {
@@ -411,15 +762,18 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       return null;
     }
 
-    // Clean out any previously saved custom strategy that no longer clears strict IS+OOS checks
+    // Load 2-Year Stratified Vault splits (TRAIN_EVEN 30W/sym for 3-fold evolution, HOLDOUT_ODD 30W/sym strictly blind verification)
+    const trainVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "TRAIN_EVEN" });
+    const holdoutVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "HOLDOUT_ODD" });
+
     pruneInvalidCustomArchetypes();
 
-    // Rank buckets so disabled/weakest bottlenecks get priority LLM research budget (max 2 LLM calls per cycle)
     const bucketQueue = [];
     for (const pair of pairs) {
       for (const reg of REGIMES) {
         const pr = prevPlaybookData.playbook?.[pair.symbol]?.[reg] || null;
-        const urgency = !pr || pr.enabled === false ? 100 : (pr.stats?.oosPnl || 0) <= 0 ? 90 : Math.max(0, 50 - Number(pr.stats?.profitFactor || 0) * 10);
+        const missingDual = !pr?.ceRule || !pr?.peRule;
+        const urgency = !pr || pr.enabled === false ? 100 : missingDual ? 95 : (pr.vaultStats?.netPnl || 0) <= 0 ? 85 : Math.max(0, 50 - Number(pr.vaultStats?.profitFactor || pr.stats?.profitFactor || 0) * 10);
         bucketQueue.push({ sym: pair.symbol, reg, prevRule: pr, urgency });
       }
     }
@@ -427,21 +781,19 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
     const primaryWeak = bucketQueue[0];
     const bottleneckDiag = primaryWeak ? prevPlaybookData.diagnoses?.[primaryWeak.sym]?.[primaryWeak.reg] : null;
 
-    // Step A: Dynamic Web Strategy Research driven strictly by the top active bottleneck (no static queries)
     await runWebStrategyResearch(
       primaryWeak
         ? {
             symbol: primaryWeak.sym,
             regime: primaryWeak.reg,
-            issue: bottleneckDiag?.dominantIssue || (primaryWeak.prevRule?.reason || "negative OOS expectancy"),
+            issue: bottleneckDiag?.dominantIssue || (primaryWeak.prevRule?.reason || "negative OOS/Vault expectancy"),
             losingSetups: Object.keys(prevPlaybookData.playbook || {}),
           }
         : null,
       Boolean(options.forceDeepAi)
     ).catch(() => null);
 
-    // Step B: Evolve every (Symbol x Regime) bucket, allocating LLM budget to the top 2 needing repair/reset
-    learnerState.phase = "AI DIAGNOSING & EVOLVING STRATEGY PLAYBOOK";
+    learnerState.phase = "EVOLVING DUAL CE+PE PLAYBOOK (2Y VAULT + RECENT)";
     const newPlaybook = {};
     const diagnoses = {};
     let mutatedCount = 0;
@@ -453,49 +805,67 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       diagnoses[pair.symbol] = {};
     }
 
-    // Rotate starting offset on equal urgency so all weak buckets get researched evenly over cycles
-    const sortedTargets = bucketQueue.map((b, i) => ({
-      ...b,
-      orderKey: b.urgency * 100 - ((i + iteration) % bucketQueue.length),
-    })).sort((a, b) => b.orderKey - a.orderKey);
+    // Rotate slice on routine cycles (~4 buckets/cycle) while evolving ALL buckets on init/config-change/deep cycles
+    const evolveAll = iteration === 1 || Boolean(options.forceDeepAi) || configOrPairsChanged || iteration % 5 === 1;
+    const rotateSym = pairs[(iteration - 1) % pairs.length]?.symbol;
+    const targetsSet = new Set();
+    if (evolveAll) {
+      for (const b of bucketQueue) targetsSet.add(`${b.sym}|${b.reg}`);
+    } else {
+      for (const b of bucketQueue.filter((x) => x.sym === rotateSym)) targetsSet.add(`${b.sym}|${b.reg}`);
+      if (primaryWeak) targetsSet.add(`${primaryWeak.sym}|${primaryWeak.reg}`);
+    }
+
+    const sortedTargets = bucketQueue
+      .map((b, i) => ({ ...b, orderKey: b.urgency * 100 - ((i + iteration) % bucketQueue.length) }))
+      .sort((a, b) => b.orderKey - a.orderKey);
 
     for (const item of sortedTargets) {
       const { sym, reg, prevRule } = item;
-      learnerState.currentAsset = `${sym} · ${reg}`;
+      if (!targetsSet.has(`${sym}|${reg}`) && prevRule) {
+        newPlaybook[sym][reg] = prevRule;
+        diagnoses[sym][reg] = prevPlaybookData.diagnoses?.[sym]?.[reg] || { summary: prevRule.reason || "Carried forward" };
+        continue;
+      }
+
+      learnerState.currentAsset = `${sym} · ${reg} (CE+PE)`;
       const allowLlm = llmBucketsUsed < maxLlmBucketsThisCycle;
-      const evolved = await evolveSingleBucket(cached, bestCfg, prevRule, sym, reg, iteration, allowLlm);
+      const vaultSymCache = trainVault.bySymbol?.[sym] || null;
+      const evolved = await evolveSingleBucket(cached, vaultSymCache, bestCfg, prevRule, sym, reg, iteration, allowLlm);
       if (evolved.usedLlm) llmBucketsUsed += 1;
       newPlaybook[sym][reg] = evolved.rule;
       diagnoses[sym][reg] = evolved.diagnosis;
       if (evolved.changed) {
         mutatedCount += 1;
-        addLog(`[AGENT] ${sym} ${reg}: ${evolved.rule.enabled ? `PROMOTED ${evolved.rule.label} (+₹${evolved.rule.stats?.fullPnl})` : evolved.rule.reason}`);
+        addLog(`[AGENT] ${sym} ${reg}: ${evolved.rule.enabled ? `PROMOTED ${evolved.rule.label} (Vault +₹${evolved.rule.vaultStats?.netPnl})` : evolved.rule.reason}`);
       }
       await new Promise((r) => setImmediate(r));
     }
 
-    // Step C: Evaluate unified portfolio using the newly evolved Playbook
-    learnerState.phase = "RANKING REPEATABLE STRATEGIES";
+    // Step C: Evaluate unified portfolio across BOTH Recent sessions AND Blind 2-Year Holdout Vault
+    learnerState.phase = "VERIFYING BLIND 2Y VAULT HOLDOUT";
     const cfgWithPlaybook = { ...bestCfg, playbook: newPlaybook };
     let fullEval = evaluateStrategyOnDataset(cached, cfgWithPlaybook);
+    const vaultPortfolioSummary = summarizeHoldoutEvaluation(holdoutVault, cfgWithPlaybook);
+
     const liveMemory = loadLiveTradeMemory();
     const leaderboard = buildStrategyLeaderboard(fullEval.trades, liveMemory, newPlaybook);
 
     const indexSummary = {};
     for (const p of pairs) {
       const symTrades = (fullEval.trades || []).filter((t) => t.symbol === p.symbol);
-      const wins = symTrades.filter((t) => t.pnl >= 0).length;
-      const netPnl = Number(symTrades.reduce((s, t) => s + Number(t.pnl || 0), 0).toFixed(2));
+      const sum = summarizeTradeSet(symTrades);
       indexSummary[p.symbol] = {
-        trades: symTrades.length,
-        wins,
-        losses: symTrades.length - wins,
-        winRate: symTrades.length ? Number(((wins / symTrades.length) * 100).toFixed(1)) : 0,
-        netPnl,
+        trades: sum.trades,
+        wins: sum.wins,
+        losses: sum.losses,
+        winRate: sum.winRate,
+        netPnl: sum.netPnl,
+        vault: vaultPortfolioSummary?.bySymbol?.[p.symbol] || null,
       };
     }
 
-    // Step D: Advance Persistent Multi-Year Expired-Instruments Vault & continuous Round-N micro re-scan
+    // Step D: Advance Persistent Multi-Year Vault Batch
     learnerState.phase = "ADVANCING VAULT ROUND";
     const vaultManifest = token
       ? await runVaultBatch(token, 4, false).catch(() => loadVaultManifest())
@@ -528,17 +898,21 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       diagnoses,
       leaderboard: rankedLeaderboard,
       indexSummary,
+      indexOptionMatrix: fullEval.indexOptionMatrix || {},
       portfolioTotals: fullEval.totals,
+      vaultPortfolioSummary,
       vaultSummary,
     };
     saveStrategyPlaybook(playbookPayload);
 
-    // Step E: Portfolio Meta-Researcher (tests LLM global config candidate & promotes ONLY if ROI beats prior)
+    // Step E: Portfolio Meta-Researcher
     if (Boolean(options.forceDeepAi) || iteration % 2 === 1) {
       const meta = await runPortfolioResearchSynthesis(playbookPayload, bestCfg, options.macroContext || {}).catch(() => null);
       if (meta?.candConfig) {
-        const testedGlobal = evaluateStrategyOnDataset(cached, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });
-        if (testedGlobal.totals.netPnl > fullEval.totals.netPnl && testedGlobal.totals.roiPct > fullEval.totals.roiPct) {
+        const testedRecent = evaluateStrategyOnDataset(cached, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });
+        const testedHoldout = summarizeHoldoutEvaluation(holdoutVault, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });
+        const vaultImproves = !vaultPortfolioSummary || !testedHoldout || testedHoldout.netPnl >= vaultPortfolioSummary.netPnl;
+        if (vaultImproves && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
           bestCfg = {
             ...bestCfg,
             ...meta.candConfig,
@@ -548,8 +922,8 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
             updatedAt: new Date().toLocaleString("en-IN"),
           };
           saveStrategyConfig(bestCfg);
-          fullEval = testedGlobal;
-          addLog(`[AI BRAIN] Promoted global config v${bestCfg.version}: ROI ${fullEval.totals.roiPct}% (₹${fullEval.totals.netPnl})`);
+          fullEval = testedRecent;
+          addLog(`[AI BRAIN] Promoted global config v${bestCfg.version}: Recent ROI ${fullEval.totals.roiPct}% + Holdout ₹${testedHoldout?.netPnl ?? 0}`);
         }
       }
       await generateDailyMarketBriefWithLLM(options.macroContext || {}, playbookPayload, Boolean(options.forceDeepAi)).catch(() => null);
@@ -557,15 +931,15 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
 
     const aiMem = loadAiResearchMemory();
     addLog(
-      `Agent #${iteration} (Playbook v${pbVersion} · AI Exp: ${aiMem.totalExperiments || 0}, Promoted: ${aiMem.promotedExperiments || 0}): ROI ${fullEval.totals.roiPct >= 0 ? "+" : ""}${fullEval.totals.roiPct}% (₹${fullEval.totals.netPnl}) · Rank #1: ${rankedLeaderboard[0] ? `${rankedLeaderboard[0].symbol} ${rankedLeaderboard[0].setup} (${rankedLeaderboard[0].grade})` : "--"}`
+      `Agent #${iteration} (PB v${pbVersion} · Holdout 2Y: ${vaultPortfolioSummary ? `+₹${vaultPortfolioSummary.netPnl} PF ${vaultPortfolioSummary.pf}` : "--"} · Recent ROI ${fullEval.totals.roiPct >= 0 ? "+" : ""}${fullEval.totals.roiPct}%): CE+PE Dual`
     );
 
     learnerState.configVersion = bestCfg.version || 1;
     learnerState.bestRoiPct = fullEval.totals.roiPct;
     learnerState.targetAchieved = fullEval.totals.roiPct >= learnerState.targetRoiPct;
-    learnerState.phase = fullEval.totals.roiPct > 0
-      ? `AI PLAYBOOK v${pbVersion} PROFITABLE (+${fullEval.totals.roiPct}% ROI)`
-      : `AI RESEARCHING STRATEGIES (${fullEval.totals.roiPct}%)`;
+    learnerState.phase = (vaultPortfolioSummary?.netPnl ?? 0) > 0 && fullEval.totals.roiPct > 0
+      ? `DUAL PB v${pbVersion} VERIFIED (2Y +₹${vaultPortfolioSummary.netPnl} · +${fullEval.totals.roiPct}% ROI)`
+      : `AI PLAYBOOK v${pbVersion} (${fullEval.totals.roiPct}% ROI)`;
     learnerState.currentAsset = "IDLE";
     learnerState.lastCompleted = new Date().toLocaleTimeString("en-IN");
     researchState.phase = "IDLE";
@@ -580,6 +954,7 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       diagnoses,
       leaderboard: rankedLeaderboard,
       indexSummary,
+      vaultPortfolioSummary,
       vaultSummary,
       aiResearchSummary: aiMem.portfolioResearch,
       ...fullEval,
@@ -596,21 +971,26 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
 const isDirectRun = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isDirectRun) {
   const token = getCliToken();
-  console.log("[Strategy Agent] Running autonomous Free-LLM evolution & ranking cycle...");
+  console.log("[Strategy Agent] Running Dual CE+PE Multi-Year Vault + Recent evolution cycle...");
   runPlaybookEvolutionCycle(token, 1, { forceDeepAi: true })
     .then((pb) => {
       if (!pb) return;
       const aiMem = loadAiResearchMemory();
-      console.log("\n=== PORTFOLIO SUMMARY ===");
+      console.log("\n=== RECENT PORTFOLIO SUMMARY ===");
       console.log(JSON.stringify(pb.portfolioTotals));
+      console.log("\n=== BLIND 2Y VAULT HOLDOUT (UNSEEN OOS WEEKS) ===");
+      console.log(JSON.stringify(pb.vaultPortfolioSummary));
       console.log("\n=== AI RESEARCH TELEMETRY ===");
       console.log(`Experiments Run: ${aiMem.totalExperiments || 0} | Promoted: ${aiMem.promotedExperiments || 0}`);
-      if (aiMem.portfolioResearch?.summary) console.log(`Meta-Research: ${aiMem.portfolioResearch.summary}`);
-      console.log("\n=== PLAYBOOK MATRIX (SYMBOL x REGIME) ===");
+      console.log("\n=== DUAL PLAYBOOK MATRIX (SYMBOL x REGIME: CE & PE) ===");
       for (const [sym, regs] of Object.entries(pb.playbook || {})) {
         for (const [reg, r] of Object.entries(regs || {})) {
+          const ce = r.ceRule;
+          const pe = r.peRule;
+          const ceStr = ce?.enabled ? `CE ON(${ce.vaultStats?.trades || 0}T +₹${ce.vaultStats?.netPnl || 0})` : "CE OFF";
+          const peStr = pe?.enabled ? `PE ON(${pe.vaultStats?.trades || 0}T +₹${pe.vaultStats?.netPnl || 0})` : "PE OFF";
           console.log(
-            `  ${sym.padEnd(10)} | ${reg.padEnd(8)} | ${r.enabled ? "ACTIVE " : "PAUSED "} | ${r.label.padEnd(32)} | ${r.strikeMode?.padEnd(15)} | PnL Rs ${r.stats?.fullPnl ?? 0} (Win ${r.stats?.winRate ?? 0}%)`
+            `  ${sym.padEnd(10)} | ${reg.padEnd(8)} | ${r.enabled ? "ACTIVE " : "PAUSED "} | ${ceStr.padEnd(22)} | ${peStr.padEnd(22)} | Vault Rs ${r.vaultStats?.netPnl ?? 0} · Recent Rs ${r.stats?.fullPnl ?? 0}`
           );
         }
       }

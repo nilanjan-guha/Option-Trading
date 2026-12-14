@@ -7,6 +7,7 @@ export const STRATEGY_PLAYBOOK_FILE = path.join(__dirname, "..", "data", "strate
 export const AI_CUSTOM_STRATEGIES_FILE = path.join(__dirname, "..", "data", "ai_custom_strategies.json");
 
 export const ALL_STRATEGY_SETUPS = [
+  "15m ORB Break",
   "Pre-Move Coil",
   "SFP Sweep",
   "Judas Swing",
@@ -136,6 +137,191 @@ export const STRATEGY_ARCHETYPES = [
     requireOptAboveVwap: true,
     requireVwapSide: true,
   },
+  {
+    id: "ORB15_BREAK_RETEST",
+    label: "15m ORB Break & Pullback (EMA8 + Opt Flow)",
+    allowedSetups: ["15m ORB Break", "Trend Pullback"],
+    minScore: 6,
+    avoidOpenMins: 15,
+    slAtrMult: 1.35,
+    beTriggerR: 1.1,
+    beLockR: 0.25,
+    trailStepR: 1.75,
+    trailAtrMult: 0.45,
+    rrTarget: 3.0,
+    maxHoldBars: 24,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: true,
+    useHtfConfluence: true,
+    minOptBuyerPct: 52,
+    minOptVolRatio: 1.0,
+    requireOptAboveVwap: true,
+    requireVwapSide: true,
+  },
+  {
+    id: "ORB15_MID_AFT_CE_PULL",
+    label: "15m ORB Mid/Aft CE Pullback (EMA8+VWAP)",
+    allowedSetups: ["15m ORB Break", "Trend Pullback", "Pre-Move Coil"],
+    allowedDirections: "BULLISH",
+    sessionFilter: "MID_AND_AFT",
+    minScore: 6,
+    slAtrMult: 1.35,
+    beTriggerR: 1.15,
+    beLockR: 0.25,
+    trailStepR: 1.7,
+    trailAtrMult: 0.45,
+    rrTarget: 2.6,
+    maxHoldBars: 22,
+    strikeMode: "DYNAMIC_ATM_OTM",
+    useKillzones: false,
+    useHtfConfluence: true,
+    minOptBuyerPct: 50,
+    requireOptAboveVwap: true,
+    preferOptPullback: true,
+    requireOptEma8: true,
+  },
+  {
+    id: "ORB15_MID_AFT_PE_REV",
+    label: "15m ORB Mid/Aft PE Early Reversal",
+    allowedSetups: ["15m ORB Break", "SFP Sweep", "BOS Break"],
+    allowedDirections: "BEARISH",
+    sessionFilter: "MID_AND_AFT",
+    minScore: 6,
+    slAtrMult: 1.35,
+    beTriggerR: 1.15,
+    beLockR: 0.25,
+    trailStepR: 1.85,
+    trailAtrMult: 0.45,
+    rrTarget: 3.0,
+    maxHoldBars: 22,
+    strikeMode: "OTM1",
+    useKillzones: false,
+    useHtfConfluence: true,
+    minOptBuyerPct: 48,
+    requireOptAboveVwap: false,
+    preferOptPullback: false,
+    requireOptEma8: false,
+  },
+  {
+    id: "CE_BOS_EMA_MIDAFT_ATM",
+    label: "CE Mid/Aft BOS+EMA Pullback (ATM)",
+    allowedSetups: ["BOS Break", "EMA VWAP Momentum"],
+    allowedDirections: "BULLISH",
+    sessionFilter: "MID_AND_AFT",
+    minScore: 6,
+    slAtrMult: 1.6,
+    beTriggerR: 1.0,
+    beLockR: 0.2,
+    trailStepR: 1.6,
+    trailAtrMult: 0.45,
+    rrTarget: 2.5,
+    maxHoldBars: 24,
+    strikeMode: "ATM",
+    useKillzones: true,
+    useHtfConfluence: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+    requireHtfTrendAlign: true,
+    minOptBuyerPct: 58,
+    preferOptPullback: true,
+    requireOptEma8: true,
+  },
+  {
+    id: "CE_BOS_PULL_ALL_ATM",
+    label: "CE BOS+PreMove Pullback Tight (ATM)",
+    allowedSetups: ["BOS Break", "Pre-Move Coil"],
+    allowedDirections: "BULLISH",
+    sessionFilter: "ALL",
+    minScore: 6,
+    slAtrMult: 1.3,
+    beTriggerR: 0.85,
+    beLockR: 0.2,
+    trailStepR: 1.4,
+    trailAtrMult: 0.4,
+    rrTarget: 2.2,
+    maxHoldBars: 22,
+    strikeMode: "ATM",
+    useKillzones: true,
+    useHtfConfluence: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+    requireHtfTrendAlign: true,
+    minOptBuyerPct: 54,
+    preferOptPullback: true,
+    requireOptEma8: true,
+  },
+  {
+    id: "CE_EMA_BOS_ALL_OTM1",
+    label: "CE EMA+BOS Pullback Scalp (OTM1)",
+    allowedSetups: ["EMA VWAP Momentum", "BOS Break"],
+    allowedDirections: "BULLISH",
+    sessionFilter: "ALL",
+    minScore: 6,
+    slAtrMult: 1.3,
+    beTriggerR: 0.85,
+    beLockR: 0.2,
+    trailStepR: 1.4,
+    trailAtrMult: 0.4,
+    rrTarget: 2.2,
+    maxHoldBars: 22,
+    strikeMode: "OTM1",
+    useKillzones: true,
+    useHtfConfluence: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+    requireHtfTrendAlign: true,
+    minOptBuyerPct: 54,
+    preferOptPullback: true,
+    requireOptEma8: true,
+  },
+  {
+    id: "PE_BOS_MOMENTUM_ATM",
+    label: "PE BOS Momentum Runner (ATM)",
+    allowedSetups: ["BOS Break", "Pre-Move Coil"],
+    allowedDirections: "BEARISH",
+    sessionFilter: "ALL",
+    minScore: 6,
+    slAtrMult: 1.5,
+    beTriggerR: 1.15,
+    beLockR: 0.25,
+    trailStepR: 1.9,
+    trailAtrMult: 0.5,
+    rrTarget: 3.2,
+    maxHoldBars: 30,
+    strikeMode: "ATM",
+    useKillzones: true,
+    useHtfConfluence: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+    requireHtfTrendAlign: true,
+    minOptBuyerPct: 52,
+    preferOptPullback: false,
+    requireOptEma8: true,
+  },
+  {
+    id: "PE_CORE4_TREND_OTM1",
+    label: "PE 4-Setup Breakdown Drive (OTM1)",
+    allowedSetups: ["EMA VWAP Momentum", "BOS Break", "15m ORB Break", "Pre-Move Coil"],
+    allowedDirections: "BEARISH",
+    sessionFilter: "ALL",
+    minScore: 6,
+    slAtrMult: 1.5,
+    beTriggerR: 1.15,
+    beLockR: 0.25,
+    trailStepR: 1.9,
+    trailAtrMult: 0.5,
+    rrTarget: 3.2,
+    maxHoldBars: 28,
+    strikeMode: "OTM1",
+    useKillzones: true,
+    useHtfConfluence: true,
+    requireVwapSide: true,
+    requireEmaAlignment: true,
+    requireHtfTrendAlign: true,
+    minOptBuyerPct: 52,
+    preferOptPullback: false,
+    requireOptEma8: true,
+  },
 ];
 
 let _playbookCache = { ts: 0, mtimeMs: 0, data: null };
@@ -169,6 +355,13 @@ export function saveStrategyPlaybook(pb) {
 
 export function getPlaybookRule(playbookData, symbol, regime) {
   return playbookData?.playbook?.[symbol]?.[regime] || null;
+}
+
+export function resolveRuleForDirection(pbRule, dir) {
+  if (!pbRule) return null;
+  if (dir === "BULLISH" && pbRule.ceRule) return pbRule.ceRule;
+  if (dir === "BEARISH" && pbRule.peRule) return pbRule.peRule;
+  return pbRule;
 }
 
 /**
@@ -325,7 +518,7 @@ export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], p
 
 const VALID_STRIKE_MODES = new Set(["DYNAMIC_ATM_OTM", "ATM", "OTM1", "OTM2", "OTM3"]);
 const VALID_DIRS = new Set(["BOTH", "BULLISH", "BEARISH"]);
-const VALID_SESSIONS = new Set(["ALL", "MORNING_ONLY", "AFTERNOON_ONLY"]);
+const VALID_SESSIONS = new Set(["ALL", "MORNING_ONLY", "MID_AND_AFT", "AFTERNOON_ONLY"]);
 
 /**
  * Clamp and validate any LLM-proposed strategy / rule gene object so it executes safely
@@ -403,6 +596,8 @@ export function sanitizeStrategyGenes(raw = {}, fallback = {}) {
     minOptVolRatio: clampNum(raw.minOptVolRatio, 0, 1.8, fallback.minOptVolRatio ?? 0),
     requireOptAboveVwap: typeof raw.requireOptAboveVwap === "boolean" ? raw.requireOptAboveVwap : (fallback.requireOptAboveVwap ?? false),
     requireOptGreenBar: typeof raw.requireOptGreenBar === "boolean" ? raw.requireOptGreenBar : (fallback.requireOptGreenBar ?? false),
+    preferOptPullback: typeof raw.preferOptPullback === "boolean" ? raw.preferOptPullback : (fallback.preferOptPullback ?? false),
+    requireOptEma8: typeof raw.requireOptEma8 === "boolean" ? raw.requireOptEma8 : (fallback.requireOptEma8 ?? false),
     useTier2Breakouts: typeof raw.useTier2Breakouts === "boolean" ? raw.useTier2Breakouts : (fallback.useTier2Breakouts ?? true),
   };
 }
@@ -450,9 +645,12 @@ export function pruneInvalidCustomArchetypes() {
   const list = loadCustomArchetypes();
   const valid = list.filter((s) => {
     const st = s?.stats;
-    if (!st) return true;
-    const minT = st.regime === "EXPIRY" ? 3 : 4;
-    return Number(st.trades || 0) >= minT && Number(st.fullPnl || 0) > 0 && Number(st.isPnl || 0) > 0 && Number(st.oosPnl || 0) > 0;
+    if (!st) return false;
+    // Prune any rule without multi-year Stratified Vault stability proof (>=12 trades across 2 folds)
+    const vt = Number(st.vaultTrades || 0);
+    const vp = Number(st.vaultPnl || 0);
+    const vpf = Number(st.vaultPf || 0);
+    return vt >= 12 && vp > 0 && vpf >= 1.15;
   });
   if (valid.length !== list.length) {
     saveCustomArchetypes(valid);

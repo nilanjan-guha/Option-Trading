@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { ALL_STRATEGY_SETUPS, getPlaybookRule, loadStrategyPlaybook } from "./strategy_library.js";
+import { ALL_STRATEGY_SETUPS, getPlaybookRule, loadStrategyPlaybook, resolveRuleForDirection } from "./strategy_library.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const STRATEGY_CONFIG_FILE = path.join(__dirname, "..", "data", "strategy_config.json");
@@ -66,9 +66,15 @@ export const DEFAULT_STRATEGY_CONFIG = {
   updatedAt: null,
 };
 
+let _cfgCache = { mtimeMs: 0, data: null };
+
 export function loadStrategyConfig() {
   try {
     if (fs.existsSync(STRATEGY_CONFIG_FILE)) {
+      const stat = fs.statSync(STRATEGY_CONFIG_FILE);
+      if (_cfgCache.data && _cfgCache.mtimeMs === stat.mtimeMs) {
+        return _cfgCache.data;
+      }
       const parsed = JSON.parse(fs.readFileSync(STRATEGY_CONFIG_FILE, "utf8"));
       const rawPairs = Array.isArray(parsed.pairs) && parsed.pairs.length ? parsed.pairs : DEFAULT_STRATEGY_CONFIG.pairs;
       // Enrich saved pairs with default yahoo_symbol / name / exchange if missing
@@ -82,12 +88,19 @@ export function loadStrategyConfig() {
         ...rest,
         pairs: mergedPairs,
       };
+      // Keep global baseline allowedSetups synced with newly added strategies unless using a custom narrow list
+      if (Array.isArray(merged.allowedSetups) && merged.allowedSetups.length >= 6) {
+        for (const reqSetup of ALL_STRATEGY_SETUPS) {
+          if (!merged.allowedSetups.includes(reqSetup)) merged.allowedSetups.push(reqSetup);
+        }
+      }
       // Enforce Parameter Sanity Constraints (prevent overfitting)
       merged.slAtrMult = Math.max(1.0, Math.min(2.0, Number(merged.slAtrMult || 1.5)));
       merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.3)));
       merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 2.0)));
       merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.5)));
       if (merged.strikeMode === "ITM1") merged.strikeMode = "DYNAMIC_ATM_OTM";
+      _cfgCache = { mtimeMs: stat.mtimeMs, data: merged };
       return merged;
     }
   } catch {
@@ -99,6 +112,8 @@ export function loadStrategyConfig() {
 export function saveStrategyConfig(cfg) {
   try {
     fs.writeFileSync(STRATEGY_CONFIG_FILE, JSON.stringify(cfg, null, 2), "utf8");
+    const stat = fs.statSync(STRATEGY_CONFIG_FILE);
+    _cfgCache = { mtimeMs: stat.mtimeMs, data: cfg };
   } catch {
     // ignore
   }
@@ -109,11 +124,18 @@ export function getConfigHash(cfg) {
   return JSON.stringify(core);
 }
 
+let _learnedStatCache = { mtimeMs: 0, data: null };
+
 function getLearnedStat(symbol, setupName, cfgHash) {
   try {
     const p = path.join(__dirname, "..", "data", "learned_patterns.json");
     if (!fs.existsSync(p)) return null;
-    const data = JSON.parse(fs.readFileSync(p, "utf8"));
+    const stat = fs.statSync(p);
+    let data = _learnedStatCache.data;
+    if (!data || _learnedStatCache.mtimeMs !== stat.mtimeMs) {
+      data = JSON.parse(fs.readFileSync(p, "utf8"));
+      _learnedStatCache = { mtimeMs: stat.mtimeMs, data };
+    }
     // Ignore stale learned stats if config/pairs changed
     if (cfgHash && data.configHash && data.configHash !== cfgHash) return null;
     return (data.patterns || []).find((x) => x.symbol === symbol && x.setup === setupName) || null;
@@ -169,6 +191,7 @@ export function computeEmaSeries(values, period) {
 export function precomputeIndicators(candles) {
   const closes = candles.map((c) => c.c);
   const vols = candles.map((c) => (c.v > 0 ? c.v : 1));
+  const ema8 = computeEmaSeries(closes, 8);
   const ema20 = computeEmaSeries(closes, 20);
   const ema50 = computeEmaSeries(closes, 50);
   const ema200 = computeEmaSeries(closes, 200);
@@ -263,7 +286,27 @@ export function precomputeIndicators(candles) {
     cvdArr[i] = cvd;
   }
 
+  const dayCache = new Map();
+  const regimeArr = new Array(candles.length).fill("RANGE");
+  for (let i = 20; i < candles.length; i++) {
+    const atr = Math.max(atr14[i], 0.5);
+    const emaSlope = Math.abs(ema20[i] - ema20[i - 5]) / atr;
+    const dayStr = String(candles[i].ts).slice(0, 10);
+    let dow = dayCache.get(dayStr);
+    if (dow === undefined) {
+      dow = new Date(`${dayStr}T12:00:00Z`).getUTCDay();
+      dayCache.set(dayStr, dow);
+    }
+    const hhmm = Number(String(candles[i].ts).slice(11, 16).replace(":", ""));
+    if ((dow === 2 || dow === 4 || dow === 5) && hhmm >= 1330 && emaSlope < 0.8) {
+      regimeArr[i] = "EXPIRY";
+    } else {
+      regimeArr[i] = emaSlope >= 0.65 ? "TRENDING" : "RANGE";
+    }
+  }
+
   return {
+    ema8,
     ema20,
     ema50,
     ema200,
@@ -280,6 +323,7 @@ export function precomputeIndicators(candles) {
     pdcArr,
     dayHighArr,
     dayLowArr,
+    regimeArr,
   };
 }
 
@@ -288,6 +332,20 @@ export function precomputeIndicators(candles) {
  */
 export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRATEGY_CONFIG, htfList = []) {
   if (idx < 30) return [];
+  if (cfg.ceRule || cfg.peRule) {
+    const out = [];
+    const baseDir = String(cfg.allowedDirections || "BOTH").toUpperCase();
+    if ((baseDir === "BOTH" || baseDir === "BULLISH") && cfg.ceRule && cfg.ceRule.enabled !== false) {
+      const bullCfg = { ...cfg, ...cfg.ceRule, ceRule: null, peRule: null, allowedDirections: "BULLISH" };
+      out.push(...detectInstitutionalSignals(candles, ind, idx, bullCfg, htfList));
+    }
+    if ((baseDir === "BOTH" || baseDir === "BEARISH") && cfg.peRule && cfg.peRule.enabled !== false) {
+      const bearCfg = { ...cfg, ...cfg.peRule, ceRule: null, peRule: null, allowedDirections: "BEARISH" };
+      out.push(...detectInstitutionalSignals(candles, ind, idx, bearCfg, htfList));
+    }
+    out.sort((a, b) => (b.score || 0) - (a.score || 0));
+    return out;
+  }
   const curr = candles[idx];
   const prev = candles[idx - 1];
   const atr = Math.max(ind.atr14[idx], 0.5);
@@ -296,6 +354,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const upperWick = curr.h - Math.max(curr.o, curr.c);
   const lowerWick = Math.min(curr.o, curr.c) - curr.l;
 
+  const ema8 = ind.ema8?.[idx] ?? ind.ema20[idx];
   const ema20 = ind.ema20[idx];
   const ema50 = ind.ema50[idx];
   const ema200 = ind.ema200[idx];
@@ -310,6 +369,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (hhmm < Math.max(915, minStartHhmm) || hhmm >= 1515) return [];
   const sessionFilter = String(cfg.sessionFilter || "ALL").toUpperCase();
   if (sessionFilter === "MORNING_ONLY" && hhmm > 1145) return [];
+  if (sessionFilter === "MID_AND_AFT" && hhmm < 1130) return [];
   if (sessionFilter === "AFTERNOON_ONLY" && hhmm < 1315) return [];
   const kzStart = cfg.killzoneStart ?? 920;
   const kzEnd = cfg.killzoneEnd ?? 1145;
@@ -477,6 +537,106 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
     curr.c >= intLow - atr * 0.15 &&
     delta < 0;
 
+  // First 15m ORB (09:15-09:30) High/Low -> 5m Breakout + Pullback + Failed-Bounce Rejection + Proximity Cap
+  const todayKey = String(curr.ts).slice(0, 10);
+  let orb15High = orHigh;
+  let orb15Low = orLow;
+  if (htfList.length) {
+    const first15 = htfList.find((hb) => String(hb.ts).slice(0, 10) === todayKey && String(hb.ts).slice(11, 16) === "09:15");
+    if (first15 && first15.h > 0 && first15.l > 0) {
+      orb15High = first15.h;
+      orb15Low = first15.l;
+    }
+  }
+  const orb15Range = Math.max(orb15High - orb15Low, atr * 0.6);
+  const orbMaxOver = Math.min(Math.max(atr * 1.15, orb15Range * 0.45), Math.max(orb15Range * 0.85, atr * 1.8));
+  const orbFreshBull = orb15High > 0 && curr.c > orb15High && curr.c <= orb15High + orbMaxOver;
+  const orbFreshBear = orb15Low > 0 && curr.c < orb15Low && curr.c >= orb15Low - orbMaxOver;
+
+  // Count prior 15m ORB touches/signals earlier today (cap max 3 attempts per session to skip late choppy churn)
+  let priorOrbBullAttempts = 0;
+  let priorOrbBearAttempts = 0;
+  for (let k = Math.max(3, idx - 60); k < idx; k++) {
+    const barK = candles[k];
+    if (String(barK.ts).slice(0, 10) !== todayKey) continue;
+    const hhK = Number(String(barK.ts).slice(11, 16).replace(":", ""));
+    if (hhK < 930) continue;
+    if (candles[k - 1].c <= orb15High && barK.c > orb15High) priorOrbBullAttempts += 1;
+    if (candles[k - 1].c >= orb15Low && barK.c < orb15Low) priorOrbBearAttempts += 1;
+  }
+
+  const orb15AggBull =
+    hhmm >= 930 &&
+    priorOrbBullAttempts < 3 &&
+    prev.c <= orb15High &&
+    orbFreshBull &&
+    curr.c > ema8 &&
+    curr.c > vwap &&
+    curr.c > curr.o &&
+    body / spread >= 0.48 &&
+    upperWick <= spread * 0.35 &&
+    delta > 0;
+
+  const orb15AggBear =
+    hhmm >= 930 &&
+    priorOrbBearAttempts < 3 &&
+    prev.c >= orb15Low &&
+    orbFreshBear &&
+    curr.c < ema8 &&
+    curr.c < vwap &&
+    curr.c < curr.o &&
+    body / spread >= 0.48 &&
+    lowerWick <= spread * 0.35 &&
+    delta < 0;
+
+  // Pullback to broken 15m ORB level: rejects weak non-close wicks (✗), enters ONLY on firm close reclaim above level + EMA8 + failed bar high (✓)
+  const failedPrevBull = prev.c < prev.o && curr.c <= prev.h;
+  const orb15PullBull =
+    hhmm >= 935 &&
+    priorOrbBullAttempts >= 1 &&
+    priorOrbBullAttempts <= 3 &&
+    (curr.l <= orb15High + atr * 0.35 || prev.c <= orb15High + atr * 0.2) &&
+    orbFreshBull &&
+    curr.c > curr.o &&
+    curr.c > ema8 &&
+    !failedPrevBull &&
+    delta > 0;
+
+  const failedPrevBear = prev.c > prev.o && curr.c >= prev.l;
+  const orb15PullBear =
+    hhmm >= 935 &&
+    priorOrbBearAttempts >= 1 &&
+    priorOrbBearAttempts <= 3 &&
+    (curr.h >= orb15Low - atr * 0.35 || prev.c >= orb15Low - atr * 0.2) &&
+    orbFreshBear &&
+    curr.c < curr.o &&
+    curr.c < ema8 &&
+    !failedPrevBear &&
+    delta < 0;
+
+  // Weak break that cleared 15m ORB slightly without momentum -> queue LIMIT_RETEST pullback instead of chasing
+  const orb15WeakWaitBull =
+    hhmm >= 930 &&
+    priorOrbBullAttempts < 3 &&
+    prev.c <= orb15High &&
+    orbFreshBull &&
+    !orb15AggBull &&
+    curr.c > curr.o &&
+    delta > 0;
+  const orb15WeakWaitBear =
+    hhmm >= 930 &&
+    priorOrbBearAttempts < 3 &&
+    prev.c >= orb15Low &&
+    orbFreshBear &&
+    !orb15AggBear &&
+    curr.c < curr.o &&
+    delta < 0;
+
+  const isOrb15Bull = orb15AggBull || orb15PullBull || orb15WeakWaitBull;
+  const isOrb15Bear = orb15AggBear || orb15PullBear || orb15WeakWaitBear;
+  const orb15EntryModeBull = orb15WeakWaitBull ? "LIMIT_RETEST" : "CMP";
+  const orb15EntryModeBear = orb15WeakWaitBear ? "LIMIT_RETEST" : "CMP";
+
   let bullScore = 0;
   if (bullShift) bullScore += 2;
   if (sweepLow) bullScore += 2;
@@ -489,6 +649,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (bullMeanRev) bullScore += 2;
   if (bullEmaMom) bullScore += 2;
   if (bullCoilPre) bullScore += 2;
+  if (isOrb15Bull) bullScore += 3;
   if (curr.c <= vwap || (curr.l <= vwap && curr.c > vwap)) bullScore += 1;
   if (bullFvgRetest) bullScore += 1;
   if (isDisplacement && curr.c > curr.o) bullScore += 1;
@@ -508,6 +669,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (bearMeanRev) bearScore += 2;
   if (bearEmaMom) bearScore += 2;
   if (bearCoilPre) bearScore += 2;
+  if (isOrb15Bear) bearScore += 3;
   if (curr.c >= vwap || (curr.h >= vwap && curr.c < vwap)) bearScore += 1;
   if (bearFvgRetest) bearScore += 1;
   if (isDisplacement && curr.c < curr.o) bearScore += 1;
@@ -525,8 +687,8 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const allowBear = allowedDirs === "BOTH" || allowedDirs === "BEARISH";
   const vwapOkBull = !cfg.requireVwapSide || curr.c >= vwap;
   const vwapOkBear = !cfg.requireVwapSide || curr.c <= vwap;
-  const emaOkBull = !cfg.requireEmaAlignment || (curr.c > ema20 && ema20 >= ema50);
-  const emaOkBear = !cfg.requireEmaAlignment || (curr.c < ema20 && ema20 <= ema50);
+  const emaOkBull = !cfg.requireEmaAlignment || (curr.c > ema20 && ema20 >= ema50) || (isOrb15Bull && curr.c > ema8);
+  const emaOkBear = !cfg.requireEmaAlignment || (curr.c < ema20 && ema20 <= ema50) || (isOrb15Bear && curr.c < ema8);
   let htfTrendBull = true;
   let htfTrendBear = true;
   if (cfg.requireHtfTrendAlign && htfList.length >= 20) {
@@ -555,7 +717,8 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
 
   if (allowBull && vwapOkBull && emaOkBull && htfTrendBull && (allowTier2 || isBullTier1) && bullScore >= bullThreshold && !extremeLong && orderFlowBull && bullScore > bearScore) {
     let setupName = null;
-    if (!stretchedLong && bullMeanRev && allowed.has("Range Mean Reversion")) setupName = "Range Mean Reversion";
+    if (isOrb15Bull && allowed.has("15m ORB Break")) setupName = "15m ORB Break";
+    else if (!stretchedLong && bullMeanRev && allowed.has("Range Mean Reversion")) setupName = "Range Mean Reversion";
     else if (!stretchedLong && bullCoilPre && allowed.has("Pre-Move Coil")) setupName = "Pre-Move Coil";
     else if (!stretchedLong && (sfpBull || sweepLow) && allowed.has("SFP Sweep")) setupName = "SFP Sweep";
     else if (!stretchedLong && judasBull && allowed.has("Judas Swing")) setupName = "Judas Swing";
@@ -566,15 +729,18 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
     else if (bullShift && allowed.has("BOS Break")) setupName = "BOS Break";
 
     if (setupName) {
+      const eType = setupName === "15m ORB Break" ? orb15EntryModeBull : (setupName === "BOS Break" ? "LIMIT_RETEST" : "CMP");
       out.push({
         name: setupName,
-        tier: atKeyBullSR && (sfpBull || sweepLow || bullMeanRev) ? 1 : 2,
-        entryType: setupName === "BOS Break" ? "LIMIT_RETEST" : "CMP",
-        atKeySR: atKeyBullSR,
+        tier: setupName === "15m ORB Break" || (atKeyBullSR && (sfpBull || sweepLow || bullMeanRev)) ? 1 : 2,
+        entryType: eType,
+        atKeySR: atKeyBullSR || setupName === "15m ORB Break",
         dir: "BULLISH",
-        score: stretchedLong ? bullScore - sPenalty : bullScore,
+        score: stretchedLong && setupName !== "15m ORB Break" ? bullScore - sPenalty : bullScore,
         vwap,
-        support: nearBullLevels.length ? Math.min(...nearBullLevels) : intLow,
+        orb15High,
+        orb15Low,
+        support: setupName === "15m ORB Break" ? orb15High : nearBullLevels.length ? Math.min(...nearBullLevels) : intLow,
         resistance: nearBearLevels.length ? Math.max(...nearBearLevels) : intHigh,
         rvol: hasVol && ind.volEma20[idx] > 0 ? Number((curr.v / ind.volEma20[idx]).toFixed(2)) : Number((spread / atr).toFixed(2)),
       });
@@ -583,7 +749,8 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
 
   if (allowBear && vwapOkBear && emaOkBear && htfTrendBear && (allowTier2 || isBearTier1) && bearScore >= bearThreshold && !extremeShort && orderFlowBear && bearScore > bullScore) {
     let setupName = null;
-    if (!stretchedShort && bearMeanRev && allowed.has("Range Mean Reversion")) setupName = "Range Mean Reversion";
+    if (isOrb15Bear && allowed.has("15m ORB Break")) setupName = "15m ORB Break";
+    else if (!stretchedShort && bearMeanRev && allowed.has("Range Mean Reversion")) setupName = "Range Mean Reversion";
     else if (!stretchedShort && bearCoilPre && allowed.has("Pre-Move Coil")) setupName = "Pre-Move Coil";
     else if (!stretchedShort && (sfpBear || sweepHigh) && allowed.has("SFP Sweep")) setupName = "SFP Sweep";
     else if (!stretchedShort && judasBear && allowed.has("Judas Swing")) setupName = "Judas Swing";
@@ -594,16 +761,19 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
     else if (bearShift && allowed.has("BOS Break")) setupName = "BOS Break";
 
     if (setupName) {
+      const eType = setupName === "15m ORB Break" ? orb15EntryModeBear : (setupName === "BOS Break" ? "LIMIT_RETEST" : "CMP");
       out.push({
         name: setupName,
-        tier: atKeyBearSR && (sfpBear || sweepHigh || bearMeanRev) ? 1 : 2,
-        entryType: setupName === "BOS Break" ? "LIMIT_RETEST" : "CMP",
-        atKeySR: atKeyBearSR,
+        tier: setupName === "15m ORB Break" || (atKeyBearSR && (sfpBear || sweepHigh || bearMeanRev)) ? 1 : 2,
+        entryType: eType,
+        atKeySR: atKeyBearSR || setupName === "15m ORB Break",
         dir: "BEARISH",
-        score: stretchedShort ? bearScore - sPenalty : bearScore,
+        score: stretchedShort && setupName !== "15m ORB Break" ? bearScore - sPenalty : bearScore,
         vwap,
+        orb15High,
+        orb15Low,
         support: nearBullLevels.length ? Math.min(...nearBullLevels) : intLow,
-        resistance: nearBearLevels.length ? Math.max(...nearBearLevels) : intHigh,
+        resistance: setupName === "15m ORB Break" ? orb15Low : nearBearLevels.length ? Math.max(...nearBearLevels) : intHigh,
         rvol: hasVol && ind.volEma20[idx] > 0 ? Number((curr.v / ind.volEma20[idx]).toFixed(2)) : Number((spread / atr).toFixed(2)),
       });
     }
@@ -619,10 +789,11 @@ export function detectSetupsAtBar(candles, idx) {
 
 export function classifyRegime(candles, ind, idx) {
   if (!candles || idx < 20) return "RANGE";
+  if (ind?.regimeArr?.[idx]) return ind.regimeArr[idx];
   const atr = Math.max(ind.atr14[idx], 0.5);
   const emaSlope = Math.abs(ind.ema20[idx] - ind.ema20[idx - 5]) / atr;
   const hhmm = Number(String(candles[idx].ts).slice(11, 16).replace(":", ""));
-  const day = new Date(String(candles[idx].ts).slice(0, 10)).getDay();
+  const day = new Date(`${String(candles[idx].ts).slice(0, 10)}T12:00:00Z`).getUTCDay();
   if (day === 2 || day === 4 || day === 5) {
     if (hhmm >= 1330 && emaSlope < 0.8) return "EXPIRY";
   }
@@ -686,9 +857,12 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   const prev = optList[Math.max(0, idx - 1)];
   const livePx = roundTick(liveLtp && liveLtp > 0 ? liveLtp : curr.c);
   const optAtr = Math.max(ind.atr14[idx] || curr.c * (cfg.minAtrFallbackPct ?? 0.04), 0.5);
+  const optEma8 = ind.ema8?.[idx] || ind.ema20[idx] || curr.c;
   const optEma20 = ind.ema20[idx] || curr.c;
   const optVwap = ind.vwapArr[idx] || curr.c;
   const optVolEma = Math.max(ind.volEma20[idx] || 1, 1);
+  const optOrbHigh = ind.openRangeHighArr?.[idx] || curr.h;
+  const optOrbLow = ind.openRangeLowArr?.[idx] || curr.l;
 
   const winStart = Math.max(0, idx - 18);
   const priorBars = optList.slice(winStart, idx);
@@ -713,10 +887,11 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   const volRatio = curr.v > 0 ? Number((curr.v / optVolEma).toFixed(2)) : 1.0;
   const aboveVwap = curr.c >= optVwap;
 
-  // Detect Option Resistance Breakout -> Flip to Support
+  // Detect Option Resistance Breakout OR Option 15m ORB High Breakout -> Flip to Support
   const brokeNearRes = curr.c > nearResistance && prev.c <= nearResistance;
   const brokeMajorRes = curr.c > prevResistance && prev.c <= prevResistance;
-  const flippedRes = brokeMajorRes ? prevResistance : brokeNearRes ? nearResistance : null;
+  const brokeOptOrb15 = optOrbHigh > optOrbLow && curr.c > optOrbHigh && prev.c <= optOrbHigh;
+  const flippedRes = brokeMajorRes ? prevResistance : brokeNearRes ? nearResistance : brokeOptOrb15 ? optOrbHigh : null;
 
   // Detect Demand / FVG zone on option chart
   let demandLow = nearSupport;
@@ -729,12 +904,13 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   }
 
   const spread = Math.max(curr.h - curr.l, 0.05);
+  const optBody = Math.abs(curr.c - curr.o);
   const currBuyerPct = Math.round(Math.max(0, Math.min(1, 0.5 + ((curr.c - (curr.h + curr.l) * 0.5) / spread) * 0.5)) * 100);
   const upperWick = curr.h - Math.max(curr.o, curr.c);
   const wickyTop = upperWick / spread > 0.4;
   const distAboveSupport = livePx - Math.max(nearSupport, prevSupport);
-  const strongBreakout = (brokeNearRes || brokeMajorRes) && volRatio >= 1.3 && (buyerPct >= 60 || currBuyerPct >= 72) && !wickyTop && aboveVwap;
-  const stretched = livePx > optEma20 + optAtr * 0.6 || livePx > curr.c + optAtr * 0.45;
+  const strongBreakout = (brokeNearRes || brokeMajorRes || brokeOptOrb15) && curr.c > curr.o && optBody / spread >= 0.42 && volRatio >= 1.15 && (buyerPct >= 56 || currBuyerPct >= 66) && !wickyTop && aboveVwap && livePx >= optEma8;
+  const stretched = livePx > optEma20 + optAtr * 0.6 || livePx > optEma8 + optAtr * 0.55 || livePx > curr.c + optAtr * 0.45;
   const tooExtended = livePx > curr.c + optAtr * 1.4 || distAboveSupport > optAtr * 3.5;
 
   let entryMode = "IMMEDIATE_CMP";
@@ -745,34 +921,42 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   let structureNote = `Opt Sup ₹${roundTick(nearSupport)} / Res ₹${roundTick(prevResistance)}`;
 
   if (flippedRes != null) {
-    if (strongBreakout && livePx <= optEma20 + optAtr * 1.05 && livePx <= curr.c + optAtr * 0.45) {
+    if (spotEntryHint !== "LIMIT_RETEST" && !cfg.preferOptPullback && strongBreakout && livePx <= optEma8 + optAtr * 1.1 && livePx <= curr.c + optAtr * 0.45) {
       entryMode = "IMMEDIATE_BREAKOUT";
       plannedEntry = livePx;
       entryZoneLow = roundTick(flippedRes);
       entryZoneHigh = livePx;
-      structureTag = "RES BREAKOUT (VOL✓)";
-      structureNote = `Broke Opt Res ₹${roundTick(flippedRes)} (${volRatio}x Vol, ${buyerPct}% Buyers) — Buy CMP`;
+      structureTag = brokeOptOrb15 ? "OPT 15M ORB BREAK (MOMENTUM✓)" : "RES BREAKOUT (VOL✓)";
+      structureNote = `Opt Broke ₹${roundTick(flippedRes)} (${volRatio}x Vol, ${buyerPct}% Buyers, >EMA8 ₹${roundTick(optEma8)}) — Buy CMP`;
     } else {
       entryMode = "WAIT_RETEST";
-      entryZoneLow = roundTick(Math.max(0.05, flippedRes - optAtr * 0.25));
-      entryZoneHigh = roundTick(Math.min(livePx - 0.05, flippedRes + optAtr * 0.35));
+      entryZoneLow = roundTick(Math.max(0.05, Math.min(flippedRes, optEma8) - optAtr * 0.25));
+      entryZoneHigh = roundTick(Math.min(livePx - 0.05, Math.max(flippedRes, optEma8) + optAtr * 0.35));
       if (entryZoneHigh < entryZoneLow) entryZoneHigh = roundTick(flippedRes + optAtr * 0.2);
       plannedEntry = roundTick((entryZoneLow + entryZoneHigh) * 0.5);
-      structureTag = "WAIT RES->SUP RETEST";
-      structureNote = `Broke Res ₹${roundTick(flippedRes)} (CMP ₹${livePx}) — Wait Pullback Retest ₹${entryZoneLow}–₹${entryZoneHigh}`;
+      structureTag = brokeOptOrb15 ? "WAIT OPT 15M ORB PULLBACK" : "WAIT RES->SUP RETEST";
+      structureNote = `Opt Broke ₹${roundTick(flippedRes)} (weak/stretched @ ₹${livePx}) — Wait Pullback ₹${entryZoneLow}–₹${entryZoneHigh}`;
     }
   } else {
     const activeSupport = nearSupport >= prevSupport ? nearSupport : prevSupport;
-    const pullbackFloor = Math.max(activeSupport, optEma20 - optAtr * 0.25, demandLow);
+    const pullbackFloor = Math.max(activeSupport, optEma8 - optAtr * 0.25, optEma20 - optAtr * 0.25, demandLow);
     const zoneTop = roundTick(Math.max(pullbackFloor + optAtr * 0.35, demandHigh));
-    if (livePx <= optEma20 + optAtr * 0.45 && (buyerPct >= 52 || currBuyerPct >= 58) && curr.c >= curr.o) {
+    if ((spotEntryHint === "LIMIT_RETEST" || cfg.preferOptPullback) && !tooExtended && zoneTop < livePx - 0.05) {
+      entryMode = "WAIT_PULLBACK";
+      entryZoneLow = roundTick(Math.max(0.05, pullbackFloor));
+      entryZoneHigh = roundTick(Math.min(livePx - 0.05, zoneTop));
+      if (entryZoneHigh < entryZoneLow) entryZoneHigh = roundTick(zoneTop);
+      plannedEntry = roundTick((entryZoneLow + entryZoneHigh) * 0.5);
+      structureTag = cfg.preferOptPullback ? "LEARNED OPT PULLBACK" : "WAIT OPT EMA8/SUP PULLBACK";
+      structureNote = `Target Opt Pullback ₹${entryZoneLow}–₹${entryZoneHigh} (CMP ₹${livePx} · Sup ₹${roundTick(activeSupport)})`;
+    } else if (livePx <= Math.max(optEma20, optEma8) + optAtr * 0.45 && (buyerPct >= 52 || currBuyerPct >= 58) && curr.c >= curr.o) {
       entryMode = "IMMEDIATE_SUPPORT";
       plannedEntry = livePx;
       entryZoneLow = roundTick(pullbackFloor);
       entryZoneHigh = zoneTop;
-      structureTag = "SUPPORT / EMA BOUNCE";
-      structureNote = `Holding Opt Support ₹${roundTick(activeSupport)} (${buyerPct}% Buyers, ${volRatio}x Vol) — Enter CMP`;
-    } else if ((stretched || (spotEntryHint === "LIMIT_RETEST" && livePx > optEma20 + optAtr * 0.3)) && !tooExtended && zoneTop < livePx - 0.05) {
+      structureTag = "SUPPORT / EMA8 BOUNCE";
+      structureNote = `Holding Opt Support/EMA8 ₹${roundTick(optEma8)} (${buyerPct}% Buyers, ${volRatio}x Vol) — Enter CMP`;
+    } else if (stretched && !tooExtended && zoneTop < livePx - 0.05) {
       entryMode = "WAIT_PULLBACK";
       entryZoneLow = roundTick(Math.max(0.05, pullbackFloor));
       entryZoneHigh = roundTick(Math.min(livePx - 0.05, zoneTop));
@@ -794,7 +978,12 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
     volRatio,
     aboveVwap,
     optAtr: Number(optAtr.toFixed(2)),
+    optEma8: roundTick(optEma8),
     optEma20: roundTick(optEma20),
+    optOrbHigh: roundTick(optOrbHigh),
+    optOrbLow: roundTick(optOrbLow),
+    aboveOptEma8: livePx >= optEma8,
+    optOrbBreak: livePx >= optOrbHigh || (curr.l <= optOrbHigh + optAtr * 0.3 && curr.c >= optOrbHigh),
     signalClose: roundTick(curr.c),
     entryMode,
     plannedEntry,
@@ -1203,26 +1392,29 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     }
 
     if (preDir) {
-      const preOptType = preDir === "BULLISH" ? "CE" : "PE";
-      const candRow = selectDynamicAtmOtmRow(ocRows, preOptType, optCandlesByKey, effCfg);
-      const candMetrics = extractOptionContractMetrics(candRow, preOptType);
-      const candBars = optCandlesByKey[`${candMetrics.strike}|${preOptType}`] || [];
-      if (candMetrics.ltp > 0 && candBars.length >= 8) {
-        const candStruct = analyzeOptionChartStructure(candBars, null, -1, candMetrics.ltp, effCfg, "CMP");
-        if (!candStruct.tooExtended && candStruct.buyerPct >= 56 && candStruct.volRatio >= 1.1 && candStruct.aboveVwap) {
-          chosen = {
-            name: "Pre-Move Coil",
-            isPreMove: true,
-            tier: 1,
-            entryType: "CMP",
-            atKeySR: true,
-            dir: preDir,
-            score: Math.max(effCfg.minScore || 7, 8),
-            vwap: vwapNow,
-            support: coilLow,
-            resistance: coilHigh,
-            rvol: candStruct.volRatio,
-          };
+      const preCfg = regRule ? { ...effCfg, ...(resolveRuleForDirection(regRule, preDir) || {}) } : effCfg;
+      if (preCfg.enabled !== false) {
+        const preOptType = preDir === "BULLISH" ? "CE" : "PE";
+        const candRow = selectDynamicAtmOtmRow(ocRows, preOptType, optCandlesByKey, preCfg);
+        const candMetrics = extractOptionContractMetrics(candRow, preOptType);
+        const candBars = optCandlesByKey[`${candMetrics.strike}|${preOptType}`] || [];
+        if (candMetrics.ltp > 0 && candBars.length >= 8) {
+          const candStruct = analyzeOptionChartStructure(candBars, null, -1, candMetrics.ltp, preCfg, "CMP");
+          if (!candStruct.tooExtended && candStruct.buyerPct >= 56 && candStruct.volRatio >= 1.1 && candStruct.aboveVwap) {
+            chosen = {
+              name: "Pre-Move Coil",
+              isPreMove: true,
+              tier: 1,
+              entryType: "CMP",
+              atKeySR: true,
+              dir: preDir,
+              score: Math.max(preCfg.minScore || 7, 8),
+              vwap: vwapNow,
+              support: coilLow,
+              resistance: coilHigh,
+              rvol: candStruct.volRatio,
+            };
+          }
         }
       }
     }
@@ -1256,13 +1448,15 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   }
 
   const trend = chosen.dir;
+  const sideRule = regRule ? resolveRuleForDirection(regRule, trend) : null;
+  const sideCfg = sideRule ? { ...effCfg, ...sideRule } : effCfg;
   const optType = trend === "BULLISH" ? "CE" : "PE";
   const atmIndex = ocRows.findIndex((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM");
-  let chosenRow = selectDynamicAtmOtmRow(ocRows, optType, optCandlesByKey, effCfg);
+  let chosenRow = selectDynamicAtmOtmRow(ocRows, optType, optCandlesByKey, sideCfg);
 
   let optMetrics = extractOptionContractMetrics(chosenRow, optType);
-  const minDelta = effCfg.minDelta ?? 0.22;
-  const maxSpread = effCfg.maxSpreadPct ?? 0.025;
+  const minDelta = sideCfg.minDelta ?? 0.22;
+  const maxSpread = sideCfg.maxSpreadPct ?? 0.025;
 
   // Fallback to ATM strike if chosen OTM strike has weak Delta or wide illiquid spread
   if ((optMetrics.optDelta < minDelta || optMetrics.spreadPct > maxSpread) && atmIndex >= 0 && ocRows[atmIndex]) {
@@ -1286,7 +1480,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       strike,
       option_type: optType,
       option_instrument_key: optionInstrumentKey,
-      liveLtp: entry,
+      liveLtp: ltp != null ? Number(ltp) : null,
       hwBreakdown,
       entry: null,
       sl: null,
@@ -1327,7 +1521,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       strike,
       option_type: optType,
       option_instrument_key: optionInstrumentKey,
-      liveLtp: entry,
+      liveLtp: ltp != null ? Number(ltp) : null,
       hwBreakdown,
       entry: null,
       sl: null,
@@ -1346,15 +1540,24 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
 
   const entry = Number(Number(ltp).toFixed(2));
   const optList = optCandlesByKey[`${strike}|${optType}`] || [];
-  const optStruct = analyzeOptionChartStructure(optList, null, -1, entry, effCfg, chosen.entryType);
+  const sideEdge = playbook?.indexOptionMatrix?.[`${symbol}|${optType}`] || null;
+  const hasExplicitSide = Boolean(sideRule && sideRule !== regRule);
+  const sideEffCfg = !hasExplicitSide && sideEdge
+    ? {
+        ...sideCfg,
+        preferOptPullback: sideCfg.preferOptPullback || (sideEdge.bestEntryMode === "OPT_PULL_FILL"),
+        requireOptEma8: sideCfg.requireOptEma8 || (sideEdge.bestOptAlign !== "OPT_LT_E8_REV" && sideEdge.bestOptAlign !== "ANY"),
+      }
+    : sideCfg;
+  const optStruct = analyzeOptionChartStructure(optList, null, -1, entry, sideEffCfg, chosen.entryType);
   const optAtr = optStruct.optAtr;
   const optEma20 = optStruct.optEma20;
-  const optVolOk = optStruct.aboveVwap && optStruct.volRatio >= (effCfg.volMult || 1.0);
+  const optVolOk = optStruct.aboveVwap && optStruct.volRatio >= (sideEffCfg.volMult || 1.0);
   const optVwapNote = optStruct.aboveVwap ? "Opt>VWAP" : "Opt<VWAP";
   const signalOptClose = optStruct.signalClose || entry;
 
   const optSigBar = optList.length ? optList[optList.length - 1] : null;
-  const flowCheck = checkOptionFlowGenes(optSigBar, optStruct, effCfg);
+  const flowCheck = checkOptionFlowGenes(optSigBar, optStruct, sideEffCfg, chosen.name);
   if (!flowCheck.ok) {
     return {
       has_trade: false,
@@ -1564,11 +1767,19 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
 /**
  * Evaluate evolved option-flow gene filters identically across live signals and historical backtesting.
  */
-export function checkOptionFlowGenes(optBar, optStruct, effCfg = {}) {
+export function checkOptionFlowGenes(optBar, optStruct, effCfg = {}, setupName = "") {
   if (effCfg.requireOptGreenBar && optBar && optBar.c <= optBar.o) {
     return { ok: false, reason: "Opt bar not green" };
   }
   if (optStruct?.hasStructure) {
+    if (effCfg.requireOptEma8 && optStruct.aboveOptEma8 === false) {
+      return { ok: false, reason: `Opt ₹${optStruct.signalClose} < EMA8 ₹${optStruct.optEma8}` };
+    }
+    if (setupName === "15m ORB Break" && effCfg.requireOptEma8) {
+      if (!optStruct.optOrbBreak && !optStruct.aboveVwap && (optStruct.buyerPct ?? 50) < 52) {
+        return { ok: false, reason: `Opt < ORB ₹${optStruct.optOrbHigh} & VWAP` };
+      }
+    }
     if ((effCfg.minOptBuyerPct || 0) > 0 && (optStruct.buyerPct ?? 50) < effCfg.minOptBuyerPct) {
       return { ok: false, reason: `Buyers ${optStruct.buyerPct}% < ${effCfg.minOptBuyerPct}%` };
     }

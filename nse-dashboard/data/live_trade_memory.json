@@ -1,0 +1,15 @@
+[
+  {
+    "id": "BANKNIFTY_1797224189099",
+    "ts": "2026-12-14T06:23:19.293Z",
+    "symbol": "BANKNIFTY",
+    "setup": "Pre-Move Coil",
+    "regime": "RANGE",
+    "contract": "BANKNIFTY 64300 PE",
+    "entry": 850,
+    "exitPrice": 855.3,
+    "pnl": 185.5,
+    "outcomeR": 0.08,
+    "status": "CLOSED_MANUAL"
+  }
+]

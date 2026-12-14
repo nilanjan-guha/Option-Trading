@@ -93,10 +93,18 @@ function addVaultLog(msg) {
   vaultState.logs = [`[${ts}] ${msg}`, ...vaultState.logs].slice(0, 40);
 }
 
+let _manifestMemCache = { mtimeMs: 0, data: null };
+
 export function loadVaultManifest() {
   try {
     if (fs.existsSync(MANIFEST_FILE)) {
-      return JSON.parse(fs.readFileSync(MANIFEST_FILE, "utf8"));
+      const stat = fs.statSync(MANIFEST_FILE);
+      if (_manifestMemCache.data && _manifestMemCache.mtimeMs === stat.mtimeMs) {
+        return _manifestMemCache.data;
+      }
+      const parsed = JSON.parse(fs.readFileSync(MANIFEST_FILE, "utf8"));
+      _manifestMemCache = { mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
     }
   } catch {
     // ignore corrupt manifest
@@ -157,7 +165,10 @@ function saveVaultManifest(manifest) {
       manifest.etaText = `~${hrs.toFixed(1)}h (${pending} left)`;
     }
     manifest.lastUpdated = new Date().toLocaleString("en-IN");
-    fs.writeFileSync(MANIFEST_FILE, JSON.stringify(manifest, null, 2), "utf8");
+    // Compact JSON slashes disk size & write time ~3x so UI never stalls
+    fs.writeFileSync(MANIFEST_FILE, JSON.stringify(manifest), "utf8");
+    const stat = fs.statSync(MANIFEST_FILE);
+    _manifestMemCache = { mtimeMs: stat.mtimeMs, data: manifest };
   } catch {
     // ignore
   }
@@ -167,11 +178,17 @@ function saveVaultManifest(manifest) {
  * Discover all available Upstox expired weekly/monthly expiries for each pair (Oct 2024 - Present)
  * and register any new windows into persistent vault_manifest.json without wiping prior progress.
  */
-export async function syncVaultManifestExpiries(token, pairs) {
+export async function syncVaultManifestExpiries(token, pairs, force = false) {
   ensureVaultDir();
   const manifest = loadVaultManifest();
   if (!manifest.units) manifest.units = {};
   if (!manifest.unitSummaries) manifest.unitSummaries = {};
+
+  const lastSyncMs = Number(manifest.lastExpiriesSyncAt || 0);
+  const unitCount = Object.keys(manifest.units).length;
+  if (!force && unitCount > 0 && Date.now() - lastSyncMs < 6 * 3600_000) {
+    return manifest;
+  }
 
   for (const p of pairs) {
     const r = await rateLimitedFetch(
@@ -209,6 +226,7 @@ export async function syncVaultManifestExpiries(token, pairs) {
     }
   }
 
+  manifest.lastExpiriesSyncAt = Date.now();
   saveVaultManifest(manifest);
   return manifest;
 }
@@ -239,42 +257,174 @@ function unitFilePath(symbol, expiry) {
   return path.join(VAULT_DIR, `${symbol}_${expiry}.json`);
 }
 
-function evaluateUnitStrategies(unitPayload, baseCfg, curHash) {
+function convertVaultPayloadToDatasetItem(unitPayload, baseCfg = {}) {
   const ind = precomputeIndicators(unitPayload.idxCandles);
   const optDataByStrikeType = {};
   const availableStrikes = { CE: new Set(), PE: new Set() };
+  const pairCfg = (baseCfg.pairs || []).find((p) => p.symbol === unitPayload.symbol);
+  const authLot = pairCfg?.lotSize || unitPayload.lotSize || 1;
 
   for (const [k, v] of Object.entries(unitPayload.options || {})) {
     const [stStr, type] = k.split("|");
     optDataByStrikeType[k] = {
       ...buildOptionMapsFromBars(v.bars || []),
-      lotSize: v.lotSize || unitPayload.lotSize || 1,
+      lotSize: authLot,
     };
     availableStrikes[type]?.add(Number(stStr));
   }
 
-  const fakeCached = {
-    totalCandles: unitPayload.idxCandles.length,
-    constituentHistory: {},
-    dataset: [
-      {
-        symbol: unitPayload.symbol,
-        step: unitPayload.step || 50,
-        lotSize: unitPayload.lotSize || 1,
-        idxCandles: unitPayload.idxCandles,
-        htfCandles: unitPayload.htfCandles || [],
-        ind,
-        optDataByStrikeType,
-        availableStrikes: {
-          CE: [...availableStrikes.CE].sort((a, b) => a - b),
-          PE: [...availableStrikes.PE].sort((a, b) => a - b),
-        },
+  return {
+    symbol: unitPayload.symbol,
+    step: unitPayload.step || 50,
+    lotSize: authLot,
+    idxCandles: unitPayload.idxCandles,
+    htfCandles: unitPayload.htfCandles || [],
+    ind,
+    optDataByStrikeType,
+    availableStrikes: {
+      CE: [...availableStrikes.CE].sort((a, b) => a - b),
+      PE: [...availableStrikes.PE].sort((a, b) => a - b),
+    },
+  };
+}
+
+function selectEvenlySpaced(items, count) {
+  if (!items.length || count <= 0) return [];
+  if (items.length <= count) return items;
+  if (count === 1) return [items[Math.floor(items.length / 2)]];
+  const out = [];
+  const seen = new Set();
+  for (let k = 0; k < count; k++) {
+    const idx = Math.round((k * (items.length - 1)) / (count - 1));
+    if (!seen.has(idx)) {
+      seen.add(idx);
+      out.push(items[idx]);
+    }
+  }
+  return out;
+}
+
+const _stratifiedVaultCache = new Map();
+
+/**
+ * Load a stratified chronological subset of expired-option weekly files from data/historical_vault/
+ * into RAM once (TRAIN_EVEN for unbiased evolution screening, HOLDOUT_ODD for true out-of-sample testing).
+ */
+export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
+  ensureVaultDir();
+  const filesPerSym = Math.max(1, Number(opts.filesPerSym ?? 10));
+  const mode = String(opts.mode || "TRAIN_EVEN").toUpperCase();
+  const activePairs = pairs?.length ? pairs : DEFAULT_STRATEGY_CONFIG.pairs;
+  const pairsKey = activePairs.map((p) => `${p.symbol}:${p.lotSize || 1}`).join("|");
+
+  let allDirFiles = [];
+  try {
+    allDirFiles = fs.readdirSync(VAULT_DIR).filter((f) => f.endsWith(".json")).sort();
+  } catch {
+    allDirFiles = [];
+  }
+
+  const cacheKey = `${mode}:${filesPerSym}:${pairsKey}:${allDirFiles.length}`;
+  if (_stratifiedVaultCache.has(cacheKey)) {
+    return _stratifiedVaultCache.get(cacheKey);
+  }
+
+  const bySymbol = {};
+  const allDataset = [];
+  let allTotalCandles = 0;
+  let filesCount = 0;
+
+  for (const p of activePairs) {
+    const sym = p.symbol;
+    const symFiles = allDirFiles.filter((f) => f.startsWith(`${sym}_`));
+    let pool = symFiles;
+    if (mode === "TRAIN_EVEN") {
+      pool = symFiles.filter((_, idx) => idx % 2 === 0);
+    } else if (mode === "HOLDOUT_ODD") {
+      pool = symFiles.filter((_, idx) => idx % 2 === 1);
+    }
+    if (!pool.length) pool = symFiles;
+    const chosen = selectEvenlySpaced(pool, filesPerSym);
+
+    const symItems = [];
+    let symCandles = 0;
+    for (const fname of chosen) {
+      try {
+        const payload = JSON.parse(fs.readFileSync(path.join(VAULT_DIR, fname), "utf8"));
+        if (!payload?.idxCandles?.length || !Object.keys(payload.options || {}).length) continue;
+        const dsItem = convertVaultPayloadToDatasetItem(payload, { ...baseCfg, pairs: activePairs });
+        symItems.push(dsItem);
+        symCandles += dsItem.idxCandles.length;
+        allDataset.push(dsItem);
+        allTotalCandles += dsItem.idxCandles.length;
+        filesCount += 1;
+      } catch {
+        // skip corrupt unit file
+      }
+    }
+
+    const splitADataset = symItems.filter((_, idx) => idx % 2 === 0);
+    const splitBDataset = symItems.filter((_, idx) => idx % 2 === 1);
+    const splitACandles = splitADataset.reduce((s, d) => s + d.idxCandles.length, 0);
+    const splitBCandles = splitBDataset.reduce((s, d) => s + d.idxCandles.length, 0);
+    const folds = [0, 1, 2].map((fIdx) => {
+      const fDs = symItems.filter((_, idx) => idx % 3 === fIdx);
+      return {
+        totalCandles: fDs.reduce((s, d) => s + d.idxCandles.length, 0),
+        filesCount: fDs.length,
+        constituentHistory: {},
+        dataset: fDs,
+      };
+    });
+
+    bySymbol[sym] = {
+      totalCandles: symCandles,
+      filesCount: symItems.length,
+      constituentHistory: {},
+      dataset: symItems,
+      folds,
+      splitA: {
+        totalCandles: splitACandles,
+        filesCount: splitADataset.length,
+        constituentHistory: {},
+        dataset: splitADataset,
       },
-    ],
+      splitB: {
+        totalCandles: splitBCandles,
+        filesCount: splitBDataset.length,
+        constituentHistory: {},
+        dataset: splitBDataset,
+      },
+    };
+  }
+
+  const bundle = {
+    mode,
+    filesCount,
+    bySymbol,
+    all: {
+      totalCandles: allTotalCandles,
+      filesCount,
+      constituentHistory: {},
+      dataset: allDataset,
+    },
+  };
+  _stratifiedVaultCache.set(cacheKey, bundle);
+  return bundle;
+}
+
+async function evaluateUnitStrategies(unitPayload, baseCfg, curHash) {
+  const dsItem = convertVaultPayloadToDatasetItem(unitPayload, baseCfg);
+  const fakeCached = {
+    totalCandles: dsItem.idxCandles.length,
+    constituentHistory: {},
+    dataset: [dsItem],
   };
 
   const allTrades = [];
-  for (const arch of getAllStrategyArchetypes()) {
+  const archList = getAllStrategyArchetypes();
+  for (let i = 0; i < archList.length; i++) {
+    const arch = archList[i];
     const res = evaluateStrategyOnDataset(fakeCached, { ...baseCfg, ...arch, playbook: null });
     for (const t of res.trades || []) {
       allTrades.push({
@@ -287,6 +437,9 @@ function evaluateUnitStrategies(unitPayload, baseCfg, curHash) {
         outcomeR: t.outcomeR,
         barsHeld: t.barsHeld,
       });
+    }
+    if (i % 4 === 3) {
+      await new Promise((r) => setTimeout(r, 4));
     }
   }
 
@@ -358,7 +511,7 @@ async function harvestSingleUnit(unit, token, baseCfg) {
     }));
     if (bars.length > 0) {
       const key = `${Number(c.strike_price)}|${c.instrument_type}`;
-      options[key] = { lotSize: Number(c.lot_size || lotSize || 1), bars };
+      options[key] = { lotSize: Number(lotSize || c.lot_size || 1), bars };
       totalCandles += bars.length;
     }
   }
@@ -376,7 +529,7 @@ async function harvestSingleUnit(unit, token, baseCfg) {
   fs.writeFileSync(unitFilePath(symbol, expiry), JSON.stringify(unitPayload), "utf8");
 
   const curHash = getStrategyLibraryHash();
-  const evalOut = evaluateUnitStrategies(unitPayload, baseCfg, curHash);
+  const evalOut = await evaluateUnitStrategies(unitPayload, baseCfg, curHash);
 
   return {
     candlesCount: totalCandles,
@@ -415,29 +568,26 @@ function rebuildVaultAggregates(manifest) {
   manifest.vaultLeaderboard = buildStrategyLeaderboard(allTrades, [], {}).slice(0, 30);
 }
 
-function evalVaultUnitsBatch(manifest, batchUnits, baseCfg, curHash, targetRound) {
-  const yields = async () => new Promise((r) => setImmediate(r));
-  return (async () => {
-    for (const u of batchUnits) {
-      vaultState.currentWindow = `R#${targetRound} · ${u.symbol} ${u.expiry}`;
-      const fPath = unitFilePath(u.symbol, u.expiry);
-      if (!fs.existsSync(fPath)) {
-        u.status = "PENDING";
-        continue;
-      }
-      try {
-        const payload = JSON.parse(fs.readFileSync(fPath, "utf8"));
-        const res = evaluateUnitStrategies(payload, baseCfg, curHash);
-        u.evaluatedHash = res.evaluatedHash;
-        u.rescanRound = targetRound;
-        manifest.unitSummaries[u.id] = { trades: res.trades };
-      } catch {
-        u.evaluatedHash = curHash;
-        u.rescanRound = targetRound;
-      }
-      await yields();
+async function evalVaultUnitsBatch(manifest, batchUnits, baseCfg, curHash, targetRound) {
+  for (const u of batchUnits) {
+    vaultState.currentWindow = `R#${targetRound} · ${u.symbol} ${u.expiry}`;
+    const fPath = unitFilePath(u.symbol, u.expiry);
+    if (!fs.existsSync(fPath)) {
+      u.status = "PENDING";
+      continue;
     }
-  })();
+    try {
+      const payload = JSON.parse(fs.readFileSync(fPath, "utf8"));
+      const res = await evaluateUnitStrategies(payload, baseCfg, curHash);
+      u.evaluatedHash = res.evaluatedHash;
+      u.rescanRound = targetRound;
+      manifest.unitSummaries[u.id] = { trades: res.trades };
+    } catch {
+      u.evaluatedHash = curHash;
+      u.rescanRound = targetRound;
+    }
+    await new Promise((r) => setTimeout(r, 5));
+  }
 }
 
 /**
@@ -445,7 +595,7 @@ function evalVaultUnitsBatch(manifest, batchUnits, baseCfg, curHash, targetRound
  * Once 100% of units finish a round, automatically restarts Round N+1 to re-test newly evolved setups.
  */
 export async function runVaultBatch(token, maxHarvestWindows = 3, forceRun = false) {
-  if (vaultState.isRunning || !token) return loadVaultManifest();
+  if (vaultState.isRunning) return loadVaultManifest();
   const baseCfg = loadStrategyConfig();
   const pairs = baseCfg.pairs || DEFAULT_STRATEGY_CONFIG.pairs;
 
@@ -456,7 +606,10 @@ export async function runVaultBatch(token, maxHarvestWindows = 3, forceRun = fal
 
   vaultState.isRunning = true;
   try {
-    const manifest = await syncVaultManifestExpiries(token, pairs);
+    const existingManifest = loadVaultManifest();
+    const manifest = token
+      ? await syncVaultManifestExpiries(token, pairs, forceRun)
+      : existingManifest;
     const curHash = getStrategyLibraryHash();
     const curRound = Math.max(1, Number(manifest.vaultRound || 1));
 

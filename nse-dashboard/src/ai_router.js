@@ -149,10 +149,15 @@ export async function getFreeLLMUsage() {
   return { ok: false, requests: 0, tokens: 0 };
 }
 
+let _aiRouterCache = { ts: 0, status: null };
+
 /**
  * Check which free LLM routers are currently reachable and list available models + telemetry.
  */
-export async function getAiRouterStatus() {
+export async function getAiRouterStatus(force = false) {
+  if (!force && _aiRouterCache.status && Date.now() - _aiRouterCache.ts < 15_000) {
+    return { ..._aiRouterCache.status, telemetry: getAiTelemetry() };
+  }
   const endpoints = buildEndpoints();
   const results = await Promise.all(
     endpoints.map(async (ep) => {
@@ -191,7 +196,7 @@ export async function getAiRouterStatus() {
 
   const active = results.find((r) => r.online) || null;
   const usage = active ? await getFreeLLMUsage() : null;
-  return {
+  const snapshot = {
     ok: Boolean(active),
     activeProvider: active?.name || null,
     activeBaseUrl: active?.baseUrl || null,
@@ -200,6 +205,8 @@ export async function getAiRouterStatus() {
     usage,
     telemetry: getAiTelemetry(),
   };
+  _aiRouterCache = { ts: Date.now(), status: snapshot };
+  return snapshot;
 }
 
 /**

@@ -1,0 +1,29 @@
+{
+  "cachedAtMs": 1797222019965,
+  "contracts": {
+    "SENSEX": {
+      "symbol": "SENSEX",
+      "tradingSymbol": "SENSEX FUT 31 DEC 26",
+      "instrumentKey": "BSE_FO|1145756",
+      "expiry": "2026-12-31",
+      "lotSize": 20,
+      "segment": "BSE_FO"
+    },
+    "NIFTY": {
+      "symbol": "NIFTY",
+      "tradingSymbol": "NIFTY FUT 29 DEC 26",
+      "instrumentKey": "NSE_FO|58875",
+      "expiry": "2026-12-29",
+      "lotSize": 65,
+      "segment": "NSE_FO"
+    },
+    "BANKNIFTY": {
+      "symbol": "BANKNIFTY",
+      "tradingSymbol": "BANKNIFTY FUT 29 DEC 26",
+      "instrumentKey": "NSE_FO|58872",
+      "expiry": "2026-12-29",
+      "lotSize": 30,
+      "segment": "NSE_FO"
+    }
+  }
+}

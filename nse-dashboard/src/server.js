@@ -18,7 +18,7 @@ import {
 import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
 import { loadStrategyPlaybook } from "./strategy_library.js";
 import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
-import { learnerState, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
+import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
 import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry } from "./ai_router.js";
 import {
   generateDailyMarketBriefWithLLM,
@@ -35,6 +35,20 @@ import {
   observeLiveMarketSnapshot,
   recordCounterfactualEvent,
 } from "./market_behavior_learner.js";
+import {
+  getGapSnapshotForUi,
+  getGapWindowState,
+  getVaultCandleProbabilityStats,
+  runDeepGapScan,
+  updateIntradayGapPreview,
+  verifyPendingGapPrediction,
+} from "./gap_predictor.js";
+import {
+  getTimingRadarForUi,
+  observeKeyTimingsInScanner,
+  verifyPendingTimingSnapshots,
+} from "./timing_watcher.js";
+import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./groww.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -74,24 +88,55 @@ async function getMcpClient() {
 }
 
 async function callNseTool(name, args = {}) {
-  const client = await getMcpClient();
-  const res = await client.callTool({ name, arguments: args });
-  const text = res?.content?.[0]?.text;
-  if (!text) return null;
   try {
-    return JSON.parse(text);
-  } catch {
-    return text;
+    const client = await getMcpClient();
+    const res = await Promise.race([
+      client.callTool({ name, arguments: args }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("NSE MCP timeout")), 4500)),
+    ]);
+    const text = res?.content?.[0]?.text;
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  } catch (err) {
+    mcpClient = null;
+    throw err;
   }
 }
 
+let _mktStatusCache = { ts: 0, data: null };
+
+function computeIstMarketStatusFallback() {
+  const istUs = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  const day = istUs.getDay();
+  const hhmm = istUs.getHours() * 100 + istUs.getMinutes();
+  const isWeekday = day >= 1 && day <= 5;
+  const status = isWeekday && hhmm >= 915 && hhmm <= 1530 ? "Open" : isWeekday && hhmm >= 900 && hhmm < 915 ? "Pre-Open" : "Closed";
+  return { marketState: [{ market: "Capital Market", marketStatus: status, source: "IST Schedule" }] };
+}
+
 app.get("/api/market-status", async (_req, res) => {
-  try {
-    const data = await callNseTool("get_market_status");
-    res.json({ success: true, data, timestamp: new Date().toLocaleTimeString("en-IN") });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+  if (_mktStatusCache.data && Date.now() - _mktStatusCache.ts < 45_000) {
+    return res.json({ success: true, data: _mktStatusCache.data, timestamp: new Date().toLocaleTimeString("en-IN") });
   }
+  try {
+    const data = await Promise.race([
+      callNseTool("get_market_status"),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("NSE status timeout")), 2200)),
+    ]);
+    if (data?.marketState?.length) {
+      _mktStatusCache = { ts: Date.now(), data };
+      return res.json({ success: true, data, timestamp: new Date().toLocaleTimeString("en-IN") });
+    }
+  } catch {
+    // fallback to deterministic IST market hours if NSE blocks/times out
+  }
+  const fb = computeIstMarketStatusFallback();
+  _mktStatusCache = { ts: Date.now(), data: fb };
+  res.json({ success: true, data: fb, timestamp: new Date().toLocaleTimeString("en-IN") });
 });
 
 async function fetchYahooIndex(yahooSym) {
@@ -128,19 +173,31 @@ const MACRO_INSTRUMENTS = {
   VIX: "NSE_INDEX|India VIX",
 };
 
-let _macroCache = { ts: 0, indices: {}, vix: null, vixChgPct: 0, heavyweights: [], constituents: {} };
+let _macroCache = { ts: 0, constTs: 0, indices: {}, vix: null, vixChgPct: 0, heavyweights: [], constituents: {}, lastError: null };
 
 async function fetchUpstoxLiveQuotes(pairs, token, extraKeys = []) {
-  if (!token || !pairs.length) return {};
+  const allPairs = getPairs();
+  const targetPairs = pairs?.length ? pairs : allPairs;
+  if (!token || !targetPairs.length) return {};
   const extraList = extraKeys.filter(Boolean);
   const extraSig = extraList.join(",");
-  if (Date.now() - _macroCache.ts < 1200 && Object.keys(_macroCache.indices).length && _macroCache.extraSig === extraSig) {
+  const now = Date.now();
+  const constDue = now - (_macroCache.constTs || 0) >= 8_000;
+  if (now - _macroCache.ts < 1200 && Object.keys(_macroCache.indices).length && (!extraSig || _macroCache.extraSig === extraSig)) {
     return _macroCache.indices;
   }
 
-  const constData = await resolveIndexConstituents(pairs).catch(() => ({ bySymbol: {}, allKeys: [] }));
-  const idxKeys = pairs.map((p) => p.instrument_key).filter(Boolean);
-  const allKeyArr = [...new Set([...idxKeys, ...Object.values(MACRO_INSTRUMENTS), ...(constData.allKeys || []), ...extraList])];
+  const constData = await resolveIndexConstituents(allPairs).catch(() => ({ bySymbol: {}, allKeys: [] }));
+  const idxKeys = allPairs.map((p) => p.instrument_key).filter(Boolean);
+  const includeConsts = constDue || !Object.keys(_macroCache.constituents || {}).length;
+  const allKeyArr = [
+    ...new Set([
+      ...idxKeys,
+      ...Object.values(MACRO_INSTRUMENTS),
+      ...(includeConsts ? constData.allKeys || [] : []),
+      ...extraList,
+    ]),
+  ];
   if (!allKeyArr.length) return {};
 
   try {
@@ -149,13 +206,18 @@ async function fetchUpstoxLiveQuotes(pairs, token, extraKeys = []) {
       chunks.push(allKeyArr.slice(i, i + 95));
     }
 
+    let apiErr = null;
     const chunkResults = await Promise.all(
       chunks.map(async (chunk) => {
         const url = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(chunk.join(","))}`;
         const r = await fetch(url, {
           headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(5000),
         });
-        if (!r.ok) return {};
+        if (!r.ok) {
+          apiErr = `Upstox Quotes HTTP ${r.status}`;
+          return {};
+        }
         return (await r.json())?.data || {};
       })
     );
@@ -192,47 +254,97 @@ async function fetchUpstoxLiveQuotes(pairs, token, extraKeys = []) {
       }
     }
 
-    const constituents = {};
-    for (const p of pairs) {
-      const stockList = constData.bySymbol?.[p.symbol] || [];
-      constituents[p.symbol] = analyzeConstituentsForIndex(p.symbol, stockList, out, out[p.instrument_key]);
+    // Preserve and update ALL configured pairs in constituents (never overwrite with just 1 pair)
+    const constituents = { ...(_macroCache.constituents || {}) };
+    if (includeConsts) {
+      for (const p of allPairs) {
+        const stockList = constData.bySymbol?.[p.symbol] || [];
+        constituents[p.symbol] = analyzeConstituentsForIndex(p.symbol, stockList, out, out[p.instrument_key]);
+      }
     }
-    const primarySym = pairs[0]?.symbol;
-    const dynamicHeavyweights = constituents[primarySym]?.topHeavyweights || [];
+    const primarySym = allPairs[0]?.symbol;
+    const dynamicHeavyweights = constituents[primarySym]?.topHeavyweights || _macroCache.heavyweights || [];
 
     _macroCache = {
-      ts: Date.now(),
-      extraSig,
+      ts: now,
+      constTs: includeConsts ? now : _macroCache.constTs || 0,
+      extraSig: extraSig || _macroCache.extraSig || "",
       indices: out,
       vix,
       vixChgPct,
       heavyweights: dynamicHeavyweights,
       constituents,
+      lastError: apiErr,
     };
     return out;
-  } catch {
+  } catch (err) {
+    _macroCache.lastError = err?.message || "Upstox quote fetch failed";
     return _macroCache.indices || {};
   }
 }
 
-function getMacroContext() {
-  let fiiDiiBias = null;
+let _fiiCache = { ts: 0, raw: null };
+
+function readLocalFiiDii() {
   try {
     const localLatest = path.resolve(__dirname, "..", "..", "fii-dii-activity-api", "data", "latest.json");
     if (fs.existsSync(localLatest)) {
-      const d = JSON.parse(fs.readFileSync(localLatest, "utf8"));
-      const net = Number(d?.equity?.fii_net ?? 0) + Number(d?.equity?.dii_net ?? 0);
-      fiiDiiBias = net >= 0 ? "BULLISH" : "BEARISH";
+      return JSON.parse(fs.readFileSync(localLatest, "utf8"));
     }
   } catch {
     // ignore
+  }
+  return null;
+}
+
+async function getLatestFiiDiiCached() {
+  if (_fiiCache.raw && Date.now() - _fiiCache.ts < 60_000) {
+    return _fiiCache.raw;
+  }
+  const local = readLocalFiiDii();
+  let chosen = local;
+  try {
+    const todayIst = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    if (!local || String(local.date || "") < todayIst) {
+      const r = await fetch("https://chirag127.github.io/fii-dii-activity-api/data/latest.json", {
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => null);
+      if (r?.ok) {
+        const remote = await r.json().catch(() => null);
+        if (remote && (!local || String(remote.date || "") > String(local.date || ""))) {
+          chosen = remote;
+        }
+      }
+    }
+  } catch {
+    // keep local
+  }
+  if (chosen) _fiiCache = { ts: Date.now(), raw: chosen };
+  return chosen;
+}
+
+function getMacroContext() {
+  let fiiDiiBias = null;
+  let fiiDiiTotalNet = null;
+  let fiiNet = null;
+  let diiNet = null;
+  const d = _fiiCache.raw || readLocalFiiDii();
+  if (d) {
+    fiiNet = Number(d?.equity?.fii_net ?? 0);
+    diiNet = Number(d?.equity?.dii_net ?? 0);
+    fiiDiiTotalNet = Number((fiiNet + diiNet).toFixed(2));
+    fiiDiiBias = fiiDiiTotalNet >= 0 ? "BULLISH" : "BEARISH";
   }
   return {
     indiaVix: _macroCache.vix,
     vixChangePct: _macroCache.vixChgPct,
     heavyweights: _macroCache.heavyweights,
     constituents: _macroCache.constituents,
+    feedError: _macroCache.lastError || null,
     fiiDiiBias,
+    fiiDiiTotalNet,
+    fiiNet,
+    diiNet,
   };
 }
 
@@ -303,9 +415,9 @@ async function fetchOptionChainData(pair, token) {
   const symbol = pair.symbol;
   const step = pair.step || 50;
   const cached = _ocCache[symbol];
-  if (cached && Date.now() - cached.ts < 1000) return cached.data;
+  if (cached && Date.now() - cached.ts < 3500) return cached.data;
 
-  const uq = await fetchUpstoxLiveQuotes([pair], token);
+  const uq = await fetchUpstoxLiveQuotes(getPairs(), token);
   const idx = uq[pair.instrument_key] || (await fetchYahooIndex(pair.yahoo_symbol || "^NSEI"));
   const spot = idx?.last || 0;
   const atm = spot ? Math.round(spot / step) * step : 0;
@@ -435,14 +547,7 @@ app.get("/api/option-chain", async (req, res) => {
 
 app.get("/api/fii-dii", async (_req, res) => {
   try {
-    let d = null;
-    const localLatest = path.resolve(__dirname, "..", "..", "fii-dii-activity-api", "data", "latest.json");
-    if (fs.existsSync(localLatest)) {
-      d = JSON.parse(fs.readFileSync(localLatest, "utf8"));
-    } else {
-      const r = await fetch("https://chirag127.github.io/fii-dii-activity-api/data/latest.json");
-      if (r.ok) d = await r.json();
-    }
+    const d = await getLatestFiiDiiCached();
     if (d) {
       const eq = d?.equity || {};
       const fiiNet = Number(eq.fii_net ?? 0);
@@ -756,7 +861,9 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
         spotVwap = sInd.vwapArr[si];
       }
 
-      const synthOptBar = lastOptBar || { o: existing.entry, h: existing.peakPrice || curr, l: curr, c: curr, v: 1 };
+      const synthOptBar = lastOptBar
+        ? { ...lastOptBar, c: curr, h: Math.max(lastOptBar.h, curr), l: Math.min(lastOptBar.l, curr) }
+        : { o: existing.entry, h: existing.peakPrice || curr, l: curr, c: curr, v: 1 };
       const sellCheck = classifyOptionSellingPressure({
         optBar: synthOptBar,
         optEma20,
@@ -1064,6 +1171,40 @@ app.get("/api/signal", async (req, res) => {
 const _scannerState = { lastScan: "--", results: {} };
 let _scannerRunning = false;
 
+async function refreshGapOutlookFromCache(force = false) {
+  try {
+    const disk = loadDatasetFromDisk();
+    const candlesBySymbol = {};
+    const ocBySymbol = {};
+    for (const pair of getPairs()) {
+      let liveBars = _indexCandlesBySymbol[pair.symbol] || [];
+      if (!liveBars.length) {
+        liveBars = await fetchLiveCandles(pair, "5").catch(() => []);
+      }
+      const diskItem = disk?.dataset?.find((x) => x.symbol === pair.symbol);
+      const diskBars = diskItem?.idxCandles || [];
+      if (liveBars.length >= 1 && diskBars.length) {
+        const lastDiskTs = diskBars[diskBars.length - 1]?.ts || "";
+        const merged = [...diskBars, ...liveBars.filter((b) => b.ts > lastDiskTs)];
+        candlesBySymbol[pair.symbol] = merged;
+      } else {
+        candlesBySymbol[pair.symbol] = liveBars.length ? liveBars : diskBars;
+      }
+      ocBySymbol[pair.symbol] = _ocCache[pair.symbol]?.data?.rows || [];
+    }
+    verifyPendingGapPrediction(candlesBySymbol);
+    verifyPendingTimingSnapshots(candlesBySymbol);
+    const win = getGapWindowState();
+    if (win.visible || force) {
+      return await runDeepGapScan({ candlesBySymbol, ocBySymbol, macro: getMacroContext(), pairs: getPairs(), token: getUpstoxToken(), force });
+    }
+    await updateIntradayGapPreview({ candlesBySymbol, ocBySymbol, macro: getMacroContext(), pairs: getPairs(), token: getUpstoxToken() });
+    return getGapSnapshotForUi();
+  } catch {
+    return getGapSnapshotForUi();
+  }
+}
+
 async function runScanner() {
   if (_scannerRunning) return;
   _scannerRunning = true;
@@ -1128,6 +1269,14 @@ async function runScanner() {
     }
 
     observeLiveMarketSnapshot(scanSnapshots, getMacroContext());
+    const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
+    await observeKeyTimingsInScanner({
+      scanSnapshots,
+      macro: getMacroContext(),
+      vaultStats,
+      pairs: getPairs(),
+      token,
+    }).catch(() => { });
     const ocRowsBySym = {};
     for (const s of scanSnapshots) ocRowsBySym[s.symbol] = s.rows;
     evaluateCounterfactualOutcomes(ocRowsBySym, {});
@@ -1149,7 +1298,8 @@ async function runScanner() {
     }
 
     _scannerState.lastScan = new Date().toLocaleTimeString("en-IN");
-    generateDailyMarketBriefWithLLM(getMacroContext(), loadStrategyPlaybook(), false).catch(() => {});
+    generateDailyMarketBriefWithLLM(getMacroContext(), loadStrategyPlaybook(), false).catch(() => { });
+    refreshGapOutlookFromCache(false).catch(() => { });
   } finally {
     _scannerRunning = false;
   }
@@ -1190,6 +1340,11 @@ function buildBestSignalPayload() {
   };
   const aiBrief = aiMem.dailyMarketBrief || null;
   const behaviorSummary = getBehaviorLearningContext();
+  const gapOutlook = getGapSnapshotForUi();
+  const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
+  const timingRadar = getTimingRadarForUi(vaultStats);
+  const groww = getGrowwSnapshotForUi();
+  const sharedMeta = { buyerRadar, todayTrades, macro, aiBrief, aiStatus, behaviorSummary, gapOutlook, timingRadar, groww };
 
   const openList = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
   if (openList.length > 0) {
@@ -1206,7 +1361,7 @@ function buildBestSignalPayload() {
       : aiAdvice?.note
         ? `AI Position Manager (${aiAdvice.stance}): ${aiAdvice.note}`
         : `Managing ${bestOpen.contract}: ${bestOpen.orderFlow || "Tracking option momentum"} · SL @ ₹${bestOpen.sl} (${bestOpen.trailNote})`;
-    return { success: true, trade: sig, activeTrade: enrichedOpen, pendingPlan: null, buyerRadar, todayTrades, maxReached, agentThought, macro, aiBrief, aiStatus, behaviorSummary };
+    return { success: true, trade: sig, activeTrade: enrichedOpen, pendingPlan: null, maxReached, agentThought, ...sharedMeta };
   }
 
   if (maxReached) {
@@ -1215,14 +1370,9 @@ function buildBestSignalPayload() {
       trade: { has_trade: false, action: "DAILY LIMIT REACHED (5 / 5 TRADES TODAY)" },
       activeTrade: todayTrades[0] || null,
       pendingPlan: null,
-      buyerRadar,
-      todayTrades,
       maxReached: true,
       agentThought: "5 / 5 daily trades completed. Protecting profits — done for today.",
-      macro,
-      aiBrief,
-      aiStatus,
-      behaviorSummary,
+      ...sharedMeta,
     };
   }
 
@@ -1234,14 +1384,9 @@ function buildBestSignalPayload() {
       trade: { has_trade: false, action: `COOLDOWN (${secs}s) · WATCHING NEXT STRUCTURE` },
       activeTrade: todayTrades[0] || null,
       pendingPlan: null,
-      buyerRadar,
-      todayTrades,
       maxReached: false,
-      agentThought: `3-minute post-exit reset (${secs}s left) before hunting the next clean pullback or breakout.`,
-      macro,
-      aiBrief,
-      aiStatus,
-      behaviorSummary,
+      agentThought: `Cooldown ${secs}s`,
+      ...sharedMeta,
     };
   }
 
@@ -1253,8 +1398,8 @@ function buildBestSignalPayload() {
     const sig = _scannerState.results[p.symbol] || {};
     const aiVerdict = getLiveSignalVerdictAsync(sig?.has_trade ? sig : p, rawMacro);
     const rankTag = p.playbookRank ? ` [${p.playbookRank.grade} Rank #${p.playbookRank.rank}]` : "";
-    const agentThought = `Agent tracking ${p.contract}${rankTag} @ ₹${p.currentLtp}: waiting pullback into ₹${p.entryZoneLow}–₹${p.entryZoneHigh} (Opt Sup ₹${p.optSupport ?? "--"}, Buyers ${p.buyerPct ?? "--"}%).`;
-    return { success: true, trade: aiVerdict ? { ...sig, aiVerdict } : sig, activeTrade: todayTrades[0] || null, pendingPlan: p, buyerRadar, todayTrades, maxReached: false, agentThought, macro, aiBrief, aiStatus, behaviorSummary };
+    const agentThought = `Tracking ${p.contract}${rankTag} @ ₹${p.currentLtp} -> Zone ₹${p.entryZoneLow}–₹${p.entryZoneHigh} (Buyers ${p.buyerPct ?? "--"}%)`;
+    return { success: true, trade: aiVerdict ? { ...sig, aiVerdict } : sig, activeTrade: todayTrades[0] || null, pendingPlan: p, maxReached: false, agentThought, ...sharedMeta };
   }
 
   const allScanned = Object.values(_scannerState.results).filter(Boolean);
@@ -1264,20 +1409,15 @@ function buildBestSignalPayload() {
     const top = candidates[0];
     const aiVerdict = getLiveSignalVerdictAsync(top, rawMacro);
     const enrichedTop = aiVerdict ? { ...top, aiVerdict } : top;
-    const rankTag = top.playbookRank ? ` · ${top.playbookRank.grade} Rank #${top.playbookRank.rank} (${top.playbookRank.winRate}% Win, PF ${top.playbookRank.profitFactor})` : "";
+    const rankTag = top.playbookRank ? ` · ${top.playbookRank.grade} #${top.playbookRank.rank}` : "";
     return {
       success: true,
       trade: enrichedTop,
       activeTrade: top.activeTrade || null,
       pendingPlan: null,
-      buyerRadar,
-      todayTrades,
       maxReached: false,
-      agentThought: `Prioritized ${top.setup} on ${top.symbol} (Score ${top.score}/19${rankTag}) — ${top.structureNote || "ready"}.`,
-      macro,
-      aiBrief,
-      aiStatus,
-      behaviorSummary,
+      agentThought: `${top.symbol} ${top.setup} (${top.score}/19${rankTag}) · ${top.structureNote || ""}`,
+      ...sharedMeta,
     };
   }
 
@@ -1301,14 +1441,9 @@ function buildBestSignalPayload() {
     trade: { has_trade: false, action: skipped ? skipped.action : activeSyms ? `SCANNING ${activeSyms}` : "SCANNING..." },
     activeTrade: todayTrades[0] || null,
     pendingPlan: null,
-    buyerRadar,
-    todayTrades,
     maxReached: false,
     agentThought,
-    macro,
-    aiBrief,
-    aiStatus,
-    behaviorSummary,
+    ...sharedMeta,
   };
 }
 
@@ -1421,7 +1556,11 @@ app.get("/api/stream", (req, res) => {
       const token = getUpstoxToken();
       const openTrades = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
       const pendingPlans = Object.values(_pendingPlans).filter(Boolean);
-      const cachedOc = _ocCache[streamSymbol]?.data;
+      const streamPair = pairs.find((p) => p.symbol === streamSymbol) || pairs[0];
+      let cachedOc = _ocCache[streamSymbol]?.data;
+      if (!cachedOc && streamPair && token) {
+        cachedOc = await fetchOptionChainData(streamPair, token).catch(() => null);
+      }
       const ocKeys = (cachedOc?.rows || []).flatMap((r) => [r.ce_instrument_key, r.pe_instrument_key]).filter(Boolean);
       const cfKeys = getBehaviorLearningContext().activeCounterfactualKeys || [];
       const extraKeys = [
@@ -1470,7 +1609,6 @@ app.get("/api/stream", (req, res) => {
         }
       }
 
-      const streamPair = pairs.find((p) => p.symbol === streamSymbol) || pairs[0];
       const liveBias = getMarketTrendBias(
         _indexCandlesBySymbol[streamSymbol] || [],
         upstoxQuotes[streamPair?.instrument_key],
@@ -1524,6 +1662,34 @@ function sanitizeManifestForApi(m) {
   return summary;
 }
 
+app.get("/api/gap-outlook", (_req, res) => {
+  res.json({ success: true, ...getGapSnapshotForUi() });
+});
+
+app.post("/api/gap-outlook/scan", async (_req, res) => {
+  const data = await refreshGapOutlookFromCache(true);
+  res.json({ success: true, ...data, snapshot: getGapSnapshotForUi() });
+});
+
+app.get("/api/timing-radar", (_req, res) => {
+  const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
+  res.json({ success: true, ...getTimingRadarForUi(vaultStats) });
+});
+
+app.get("/api/groww/status", async (_req, res) => {
+  const snap = getGrowwSnapshotForUi();
+  if (!snap.lastSyncAt) {
+    const fresh = await syncGrowwAccountSnapshot(false);
+    return res.json({ success: true, ...fresh });
+  }
+  res.json({ success: true, ...snap });
+});
+
+app.post("/api/groww/sync", async (_req, res) => {
+  const snap = await syncGrowwAccountSnapshot(true);
+  res.json({ success: true, ...snap });
+});
+
 app.get("/api/learning", async (_req, res) => {
   const learned = loadLearnedPatterns();
   const playbook = loadStrategyPlaybook();
@@ -1574,7 +1740,7 @@ app.post("/api/ai/research/run", async (_req, res) => {
   runPlaybookEvolutionCycle(getUpstoxToken(), learnerState.iteration, {
     forceDeepAi: true,
     macroContext: getMacroContext(),
-  }).catch(() => {});
+  }).catch(() => { });
   res.json({ success: true, message: "Autonomous Free-LLM Web Research + Backtest Invention cycle started" });
 });
 
@@ -1600,10 +1766,26 @@ app.use(express.static(distDir));
 
 app.listen(PORT, () => {
   console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
-  getAiResearchSnapshot().catch(() => {});
+  getAiResearchSnapshot().catch(() => { });
   setTimeout(runScanner, 1200);
+  setTimeout(() => refreshGapOutlookFromCache(false).catch(() => { }), 2500);
+  setTimeout(() => syncGrowwAccountSnapshot(false).catch(() => { }), 3200);
   // Fast 15s scan + immediate 5m-candle-close sync so signals never arrive 50s stale
   setInterval(runScanner, 15_000);
+  // Gap Predictor deep pre-close / closed-market refresh every 40s (silent/hidden during 09:15-14:59 intraday)
+  setInterval(() => refreshGapOutlookFromCache(false).catch(() => { }), 40_000);
+  // Groww broker margins/positions/orders & live-fill AI learning sync every 25s
+  setInterval(() => syncGrowwAccountSnapshot(false).catch(() => { }), 25_000);
+  // Smooth continuous CPU Vault Round re-scan ticker when all expiries are already harvested
+  setInterval(() => {
+    if (!vaultState.isRunning && vaultState.autoEnabled !== false) {
+      const m = loadVaultManifest();
+      const hasPending = Object.values(m.units || {}).some((u) => u.status === "PENDING");
+      if (!hasPending) {
+        runVaultBatch(getUpstoxToken(), 3, false).catch(() => { });
+      }
+    }
+  }, 22_000);
   setInterval(() => {
     const now = new Date();
     if (now.getMinutes() % 5 === 0 && now.getSeconds() >= 2 && now.getSeconds() <= 5) {

@@ -47,10 +47,18 @@ export const researchState = {
   activeModel: null,
 };
 
+let _aiMemCache = { mtimeMs: 0, data: null };
+
 export function loadAiResearchMemory() {
   try {
     if (fs.existsSync(AI_RESEARCH_MEMORY_FILE)) {
-      return JSON.parse(fs.readFileSync(AI_RESEARCH_MEMORY_FILE, "utf8"));
+      const stat = fs.statSync(AI_RESEARCH_MEMORY_FILE);
+      if (_aiMemCache.data && _aiMemCache.mtimeMs === stat.mtimeMs) {
+        return _aiMemCache.data;
+      }
+      const parsed = JSON.parse(fs.readFileSync(AI_RESEARCH_MEMORY_FILE, "utf8"));
+      _aiMemCache = { mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
     }
   } catch {
     // ignore corrupt memory
@@ -74,6 +82,8 @@ export function loadAiResearchMemory() {
 export function saveAiResearchMemory(mem) {
   try {
     fs.writeFileSync(AI_RESEARCH_MEMORY_FILE, JSON.stringify(mem, null, 2), "utf8");
+    const stat = fs.statSync(AI_RESEARCH_MEMORY_FILE);
+    _aiMemCache = { mtimeMs: stat.mtimeMs, data: mem };
   } catch {
     // ignore write error
   }
@@ -94,7 +104,7 @@ async function checkRouterOnline(force = false) {
 /**
  * Extract deep quantitative trade forensics so both LLM & algorithmic agents can pinpoint failure causes.
  */
-export function buildBucketForensics(fullTrades = [], isRes = null, oosRes = null, prevRule = null, priorExperiments = []) {
+export function buildBucketForensics(fullTrades = [], isRes = null, oosRes = null, prevRule = null, priorExperiments = [], vaultSummary = null) {
   const bucketTrades = Array.isArray(fullTrades) ? fullTrades : [];
   const summarizeGroup = (arr) => {
     const wins = arr.filter((t) => Number(t.pnl || 0) >= 0).length;
@@ -153,6 +163,7 @@ export function buildBucketForensics(fullTrades = [], isRes = null, oosRes = nul
     totalTrades: bucketTrades.length,
     isSummary: isRes?.totals ? { trades: isRes.totals.totalTrades, netPnl: isRes.totals.netPnl, winRate: isRes.totals.winRate } : null,
     oosSummary: oosRes?.totals ? { trades: oosRes.totals.totalTrades, netPnl: oosRes.totals.netPnl, winRate: oosRes.totals.winRate } : null,
+    vaultSummary: vaultSummary || null,
     prevRule: prevRule
       ? {
           id: prevRule.id,
@@ -557,12 +568,13 @@ Never repeat priorRejectedIds.`,
 export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList = [], promotedCandId = null) {
   const mem = loadAiResearchMemory();
   const ts = new Date().toLocaleTimeString("en-IN");
+  const promotedSet = new Set(Array.isArray(promotedCandId) ? promotedCandId.filter(Boolean) : [promotedCandId].filter(Boolean));
   const aiItems = evaluatedList.filter((e) =>
     ["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA", "FORENSIC_AUTO"].includes(e?.cand?.origin)
   );
 
   for (const item of aiItems) {
-    const isPromoted = Boolean(promotedCandId && item.cand.id === promotedCandId && item.passing);
+    const isPromoted = Boolean(promotedSet.has(item.cand.id) && item.passing);
     mem.experiments.unshift({
       ts,
       cycle: cycleNum,
@@ -578,6 +590,10 @@ export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList 
       fullPnl: item.fullPnl || 0,
       isPnl: item.isPnl || 0,
       oosPnl: item.oosPnl || 0,
+      vaultTrades: item.vaultTrades ?? null,
+      vaultWinRate: item.vaultWinRate ?? null,
+      vaultPf: item.vaultPf ?? null,
+      vaultPnl: item.vaultPnl ?? null,
       verdict: isPromoted ? "PROMOTED" : item.passing ? "PASSED_BACKUP" : "REJECTED",
       genes: {
         setups: item.cand.allowedSetups,
@@ -601,6 +617,10 @@ export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList 
         fullPnl: item.fullPnl,
         isPnl: item.isPnl,
         oosPnl: item.oosPnl,
+        vaultTrades: item.vaultTrades ?? null,
+        vaultWinRate: item.vaultWinRate ?? null,
+        vaultPf: item.vaultPf ?? null,
+        vaultPnl: item.vaultPnl ?? null,
       });
     }
   }
@@ -679,13 +699,29 @@ export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, ma
     mem.pendingSearchQuery = res.data.nextSearchQuery.trim().slice(0, 220);
   }
 
+  const prevSum = mem.portfolioResearch || {};
+  const idxSum = playbookPayload?.indexSummary || {};
+  const tot = playbookPayload?.portfolioTotals || {};
+  const fallbackSummary = Object.entries(idxSum)
+    .map(([sym, st]) => `${sym} ${st.netPnl >= 0 ? "+" : ""}₹${st.netPnl} (${st.winRate}% across ${st.trades}T)`)
+    .join(" | ");
+  const nextSummary = String(
+    res.data.summary ||
+      res.data.diagnosis ||
+      res.data.analysis ||
+      res.data.overview ||
+      (tot.totalTrades ? `Portfolio ${tot.roiPct >= 0 ? "+" : ""}${tot.roiPct}% ROI (₹${tot.netPnl}): ${fallbackSummary}` : prevSum.summary || "")
+  ).trim();
+  const nextRegimeNote = String(res.data.marketRegimeNote || res.data.regimeNote || prevSum.marketRegimeNote || "").trim();
+  const nextPlan = String(res.data.nextResearchPlan || res.data.nextTarget || prevSum.nextResearchPlan || "").trim();
+
   mem.portfolioResearch = {
     updatedAt: new Date().toLocaleString("en-IN"),
     provider: res.provider,
     model: res.model,
-    summary: String(res.data.summary || ""),
-    marketRegimeNote: String(res.data.marketRegimeNote || ""),
-    nextResearchPlan: String(res.data.nextResearchPlan || ""),
+    summary: nextSummary,
+    marketRegimeNote: nextRegimeNote,
+    nextResearchPlan: nextPlan,
     customArchetypeCount: getAllStrategyArchetypes().length,
   };
   mem.updatedAt = mem.portfolioResearch.updatedAt;

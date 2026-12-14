@@ -25,10 +25,18 @@ function getIstParts() {
   };
 }
 
+let _behMemCache = { mtimeMs: 0, data: null };
+
 export function loadBehaviorMemory() {
   try {
     if (fs.existsSync(BEHAVIOR_MEMORY_FILE)) {
-      return JSON.parse(fs.readFileSync(BEHAVIOR_MEMORY_FILE, "utf8"));
+      const stat = fs.statSync(BEHAVIOR_MEMORY_FILE);
+      if (_behMemCache.data && _behMemCache.mtimeMs === stat.mtimeMs) {
+        return _behMemCache.data;
+      }
+      const parsed = JSON.parse(fs.readFileSync(BEHAVIOR_MEMORY_FILE, "utf8"));
+      _behMemCache = { mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
     }
   } catch {
     // ignore corrupt behavior file
@@ -54,6 +62,8 @@ export function loadBehaviorMemory() {
 export function saveBehaviorMemory(mem) {
   try {
     fs.writeFileSync(BEHAVIOR_MEMORY_FILE, JSON.stringify(mem, null, 2), "utf8");
+    const stat = fs.statSync(BEHAVIOR_MEMORY_FILE);
+    _behMemCache = { mtimeMs: stat.mtimeMs, data: mem };
   } catch {
     // ignore write errors
   }
@@ -70,11 +80,23 @@ export function observeLiveMarketSnapshot(scanSnapshots = [], macroContext = {})
   if (!Array.isArray(scanSnapshots) || !scanSnapshots.length) return;
   _lastObserveAt = Date.now();
 
-  const { date, time, hhmm } = getIstParts();
+  const { date: todayIst, time, hhmm } = getIstParts();
   const mem = loadBehaviorMemory();
-  if (!mem.sessions[date]) {
-    mem.sessions[date] = {
-      date,
+
+  // Derive the real latest trading session date from actual candles (avoid creating blank weekend sessions)
+  let sessionDate = todayIst;
+  for (const s of scanSnapshots) {
+    const cs = s.candles || [];
+    if (cs.length) {
+      sessionDate = String(cs[cs.length - 1].ts).slice(0, 10);
+      break;
+    }
+  }
+  const isLiveToday = sessionDate === todayIst;
+
+  if (!mem.sessions[sessionDate]) {
+    mem.sessions[sessionDate] = {
+      date: sessionDate,
       fiiDiiBias: macroContext?.fiiDiiBias || null,
       vixOpen: macroContext?.indiaVix ?? null,
       vixLatest: macroContext?.indiaVix ?? null,
@@ -82,7 +104,7 @@ export function observeLiveMarketSnapshot(scanSnapshots = [], macroContext = {})
       events: [],
     };
   }
-  const sess = mem.sessions[date];
+  const sess = mem.sessions[sessionDate];
   sess.fiiDiiBias = macroContext?.fiiDiiBias || sess.fiiDiiBias;
   if (macroContext?.indiaVix != null) {
     if (sess.vixOpen == null) sess.vixOpen = macroContext.indiaVix;
@@ -94,8 +116,9 @@ export function observeLiveMarketSnapshot(scanSnapshots = [], macroContext = {})
     const candles = snap.candles || [];
     if (candles.length < 15) continue;
 
-    const todayBars = candles.filter((c) => String(c.ts).slice(0, 10) === date);
-    const prevBars = candles.filter((c) => String(c.ts).slice(0, 10) < date);
+    const symSessDate = String(candles[candles.length - 1].ts).slice(0, 10);
+    const todayBars = candles.filter((c) => String(c.ts).slice(0, 10) === symSessDate);
+    const prevBars = candles.filter((c) => String(c.ts).slice(0, 10) < symSessDate);
     const pdc = prevBars.length ? prevBars[prevBars.length - 1].c : todayBars[0]?.o || candles[candles.length - 1].o;
     const latest = todayBars[todayBars.length - 1] || candles[candles.length - 1];
     const firstBar = todayBars[0] || latest;
@@ -108,16 +131,27 @@ export function observeLiveMarketSnapshot(scanSnapshots = [], macroContext = {})
     const prevIdx = sess.indices[sym] || {};
 
     const constInfo = macroContext?.constituents?.[sym];
-    const behaviorTag = constInfo?.futureMoveBias || snap.trendBias || "NEUTRAL";
+    const behaviorTag = constInfo?.futureMoveBias || prevIdx.lastBehavior || snap.trendBias || "NEUTRAL";
     const dayMovePct = pdc > 0 ? Number((((latest.c - pdc) / pdc) * 100).toFixed(2)) : 0;
     const regimeNow = snap.trade?.regime || prevIdx.lastRegime || "RANGE";
 
-    if (prevIdx.lastRegime && prevIdx.lastRegime !== regimeNow) {
-      sess.events.unshift(`${time} ${sym} regime shifted ${prevIdx.lastRegime} -> ${regimeNow} (spot ₹${latest.c})`);
+    if (isLiveToday && hhmm >= 915 && hhmm <= 1530) {
+      if (prevIdx.lastRegime && prevIdx.lastRegime !== regimeNow) {
+        const msg = `${time} ${sym} regime shifted ${prevIdx.lastRegime} -> ${regimeNow} (spot ₹${latest.c})`;
+        if (!sess.events.slice(0, 4).some((e) => e.includes(`${sym} regime shifted ${prevIdx.lastRegime} -> ${regimeNow}`))) {
+          sess.events.unshift(msg);
+        }
+      }
+      if (prevIdx.lastBehavior && prevIdx.lastBehavior !== behaviorTag && (behaviorTag.includes("BREAK") || behaviorTag.includes("TRAP"))) {
+        const msg = `${time} ${sym} constituents: ${behaviorTag} (${constInfo?.weightedChangePct ?? 0}% wtd)`;
+        if (!sess.events.slice(0, 6).some((e) => e.includes(`${sym} constituents: ${behaviorTag}`))) {
+          sess.events.unshift(msg);
+        }
+      }
     }
-    if (prevIdx.lastBehavior && prevIdx.lastBehavior !== behaviorTag && (behaviorTag.includes("BREAK") || behaviorTag.includes("TRAP"))) {
-      sess.events.unshift(`${time} ${sym} constituents: ${behaviorTag} (${constInfo?.weightedChangePct ?? 0}% wtd)`);
-    }
+
+    const nextPushers = (constInfo?.pushers || []).slice(0, 3).map((x) => `${x.symbol}(+${x.pChange}%)`);
+    const nextPullers = (constInfo?.pullers || []).slice(0, 3).map((x) => `${x.symbol}(${x.pChange}%)`);
 
     sess.indices[sym] = {
       openType,
@@ -130,14 +164,22 @@ export function observeLiveMarketSnapshot(scanSnapshots = [], macroContext = {})
       lastBehavior: behaviorTag,
       aboveOrb: latest.c > orbHigh,
       belowOrb: latest.c < orbLow,
-      topPushers: (constInfo?.pushers || []).slice(0, 3).map((x) => `${x.symbol}(+${x.pChange}%)`),
-      topPullers: (constInfo?.pullers || []).slice(0, 3).map((x) => `${x.symbol}(${x.pChange}%)`),
-      updatedTime: time,
-      hhmm,
+      topPushers: nextPushers.length ? nextPushers : (prevIdx.topPushers || []),
+      topPullers: nextPullers.length ? nextPullers : (prevIdx.topPullers || []),
+      updatedTime: isLiveToday ? time : (prevIdx.updatedTime || String(latest.ts).slice(11, 16)),
+      hhmm: isLiveToday ? hhmm : Number(String(latest.ts).slice(11, 16).replace(":", "")) || 1530,
     };
   }
 
   sess.events = sess.events.slice(0, 25);
+
+  // Drop empty non-trading weekend artifacts if they share identical EOD timestamps
+  for (const [k, sVal] of Object.entries(mem.sessions)) {
+    const dt = new Date(`${k}T12:00:00Z`).getUTCDay();
+    if ((dt === 0 || dt === 6) && Object.keys(sVal?.indices || {}).every((sym) => sVal.indices[sym]?.dayMovePct === 0)) {
+      delete mem.sessions[k];
+    }
+  }
 
   // Retain latest 14 sessions
   const sessionKeys = Object.keys(mem.sessions).sort();
@@ -279,15 +321,17 @@ export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes =
  */
 export function getBehaviorLearningContext() {
   const mem = loadBehaviorMemory();
-  const { date } = getIstParts();
-  const todaySess = mem.sessions?.[date] || null;
-  const recentKeys = Object.keys(mem.sessions || {}).sort().reverse().slice(0, 3);
+  const { date: todayIst } = getIstParts();
+  const sessionKeys = Object.keys(mem.sessions || {}).sort();
+  const latestKey = sessionKeys[sessionKeys.length - 1] || todayIst;
+  const todaySess = mem.sessions?.[todayIst] || mem.sessions?.[latestKey] || null;
+  const recentKeys = sessionKeys.slice().reverse().slice(0, 3);
   const recentSessions = recentKeys.map((k) => mem.sessions[k]);
 
   const unsettled = (mem.counterfactuals || []).filter((c) => !c.settled);
   return {
     todaySession: todaySess,
-    recentSessionsCount: Object.keys(mem.sessions || {}).length,
+    recentSessionsCount: sessionKeys.length,
     recentSessions,
     stats: mem.stats || {},
     recentLessons: (mem.lessons || []).slice(0, 8),
