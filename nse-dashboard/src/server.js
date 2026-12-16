@@ -23,6 +23,7 @@ import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry } from "./ai_router.
 import {
   generateDailyMarketBriefWithLLM,
   getAiResearchSnapshot,
+  getFreshDailyMarketBrief,
   getLiveSignalVerdictAsync,
   getOpenTradeAdviceAsync,
   loadAiResearchMemory,
@@ -1712,7 +1713,7 @@ function buildBestSignalPayload() {
     promotedExperiments: aiMem.promotedExperiments || 0,
     ...getAiTelemetry(),
   };
-  const aiBrief = aiMem.dailyMarketBrief || null;
+  const aiBrief = getFreshDailyMarketBrief(rawMacro, loadStrategyPlaybook());
   const behaviorSummary = getBehaviorLearningContext();
   const gapOutlook = getGapSnapshotForUi();
   const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));

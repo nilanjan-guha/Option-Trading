@@ -115,6 +115,19 @@ html, body, #root {
   50% { filter: brightness(1.3); }
 }
 
+@keyframes logSlideIn {
+  0% { opacity: 0; transform: translateY(-6px); background: rgba(72, 219, 251, 0.14); }
+  100% { opacity: 1; transform: translateY(0); background: transparent; }
+}
+@keyframes terminalBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+@keyframes radarSweep {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(420%); }
+}
+
 .scan-laser {
   position: relative;
   overflow: hidden;
@@ -128,6 +141,35 @@ html, body, #root {
   height: 100%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
   animation: scanLaser 1.4s linear infinite;
+}
+.scan-terminal-beam {
+  position: relative;
+  height: 3px;
+  background: rgba(72, 219, 251, 0.12);
+  overflow: hidden;
+  border-radius: 999px;
+}
+.scan-terminal-beam::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #48DBFB, #00D68F, transparent);
+  animation: radarSweep 2.1s ease-in-out infinite;
+}
+.log-entry {
+  animation: logSlideIn 0.45s ease-out;
+}
+.term-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 14px;
+  background: #48DBFB;
+  vertical-align: middle;
+  margin-left: 5px;
+  animation: terminalBlink 1s steps(1) infinite;
 }
 .flow-arrow {
   display: inline-block;

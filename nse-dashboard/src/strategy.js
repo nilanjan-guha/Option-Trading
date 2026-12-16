@@ -579,7 +579,9 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
     curr.c >= intLow - atr * 0.15 &&
     delta < 0;
 
-  // First 15m ORB (09:15-09:30) High/Low -> 5m Breakout + Pullback + Failed-Bounce Rejection + Proximity Cap
+  // First 15m ORB (09:15-09:30) High/Low -> Enhanced Two-Mode 5m Strategy:
+  //   Mode A (Immediate Break with <2 sideways inside bars): DO NOT enter on raw break; wait for Pullback to ORB H/L + 5m confirmation candle
+  //   Mode B (>=2 sideways 5m candles inside [orb15Low, orb15High] then Break): verify Volume/Range + Order Flow + Option Premium for entry
   const todayKey = String(curr.ts).slice(0, 10);
   let orb15High = orHigh;
   let orb15Low = orLow;
@@ -591,93 +593,157 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
     }
   }
   const orb15Range = Math.max(orb15High - orb15Low, atr * 0.6);
-  const orbMaxOver = Math.min(Math.max(atr * 1.15, orb15Range * 0.45), Math.max(orb15Range * 0.85, atr * 1.8));
+  const orbMaxOver = Math.min(Math.max(atr * 1.45, orb15Range * 0.65), Math.max(orb15Range * 0.95, atr * 2.0));
   const orbFreshBull = orb15High > 0 && curr.c > orb15High && curr.c <= orb15High + orbMaxOver;
   const orbFreshBear = orb15Low > 0 && curr.c < orb15Low && curr.c >= orb15Low - orbMaxOver;
 
-  // Count prior 15m ORB touches/signals earlier today (cap max 3 attempts per session to skip late choppy churn)
+  // Scan post-15m bars (09:30 .. idx-1) for prior breakouts, sideways consolidation inside ORB H-L, and first break index
   let priorOrbBullAttempts = 0;
   let priorOrbBearAttempts = 0;
-  for (let k = Math.max(3, idx - 60); k < idx; k++) {
+  let firstOrbBullIdx = -1;
+  let firstOrbBearIdx = -1;
+  let orbStartIdx = -1;
+  for (let k = Math.max(3, idx - 75); k < idx; k++) {
     const barK = candles[k];
     if (String(barK.ts).slice(0, 10) !== todayKey) continue;
     const hhK = Number(String(barK.ts).slice(11, 16).replace(":", ""));
     if (hhK < 930) continue;
+    if (orbStartIdx < 0) orbStartIdx = k;
+    if (barK.c > orb15High && firstOrbBullIdx < 0) firstOrbBullIdx = k;
+    if (barK.c < orb15Low && firstOrbBearIdx < 0) firstOrbBearIdx = k;
     if (candles[k - 1].c <= orb15High && barK.c > orb15High) priorOrbBullAttempts += 1;
     if (candles[k - 1].c >= orb15Low && barK.c < orb15Low) priorOrbBearAttempts += 1;
   }
 
+  let trailingSidewaysInside = 0;
+  if (orbStartIdx >= 0) {
+    for (let k = idx - 1; k >= orbStartIdx; k--) {
+      const barK = candles[k];
+      if (barK.c <= orb15High && barK.c >= orb15Low) {
+        trailingSidewaysInside += 1;
+      } else {
+        break;
+      }
+    }
+  }
+  const hasSidewaysCoil = trailingSidewaysInside >= 2;
+
+  // Case B: Sideways inside ORB box (>=2 closed 5m bars in [orb15Low, orb15High]), THEN break with Volume/Range + Order Flow
+  const coiledVolBull = (hasVol ? curr.v >= ind.volEma20[idx] * Math.max(1.0, cfg.volMult || 1.0) : spread >= atr * 0.85) && delta > 0 && (cvd > prevCvd || bullAbsorb || body / spread >= 0.48);
+  const coiledVolBear = (hasVol ? curr.v >= ind.volEma20[idx] * Math.max(1.0, cfg.volMult || 1.0) : spread >= atr * 0.85) && delta < 0 && (cvd < prevCvd || bearAbsorb || body / spread >= 0.48);
+
   const orb15AggBull =
-    hhmm >= 930 &&
+    hhmm >= 940 &&
+    hasSidewaysCoil &&
     priorOrbBullAttempts < 3 &&
     prev.c <= orb15High &&
     orbFreshBull &&
     curr.c > ema8 &&
     curr.c > vwap &&
     curr.c > curr.o &&
-    body / spread >= 0.48 &&
+    body / spread >= 0.46 &&
     upperWick <= spread * 0.35 &&
-    delta > 0;
+    coiledVolBull;
 
   const orb15AggBear =
-    hhmm >= 930 &&
+    hhmm >= 940 &&
+    hasSidewaysCoil &&
     priorOrbBearAttempts < 3 &&
     prev.c >= orb15Low &&
     orbFreshBear &&
     curr.c < ema8 &&
     curr.c < vwap &&
     curr.c < curr.o &&
-    body / spread >= 0.48 &&
+    body / spread >= 0.46 &&
     lowerWick <= spread * 0.35 &&
-    delta < 0;
+    coiledVolBear;
 
-  // Pullback to broken 15m ORB level: rejects weak non-close wicks (✗), enters ONLY on firm close reclaim above level + EMA8 + failed bar high (✓)
-  const failedPrevBull = prev.c < prev.o && curr.c <= prev.h;
+  // Case A (or post-break retest): Immediate/uncoiled ORB break happened earlier -> WAIT for pullback to ORB H/L + 5m confirmation candle!
+  const bullPullNearOrb =
+    Math.min(curr.l, prev.l) <= orb15High + atr * 0.45 ||
+    (prev.c < prev.o && (candles[idx - 2]?.l ?? prev.l) <= orb15High + atr * 0.55);
+  const bullPullConfirm =
+    prev.c < prev.o
+      ? curr.c > (prev.o + prev.c) * 0.5
+      : curr.l <= orb15High + atr * 0.4 && curr.l < prev.c;
   const orb15PullBull =
     hhmm >= 935 &&
+    firstOrbBullIdx >= 0 &&
+    idx > firstOrbBullIdx &&
     priorOrbBullAttempts >= 1 &&
     priorOrbBullAttempts <= 3 &&
-    (curr.l <= orb15High + atr * 0.35 || prev.c <= orb15High + atr * 0.2) &&
+    bullPullNearOrb &&
+    bullPullConfirm &&
     orbFreshBull &&
     curr.c > curr.o &&
+    body / spread >= 0.38 &&
     curr.c > ema8 &&
-    !failedPrevBull &&
+    curr.c >= vwap &&
     delta > 0;
 
-  const failedPrevBear = prev.c > prev.o && curr.c >= prev.l;
+  const bearPullNearOrb =
+    Math.max(curr.h, prev.h) >= orb15Low - atr * 0.45 ||
+    (prev.c > prev.o && (candles[idx - 2]?.h ?? prev.h) >= orb15Low - atr * 0.55);
+  const bearPullConfirm =
+    prev.c > prev.o
+      ? curr.c < (prev.o + prev.c) * 0.5
+      : curr.h >= orb15Low - atr * 0.4 && curr.h > prev.c;
   const orb15PullBear =
     hhmm >= 935 &&
+    firstOrbBearIdx >= 0 &&
+    idx > firstOrbBearIdx &&
     priorOrbBearAttempts >= 1 &&
     priorOrbBearAttempts <= 3 &&
-    (curr.h >= orb15Low - atr * 0.35 || prev.c >= orb15Low - atr * 0.2) &&
+    bearPullNearOrb &&
+    bearPullConfirm &&
     orbFreshBear &&
     curr.c < curr.o &&
+    body / spread >= 0.38 &&
     curr.c < ema8 &&
-    !failedPrevBear &&
+    curr.c <= vwap &&
     delta < 0;
 
-  // Weak break that cleared 15m ORB slightly without momentum -> queue LIMIT_RETEST pullback instead of chasing
+  // Case B fallback: Coiled sideways break without full displacement -> queue LIMIT_RETEST pullback on option chart
+  // Case A: Immediate uncoiled breaks (<2 inside bars) NEVER enter raw or queue blind limits; they wait strictly for orb15PullBull/Bear
   const orb15WeakWaitBull =
-    hhmm >= 930 &&
+    hhmm >= 940 &&
+    hasSidewaysCoil &&
     priorOrbBullAttempts < 3 &&
     prev.c <= orb15High &&
     orbFreshBull &&
     !orb15AggBull &&
     curr.c > curr.o &&
+    curr.c >= vwap &&
     delta > 0;
   const orb15WeakWaitBear =
-    hhmm >= 930 &&
+    hhmm >= 940 &&
+    hasSidewaysCoil &&
     priorOrbBearAttempts < 3 &&
     prev.c >= orb15Low &&
     orbFreshBear &&
     !orb15AggBear &&
     curr.c < curr.o &&
+    curr.c <= vwap &&
     delta < 0;
 
   const isOrb15Bull = orb15AggBull || orb15PullBull || orb15WeakWaitBull;
   const isOrb15Bear = orb15AggBear || orb15PullBear || orb15WeakWaitBear;
   const orb15EntryModeBull = orb15WeakWaitBull ? "LIMIT_RETEST" : "CMP";
   const orb15EntryModeBear = orb15WeakWaitBear ? "LIMIT_RETEST" : "CMP";
+  const orb15ModeTagBull = orb15AggBull
+    ? `Sideways Coil (${trailingSidewaysInside} bars) -> Vol/Flow Breakout`
+    : orb15PullBull
+      ? "Pullback to 15m ORB High -> 5m Green Confirmation"
+      : orb15WeakWaitBull
+        ? `Sideways Coil (${trailingSidewaysInside} bars) -> Retest`
+        : "";
+  const orb15ModeTagBear = orb15AggBear
+    ? `Sideways Coil (${trailingSidewaysInside} bars) -> Vol/Flow Breakdown`
+    : orb15PullBear
+      ? "Pullback to 15m ORB Low -> 5m Red Confirmation"
+      : orb15WeakWaitBear
+        ? `Sideways Coil (${trailingSidewaysInside} bars) -> Retest`
+        : "";
 
   let bullScore = 0;
   if (bullShift) bullScore += 2;
@@ -784,6 +850,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
         vwap,
         orb15High,
         orb15Low,
+        orb15Detail: setupName === "15m ORB Break" ? orb15ModeTagBull : "",
         support: setupName === "15m ORB Break" ? orb15High : nearBullLevels.length ? Math.min(...nearBullLevels) : intLow,
         resistance: nearBearLevels.length ? Math.max(...nearBearLevels) : intHigh,
         rvol: hasVol && ind.volEma20[idx] > 0 ? Number((curr.v / ind.volEma20[idx]).toFixed(2)) : Number((spread / atr).toFixed(2)),
@@ -816,6 +883,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
         vwap,
         orb15High,
         orb15Low,
+        orb15Detail: setupName === "15m ORB Break" ? orb15ModeTagBear : "",
         support: nearBullLevels.length ? Math.min(...nearBullLevels) : intLow,
         resistance: setupName === "15m ORB Break" ? orb15Low : nearBearLevels.length ? Math.max(...nearBearLevels) : intHigh,
         rvol: hasVol && ind.volEma20[idx] > 0 ? Number((curr.v / ind.volEma20[idx]).toFixed(2)) : Number((spread / atr).toFixed(2)),
@@ -1476,14 +1544,27 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   }
 
   if (!chosen || !ocRows.length) {
+    const todayK = String(curr.ts).slice(0, 10);
+    const curHhmm = Number(String(curr.ts).slice(11, 16).replace(":", ""));
+    const first15Live = htfCandles.find((hb) => String(hb.ts).slice(0, 10) === todayK && String(hb.ts).slice(11, 16) === "09:15");
+    const oH = first15Live?.h > 0 ? first15Live.h : ind.openRangeHighArr[idx];
+    const oL = first15Live?.l > 0 ? first15Live.l : ind.openRangeLowArr[idx];
+    const prevBar = candles[Math.max(0, idx - 1)];
+    const rawOrbBreakUp = curHhmm >= 930 && oH > 0 && prevBar.c <= oH && curr.c > oH;
+    const rawOrbBreakDn = curHhmm >= 930 && oL > 0 && prevBar.c >= oL && curr.c < oL;
+    const orbWaitNote = rawOrbBreakUp
+      ? `WAIT ORB PULLBACK: Broke above 15m High ${oH.toFixed(1)} — awaiting pullback & 5m positive confirmation`
+      : rawOrbBreakDn
+        ? `WAIT ORB PULLBACK: Broke below 15m Low ${oL.toFixed(1)} — awaiting pullback & 5m negative confirmation`
+        : null;
     return {
       has_trade: false,
       symbol,
-      trend: "CHOPPY",
+      trend: rawOrbBreakUp ? "BULLISH" : rawOrbBreakDn ? "BEARISH" : "CHOPPY",
       regime,
-      confidence: "WAIT",
-      setup: "SCANNING",
-      action: "NO TRADE (AWAITING SETUP)",
+      confidence: orbWaitNote ? "WAIT (ORB PULLBACK)" : "WAIT",
+      setup: orbWaitNote ? "15m ORB Break" : "SCANNING",
+      action: orbWaitNote || "NO TRADE (AWAITING SETUP)",
       spot: Number(curr.c.toFixed(2)),
       pcr,
       hwBreakdown,
@@ -1495,10 +1576,10 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       stages: {
         stage1: stage1Text,
         stage2: stage2Text,
-        stage3: "Waiting for aligned setup + Heavyweight confirmation",
-        stage4: "Standing by — preserving capital",
+        stage3: orbWaitNote || "Waiting for aligned setup + Heavyweight confirmation",
+        stage4: orbWaitNote ? "No chasing raw 15m ORB break — tracking option & spot retest" : "Standing by — preserving capital",
       },
-      reason: "",
+      reason: orbWaitNote || "",
     };
   }
 
@@ -1562,7 +1643,8 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const aiBoost = learned && learned.netR > 0 && learned.winRate >= 45;
   const confidence = oiAligned && aiBoost ? `HIGH (SCORE ${chosen.score}/19 · AI v${cfg.version})` : oiAligned || aiBoost ? `HIGH (SCORE ${chosen.score}/19)` : `MEDIUM (SCORE ${chosen.score}/19)`;
   const aiNote = learned ? ` · AI: ${learned.winRate}% Win (${learned.netR >= 0 ? `+${learned.netR}R` : `${learned.netR}R`})` : "";
-  const reason = `Setup: ${chosen.name} (${regime}) · Score ${chosen.score}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcrVal ?? "--"}${aiNote}`;
+  const orbNote = chosen.orb15Detail ? ` · ${chosen.orb15Detail}` : "";
+  const reason = `Setup: ${chosen.name} (${regime})${orbNote} · Score ${chosen.score}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcrVal ?? "--"}${aiNote}`;
 
   if (!ltp || Number(ltp) <= 0) {
     return {
@@ -1830,8 +1912,20 @@ export function checkOptionFlowGenes(optBar, optStruct, effCfg = {}, setupName =
     if (effCfg.requireOptEma8 && optStruct.aboveOptEma8 === false) {
       return { ok: false, reason: `Opt ₹${optStruct.signalClose} < EMA8 ₹${optStruct.optEma8}` };
     }
-    if (setupName === "15m ORB Break" && effCfg.requireOptEma8) {
-      if (!optStruct.optOrbBreak && !optStruct.aboveVwap && (optStruct.buyerPct ?? 50) < 52) {
+    if (setupName === "15m ORB Break") {
+      const orbMinBuy = effCfg.minOptBuyerPct ?? 52;
+      const orbMinVol = effCfg.minOptVolRatio ?? 1.0;
+      const orbReqVwap = effCfg.requireOptAboveVwap ?? true;
+      if ((optStruct.buyerPct ?? 50) < orbMinBuy) {
+        return { ok: false, reason: `ORB Opt Buyers ${optStruct.buyerPct}% < ${orbMinBuy}%` };
+      }
+      if ((optStruct.volRatio ?? 1) < orbMinVol) {
+        return { ok: false, reason: `ORB OptVol ${optStruct.volRatio}x < ${orbMinVol}x` };
+      }
+      if (orbReqVwap && !optStruct.aboveVwap) {
+        return { ok: false, reason: "ORB Opt below VWAP" };
+      }
+      if (effCfg.requireOptEma8 && !optStruct.optOrbBreak && optStruct.aboveOptEma8 === false) {
         return { ok: false, reason: `Opt < ORB ₹${optStruct.optOrbHigh} & VWAP` };
       }
     }

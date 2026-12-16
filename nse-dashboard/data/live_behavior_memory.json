@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "16/12/2026, 7:33:13 pm",
+  "updatedAt": "16/12/2026, 11:04:25 pm",
   "sessions": {
     "2026-12-11": {
       "date": "2026-12-11",
@@ -313,8 +313,8 @@
             "INFY(-3.12%)",
             "RELIANCE(-2.44%)"
           ],
-          "updatedTime": "19:33",
-          "hhmm": 1933
+          "updatedTime": "23:04",
+          "hhmm": 2304
         },
         "BANKNIFTY": {
           "openType": "GAP_DOWN",
@@ -337,8 +337,8 @@
             "UNIONBANK(-4.84%)",
             "ICICIBANK(-2.05%)"
           ],
-          "updatedTime": "19:33",
-          "hhmm": 1933
+          "updatedTime": "23:04",
+          "hhmm": 2304
         },
         "SENSEX": {
           "openType": "GAP_DOWN",
@@ -361,8 +361,8 @@
             "INFY(-3.42%)",
             "HCLTECH(-4.1%)"
           ],
-          "updatedTime": "19:33",
-          "hhmm": 1933
+          "updatedTime": "23:04",
+          "hhmm": 2304
         }
       },
       "events": [

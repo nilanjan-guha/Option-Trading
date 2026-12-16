@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 
 export function RadialGauge({ pct = 0, valueText, label, color = "#48DBFB", size = 68 }) {
   const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
@@ -165,6 +165,180 @@ export function EnergyPipeline({ nodes = [], rightBadge = null, leftBadge = null
           </Fragment>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Animated Auto-Scan Log Terminal & Switchable Matrix Deck.
+ * Keeps the default view crisp and visual without verbose stacked walls of text.
+ */
+export function AutoScanTerminal({
+  logs = [],
+  tabs = [],
+  defaultTab = "log",
+  statusLabel = "AUTO-SCANNING",
+  isScanning = false,
+  headerRight = null,
+}) {
+  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [logFilter, setLogFilter] = useState("ALL");
+
+  const currentTab = tabs.find((t) => t.id === activeTab) ? activeTab : "log";
+  const visibleLogs = (logs || []).filter((entry) => logFilter === "ALL" || entry.tag === logFilter);
+  const activeTabObj = tabs.find((t) => t.id === currentTab);
+
+  return (
+    <div
+      className="hud-box"
+      style={{
+        padding: 12,
+        fontFamily: "monospace",
+        background: "linear-gradient(160deg, rgba(8,12,24,0.96), rgba(5,8,18,0.98))",
+        borderColor: isScanning ? "rgba(72,219,251,0.55)" : "rgba(56,189,248,0.28)",
+      }}
+    >
+      <div className="scan-terminal-beam" style={{ marginBottom: 9 }} />
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 9 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ width: 22, height: 22, borderRadius: "50%", border: "2px dashed #48DBFB", display: "flex", alignItems: "center", justifyContent: "center" }} className="radar-spin">
+            <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#00D68F" }} />
+          </div>
+          <span style={{ fontSize: "0.94rem", fontWeight: 900, color: "#48DBFB", letterSpacing: "0.04em" }}>
+            {statusLabel}
+          </span>
+          <span className="term-cursor" />
+
+          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginLeft: 4 }}>
+            <button
+              onClick={() => setActiveTab("log")}
+              style={{
+                padding: "4px 10px",
+                borderRadius: 6,
+                border: currentTab === "log" ? "1px solid #48DBFB" : "1px solid rgba(255,255,255,0.14)",
+                background: currentTab === "log" ? "rgba(72,219,251,0.22)" : "rgba(255,255,255,0.04)",
+                color: currentTab === "log" ? "#48DBFB" : "#cbd5e1",
+                fontWeight: 900,
+                fontSize: "0.8rem",
+                cursor: "pointer",
+                fontFamily: "monospace",
+              }}
+            >
+              LIVE LOG ({logs.length})
+            </button>
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 6,
+                  border: currentTab === t.id ? `1px solid ${t.color || "#a29bfe"}` : "1px solid rgba(255,255,255,0.14)",
+                  background: currentTab === t.id ? `${t.color || "#a29bfe"}22` : "rgba(255,255,255,0.04)",
+                  color: currentTab === t.id ? t.color || "#a29bfe" : "#cbd5e1",
+                  fontWeight: 900,
+                  fontSize: "0.8rem",
+                  cursor: "pointer",
+                  fontFamily: "monospace",
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {currentTab === "log" && (
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {["ALL", "GAP", "GIFT", "NEWS", "INST", "FLOW"].map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => setLogFilter(tag)}
+                  style={{
+                    padding: "2px 7px",
+                    borderRadius: 5,
+                    border: logFilter === tag ? "1px solid #00D68F" : "1px solid rgba(255,255,255,0.1)",
+                    background: logFilter === tag ? "rgba(0,214,143,0.16)" : "transparent",
+                    color: logFilter === tag ? "#00D68F" : "#94a3b8",
+                    fontWeight: 800,
+                    fontSize: "0.74rem",
+                    cursor: "pointer",
+                    fontFamily: "monospace",
+                  }}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
+          {headerRight}
+        </div>
+      </div>
+
+      {currentTab === "log" ? (
+        <div
+          style={{
+            maxHeight: 225,
+            overflowY: "auto",
+            background: "rgba(3,6,14,0.88)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            borderRadius: 8,
+            padding: "8px 10px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 5,
+          }}
+        >
+          {visibleLogs.length === 0 ? (
+            <div style={{ fontSize: "0.84rem", color: "#94a3b8", padding: "10px 4px" }}>
+              Waiting for next tick / scan telemetry...
+            </div>
+          ) : (
+            visibleLogs.map((entry) => (
+              <div
+                key={entry.id}
+                className="log-entry"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "4px 6px",
+                  borderRadius: 5,
+                  borderLeft: `3px solid ${entry.color || "#48DBFB"}`,
+                  background: "rgba(255,255,255,0.02)",
+                  fontSize: "0.84rem",
+                  lineHeight: 1.35,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span style={{ color: "#64748b", fontWeight: 800, minWidth: 74 }}>{entry.ts}</span>
+                <span
+                  style={{
+                    padding: "1px 7px",
+                    borderRadius: 4,
+                    fontWeight: 900,
+                    fontSize: "0.75rem",
+                    background: `${entry.color || "#48DBFB"}20`,
+                    color: entry.color || "#48DBFB",
+                    minWidth: 54,
+                    textAlign: "center",
+                  }}
+                >
+                  {entry.tag}
+                </span>
+                <span style={{ color: "#f8fafc", fontWeight: 700, flex: "1 1 260px" }}>{entry.msg}</span>
+                {entry.metric && (
+                  <span style={{ color: entry.color || "#48DBFB", fontWeight: 900 }}>{entry.metric}</span>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div>{activeTabObj?.content}</div>
+      )}
     </div>
   );
 }

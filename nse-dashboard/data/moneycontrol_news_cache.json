@@ -1,8 +1,8 @@
 {
   "source": "moneycontrol.com/news",
   "fetchedDate": "2026-12-16",
-  "fetchedAtMs": 1797429805085,
-  "syncedAtIst": "7:33:30 pm",
+  "fetchedAtMs": 1797442480808,
+  "syncedAtIst": "11:04:46 pm",
   "sectionsOk": [
     "LATEST",
     "MARKETS",
@@ -11,18 +11,18 @@
     "COMMODITIES",
     "WORLD"
   ],
-  "totalScanned": 110,
-  "newsScore": -3.1,
-  "sentimentBias": "BEARISH",
-  "bullCount": 8,
-  "bearCount": 8,
+  "totalScanned": 111,
+  "newsScore": 0.5,
+  "sentimentBias": "MIXED",
+  "bullCount": 9,
+  "bearCount": 6,
   "hotCauses": [
     {
       "theme": "Macro/Flow Headwind",
       "bias": "BEARISH",
       "causeEffect": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
       "headline": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares",
-      "count": 6
+      "count": 4
     },
     {
       "theme": "Index Leader Accumulation",
@@ -32,17 +32,17 @@
       "count": 4
     },
     {
-      "theme": "Crude Oil Cooling",
-      "bias": "BULLISH",
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "headline": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
-      "count": 3
-    },
-    {
       "theme": "Banking Drag",
       "bias": "BEARISH",
       "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
       "headline": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
+      "count": 2
+    },
+    {
+      "theme": "Crude Oil Cooling",
+      "bias": "BULLISH",
+      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+      "headline": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
       "count": 2
     }
   ],
@@ -118,27 +118,6 @@
       "summary": "The possibility of ongoing trade disputes between the US, the world's biggest economy, and China, the world's second-biggest economy, could hurt global economic growth and demand for oil.",
       "publishedText": "",
       "url": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html",
-      "impactScore": 2.2,
-      "impactBias": "BULLISH",
-      "themes": [
-        "Crude Oil Cooling"
-      ],
-      "sectors": [
-        "NIFTY",
-        "BANKNIFTY",
-        "OMC/PAINTS/AUTO"
-      ],
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "relevanceScore": 4.5
-    },
-    {
-      "articleId": 14103976,
-      "section": "ECONOMY",
-      "sectionLabel": "Economy",
-      "title": "OPINION | FY28: Could India finally see some tailwinds?",
-      "summary": "FY28 could bring an economic turnaround for India. Lower oil prices and a normal monsoon may ease inflation while boosting growth and consumption. India-US interim trade deal signed on sidelines of G20 in Miami with focu",
-      "publishedText": "",
-      "url": "https://www.moneycontrol.com/news/opinion/fy28-could-india-finally-see-some-positive-tailwinds-14103976.html",
       "impactScore": 2.2,
       "impactBias": "BULLISH",
       "themes": [
@@ -234,44 +213,125 @@
       "relevanceScore": 4.2
     },
     {
-      "articleId": 14105085,
+      "articleId": 14105371,
       "section": "MARKETS",
       "sectionLabel": "Markets",
-      "title": "Bank of Maharashtra shares crash 11% after state's drought relief package; biggest fall in two-and-a-half years",
-      "summary": "Bank of Maharashtra shares suffered their steepest single-day fall since June 2024 after the state government announced a Rs 57,557-crore drought relief package for farmers. Trading volumes surged to nearly four times th",
+      "title": "Nasdaq futures jump over 1% amid recovery in AI shares; Anthropic, Meta rise up to 3%",
+      "summary": "In Asian markets, South Korea's Kospi ended higher, while Japan's Nikkei 225, Shanghai's SSE Composite and Hong Kong's Hang Seng settled lower.",
       "publishedText": "",
-      "url": "https://www.moneycontrol.com/news/business/markets/bank-of-maharashtra-shares-plunge-11-5-suffer-biggest-single-day-fall-in-two-and-a-half-years-psu-banks-fall-14105085.html",
-      "impactScore": -2,
-      "impactBias": "BEARISH",
+      "url": "https://www.moneycontrol.com/news/business/markets/nasdaq-futures-jump-over-1-amid-recovery-in-ai-shares-anthropic-meta-rise-up-to-3-14105371.html",
+      "impactScore": 1.9,
+      "impactBias": "BULLISH",
       "themes": [
-        "Macro/Flow Headwind"
+        "Global Risk-On"
       ],
       "sectors": [
         "NIFTY",
-        "FII/FPI"
+        "IT",
+        "SENSEX"
       ],
-      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "relevanceScore": 4
+      "causeEffect": "Strong global equities boost GIFT Nifty & FII risk appetite ahead of next open.",
+      "relevanceScore": 3.8
+    },
+    {
+      "articleId": 14105209,
+      "section": "STOCKS",
+      "sectionLabel": "Stocks",
+      "title": "Buy IndusInd Bank; target of Rs 1100: Prabhudas Lilladher",
+      "summary": "Prabhudas Lilladher is bullish on IndusInd Bank has recommended buy rating on the stock with a target price of Rs 1100 in its research report dated December 16, 2026.",
+      "publishedText": "December 16, 2026",
+      "url": "https://www.moneycontrol.com/news/business/stocks/buy-indusind-bank-target-of-rs-1100-prabhudas-lilladher-2-14105209.html",
+      "impactScore": 1.2,
+      "impactBias": "BULLISH",
+      "themes": [
+        "Index Leader Accumulation"
+      ],
+      "sectors": [
+        "NIFTY",
+        "HEAVYWEIGHTS"
+      ],
+      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+      "relevanceScore": 2.4
     }
   ],
   "allRecentTitles": [
     {
-      "section": "LATEST",
-      "title": "'Money is going out of public exchequer': Why Supreme Court refused Karnataka's plea to challenge Apollo Hospitals arbitration award",
-      "url": "https://www.moneycontrol.com/news/business/money-is-going-out-of-public-exchequer-why-supreme-court-refused-karnataka-s-plea-to-challenge-apollo-hospitals-arbitration-award-14105506.html",
-      "articleId": 14105506
+      "section": "ECONOMY",
+      "title": "India-EU trade deal: EU exporters eye $195 billion Indian market, but 60% of opportunity faces delayed tariff relief",
+      "url": "https://www.moneycontrol.com/news/business/economy/india-eu-trade-deal-eu-exporters-eye-195-billion-indian-market-but-60-of-opportunity-faces-delayed-tariff-relief-14105636.html",
+      "articleId": 14105636
     },
     {
       "section": "LATEST",
-      "title": "SEBI restricts IPO grey market premium disclosures",
-      "url": "https://www.moneycontrol.com/news/business/sebi-restricts-ipo-grey-market-premium-disclosures-14105490.html",
-      "articleId": 14105490
+      "title": "Hindalco, Rio Tinto sign agreement to expand aluminium smelting capacity in MP plant",
+      "url": "https://www.moneycontrol.com/news/business/hindalco-rio-tinto-sign-agreement-to-expand-aluminium-smelting-capacity-in-mp-plant-14105634.html",
+      "articleId": 14105634
     },
     {
       "section": "LATEST",
-      "title": "Tobacco, pan masala and liquor surrogate ads to be banned on hoardings across India",
-      "url": "https://www.moneycontrol.com/news/india/tobacco-khaini-pan-masala-and-liquor-ads-to-be-banned-on-hoardings-across-india-14105481.html",
-      "articleId": 14105481
+      "title": "India secures EU carbon-rule safeguards and funding alongside landmark trade pact",
+      "url": "https://www.moneycontrol.com/news/trade/india-eu/india-secures-eu-carbon-rule-safeguards-and-funding-alongside-landmark-trade-pact-14105629.html",
+      "articleId": 14105629
+    },
+    {
+      "section": "LATEST",
+      "title": "India, EU hold firm on farm-sector red lines in FTA; dairy, cereals, meat among excluded products",
+      "url": "https://www.moneycontrol.com/news/trade/india-eu/india-eu-hold-firm-on-farm-sector-red-lines-in-fta-dairy-cereals-meat-among-excluded-products-14105622.html",
+      "articleId": 14105622
+    },
+    {
+      "section": "ECONOMY",
+      "title": "India-EU opens new golden chapter in ties, will double trade in five years: PM Modi",
+      "url": "https://www.moneycontrol.com/news/business/economy/india-eu-opens-new-golden-chapter-in-ties-will-double-trade-in-five-years-pm-modi-14105607.html",
+      "articleId": 14105607
+    },
+    {
+      "section": "ECONOMY",
+      "title": "Mother of all deals': India, EU look to fast-track implementation of landmark trade pact",
+      "url": "https://www.moneycontrol.com/news/business/economy/mother-of-all-deals-india-eu-look-to-fast-track-implementation-of-landmark-trade-pact-14105598.html",
+      "articleId": 14105598
+    },
+    {
+      "section": "LATEST",
+      "title": "AM Naik, who transformed L&T into an industrial giant, dies at 84",
+      "url": "https://www.moneycontrol.com/news/business/am-naik-dies-the-junior-engineer-who-transformed-l-t-into-a-global-industrial-giant-14105589.html",
+      "articleId": 14105589
+    },
+    {
+      "section": "LATEST",
+      "title": "'Stalwart of Indian industry': PM Modi mourns L&T veteran AM Naik's death",
+      "url": "https://www.moneycontrol.com/news/business/stalwart-of-indian-industry-pm-modi-mourns-l-t-veteran-am-naik-s-death-14105576.html",
+      "articleId": 14105576
+    },
+    {
+      "section": "ECONOMY",
+      "title": "India-EU trade deal: Vietnam, Thailand face biggest competition from Indian exporters",
+      "url": "https://www.moneycontrol.com/news/business/economy/india-eu-trade-deal-vietnam-thailand-face-biggest-competition-from-indian-exporters-14105573.html",
+      "articleId": 14105573
+    },
+    {
+      "section": "ECONOMY",
+      "title": "India-EU trade deal opens up $156 billion market opportunity for Indian exporters",
+      "url": "https://www.moneycontrol.com/news/business/economy/india-eu-trade-deal-opens-up-156-billion-market-opportunity-for-indian-exporters-14105572.html",
+      "articleId": 14105572
+    },
+    {
+      "section": "MARKETS",
+      "title": "BlackRock, Claypond Capital, Raymond buy 2.4% stake in InCred; Sansera Engineering promoters sell shares worth Rs 1,660 crore",
+      "url": "https://www.moneycontrol.com/news/business/markets/blackrock-claypond-capital-raymond-buy-2-4-stake-in-incred-sansera-engineering-promoters-sell-shares-worth-rs-1-660-crore-14105570.html",
+      "articleId": 14105570
+    },
+    {
+      "section": "MARKETS",
+      "title": "Hotel Polo Towers raises Rs 125.4 crore from anchor investors ahead of Rs 418-crore IPO",
+      "url": "https://www.moneycontrol.com/news/business/ipo/hotel-polo-towers-raises-rs-125-4-crore-from-anchor-investors-ahead-of-rs-418-crore-ipo-14105543.html",
+      "articleId": 14105543
+    },
+    {
+      "section": "MARKETS",
+      "title": "Krishna Buildspace to launch IPO on December 22 with fresh issue, OFS component",
+      "url": "https://www.moneycontrol.com/news/business/ipo/krishna-buildspace-to-launch-ipo-on-december-22-with-fresh-issue-ofs-component-14105492.html",
+      "articleId": 14105492
     },
     {
       "section": "MARKETS",
@@ -280,22 +340,10 @@
       "articleId": 14105458
     },
     {
-      "section": "LATEST",
-      "title": "L&T's chairman emeritus AM Naik dies aged 84",
-      "url": "https://www.moneycontrol.com/news/business/companies/l-t-s-chairman-emeritus-am-naik-dies-aged-84-14105456.html",
-      "articleId": 14105456
-    },
-    {
       "section": "MARKETS",
       "title": "Technical View: Nifty 50, Bank Nifty risk further downside if 20-day EMA support breaks",
       "url": "https://www.moneycontrol.com/news/business/markets/technical-view-nifty-50-bank-nifty-risk-further-downside-if-20-day-ema-support-breaks-14105430.html",
       "articleId": 14105430
-    },
-    {
-      "section": "LATEST",
-      "title": "Rupee strengthens against the dollar: How much cheaper is your US holiday now?",
-      "url": "https://www.moneycontrol.com/news/business/personal-finance/rupee-appreciation-us-holiday-cost-overseas-travel-savings-14105428.html",
-      "articleId": 14105428
     },
     {
       "section": "ECONOMY",
@@ -326,57 +374,72 @@
       "title": "Juniper Hotels shares rise 7% to two-month high on luxury hotel launch in Bengaluru",
       "url": "https://www.moneycontrol.com/news/business/markets/juniper-hotels-shares-rise-7-to-two-month-high-on-luxury-hotel-launch-in-bengaluru-14105306.html",
       "articleId": 14105306
-    },
-    {
-      "section": "STOCKS",
-      "title": "MTNL shares jump 3% as debt-laden telco receives Rs 2,212 crore advance for Mumbai land sale",
-      "url": "https://www.moneycontrol.com/news/business/stocks/mtnl-shares-jump-over-3-on-rs-2-212-crore-advance-payment-for-sale-of-five-mumbai-properties-14105304.html",
-      "articleId": 14105304
-    },
-    {
-      "section": "ECONOMY",
-      "title": "Moneycontrol Pro Panorama | Price hike cloud on consumption",
-      "url": "https://www.moneycontrol.com/news/business/economy/moneycontrol-pro-panorama-price-hike-cloud-on-consumption-14105285.html",
-      "articleId": 14105285
-    },
-    {
-      "section": "MARKETS",
-      "title": "KKR-backed InCred Holdings shares rise up to 9% on debut day after muted listing",
-      "url": "https://www.moneycontrol.com/news/business/markets/kkr-backed-incred-holdings-shares-rise-up-to-6-on-debut-day-after-muted-listing-gains-14105275.html",
-      "articleId": 14105275
-    },
-    {
-      "section": "MARKETS",
-      "title": "Anand Rathi Share and Stock Brokers' shares fall 4% amid I-T Survey at some premises",
-      "url": "https://www.moneycontrol.com/news/business/markets/anand-rathi-share-and-stock-brokers-shares-fall-4-amid-i-t-survey-at-some-premises-14105262.html",
-      "articleId": 14105262
-    },
-    {
-      "section": "STOCKS",
-      "title": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
-      "url": "https://www.moneycontrol.com/news/business/stocks/taking-stock-nifty-below-25-700-sensex-sheds-923-pts-it-psu-bank-stocks-lead-losses-14105259.html",
-      "articleId": 14105259
-    },
-    {
-      "section": "MARKETS",
-      "title": "India to allow private stock lending deals to aid short selling, sources say",
-      "url": "https://www.moneycontrol.com/news/business/markets/india-to-allow-private-stock-lending-deals-to-aid-short-selling-sources-say-14105258.html",
-      "articleId": 14105258
-    },
-    {
-      "section": "MARKETS",
-      "title": "Shalimar Paints shares rise nearly 14% in a week; brokerages see further upside",
-      "url": "https://www.moneycontrol.com/news/business/markets/shalimar-paints-shares-rise-nearly-14-in-a-week-brokerages-see-further-upside-14105249.html",
-      "articleId": 14105249
-    },
-    {
-      "section": "STOCKS",
-      "title": "Zen Technologies gains as Elara sees 32% upside on Rs 85,000 crore defence market opportunity; buy, sell or hold?",
-      "url": "https://www.moneycontrol.com/news/business/stocks/zen-technologies-gains-as-elara-sees-32-upside-on-rs-85-000-crore-defence-market-opportunity-buy-sell-or-hold-14105247.html",
-      "articleId": 14105247
     }
   ],
   "intradayTimeline": [
+    {
+      "timeIst": "10:27 pm",
+      "section": "MARKETS",
+      "title": "Technical View: Nifty 50, Bank Nifty risk further downside if 20-day EMA support breaks",
+      "impactBias": "WATCH",
+      "impactScore": 0.4,
+      "causeEffect": "Defines institutional breakout vs breakdown trigger zones for the next session open.",
+      "url": "https://www.moneycontrol.com/news/business/markets/technical-view-nifty-50-bank-nifty-risk-further-downside-if-20-day-ema-support-breaks-14105430.html"
+    },
+    {
+      "timeIst": "09:43 pm",
+      "section": "COMMODITIES",
+      "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
+      "impactBias": "BULLISH",
+      "impactScore": 2.2,
+      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html"
+    },
+    {
+      "timeIst": "09:39 pm",
+      "section": "COMMODITIES",
+      "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+      "impactBias": "BULLISH",
+      "impactScore": 2.2,
+      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html"
+    },
+    {
+      "timeIst": "09:38 pm",
+      "section": "COMMODITIES",
+      "title": "Hawkish Fed clouds commodity recovery as BoJ decision and Iran risks loom next week",
+      "impactBias": "BEARISH",
+      "impactScore": -2,
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "url": "https://www.moneycontrol.com/news/opinion/hawkish-fed-clouds-commodity-recovery-as-boj-decision-and-iran-risks-loom-next-week-14102489.html"
+    },
+    {
+      "timeIst": "09:38 pm",
+      "section": "ECONOMY",
+      "title": "OPINION | FY28: Could India finally see some tailwinds?",
+      "impactBias": "BULLISH",
+      "impactScore": 2.2,
+      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/opinion/fy28-could-india-finally-see-some-positive-tailwinds-14103976.html"
+    },
+    {
+      "timeIst": "09:34 pm",
+      "section": "STOCKS",
+      "title": "Nifty Consolidating Before A Budget Rally? Rohit Srivastava's Top Picks & 2027 Stock Ideas",
+      "impactBias": "NEUTRAL",
+      "impactScore": 0,
+      "causeEffect": "Direct India market/macro flow catalyst being monitored across live session.",
+      "url": "https://www.moneycontrol.com/news/videos/business/earnings/nifty-consolidating-before-a-budget-rally-rohit-srivastava-s-top-picks-2027-stock-ideas-14105120.html"
+    },
+    {
+      "timeIst": "08:34 pm",
+      "section": "MARKETS",
+      "title": "Samvardhana Motherson shares gain 1.5% on Japan, Philippines acquisition deals, after Rs 550-crore block trades",
+      "impactBias": "BULLISH",
+      "impactScore": 1.2,
+      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+      "url": "https://www.moneycontrol.com/news/business/markets/samvardhana-motherson-shares-gain-1-5-on-japan-philippines-acquisition-deals-after-rs-550-crore-block-trades-14105177.html"
+    },
     {
       "timeIst": "07:30 pm",
       "section": "MARKETS",
@@ -529,69 +592,6 @@
       "impactScore": -2,
       "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
       "url": "https://www.moneycontrol.com/news/business/markets/us-stocks-tumble-on-rate-hike-fears-oracle-up-on-earnings-14104819.html"
-    },
-    {
-      "timeIst": "09:13 am",
-      "section": "MARKETS",
-      "title": "Mutual fund CEOs, top executives get relief as SEBI eases AMC remuneration disclosure norms",
-      "impactBias": "BULLISH",
-      "impactScore": 2.5,
-      "causeEffect": "Lower compliance friction encourages FPI inflows and eases foreign selling pressure on NIFTY/SENSEX.",
-      "url": "https://www.moneycontrol.com/news/business/markets/mutual-fund-ceos-top-executives-get-relief-as-sebi-eases-amc-remuneration-disclosure-norms-14104648.html"
-    },
-    {
-      "timeIst": "09:13 am",
-      "section": "MARKETS",
-      "title": "Trading Plan: Will Nifty 50, Bank Nifty face further selling pressure amid consolidation?",
-      "impactBias": "BEARISH",
-      "impactScore": -1.7,
-      "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
-      "url": "https://www.moneycontrol.com/news/business/markets/trading-plan-will-nifty-50-bank-nifty-face-further-selling-pressure-amid-consolidation-14104839.html"
-    },
-    {
-      "timeIst": "09:13 am",
-      "section": "COMMODITIES",
-      "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
-      "impactBias": "BULLISH",
-      "impactScore": 2.2,
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "url": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html"
-    },
-    {
-      "timeIst": "09:13 am",
-      "section": "COMMODITIES",
-      "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
-      "impactBias": "BULLISH",
-      "impactScore": 2.2,
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "url": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html"
-    },
-    {
-      "timeIst": "09:13 am",
-      "section": "COMMODITIES",
-      "title": "Hawkish Fed clouds commodity recovery as BoJ decision and Iran risks loom next week",
-      "impactBias": "BEARISH",
-      "impactScore": -2,
-      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "url": "https://www.moneycontrol.com/news/opinion/hawkish-fed-clouds-commodity-recovery-as-boj-decision-and-iran-risks-loom-next-week-14102489.html"
-    },
-    {
-      "timeIst": "09:10 am",
-      "section": "ECONOMY",
-      "title": "OPINION | FY28: Could India finally see some tailwinds?",
-      "impactBias": "BULLISH",
-      "impactScore": 2.2,
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "url": "https://www.moneycontrol.com/news/opinion/fy28-could-india-finally-see-some-positive-tailwinds-14103976.html"
-    },
-    {
-      "timeIst": "09:10 am",
-      "section": "STOCKS",
-      "title": "Buy Godrej Properties; target of Rs 2508: ICICI Securities",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-godrej-properties-target-of-rs-2508-icici-securities-14104222.html"
     }
   ],
   "aiSynthesis": null

@@ -1048,6 +1048,28 @@ export function computeFactorCalibration(history = []) {
  * Verify prior-session prediction once a newer trading session opens across NIFTY, BANKNIFTY & SENSEX,
  * tracking exact Prev Close -> Actual 09:15 Open (Gap Pts / %) AND Close vs Prev Close, plus point error.
  */
+function mergeAttributionLists(entries = []) {
+  const workMap = new Map();
+  const failMap = new Map();
+  const pickStronger = (map, item) => {
+    const str = String(item || "").trim();
+    if (!str) return;
+    const key = str.split("(")[0].trim();
+    const magMatch = str.match(/\(([-+]?\d+(?:\.\d+)?)\)/);
+    const mag = magMatch ? Math.abs(Number(magMatch[1])) : 0;
+    const prev = map.get(key);
+    if (!prev || mag > prev.mag) map.set(key, { str, mag });
+  };
+  for (const r of entries) {
+    for (const w of r?.attribution?.workingDrivers || []) pickStronger(workMap, w);
+    for (const f of r?.attribution?.failedDrivers || []) pickStronger(failMap, f);
+  }
+  return {
+    aggWorked: [...workMap.values()].sort((a, b) => b.mag - a.mag).map((x) => x.str).slice(0, 5),
+    aggFailed: [...failMap.values()].sort((a, b) => b.mag - a.mag).map((x) => x.str).slice(0, 5),
+  };
+}
+
 export function verifyPendingGapPrediction(candlesInput = {}) {
   const candlesBySym = Array.isArray(candlesInput)
     ? { NIFTY: candlesInput }
@@ -1074,23 +1096,20 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
   if (mem.history.length > 0) {
     for (const hRow of mem.history) {
       if (hRow.indices) {
-        const aggWork = new Set();
-        const aggFail = new Set();
         for (const r of Object.values(hRow.indices)) {
           if (!r.attribution) {
             r.attribution = buildGapAttribution(r.drivers, r.pillars, Number(r.actualGapPct ?? 0));
             changed = true;
           }
-          for (const w of r.attribution?.workingDrivers || []) aggWork.add(w);
-          for (const f of r.attribution?.failedDrivers || []) aggFail.add(f);
         }
-        if (!hRow.failureAutopsy) {
-          const wArr = [...aggWork].slice(0, 4);
-          const fArr = [...aggFail].slice(0, 4);
-          hRow.attribution = { workingDrivers: wArr, failedDrivers: fArr };
+        const mergedAtt = mergeAttributionLists(Object.values(hRow.indices));
+        const hasDupes = Array.isArray(hRow.attribution?.failedDrivers) &&
+          new Set(hRow.attribution.failedDrivers.map((x) => String(x).split("(")[0])).size < hRow.attribution.failedDrivers.length;
+        if (!hRow.failureAutopsy || hasDupes) {
+          hRow.attribution = { workingDrivers: mergedAtt.aggWorked, failedDrivers: mergedAtt.aggFailed };
           hRow.failureAutopsy = hRow.verdict === "MISS"
-            ? `Failed: ${fArr.length ? fArr.join(", ") : "Overnight shift"}${wArr.length ? ` · Worked: ${wArr.join(", ")}` : ""}`
-            : `Worked: ${wArr.length ? wArr.join(", ") : "Balanced flat"}${fArr.length ? ` · Ignore noise: ${fArr.join(", ")}` : ""}`;
+            ? `Failed: ${mergedAtt.aggFailed.length ? mergedAtt.aggFailed.join(", ") : "Overnight shift"}${mergedAtt.aggWorked.length ? ` · Worked: ${mergedAtt.aggWorked.join(", ")}` : ""}`
+            : `Worked: ${mergedAtt.aggWorked.length ? mergedAtt.aggWorked.join(", ") : "Balanced flat"}${mergedAtt.aggFailed.length ? ` · Ignore noise: ${mergedAtt.aggFailed.join(", ")}` : ""}`;
           changed = true;
         }
       } else if (!hRow.attribution) {
@@ -1250,14 +1269,7 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
   const niftyCheck = perIndex.NIFTY || Object.values(perIndex)[0];
   if (!niftyCheck) return mem;
 
-  const workSet = new Set();
-  const failSet = new Set();
-  for (const r of Object.values(perIndex)) {
-    for (const w of r.attribution?.workingDrivers || []) workSet.add(w);
-    for (const f of r.attribution?.failedDrivers || []) failSet.add(f);
-  }
-  const aggWorked = [...workSet].slice(0, 4);
-  const aggFailed = [...failSet].slice(0, 4);
+  const { aggWorked, aggFailed } = mergeAttributionLists(Object.values(perIndex));
   const verdictMain = idxHits >= Math.ceil(idxTotal / 2) ? "HIT" : "MISS";
   const failureAutopsy = verdictMain === "MISS"
     ? `Failed: ${aggFailed.length ? aggFailed.join(", ") : "Overnight shift"}${aggWorked.length ? ` · Worked: ${aggWorked.join(", ")}` : ""}`
@@ -2078,8 +2090,8 @@ function computeIndexGapScore({
   const vixChg = Number(macro?.vixChangePct ?? 0);
   const vixScore = vixChg <= -3 ? 5 : vixChg >= 4 ? -5 : 0;
 
-  // Global & Macro Pillar (capped at +-28 so global alone cannot override 4 domestic institutional pillars)
-  const globalScore = Math.max(-28, Math.min(28, Math.round(eqScore + giftScore * 0.65 + usVixScore + oilImpact.oilScore * 0.8 + fxRateScore + vixScore)));
+  // Global & Macro Pillar (capped at +-18 so foreign futures alone cannot overpower unanimous domestic F&O flows)
+  const globalScore = Math.max(-18, Math.min(18, Math.round(eqScore + giftScore * 0.65 + usVixScore + oilImpact.oilScore * 0.8 + fxRateScore + vixScore)));
 
   // 11. Big-Player Index Futures & Post-3PM OI / Basis Positioning (capped +-12)
   const futScore = Math.max(-12, Math.min(12, Number(futData?.futScore ?? 0)));
@@ -2130,6 +2142,17 @@ function computeIndexGapScore({
   }
 
   let rawTotal = pillars.reduce((s, p) => s + p.score, 0);
+  // Anti-GLB Hijack Guard: if >=3 domestic pillars agree AGAINST GLB, dampen GLB so US futures don't flip domestic bearish/bullish consensus
+  const domPillars = pillars.filter((p) => p.id !== "GLB");
+  const glbPillar = pillars.find((p) => p.id === "GLB");
+  const domBull = domPillars.filter((p) => p.score >= 2).length;
+  const domBear = domPillars.filter((p) => p.score <= -2).length;
+  if (glbPillar && ((glbPillar.score >= 6 && domBear >= 3 && domBull === 0) || (glbPillar.score <= -6 && domBull >= 3 && domBear === 0))) {
+    const dampened = Math.round(glbPillar.score * 0.5);
+    rawTotal = rawTotal - glbPillar.score + dampened;
+    glbPillar.dampenedFrom = glbPillar.score;
+    glbPillar.score = dampened;
+  }
   const dominantCount = rawTotal >= 0 ? bullPillars : bearPillars;
   const opposingCount = rawTotal >= 0 ? bearPillars : bullPillars;
   const isSplitConflict = bullPillars >= 2 && bearPillars >= 2;
@@ -2466,7 +2489,12 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fu
 
   if (isLockedForSession) {
     const monitorAgeMs = prevActive.liveMonitor?.updatedAtMs ? Date.now() - prevActive.liveMonitor.updatedAtMs : Infinity;
-    const needMonitorSync = force || hasNewerFii || hasNewerPart || monitorAgeMs >= 90_000;
+    const postCloseSpotDrift =
+      win.mode === "POST_CLOSE_PREDICTOR" &&
+      liveIndexQuotes.NIFTY?.last > 0 &&
+      prevActive.indices?.NIFTY?.closeSpot != null &&
+      Math.abs(Number(liveIndexQuotes.NIFTY.last) - Number(prevActive.indices.NIFTY.closeSpot)) >= 0.5;
+    const needMonitorSync = force || hasNewerFii || hasNewerPart || !prevActive.liveMonitor?.factorsBySymbol || postCloseSpotDrift || monitorAgeMs >= 90_000;
     if (!needMonitorSync || gapPredictorState.isScanning) {
       return {
         window: win,
@@ -2489,25 +2517,49 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fu
       const enrichedCues = enrichGlobalCuesWithIndiaImpact(globalCues, latestTradingDate, empiricalRelation);
       const oilImpact = computeCrudeOilImpact(globalCues, "NIFTY");
       const bankOilImpact = computeCrudeOilImpact(globalCues, "BANKNIFTY");
-      const symCandles = candlesBySymbol.NIFTY || [];
-      const shadowNifty = symCandles.length
-        ? computeIndexGapScore({
-          symbol: "NIFTY",
+      const niftyLiveClose = Number(liveIndexQuotes.NIFTY?.last || candlesBySymbol.NIFTY?.[candlesBySymbol.NIFTY.length - 1]?.c || 0) || null;
+      const shadowBySym = {};
+      const factorsBySymbol = {};
+      const updatedIndices = { ...(prevActive.indices || {}) };
+      for (const sym of Object.keys(candlesBySymbol)) {
+        const symCandles = candlesBySymbol[sym] || [];
+        if (!symCandles.length) continue;
+        const prevIdxPred = prevActive.indices?.[sym] || null;
+        const gaSym = sym === "NIFTY" ? niftyAnalysis : buildHistoricalGapAnalysis(symCandles);
+        const shadow = computeIndexGapScore({
+          symbol: sym,
           candles: symCandles,
-          ocRows: ocBySymbol.NIFTY || [],
-          fullChainStats: fullChainBySymbol.NIFTY || null,
-          liveIdxQuote: liveIndexQuotes.NIFTY || null,
+          ocRows: ocBySymbol[sym] || [],
+          fullChainStats: fullChainBySymbol[sym] || null,
+          liveIdxQuote: liveIndexQuotes[sym] || null,
           macro,
           participantOi,
           globalCues,
-          gapAnalysis: niftyAnalysis,
+          gapAnalysis: gaSym,
           basedOnDate: latestTradingDate,
-          futData: prevActive.niftyPrediction?.futures || null,
-          candlePatternAnalysis: prevActive.niftyPrediction?.candlePatternAnalysis || null,
+          futData: prevIdxPred?.futures || null,
+          candlePatternAnalysis: prevIdxPred?.candlePatternAnalysis || null,
           mcNews,
+          niftySpotClose: niftyLiveClose,
           factorCalibration: mem.factorCalibration,
-        })
-        : prevActive.niftyPrediction;
+        });
+        shadowBySym[sym] = shadow;
+        factorsBySymbol[sym] = {
+          ...(shadow.factors || {}),
+          liveDir: shadow.direction,
+          liveProbPct: shadow.probabilityPct,
+          liveEstGapPts: shadow.estGapPts,
+          liveEstOpenSpot: shadow.estOpenSpot,
+        };
+        if (prevIdxPred && win.mode === "POST_CLOSE_PREDICTOR" && liveIndexQuotes[sym]?.last > 0) {
+          updatedIndices[sym] = {
+            ...prevIdxPred,
+            closeSpot: shadow.closeSpot,
+            closePosPct: shadow.closePosPct,
+          };
+        }
+      }
+      const shadowNifty = shadowBySym.NIFTY || prevActive.niftyPrediction;
       const lockedDir = prevActive.niftyPrediction?.direction || "FLAT";
       const curDir = shadowNifty?.direction || lockedDir;
       const dirAligned =
@@ -2517,7 +2569,9 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fu
       const nowIst = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
       const updatedLocked = {
         ...prevActive,
+        mode: win.mode,
         scannedAt: nowIst,
+        indices: updatedIndices,
         globalCues: enrichedCues,
         crudeOilAnalysis: {
           ...oilImpact,
@@ -2546,6 +2600,10 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fu
             : `OVERNIGHT DRIFT: ${curDir} (${shadowNifty?.probabilityPct ?? "--"}%) · FIXED ${lockedDir} HELD`,
           newsBias: mcNews?.sentimentBias || "NEUTRAL",
           newsScore: mcNews?.newsScore ?? 0,
+          oilScore: oilImpact.oilScore,
+          giftScore: shadowNifty?.factors?.giftScore ?? null,
+          globalScore: shadowNifty?.factors?.globalScore ?? null,
+          factorsBySymbol,
         },
       };
       const updatedMem = { ...mem, activePrediction: updatedLocked, updatedAt: new Date().toLocaleString("en-IN") };

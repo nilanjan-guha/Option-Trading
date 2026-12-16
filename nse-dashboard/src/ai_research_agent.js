@@ -730,35 +730,143 @@ export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, ma
   return { brief: mem.portfolioResearch, candConfig };
 }
 
+function getTodayIstDate() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function normalizeHeavyweightsForBrief(hw) {
+  if (Array.isArray(hw)) return hw.slice(0, 8);
+  if (hw && typeof hw === "object") {
+    return Object.entries(hw)
+      .map(([symbol, q]) => ({
+        symbol,
+        pChange: Number((q?.pChange ?? 0).toFixed(2)),
+        buyPct: q?.buyPct ?? null,
+      }))
+      .slice(0, 8);
+  }
+  return [];
+}
+
+export function isDailyBriefStale(brief, macroContext = {}, todayIst = getTodayIstDate()) {
+  if (!brief || !brief.headline) return true;
+  const briefDate =
+    brief.date ||
+    (brief.updatedAtMs ? new Date(brief.updatedAtMs).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
+  if (briefDate !== todayIst) return true;
+  if (brief.fiiDiiDate && macroContext?.fiiDiiDate && brief.fiiDiiDate !== macroContext.fiiDiiDate) return true;
+  if (brief.fiiDiiBias && macroContext?.fiiDiiBias && brief.fiiDiiBias !== macroContext.fiiDiiBias) return true;
+  return false;
+}
+
+function buildDynamicBriefFromMacro(macroContext = {}, playbookPayload = null, todayIst = getTodayIstDate()) {
+  const fiiNet = macroContext?.fiiDiiTotalNet != null ? Number(macroContext.fiiDiiTotalNet) : null;
+  const fiiBias = macroContext?.fiiDiiBias || null;
+  const fiiDate = macroContext?.fiiDiiDate || null;
+  const gift = macroContext?.giftNifty || null;
+  const vix = macroContext?.indiaVix != null ? Number(macroContext.indiaVix) : null;
+  const vixChg = Number(macroContext?.vixChangePct ?? 0);
+  const mc = macroContext?.moneycontrolNews || null;
+
+  let dirScore = 0;
+  if (fiiBias === "BULLISH") dirScore += 1;
+  else if (fiiBias === "BEARISH") dirScore -= 1;
+  if (gift?.pChange >= 0.2) dirScore += 1;
+  else if (gift?.pChange <= -0.2) dirScore -= 1;
+  if (mc?.sentimentBias === "BULLISH") dirScore += 1;
+  else if (mc?.sentimentBias === "BEARISH") dirScore -= 1;
+  if (vixChg >= 4) dirScore -= 1;
+  else if (vixChg <= -3) dirScore += 1;
+
+  const bias = dirScore >= 2 ? "BULLISH" : dirScore <= -2 ? "BEARISH" : "SELECTIVE_RANGE";
+  const parts = [];
+  if (fiiBias && fiiNet != null) {
+    parts.push(`FII/DII ${fiiBias} ${fiiNet >= 0 ? "+" : "-"}₹${Math.abs(Math.round(fiiNet)).toLocaleString("en-IN")}Cr`);
+  }
+  if (gift?.last > 0) {
+    parts.push(`GIFT ${Math.round(gift.last).toLocaleString("en-IN")} (${gift.pChange >= 0 ? "+" : ""}${gift.pChange}%)`);
+  }
+  if (vix != null) {
+    parts.push(`VIX ${vix.toFixed(2)} (${vixChg >= 0 ? "+" : ""}${vixChg.toFixed(1)}%)`);
+  }
+  if (mc?.sentimentBias) parts.push(`MC ${mc.sentimentBias}`);
+
+  const topSetup = (playbookPayload?.leaderboard || []).find((x) => x.enabled);
+  return {
+    date: todayIst,
+    updatedAt: new Date().toLocaleTimeString("en-IN"),
+    updatedAtMs: Date.now(),
+    provider: "live-macro-synthesizer",
+    model: "dynamic-flow",
+    isFallback: true,
+    fiiDiiDate: fiiDate,
+    fiiDiiBias: fiiBias,
+    headline: parts.length ? parts.join(" · ") : `Live Macro Scan Active (${todayIst})`,
+    bias,
+    fiiDiiTakeaway: fiiNet != null ? `${fiiDate || todayIst} institutional combined net ${fiiNet >= 0 ? "+" : "-"}₹${Math.abs(fiiNet).toFixed(0)}Cr.` : "",
+    indexPreference: topSetup ? `Top edge: ${topSetup.setup || topSetup.id}` : "",
+    riskWarning: Math.abs(vixChg) >= 4 ? `Elevated VIX shift (${vixChg >= 0 ? "+" : ""}${vixChg.toFixed(1)}%) — size cautiously.` : "",
+  };
+}
+
+export function getFreshDailyMarketBrief(macroContext = {}, playbookPayload = null) {
+  const todayIst = getTodayIstDate();
+  const mem = loadAiResearchMemory();
+  if (!isDailyBriefStale(mem.dailyMarketBrief, macroContext, todayIst)) {
+    return mem.dailyMarketBrief;
+  }
+  const fresh = buildDynamicBriefFromMacro(macroContext, playbookPayload, todayIst);
+  mem.dailyMarketBrief = fresh;
+  saveAiResearchMemory(mem);
+  return fresh;
+}
+
 /**
  * Generate Daily AI Market & Institutional Flow Brief (cached 15 mins).
  */
 export async function generateDailyMarketBriefWithLLM(macroContext = {}, playbookPayload = null, force = false) {
+  const todayIst = getTodayIstDate();
   const mem = loadAiResearchMemory();
-  const prevMs = mem.dailyMarketBrief?.updatedAtMs || 0;
-  if (!force && Date.now() - prevMs < 15 * 60_000 && mem.dailyMarketBrief?.headline) {
-    return mem.dailyMarketBrief;
+  const prev = mem.dailyMarketBrief;
+  const prevMs = prev?.updatedAtMs || 0;
+  const stale = isDailyBriefStale(prev, macroContext, todayIst);
+
+  if (!force && !stale && !prev?.isFallback && Date.now() - prevMs < 15 * 60_000) {
+    return prev;
   }
 
   const router = await checkRouterOnline();
-  if (!router.online || isLlmInCooldown()) return mem.dailyMarketBrief || null;
+  if (!router.online || isLlmInCooldown()) {
+    if (!stale && Date.now() - prevMs < 60_000) return prev;
+    const dynamicBrief = buildDynamicBriefFromMacro(macroContext, playbookPayload, todayIst);
+    mem.dailyMarketBrief = dynamicBrief;
+    saveAiResearchMemory(mem);
+    return dynamicBrief;
+  }
 
   const behaviorCtx = getBehaviorLearningContext();
+  const hwList = normalizeHeavyweightsForBrief(macroContext?.heavyweights);
   const res = await chatJsonWithFreeLLM({
     purpose: "daily-market-brief",
     systemPrompt:
-      "You are an Indian Index Options Desk Strategist summarizing FII/DII flows, constituents, VIX, and winning backtest setups.",
+      "You are an Indian Index Options Desk Strategist summarizing FII/DII flows, constituents, VIX, GIFT Nifty, Moneycontrol news, and winning backtest setups.",
     userPrompt: JSON.stringify({
-      fiiDii: macroContext?.fiiDii,
+      dateIst: todayIst,
+      fiiDiiDate: macroContext?.fiiDiiDate,
       fiiDiiBias: macroContext?.fiiDiiBias,
+      fiiDiiTotalNet: macroContext?.fiiDiiTotalNet,
+      fiiNet: macroContext?.fiiNet,
+      diiNet: macroContext?.diiNet,
       indiaVix: macroContext?.indiaVix,
       vixChangePct: macroContext?.vixChangePct,
-      heavyweights: (macroContext?.heavyweights || []).slice(0, 8),
+      giftNifty: macroContext?.giftNifty ? { last: macroContext.giftNifty.last, pChange: macroContext.giftNifty.pChange } : null,
+      moneycontrolNews: macroContext?.moneycontrolNews ? { bias: macroContext.moneycontrolNews.sentimentBias, score: macroContext.moneycontrolNews.newsScore, headline: macroContext.moneycontrolNews.topHeadline } : null,
+      heavyweights: hwList,
       liveSessionBehavior: behaviorCtx.todaySession,
       counterfactualAccuracy: behaviorCtx.stats,
       topPlaybookSetups: (playbookPayload?.leaderboard || []).filter((x) => x.enabled).slice(0, 5),
       outputSchema: {
-        headline: "Short 8-12 word headline reflecting real flows",
+        headline: "Short 8-12 word headline reflecting today's exact real flows",
         bias: "BULLISH | BEARISH | SELECTIVE_RANGE",
         fiiDiiTakeaway: "1 short sentence on FII/DII flow impact",
         indexPreference: "Which index looks cleanest right now and why",
@@ -769,13 +877,23 @@ export async function generateDailyMarketBriefWithLLM(macroContext = {}, playboo
     temperature: 0.25,
   });
 
-  if (!res.ok || !res.data) return mem.dailyMarketBrief || null;
+  if (!res.ok || !res.data) {
+    if (!stale) return prev;
+    const dynamicBrief = buildDynamicBriefFromMacro(macroContext, playbookPayload, todayIst);
+    mem.dailyMarketBrief = dynamicBrief;
+    saveAiResearchMemory(mem);
+    return dynamicBrief;
+  }
 
   const brief = {
+    date: todayIst,
     updatedAt: new Date().toLocaleTimeString("en-IN"),
     updatedAtMs: Date.now(),
     provider: res.provider,
     model: res.model,
+    isFallback: false,
+    fiiDiiDate: macroContext?.fiiDiiDate || null,
+    fiiDiiBias: macroContext?.fiiDiiBias || null,
     headline: String(res.data.headline || ""),
     bias: String(res.data.bias || "SELECTIVE_RANGE"),
     fiiDiiTakeaway: String(res.data.fiiDiiTakeaway || ""),

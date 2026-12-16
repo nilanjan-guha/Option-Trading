@@ -1,4 +1,5 @@
-import { EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "./HudWidgets.jsx";
+import { useEffect, useRef, useState } from "react";
+import { AutoScanTerminal, EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "./HudWidgets.jsx";
 
 function fmtOI(val) {
   if (val === null || val === undefined) return "--";
@@ -72,6 +73,95 @@ export default function LiveHudView({
   const bSt = behaviorSummary?.stats || {};
   const rows = ocData?.rows || [];
   const atmRow = rows.find((r) => r.tag === "ATM") || rows[Math.floor(rows.length / 2)] || null;
+
+  const [scanLogs, setScanLogs] = useState([]);
+  const sigRef = useRef({});
+  useEffect(() => {
+    const pushEvent = (key, tag, msg, metric, color) => {
+      const sig = `${msg}|${metric}`;
+      if (sigRef.current[key] === sig) return;
+      sigRef.current[key] = sig;
+      const ts = new Date().toLocaleTimeString("en-IN", { hour12: false });
+      setScanLogs((prev) => [{ id: `${key}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ts, tag, msg, metric, color }, ...prev].slice(0, 36));
+    };
+
+    const ap = gapOutlook?.activePrediction;
+    const np = ap?.niftyPrediction;
+    if (np) {
+      pushEvent(
+        "gap",
+        "GAP",
+        `${ap.basedOnDate}→${ap.targetSession} ${ap.isLocked ? "LOCKED" : "FORMING"}: ${np.direction} (${np.probabilityPct}%)`,
+        `${np.estGapPts >= 0 ? "+" : ""}${np.estGapPts}p`,
+        String(np.direction || "").includes("UP") ? "#00D68F" : String(np.direction || "").includes("DOWN") ? "#FF6B6B" : "#FECA57"
+      );
+    }
+    if (ap?.liveMonitor?.statusText) {
+      pushEvent(
+        "monitor",
+        "GAP",
+        `LIVE MONITOR (${ap.liveMonitor.syncedAtIst}): ${ap.liveMonitor.statusText}`,
+        `${ap.liveMonitor.overnightPts >= 0 ? "+" : ""}${ap.liveMonitor.overnightPts ?? "--"}p`,
+        ap.liveMonitor.alignedWithLocked ? "#34d399" : "#FECA57"
+      );
+    }
+    const gift = macro?.giftNifty || ap?.giftNifty;
+    if (gift?.last > 0) {
+      pushEvent(
+        "gift",
+        "GIFT",
+        `GIFT Nifty ₹${Number(gift.last).toLocaleString("en-IN")} (${gift.mktTimeIst || "--"})`,
+        `${gift.pChange >= 0 ? "+" : ""}${gift.pChange}%`,
+        Number(gift.pChange) >= 0 ? "#00D68F" : "#FF6B6B"
+      );
+    }
+    const oil = ap?.crudeOilAnalysis;
+    if (oil?.brentLast != null) {
+      const bChg = Number(oil.brentChg ?? 0);
+      pushEvent(
+        "oil",
+        "GIFT",
+        `Brent $${oil.brentLast} (${bChg >= 0 ? "+" : ""}${bChg}%) · ${oil.indiaBias}`,
+        `OIL ${oil.oilScore >= 0 ? "+" : ""}${oil.oilScore}`,
+        bChg >= 0 ? "#00D68F" : "#FF6B6B"
+      );
+    }
+    const mc = ap?.moneycontrolNews || macro?.moneycontrolNews;
+    if (mc?.topHeadline || mc?.headlines?.[0]?.title) {
+      const hl = mc.topHeadline || mc.headlines[0].title;
+      pushEvent(
+        "news",
+        "NEWS",
+        `${mc.sentimentBias}: ${hl.slice(0, 92)}${hl.length > 92 ? "…" : ""}`,
+        `NWS ${mc.newsScore >= 0 ? "+" : ""}${mc.newsScore}`,
+        mc.sentimentBias === "BULLISH" ? "#00D68F" : mc.sentimentBias === "BEARISH" ? "#FF6B6B" : "#FECA57"
+      );
+    }
+    const part = fiiDii?.participantOi || macro?.participantOi || ap?.participantOi;
+    if (part?.FII || fiiDii?.totalNet != null) {
+      const cashStr = fiiDii?.date ? `Cash ${fiiDii.date} ${fmtSignedCr(fiiDii.totalNet)}` : "";
+      const oiStr = part?.FII ? `FII ${part.FII.futIdxLongPct}%L · Retail ${part.RETAILER?.futIdxLongPct}%L` : "";
+      pushEvent(
+        "inst",
+        "INST",
+        `${cashStr}${cashStr && oiStr ? " · " : ""}${oiStr}`,
+        part?.smartBias || fiiDii?.bias || "--",
+        (part?.smartScore ?? 0) >= 0 ? "#00D68F" : "#FF6B6B"
+      );
+    }
+    const sc = scanner?.results?.[activeSymbol];
+    if (sc?.regime || topFlow?.contract) {
+      const scStr = sc ? `${activeSymbol} ${sc.regime || "--"} · ${sc.action || "SCANNING"}` : activeSymbol;
+      const flStr = topFlow ? `${topFlow.contract} ${topFlow.buyerPct}%B (${topFlow.volRatio}x)` : "";
+      pushEvent(
+        "flow",
+        "FLOW",
+        `${scStr}${flStr ? ` | ${flStr}` : ""}`,
+        activeTrade?.status === "OPEN" ? `₹${activeTrade.currentLtp}` : pendingPlan ? `PLAN ₹${pendingPlan.plannedEntry}` : "LIVE",
+        sc?.has_trade || topFlow?.surge ? "#00D68F" : "#48DBFB"
+      );
+    }
+  }, [activeSymbol, indices, macro, fiiDii, gapOutlook, timingRadar, scanner, buyerRadar, activeTrade, pendingPlan]);
 
   let maxPe = null;
   let maxCe = null;
@@ -153,11 +243,17 @@ export default function LiveHudView({
             <span style={{ padding: "3px 10px", borderRadius: 7, fontSize: "0.84rem", fontWeight: 800, background: "rgba(255,255,255,0.06)", color: (macro?.fiiDiiBias || fiiDii?.bias) === "BULLISH" ? "#00D68F" : (macro?.fiiDiiBias || fiiDii?.bias) === "BEARISH" ? "#FF6B6B" : "#FECA57" }}>
               FII/DII {macro?.fiiDiiBias || fiiDii?.bias || "--"}
             </span>
-            {aiBrief?.headline && (
-              <span style={{ padding: "3px 10px", borderRadius: 7, fontSize: "0.84rem", fontWeight: 800, background: "rgba(162,155,254,0.14)", color: "#a29bfe" }}>
-                {aiBrief.bias}: {aiBrief.headline}
-              </span>
-            )}
+            {aiBrief?.headline && (() => {
+              const bCol = aiBrief.bias === "BULLISH" ? "#00D68F" : aiBrief.bias === "BEARISH" ? "#FF6B6B" : "#c4b5fd";
+              return (
+                <span
+                  title={`${aiBrief.fiiDiiTakeaway || ""} ${aiBrief.indexPreference || ""} (${aiBrief.date || ""} · ${aiBrief.model || "ai"})`.trim()}
+                  style={{ padding: "3px 10px", borderRadius: 7, fontSize: "0.84rem", fontWeight: 800, background: `${bCol}18`, border: `1px solid ${bCol}40`, color: bCol }}
+                >
+                  {aiBrief.bias}: {aiBrief.headline}
+                </span>
+              );
+            })()}
           </>
         }
       />
@@ -461,21 +557,20 @@ export default function LiveHudView({
         );
       })()}
 
-      {/* 3. Conditional Next-Session Gap Banner (Visible ONLY 15:00-15:30 + Closed Market; compact horizontal side-by-side) */}
+      {/* 3. Visual Next-Session Gap Decision Hero + 3 Index Cards + Always-On Animated Auto-Scan Log Terminal */}
       {gapOutlook?.visible && (() => {
         const pred = gapOutlook.activePrediction;
         const niftyPred = pred?.niftyPrediction;
         const idxCards = Object.values(pred?.indices || {});
-        const cues = pred?.globalCues || [];
         const oil = pred?.crudeOilAnalysis || niftyPred?.oilImpact || null;
         const part = pred?.participantOi || null;
-        const emp = gapOutlook.empiricalRelation || null;
-        const empAcc = emp?.modelAccuracy || null;
+        const gift = pred?.giftNifty || macro?.giftNifty || null;
+        const mcNews = pred?.moneycontrolNews || macro?.moneycontrolNews || null;
         const isPreClose = gapOutlook.window?.mode === "LIVE_PRE_CLOSE_SCAN";
         const dirColor = (d) => (String(d || "").includes("UP") ? "#00D68F" : String(d || "").includes("DOWN") ? "#FF6B6B" : "#FECA57");
-        const effColor = (eff) => (String(eff || "").includes("BULLISH") ? "#00D68F" : String(eff || "").includes("BEARISH") ? "#FF6B6B" : "#94a3b8");
+
         return (
-          <div className={`hud-box ${isPreClose ? "box-live" : ""}`} style={{ padding: 12, fontFamily: "monospace", borderColor: isPreClose ? "rgba(72,219,251,0.55)" : "rgba(162,155,254,0.4)" }}>
+          <div className={`hud-box ${isPreClose ? "box-live" : ""}`} style={{ padding: 12, fontFamily: "monospace", borderColor: isPreClose ? "rgba(72,219,251,0.55)" : "rgba(162,155,254,0.42)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 {niftyPred && (
@@ -484,72 +579,90 @@ export default function LiveHudView({
                     valueText={`${niftyPred.probabilityPct}%`}
                     label={niftyPred.direction}
                     color={dirColor(niftyPred.direction)}
-                    size={62}
+                    size={64}
                   />
                 )}
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.82rem", fontWeight: 900, background: isPreClose ? "rgba(72,219,251,0.2)" : "rgba(162,155,254,0.2)", color: isPreClose ? "#48DBFB" : "#c4b5fd" }}>
-                      {isPreClose ? "● 3PM LIVE GAP SCAN" : `NEXT SESSION · ${pred?.targetSession || "--"}`}
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                    <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.84rem", fontWeight: 900, background: isPreClose ? "rgba(72,219,251,0.2)" : "rgba(162,155,254,0.2)", color: isPreClose ? "#48DBFB" : "#c4b5fd" }}>
+                      {isPreClose ? "● 3PM LIVE SCAN" : `NEXT OPEN · ${pred?.targetSession || "--"}`}
                     </span>
                     {pred && (
                       <span
-                        title={pred.lockedReason || "Locks final decision at 15:25 IST / post-close"}
+                        title={pred.lockedReason || "Locks at 15:25 IST"}
                         style={{
                           padding: "3px 9px",
                           borderRadius: 6,
-                          fontSize: "0.76rem",
+                          fontSize: "0.8rem",
                           fontWeight: 900,
                           background: pred.isLocked ? "rgba(0,214,143,0.16)" : "rgba(254,202,87,0.16)",
-                          border: `1px solid ${pred.isLocked ? "rgba(0,214,143,0.4)" : "rgba(254,202,87,0.4)"}`,
+                          border: `1px solid ${pred.isLocked ? "rgba(0,214,143,0.45)" : "rgba(254,202,87,0.45)"}`,
                           color: pred.isLocked ? "#00D68F" : "#FECA57",
                         }}
                       >
-                        {pred.isLocked ? `FIXED CALL · LOCKED ${pred.lockedAtIst || ""}` : "FORMING · LOCKS 15:25 IST"}
+                        {pred.isLocked ? `FIXED · ${pred.lockedAtIst || ""}` : "FORMING · LOCKS 15:25"}
                       </span>
                     )}
                     {niftyPred && (
-                      <span style={{ color: dirColor(niftyPred.direction), fontWeight: 900, fontSize: "1.1rem" }}>
-                        {niftyPred.direction} ({niftyPred.estGapPct >= 0 ? "+" : ""}{niftyPred.estGapPct}%)
-                      </span>
-                    )}
-                    {empAcc?.overallHitPct != null && (
-                      <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(72,219,251,0.14)", color: "#48DBFB", fontSize: "0.8rem", fontWeight: 900 }}>
-                        {empAcc.daysTested}D EMP {empAcc.overallHitPct}% · HI {empAcc.highConvHitPct}%
-                      </span>
-                    )}
-                    {gapOutlook.accuracyPct != null && (
-                      <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(0,214,143,0.16)", color: "#00D68F", fontSize: "0.82rem", fontWeight: 900 }}>
-                        ACC {gapOutlook.accuracyPct}% ({gapOutlook.hits}/{gapOutlook.totalTracked})
+                      <span style={{ color: dirColor(niftyPred.direction), fontWeight: 900, fontSize: "1.14rem" }}>
+                        {niftyPred.direction} ({niftyPred.estGapPts >= 0 ? "+" : ""}{niftyPred.estGapPts}p / {niftyPred.estGapPct >= 0 ? "+" : ""}{niftyPred.estGapPct}%)
                       </span>
                     )}
                     {gapOutlook.v4Stats && (
-                      <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(56,189,248,0.14)", border: "1px solid rgba(56,189,248,0.28)", color: "#7dd3fc", fontSize: "0.78rem", fontWeight: 900 }}>
-                        v4+: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}{gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}{gapOutlook.v4Stats.avgPtsError != null ? ` · Avg Err ±${gapOutlook.v4Stats.avgPtsError}p` : ""}
+                      <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(56,189,248,0.14)", border: "1px solid rgba(56,189,248,0.3)", color: "#7dd3fc", fontSize: "0.8rem", fontWeight: 900 }}>
+                        v4+ {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}{gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: "0.84rem", color: "#cbd5e1", marginTop: 4 }}>
-                    BASE {pred?.basedOnDate || "--"} · SYNC {pred?.scannedAt || "--"} {pred?.aiOutlook ? `· ${pred.aiOutlook}` : ""}
+
+                  {/* Dynamic Key Driver Pills (Clean visual badges, zero verbose prose) */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 6, fontSize: "0.8rem", fontWeight: 800 }}>
+                    {gift?.last > 0 && (
+                      <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(255,255,255,0.06)", color: gift.pChange >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                        GIFT {Math.round(gift.last).toLocaleString("en-IN")} ({gift.pChange >= 0 ? "+" : ""}{gift.pChange}%)
+                      </span>
+                    )}
+                    {oil?.brentLast != null && (() => {
+                      const bChg = Number(oil.brentChg ?? 0);
+                      const oScore = Number(oil.oilScore ?? 0);
+                      return (
+                        <span
+                          title={oil.note || "Brent Crude live price (positive moves in green); India impact score shown separately"}
+                          style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(255,255,255,0.06)", color: bChg >= 0 ? "#00D68F" : "#FF6B6B" }}
+                        >
+                          BRENT ${oil.brentLast} ({bChg >= 0 ? "+" : ""}{bChg}%)
+                          {oScore !== 0 && (
+                            <span style={{ marginLeft: 5, color: oScore > 0 ? "#00D68F" : "#FF6B6B", fontSize: "0.74rem" }}>
+                              · IND {oScore > 0 ? "+" : ""}{oScore}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
+                    {mcNews && (
+                      <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(255,255,255,0.06)", color: mcNews.sentimentBias === "BULLISH" ? "#00D68F" : mcNews.sentimentBias === "BEARISH" ? "#FF6B6B" : "#FECA57" }}>
+                        NEWS {mcNews.sentimentBias} ({mcNews.newsScore >= 0 ? "+" : ""}{mcNews.newsScore})
+                      </span>
+                    )}
+                    {part && (
+                      <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(168,85,247,0.16)", color: "#d8b4fe" }}>
+                        OI {part.date?.slice(5)}: FII {part.FII?.futIdxLongPct}%L · RET {part.RETAILER?.futIdxLongPct}%L
+                      </span>
+                    )}
+                    {pred?.liveMonitor?.statusText && (
+                      <span style={{ padding: "2px 8px", borderRadius: 5, background: pred.liveMonitor.alignedWithLocked ? "rgba(0,214,143,0.14)" : "rgba(254,202,87,0.16)", color: pred.liveMonitor.alignedWithLocked ? "#34d399" : "#FECA57" }}>
+                        ● {pred.liveMonitor.statusText}
+                      </span>
+                    )}
                   </div>
-                  {pred?.giftNifty?.last > 0 && (
-                    <div style={{ fontSize: "0.75rem", fontWeight: 800, color: pred.giftNifty.spreadVsNiftyPts >= 0 ? "#00D68F" : "#FF6B6B", marginTop: 3 }}>
-                      GIFT NIFTY: {Number(pred.giftNifty.last).toLocaleString("en-IN")} ({pred.giftNifty.pChange >= 0 ? "+" : ""}{pred.giftNifty.pChange}% · {pred.giftNifty.spreadVsNiftyPts >= 0 ? "+" : ""}{pred.giftNifty.spreadVsNiftyPts}p vs Close)
-                    </div>
-                  )}
-                  {pred?.isLocked && pred?.liveMonitor?.statusText && (
-                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: pred.liveMonitor.alignedWithLocked ? "#34d399" : "#FECA57", marginTop: 3 }}>
-                      OVERNIGHT &amp; NEWS MONITOR ({pred.liveMonitor.syncedAtIst}): {pred.liveMonitor.statusText}
-                    </div>
-                  )}
                 </div>
               </div>
+
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <button
                   onClick={() => triggerGapScan()}
                   disabled={gapScanBusy || gapOutlook.isScanning}
-                  title={pred?.isLocked ? "Update live news/oil/FII monitor while keeping your fixed next-session decision unchanged" : "Scan latest live market & Moneycontrol news"}
-                  style={{ padding: "7px 12px", borderRadius: 8, border: "none", background: gapScanBusy ? "rgba(72,219,251,0.35)" : "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.82rem", cursor: gapScanBusy ? "wait" : "pointer" }}
+                  style={{ padding: "7px 13px", borderRadius: 8, border: "none", background: gapScanBusy ? "rgba(72,219,251,0.35)" : "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.84rem", cursor: gapScanBusy ? "wait" : "pointer" }}
                 >
                   {gapScanBusy || gapOutlook.isScanning ? "SCANNING..." : pred?.isLocked ? "SYNC MONITOR" : "RESCAN GAP"}
                 </button>
@@ -557,8 +670,7 @@ export default function LiveHudView({
                   <button
                     onClick={() => triggerGapScan({ unlock: true })}
                     disabled={gapScanBusy || gapOutlook.isScanning}
-                    title="Unlock and recalculate/re-fix the official decision for next open"
-                    style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid rgba(254,202,87,0.5)", background: "rgba(254,202,87,0.12)", color: "#FECA57", fontWeight: 900, fontSize: "0.78rem", cursor: gapScanBusy ? "wait" : "pointer" }}
+                    style={{ padding: "7px 11px", borderRadius: 8, border: "1px solid rgba(254,202,87,0.5)", background: "rgba(254,202,87,0.12)", color: "#FECA57", fontWeight: 900, fontSize: "0.8rem", cursor: gapScanBusy ? "wait" : "pointer" }}
                   >
                     RE-FIX
                   </button>
@@ -566,189 +678,50 @@ export default function LiveHudView({
               </div>
             </div>
 
-            {oil && oil.brentLast != null && (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, background: "rgba(6,9,19,0.82)", border: `1px solid ${oil.oilScore >= 4 ? "rgba(0,214,143,0.35)" : oil.oilScore <= -4 ? "rgba(255,107,107,0.35)" : "rgba(255,255,255,0.1)"}`, borderRadius: 9, padding: "8px 12px", marginBottom: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <strong style={{ color: "#FECA57", fontSize: "0.9rem" }}>CRUDE OIL ↔ INDIA</strong>
-                  <span style={{ color: "#f8fafc", fontWeight: 900, fontSize: "0.92rem" }}>
-                    Brent ${oil.brentLast} (<span style={{ color: oil.brentChg > 0 ? "#00D68F" : oil.brentChg < 0 ? "#FF6B6B" : "#cbd5e1" }}>{oil.brentChg >= 0 ? "+" : ""}{oil.brentChg}%</span>)
-                    {oil.wtiLast != null && (
-                      <>
-                        {" · WTI $"}
-                        {oil.wtiLast} (<span style={{ color: oil.wtiChg > 0 ? "#00D68F" : oil.wtiChg < 0 ? "#FF6B6B" : "#cbd5e1" }}>{oil.wtiChg >= 0 ? "+" : ""}{oil.wtiChg}%</span>)
-                      </>
-                    )}
-                    {oil.weekChg != null && (
-                      <span style={{ color: oil.weekChg > 0 ? "#00D68F" : oil.weekChg < 0 ? "#FF6B6B" : "#94a3b8", fontSize: "0.78rem", marginLeft: 6 }}>
-                        [5D {oil.weekChg >= 0 ? "+" : ""}{oil.weekChg}%]
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    title="India imports ~85% of crude oil: rising Brent/WTI raises inflation & weakens India gap odds; falling oil helps India."
-                    style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.78rem", fontWeight: 900, background: oil.oilScore >= 4 ? "rgba(0,214,143,0.16)" : oil.oilScore <= -4 ? "rgba(255,107,107,0.16)" : "rgba(255,255,255,0.08)", color: oil.oilScore >= 4 ? "#00D68F" : oil.oilScore <= -4 ? "#FF6B6B" : "#cbd5e1" }}
-                  >
-                    {oil.brentChg > 0 ? "OIL ↑ → " : oil.brentChg < 0 ? "OIL ↓ → " : ""}{oil.indiaBias} ({oil.oilScore >= 0 ? "+" : ""}{oil.oilScore} · BN {oil.bankNiftyOilScore >= 0 ? "+" : ""}{oil.bankNiftyOilScore ?? oil.oilScore})
-                  </span>
-                </div>
-                {oil.empirical?.NIFTY && (
-                  <span style={{ fontSize: "0.78rem", color: "#94a3b8", fontWeight: 700 }}>
-                    r={emp?.correlations?.BRENT_OIL?.r ?? "--"} · Oil Spike Avg Gap {oil.empirical.NIFTY.spikeAvgGapPct}% | Drop Avg Gap +{Math.abs(oil.empirical.NIFTY.dropAvgGapPct)}% (BN {oil.empirical.BANKNIFTY?.spikeAvgGapPct ?? "--"}%)
-                  </span>
-                )}
-              </div>
-            )}
-
-            {(part || pred?.fiiDiiNet != null || macro?.mcDerivative) && (() => {
-              const mc = pred?.mcDerivative || macro?.mcDerivative;
-              const isCashToday = Boolean(pred?.fiiDiiIsToday ?? fiiDii?.isToday);
-              const expDate = pred?.fiiDiiExpectedDate || fiiDii?.expectedDate || "";
-              return (
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, background: "rgba(6,9,19,0.82)", border: "1px solid rgba(168,85,247,0.3)", borderRadius: 9, padding: "7px 12px", marginBottom: 8, fontSize: "0.78rem" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <strong style={{ color: "#c084fc" }}>FII · DII · PRO · RETAILER</strong>
-                    {pred?.fiiDiiNet != null && (
-                      <span style={{ color: pred.fiiDiiNet >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
-                        Cash {pred.fiiDiiDate || "--"} ({isCashToday ? "LIVE" : `PREV · WAIT ${expDate}`}): {fmtSignedCr(pred.fiiDiiNet)} ({pred.fiiDiiBias})
-                      </span>
-                    )}
-                    {mc && (
-                      <span style={{ color: "#e2e8f0", fontWeight: 700 }}>
-                        FII F&amp;O ({mc.date}):{" "}
-                        <span style={{ color: mc.fiiIdxFut >= 0 ? "#00D68F" : "#FF6B6B" }}>IdxFut {fmtSignedCr(mc.fiiIdxFut)}</span>
-                        {" · "}
-                        <span style={{ color: mc.fiiIdxOpt >= 0 ? "#7dd3fc" : "#fca5a5" }}>IdxOpt {fmtSignedCr(mc.fiiIdxOpt)}</span>
-                        {" · "}
-                        <span style={{ color: mc.fiiStkFut >= 0 ? "#00D68F" : "#FF6B6B" }}>StkFut {fmtSignedCr(mc.fiiStkFut)}</span>
-                      </span>
-                    )}
-                    {part && (
-                      <span style={{ color: "#e2e8f0", fontWeight: 700 }}>
-                        NSE OI ({part.date}{part.isToday ? " · LIVE" : " · PREV"}):{" "}
-                        <span style={{ color: (part.FII?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
-                          FII {part.FII?.futIdxLongPct}%L ({fmtSignedNum(part.FII?.futIdxNet)} Δ{fmtSignedNum(part.FII?.futNetDelta)})
-                        </span>
-                        {" · "}
-                        <span style={{ color: (part.DII?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
-                          DII {part.DII?.futIdxLongPct}%L
-                        </span>
-                        {" · "}
-                        <span style={{ color: (part.PRO?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
-                          PRO {part.PRO?.futIdxLongPct}%L
-                        </span>
-                        {" · "}
-                        <span style={{ color: (part.RETAILER?.futIdxLongPct ?? 50) >= 50 ? "#7dd3fc" : "#fca5a5" }}>
-                          Retail {part.RETAILER?.futIdxLongPct}%L ({fmtSignedNum(part.RETAILER?.futIdxNet)})
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                  {part && (
-                    <span style={{ padding: "2px 8px", borderRadius: 5, fontWeight: 900, background: part.smartScore > 1 ? "rgba(0,214,143,0.14)" : part.smartScore < -1 ? "rgba(255,107,107,0.14)" : "rgba(255,255,255,0.08)", color: part.smartScore > 1 ? "#00D68F" : part.smartScore < -1 ? "#FF6B6B" : "#FECA57" }}>
-                      {part.smartBias} ({part.smartScore >= 0 ? "+" : ""}{part.smartScore})
-                    </span>
-                  )}
-                </div>
-              );
-            })()}
-
             {idxCards.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 10, marginBottom: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
                 {idxCards.map((c) => {
-                  const fc = c.factors || {};
+                  const liveMonSym = pred?.liveMonitor?.factorsBySymbol?.[c.symbol] || null;
+                  const fc = liveMonSym ? { ...(c.factors || {}), ...liveMonSym } : (c.factors || {});
+                  const liveIdx = indices.find((x) => x.symbol === c.symbol);
+                  const displaySpot = !isPreClose && liveIdx?.last > 0 ? liveIdx.last : (c.closeSpot ?? liveIdx?.last ?? "--");
                   const fut = c.futures;
                   const cons = c.consensus;
-                  const cdl = c.candlePatternAnalysis;
-                  const cdlClues = Array.isArray(cdl?.clues) ? cdl.clues : [];
                   return (
-                    <div key={c.symbol} style={{ background: "rgba(6,9,19,0.78)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, padding: "10px 12px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <strong style={{ color: "#f8fafc", fontSize: "1rem" }}>{c.symbol}</strong>
-                        <span style={{ color: dirColor(c.direction), fontWeight: 900, fontSize: "0.94rem" }}>
-                          {c.direction} · {c.probabilityPct}% ({c.estGapPts >= 0 ? "+" : ""}{c.estGapPts}{c.estOpenSpot ? ` → ${c.estOpenSpot}` : ""})
+                    <div key={c.symbol} style={{ background: "rgba(6,9,19,0.8)", border: `1px solid ${dirColor(c.direction)}35`, borderRadius: 10, padding: "10px 12px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                        <strong style={{ color: "#f8fafc", fontSize: "1.06rem" }}>{c.symbol}</strong>
+                        <span style={{ color: dirColor(c.direction), fontWeight: 900, fontSize: "0.98rem" }}>
+                          {c.direction} · {c.probabilityPct}% ({c.estGapPts >= 0 ? "+" : ""}{c.estGapPts}p{c.estOpenSpot ? ` → ${c.estOpenSpot}` : ""})
                         </span>
                       </div>
-                      <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4, marginBottom: 4 }}>
-                        SPOT {c.closeSpot ?? "--"} · CLS {c.closePosPct}% · 5D {c.weekRetPct >= 0 ? "+" : ""}{c.weekRetPct}% · OI PCR {c.pcr}{c.volPcr != null ? ` · VolPCR ${c.volPcr}` : ""}{c.maxPeStrike && c.maxCeStrike ? ` · Walls ${c.maxPeStrike}/${c.maxCeStrike}` : ""}
+                      {liveMonSym?.liveProbPct != null && (
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", fontWeight: 800, color: "#94a3b8", marginBottom: 5 }}>
+                          <span>LIVE MONITOR ({pred?.liveMonitor?.syncedAtIst || "--"})</span>
+                          <span style={{ color: dirColor(liveMonSym.liveDir) }}>
+                            {liveMonSym.liveDir} · {liveMonSym.liveProbPct}% ({liveMonSym.liveEstGapPts >= 0 ? "+" : ""}{liveMonSym.liveEstGapPts}p{liveMonSym.liveEstOpenSpot ? ` → ${liveMonSym.liveEstOpenSpot}` : ""})
+                          </span>
+                        </div>
+                      )}
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, marginBottom: 7, fontSize: "0.8rem" }}>
+                        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: "4px 6px" }}>
+                          <div style={{ color: "#94a3b8", fontSize: "0.7rem" }}>SPOT/CLS</div>
+                          <div style={{ color: "#f8fafc", fontWeight: 900 }}>{displaySpot} ({c.closePosPct}%)</div>
+                        </div>
+                        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: "4px 6px" }}>
+                          <div style={{ color: "#94a3b8", fontSize: "0.7rem" }}>FUT FLOW</div>
+                          <div style={{ color: (fut?.futScore ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 900 }}>{fut?.buildupType?.split("_")[0] || "--"} {fut?.futBuyPct != null ? `${fut.futBuyPct}%B` : ""}</div>
+                        </div>
+                        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: "4px 6px" }}>
+                          <div style={{ color: "#94a3b8", fontSize: "0.7rem" }}>PCR / OI</div>
+                          <div style={{ color: "#7dd3fc", fontWeight: 900 }}>{c.pcr ?? "--"} · {c.maxPeStrike ?? "--"}/{c.maxCeStrike ?? "--"}</div>
+                        </div>
+                        <div style={{ background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: "4px 6px" }}>
+                          <div style={{ color: "#94a3b8", fontSize: "0.7rem" }}>CONSENSUS</div>
+                          <div style={{ color: "#c4b5fd", fontWeight: 900 }}>{cons?.bullPillars ?? 0}↑ / {cons?.bearPillars ?? 0}↓</div>
+                        </div>
                       </div>
-                      {cons && (
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4, fontSize: "0.71rem", fontWeight: 800, background: cons.isSingleFactorOnly || cons.isSplitConflict ? "rgba(254,202,87,0.1)" : "rgba(56,189,248,0.08)", border: `1px solid ${cons.isSingleFactorOnly || cons.isSplitConflict ? "rgba(254,202,87,0.28)" : "rgba(56,189,248,0.2)"}`, borderRadius: 6, padding: "3px 7px", marginBottom: 5, color: cons.isSingleFactorOnly || cons.isSplitConflict ? "#FECA57" : "#7dd3fc" }}>
-                          <span>6-PILLAR: {cons.tag}</span>
-                          <span>{cons.bullPillars}↑ · {cons.bearPillars}↓ · {cons.neutralPillars}—</span>
-                        </div>
-                      )}
-                      {fut && (
-                        <div style={{ fontSize: "0.75rem", fontWeight: 800, color: fut.futScore >= 2 ? "#00D68F" : fut.futScore <= -2 ? "#FF6B6B" : "#FECA57", background: "rgba(255,255,255,0.04)", borderRadius: 6, padding: "4px 7px", marginBottom: 6 }}>
-                          {fut.buildupType} · Fut ₹{fut.futLtp} (Basis {fut.futBasis >= 0 ? "+" : ""}{fut.futBasis} / Δ3P {fut.basisDelta3pm >= 0 ? "+" : ""}{fut.basisDelta3pm}) · OI 1D {fut.futOiDayChgPct >= 0 ? "+" : ""}{fut.futOiDayChgPct}% (@3P {fut.futOiAfter3Pct >= 0 ? "+" : ""}{fut.futOiAfter3Pct}%) · Buy {fut.futBuyPct}%{fut.after3WriterBias && fut.after3WriterBias !== "BALANCED" ? ` · ${fut.after3WriterBias}` : ""}
-                        </div>
-                      )}
-                      {(cdlClues.length > 0 || cdl?.trapGuard || (cdl?.topBullTimings?.length > 0)) && (() => {
-                        const conf = cdl?.confluence;
-                        const bullBest = cdl?.topBullTimings || [];
-                        const bearBest = cdl?.topBearTimings || [];
-                        const matched = cdl?.matchedDates || [];
-                        return (
-                          <div style={{ background: "rgba(15,23,42,0.72)", border: "1px solid rgba(56,189,248,0.2)", borderRadius: 6, padding: "6px 8px", marginBottom: 6 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.68rem", fontWeight: 800, color: "#93c5fd", marginBottom: 4, gap: 4, flexWrap: "wrap" }}>
-                              <span>CANDLE TIMINGS ({cdl?.sessionsTested ?? 0}d VAULT{conf?.weekday ? ` · ${conf.weekday} ${conf.weekdayUpPct}%↑/${conf.weekdayDnPct}%↓` : ""})</span>
-                              <span style={{ color: (cdl?.candleScore ?? 0) > 0 ? "#00D68F" : (cdl?.candleScore ?? 0) < 0 ? "#FF6B6B" : "#94a3b8" }}>
-                                {conf?.dir && conf.dir !== "NEUTRAL" ? `${conf.dir} ${conf.dir === "BULLISH" ? conf.bullAligned : conf.bearAligned}x${conf.historicalHitPct ? ` (${conf.historicalHitPct}%)` : ""} · ` : ""}
-                                CDL {(cdl?.candleScore ?? 0) >= 0 ? "+" : ""}{cdl?.candleScore ?? 0}
-                              </span>
-                            </div>
-                            {cdlClues.length > 0 && (
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 4 }}>
-                                {cdlClues.map((clue, idx) => {
-                                  const eff = String(clue.effect || "").toUpperCase();
-                                  const isBull = eff.includes("BULL") || eff.includes("UP");
-                                  const isBear = eff.includes("BEAR") || eff.includes("DOWN") || eff.includes("DN");
-                                  const isWarn = eff.includes("TRAP") || eff.includes("WARN");
-                                  const pillColor = isWarn ? "#FECA57" : isBull ? "#00D68F" : isBear ? "#FF6B6B" : "#cbd5e1";
-                                  const pillBg = isWarn ? "rgba(254,202,87,0.12)" : isBull ? "rgba(0,214,143,0.12)" : isBear ? "rgba(255,107,107,0.12)" : "rgba(148,163,184,0.12)";
-                                  return (
-                                    <span
-                                      key={`${clue.time}-${idx}`}
-                                      title={clue.note || `${clue.time} ${clue.status}`}
-                                      style={{ fontSize: "0.66rem", fontWeight: 800, color: pillColor, background: pillBg, border: `1px solid ${pillColor}33`, borderRadius: 4, padding: "2px 5px" }}
-                                    >
-                                      {clue.role ? `${clue.role} ` : ""}{clue.time} {clue.status} {clue.hitProbPct != null ? `${clue.hitProbPct}%` : ""}
-                                      {clue.edgeVsBasePct != null ? ` (${clue.edgeVsBasePct >= 0 ? "+" : ""}${clue.edgeVsBasePct}%)` : ""}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            {(bullBest.length > 0 || bearBest.length > 0) && (
-                              <div style={{ fontSize: "0.64rem", color: "#cbd5e1", lineHeight: 1.35, marginBottom: matched.length > 0 || cdl?.trapGuard ? 3 : 0 }}>
-                                {bullBest.length > 0 && (
-                                  <span style={{ color: "#34d399", marginRight: 6 }}>
-                                    G↑: {bullBest.map((b) => `${b.time}(${b.hitProbPct}%/OOS ${b.oosPct}%)`).join(" · ")}
-                                  </span>
-                                )}
-                                {bearBest.length > 0 && (
-                                  <span style={{ color: "#f87171" }}>
-                                    R↓: {bearBest.map((b) => `${b.time}(${b.hitProbPct}%/OOS ${b.oosPct}%)`).join(" · ")}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {matched.length > 0 && (
-                              <div style={{ fontSize: "0.64rem", fontWeight: 700, color: "#a5b4fc", marginBottom: cdl?.trapGuard ? 3 : 0 }}>
-                                MATCH DAYS: {matched.map((m) => `${m.d0.slice(5)}[${m.slot}]→${m.gapPts >= 0 ? "+" : ""}${Math.round(m.gapPts)}p`).join(" · ")}
-                              </div>
-                            )}
-                            {cdl?.trapGuard && (() => {
-                              const noTrap = String(cdl.trapGuard).toLowerCase().startsWith("no ");
-                              return (
-                                <div style={{ fontSize: "0.66rem", fontWeight: 800, color: noTrap ? "#94a3b8" : "#FECA57" }}>
-                                  {noTrap ? "✓" : "⚠"} {cdl.trapGuard}
-                                </div>
-                              );
-                            })()}
-                          </div>
-                        );
-                      })()}
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 3 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 4 }}>
                         <FactorSpark label="CLS" score={fc.closeScore} />
                         <FactorSpark label="TRD" score={fc.trendScore} />
                         <FactorSpark label="FII" score={fc.fiiScore} />
@@ -767,300 +740,180 @@ export default function LiveHudView({
                 })}
               </div>
             )}
+          </div>
+        );
+      })()}
 
-            {cues.length > 0 && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(158px, 1fr))", gap: 8, marginBottom: 8 }}>
+      {/* 3B. Animated Auto-Scan Log & Diagnostics Matrix (Clean Switchable Window) */}
+      {(() => {
+        const pred = gapOutlook?.activePrediction;
+        const cues = pred?.globalCues || [];
+        const mcNews = pred?.moneycontrolNews || macro?.moneycontrolNews || null;
+        const emp = gapOutlook?.empiricalRelation || null;
+        const watched = timingRadar?.watchedSlotsBySymbol?.[activeSymbol] || [];
+        const snaps = timingRadar?.activeSnapshots || [];
+        const verifiedTimings = timingRadar?.recentVerified || [];
+        const ls = timingRadar?.learnedSummary || {};
+        const effColor = (eff) => (String(eff || "").includes("BULLISH") ? "#00D68F" : String(eff || "").includes("BEARISH") ? "#FF6B6B" : "#94a3b8");
+
+        const matrixTabs = [
+          cues.length > 0 && {
+            id: "global",
+            label: `GLOBAL (${cues.length})`,
+            color: "#00D68F",
+            content: (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 8 }}>
                 {cues.map((g) => (
-                  <div key={g.key} style={{ background: "rgba(6,9,19,0.75)", border: `1px solid ${g.activeInScore === false ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.1)"}`, borderRadius: 8, padding: "6px 9px", opacity: g.activeInScore === false ? 0.68 : 1 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", fontWeight: 800 }}>
-                      <span style={{ color: "#94a3b8" }}>{g.label}</span>
+                  <div key={g.key} title={`${g.label} · ${g.mktDate || "--"} ${g.mktTimeIst || ""}`.trim()} style={{ background: "rgba(6,9,19,0.78)", border: `1px solid ${g.activeInScore === false ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.12)"}`, borderRadius: 8, padding: "8px 10px", opacity: g.activeInScore === false ? 0.72 : 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem", fontWeight: 800 }}>
+                      <span style={{ color: "#cbd5e1" }}>{g.label}</span>
                       <span style={{ color: "#64748b" }}>r={g.rGap ?? 0}</span>
                     </div>
-                    <div style={{ color: g.pChange >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 900, fontSize: "0.94rem", marginTop: 2 }}>
-                      {g.last ?? "--"} ({g.pChange >= 0 ? "+" : ""}{g.pChange}%)
+                    <div style={{ color: g.last == null ? "#94a3b8" : Number(g.pChange ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 900, fontSize: "1.02rem", marginTop: 3 }}>
+                      {g.last ?? "--"} ({g.pChange != null ? `${Number(g.pChange) >= 0 ? "+" : ""}${g.pChange}%` : "--"})
                     </div>
-                    <div style={{ fontSize: "0.72rem", fontWeight: 900, color: effColor(g.indiaEffect), marginTop: 2 }}>
+                    <div style={{ fontSize: "0.78rem", fontWeight: 900, color: effColor(g.indiaEffect), marginTop: 2 }}>
                       {g.indiaEffect || "--"}
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-
-            {(() => {
-              const mcNews = pred?.moneycontrolNews || macro?.moneycontrolNews;
-              if (!mcNews || !(mcNews.headlines?.length || mcNews.hotCauses?.length)) return null;
-              const nColor = mcNews.sentimentBias === "BULLISH" ? "#00D68F" : mcNews.sentimentBias === "BEARISH" ? "#FF6B6B" : "#FECA57";
-              return (
-                <div style={{ background: "rgba(6,9,19,0.82)", border: "1px solid rgba(56,189,248,0.28)", borderRadius: 9, padding: "8px 12px", marginBottom: 8 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <strong style={{ color: "#38bdf8", fontSize: "0.84rem" }}>MONEYCONTROL NEWS &amp; CAUSE-EFFECT</strong>
-                      {mcNews.totalScanned > 0 && (
-                        <span style={{ fontSize: "0.72rem", color: "#94a3b8", fontWeight: 700 }}>
-                          {(mcNews.sectionsOk || []).join(" · ")} ({mcNews.totalScanned} articles · {mcNews.syncedAtIst || "--"})
-                        </span>
-                      )}
-                    </div>
-                    <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.75rem", fontWeight: 900, background: `${nColor}20`, color: nColor }}>
-                      {mcNews.sentimentBias} ({mcNews.newsScore >= 0 ? "+" : ""}{mcNews.newsScore})
-                      {mcNews.bullCount != null ? ` · ${mcNews.bullCount}↑ / ${mcNews.bearCount}↓` : ""}
-                    </span>
+            ),
+          },
+          mcNews && (mcNews.headlines?.length || mcNews.hotCauses?.length) && {
+            id: "news",
+            label: `MC NEWS (${mcNews.headlines?.length || 0})`,
+            color: "#38bdf8",
+            content: (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {mcNews.aiSynthesis?.marketImpactSummary && (
+                  <div style={{ fontSize: "0.86rem", color: "#f8fafc", fontWeight: 800, padding: "7px 10px", background: "rgba(56,189,248,0.1)", borderRadius: 7, borderLeft: "3px solid #38bdf8" }}>
+                    {mcNews.aiSynthesis.marketImpactSummary}
                   </div>
-                  {mcNews.aiSynthesis?.marketImpactSummary && (
-                    <div style={{ fontSize: "0.77rem", color: "#e2e8f0", fontWeight: 700, marginBottom: 6, padding: "5px 8px", background: "rgba(56,189,248,0.08)", borderRadius: 6, borderLeft: `3px solid ${nColor}` }}>
-                      {mcNews.aiSynthesis.marketImpactSummary}
-                      {mcNews.aiSynthesis.keyLevelsFromNews ? ` · Levels: ${mcNews.aiSynthesis.keyLevelsFromNews}` : ""}
-                    </div>
-                  )}
-                  {(mcNews.hotCauses || []).length > 0 && (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 6, marginBottom: mcNews.headlines?.length ? 6 : 0 }}>
-                      {mcNews.hotCauses.slice(0, 4).map((c, idx) => {
-                        const cc = c.bias === "BULLISH" ? "#00D68F" : c.bias === "BEARISH" ? "#FF6B6B" : "#FECA57";
-                        return (
-                          <div key={`mc-cause-${idx}`} style={{ background: "rgba(15,23,42,0.7)", border: `1px solid ${cc}33`, borderRadius: 6, padding: "5px 8px", fontSize: "0.73rem" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, color: cc, marginBottom: 2 }}>
-                              <span>{c.theme}</span>
-                              <span>{c.bias} ({c.count}x)</span>
-                            </div>
-                            <div style={{ color: "#cbd5e1", lineHeight: 1.3 }}>{c.causeEffect}</div>
+                )}
+                {(mcNews.hotCauses || []).length > 0 && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
+                    {mcNews.hotCauses.slice(0, 4).map((c, idx) => {
+                      const cc = c.bias === "BULLISH" ? "#00D68F" : c.bias === "BEARISH" ? "#FF6B6B" : "#FECA57";
+                      return (
+                        <div key={`mc-c-${idx}`} style={{ background: "rgba(15,23,42,0.75)", border: `1px solid ${cc}38`, borderRadius: 7, padding: "7px 10px", fontSize: "0.8rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, color: cc, marginBottom: 3 }}>
+                            <span>{c.theme}</span>
+                            <span>{c.bias} ({c.count}x)</span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {(mcNews.headlines || []).length > 0 && (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 6 }}>
-                      {mcNews.headlines.slice(0, 4).map((h, i) => {
-                        const hc = h.impactBias === "BULLISH" ? "#00D68F" : h.impactBias === "BEARISH" ? "#FF6B6B" : "#94a3b8";
-                        return (
-                          <div key={`mc-hl-${i}`} style={{ background: "rgba(15,23,42,0.55)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 6, padding: "5px 8px", fontSize: "0.72rem" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", gap: 6, marginBottom: 2 }}>
-                              <span style={{ color: "#7dd3fc", fontWeight: 900 }}>[{h.sectionLabel || h.section}]</span>
-                              <span style={{ color: hc, fontWeight: 900 }}>{h.impactBias} ({h.impactScore >= 0 ? "+" : ""}{h.impactScore})</span>
-                            </div>
-                            <a href={h.url} target="_blank" rel="noreferrer" style={{ color: "#f8fafc", fontWeight: 700, textDecoration: "none", display: "block", lineHeight: 1.3 }}>
-                              {h.title}
-                            </a>
-                            <div style={{ color: "#94a3b8", marginTop: 2, lineHeight: 1.25 }}>↳ {h.causeEffect}</div>
+                          <div style={{ color: "#cbd5e1", lineHeight: 1.35 }}>{c.causeEffect}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {(mcNews.headlines || []).length > 0 && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 8 }}>
+                    {mcNews.headlines.slice(0, 6).map((h, i) => {
+                      const hc = h.impactBias === "BULLISH" ? "#00D68F" : h.impactBias === "BEARISH" ? "#FF6B6B" : "#94a3b8";
+                      return (
+                        <div key={`mc-h-${i}`} style={{ background: "rgba(15,23,42,0.6)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 7, padding: "7px 10px", fontSize: "0.8rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                            <span style={{ color: "#7dd3fc", fontWeight: 900 }}>[{h.sectionLabel || h.section}]</span>
+                            <span style={{ color: hc, fontWeight: 900 }}>{h.impactBias} ({h.impactScore >= 0 ? "+" : ""}{h.impactScore})</span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          <a href={h.url} target="_blank" rel="noreferrer" style={{ color: "#f8fafc", fontWeight: 800, textDecoration: "none", display: "block", lineHeight: 1.35 }}>
+                            {h.title}
+                          </a>
+                          <div style={{ color: "#94a3b8", marginTop: 3 }}>↳ {h.causeEffect}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          (snaps.length > 0 || verifiedTimings.length > 0 || watched.length > 0) && {
+            id: "timings",
+            label: `TIMINGS (${snaps.length || watched.length})`,
+            color: "#FECA57",
+            content: (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: "0.8rem", fontWeight: 800 }}>
+                  {watched.length > 0 && <span style={{ color: "#7dd3fc" }}>{activeSymbol} WATCH: {watched.join(" · ")}</span>}
+                  {ls.totalVerified > 0 && <span style={{ color: "#c4b5fd" }}>TIMING ACC: {ls.accuracyPct}% ({ls.totalHits}/{ls.totalVerified})</span>}
                 </div>
-              );
-            })()}
-
-            {(pred?.economicNews?.length > 0 || gapOutlook.history?.length > 0 || gapOutlook.recentGapDays?.length > 0) && (
-              <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 8, fontSize: "0.8rem" }}>
-                {gapOutlook.history?.length > 0 && (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ color: "#c4b5fd", fontWeight: 900, fontSize: "0.78rem", marginBottom: 5, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                      <span>TRACKED PREDICTION VERIFICATION (PREDICTED vs EXACT PREV CLOSE → NEXT 09:15 OPEN & CLOSE)</span>
-                      {gapOutlook.v4Stats && (
-                        <span style={{ color: "#7dd3fc", fontSize: "0.74rem" }}>
-                          v4+: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}
-                          {gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}
-                          {gapOutlook.v4Stats.avgPtsError != null ? ` · Avg Err ±${gapOutlook.v4Stats.avgPtsError}p` : ""}
-                        </span>
-                      )}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8 }}>
+                  {(snaps.length ? snaps : verifiedTimings.slice(0, 6)).map((s) => (
+                    <div key={s.id} style={{ background: "rgba(6,9,19,0.82)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 10px", fontSize: "0.8rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, marginBottom: 3 }}>
+                        <span style={{ color: "#f8fafc" }}>{s.symbol} {s.slotTime} [{s.role}]</span>
+                        <span style={{ color: s.color === "GREEN" ? "#00D68F" : "#FF6B6B" }}>{s.color} · ₹{s.spotClose}</span>
+                      </div>
+                      <div style={{ color: "#7dd3fc", fontWeight: 800 }}>{s.bigPlayerVerdict} ({s.orderFlowScore >= 0 ? "+" : ""}{s.orderFlowScore})</div>
+                      <div style={{ color: "#94a3b8", marginTop: 2 }}>
+                        OptVol {s.optVolRatio}x · FutBuy {s.futBuyPct}%{s.verification?.status === "VERIFIED" ? ` → ${s.verification.actualGapPts >= 0 ? "+" : ""}${s.verification.actualGapPts}p (${s.verification.hit ? "HIT" : "MISS"})` : ""}
+                      </div>
                     </div>
-                    {gapOutlook.factorLearning?.weights && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", background: "rgba(15,23,42,0.72)", border: "1px solid rgba(168,85,247,0.22)", borderRadius: 7, padding: "5px 9px", marginBottom: 6, fontSize: "0.7rem" }}>
-                        <strong style={{ color: "#c084fc" }}>SELF-LEARNING WEIGHTS:</strong>
-                        {Object.values(gapOutlook.factorLearning.weights).map((w) => {
-                          const c = w.status === "THROTTLED" ? "#FF6B6B" : w.status === "BOOSTED" ? "#00D68F" : "#cbd5e1";
-                          return (
-                            <span
-                              key={w.id}
-                              title={`${w.label}: ${w.hits}/${w.total} worked (${w.accPct ?? "--"}%) → weight ${w.multiplier}x`}
-                              style={{ padding: "1px 6px", borderRadius: 4, background: "rgba(255,255,255,0.05)", border: `1px solid ${c}33`, color: c, fontWeight: 800 }}
-                            >
-                              {w.id} {w.multiplier}x{w.accPct != null ? ` (${w.accPct}%)` : ""}
-                            </span>
-                          );
-                        })}
-                        {gapOutlook.factorLearning.throttledPillars?.length > 0 && (
-                          <span style={{ color: "#FECA57", fontWeight: 800 }}>
-                            · THROTTLED: {gapOutlook.factorLearning.throttledPillars.join(", ")}
-                          </span>
+                  ))}
+                </div>
+              </div>
+            ),
+          },
+          gapOutlook?.history?.length > 0 && {
+            id: "history",
+            label: `HISTORY (${gapOutlook.hits}/${gapOutlook.totalTracked})`,
+            color: "#c4b5fd",
+            content: (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {gapOutlook.factorLearning?.weights && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", fontSize: "0.78rem" }}>
+                    <strong style={{ color: "#c084fc" }}>WEIGHTS:</strong>
+                    {Object.values(gapOutlook.factorLearning.weights).map((w) => {
+                      const c = w.status === "THROTTLED" ? "#FF6B6B" : w.status === "BOOSTED" ? "#00D68F" : "#cbd5e1";
+                      return (
+                        <span key={w.id} style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(255,255,255,0.05)", border: `1px solid ${c}35`, color: c, fontWeight: 800 }}>
+                          {w.id} {w.multiplier}x{w.accPct != null ? ` (${w.accPct}%)` : ""}
+                        </span>
+                      );
+                    })}
+                    {emp?.modelAccuracy?.overallHitPct != null && (
+                      <span style={{ color: "#48DBFB", fontWeight: 900 }}>· {emp.modelAccuracy.daysTested}D EMP {emp.modelAccuracy.overallHitPct}%</span>
+                    )}
+                  </div>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 8 }}>
+                  {gapOutlook.history.slice(0, 6).map((h, i) => {
+                    const rowsIdx = h.indices ? Object.values(h.indices) : [{ symbol: "NIFTY", predictedDir: h.predicted, predictedPts: h.predictedPts, prevClose: h.prevClose, actualOpen: h.actualOpen, actualGapPts: h.actualGapPts, actualGapPct: h.actualGapPct }];
+                    return (
+                      <div key={`gh-${i}`} style={{ background: "rgba(6,9,19,0.8)", border: `1px solid ${h.verdict === "HIT" ? "rgba(0,214,143,0.34)" : "rgba(255,107,107,0.34)"}`, borderRadius: 8, padding: "8px 10px", fontSize: "0.8rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, marginBottom: 4 }}>
+                          <span style={{ color: "#f8fafc" }}>{h.basedOnDate?.slice(5)} → {h.targetSession?.slice(5)}</span>
+                          <span style={{ color: h.verdict === "HIT" ? "#00D68F" : "#FF6B6B" }}>{h.verdict}{h.indexTotal ? ` (${h.indexHits}/${h.indexTotal})` : ""}</span>
+                        </div>
+                        {rowsIdx.map((r) => (
+                          <div key={r.symbol} style={{ display: "flex", justifyContent: "space-between", color: "#cbd5e1", padding: "2px 0" }}>
+                            <span><strong>{r.symbol}</strong> {r.predictedDir} ({r.predictedPts >= 0 ? "+" : ""}{r.predictedPts ?? "--"})</span>
+                            <span style={{ color: (r.actualGapPts ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>{(r.actualGapPts ?? 0) >= 0 ? "+" : ""}{r.actualGapPts}p ({r.actualGapPct}%)</span>
+                          </div>
+                        ))}
+                        {h.failureAutopsy && (
+                          <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.06)", color: h.verdict === "MISS" ? "#fca5a5" : "#86efac", fontSize: "0.75rem", fontWeight: 700 }}>
+                            {h.failureAutopsy}
+                          </div>
                         )}
                       </div>
-                    )}
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 6 }}>
-                      {gapOutlook.history.slice(0, 6).map((h, i) => {
-                        const rowsIdx = h.indices ? Object.values(h.indices) : [{
-                          symbol: "NIFTY",
-                          predictedDir: h.predicted,
-                          predictedPts: h.predictedPts,
-                          prevClose: h.prevClose,
-                          actualOpen: h.actualOpen,
-                          actualClose: h.actualClose,
-                          actualGapPts: h.actualGapPts,
-                          actualGapPct: h.actualGapPct,
-                          actualDayPts: h.actualDayPts,
-                          verdict: h.verdict,
-                        }];
-                        return (
-                          <div key={`gh-${i}`} style={{ background: "rgba(6,9,19,0.78)", border: `1px solid ${h.verdict === "HIT" ? "rgba(0,214,143,0.28)" : "rgba(255,107,107,0.28)"}`, borderRadius: 8, padding: "7px 10px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, marginBottom: 4 }}>
-                              <span style={{ color: "#f8fafc" }}>{h.basedOnDate?.slice(5)} → {h.targetSession?.slice(5)}</span>
-                              <span style={{ color: h.verdict === "HIT" ? "#00D68F" : "#FF6B6B" }}>
-                                {h.verdict}{h.indexTotal ? ` (${h.indexHits}/${h.indexTotal})` : ""}
-                              </span>
-                            </div>
-                            {rowsIdx.map((r) => (
-                              <div key={r.symbol} style={{ display: "flex", justifyContent: "space-between", gap: 6, color: "#cbd5e1", fontSize: "0.75rem", padding: "2px 0" }}>
-                                <span>
-                                  <strong style={{ color: "#e2e8f0" }}>{r.symbol}</strong> {r.predictedDir} ({r.predictedPts >= 0 ? "+" : ""}{r.predictedPts ?? "--"})
-                                </span>
-                                <span style={{ color: (r.actualGapPts ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
-                                  {r.prevClose != null ? `${r.prevClose}→${r.actualOpen}` : ""} ({(r.actualGapPts ?? 0) >= 0 ? "+" : ""}{r.actualGapPts} pts / {r.actualGapPct}%)
-                                  {r.actualDayPts != null ? ` · Cls ${r.actualDayPts >= 0 ? "+" : ""}${r.actualDayPts}` : ""}
-                                </span>
-                              </div>
-                            ))}
-                            {h.failureAutopsy && (
-                              <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.06)", fontSize: "0.69rem", color: h.verdict === "MISS" ? "#fca5a5" : "#86efac", fontWeight: 700 }}>
-                                {h.verdict === "MISS" ? "⚠ " : "✓ "}{h.failureAutopsy}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {(pred?.economicNews || []).map((n, idx) => (
-                    <span key={`en-${idx}`} style={{ background: "rgba(72,219,251,0.1)", color: "#e2e8f0", padding: "3px 9px", borderRadius: 6 }}>• {n}</span>
-                  ))}
-                  {(gapOutlook.recentGapDays || []).slice(0, 6).map((d) => (
-                    <span key={d.date} style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(255,255,255,0.05)", color: d.gapType === "GAP_UP" ? "#00D68F" : d.gapType === "GAP_DOWN" ? "#FF6B6B" : "#cbd5e1", fontWeight: 700 }}>
-                      {d.date.slice(5)} {d.gapType} ({d.gapPct >= 0 ? "+" : ""}{d.gapPct}%)
-                    </span>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
-            )}
-          </div>
-        );
-      })()}
-
-      {/* 3C. Institutional Timing Flow Radar (Live Diff at Discovered Key Timings vs Normal Bars) */}
-      {timingRadar && (() => {
-        const watched = timingRadar.watchedSlotsBySymbol?.[activeSymbol] || [];
-        const base = timingRadar.normalBaselines?.[activeSymbol];
-        const snaps = timingRadar.activeSnapshots || [];
-        const verified = timingRadar.recentVerified || [];
-        const ls = timingRadar.learnedSummary || {};
-        if (!watched.length && !snaps.length && !verified.length) return null;
-
-        const verdictColor = (v) =>
-          v === "INSTITUTIONAL_ACCUMULATION"
-            ? "#00D68F"
-            : v === "INSTITUTIONAL_DISTRIBUTION"
-              ? "#FF6B6B"
-              : v === "QUIET_MOVE"
-                ? "#94a3b8"
-                : "#FECA57";
+            ),
+          },
+        ].filter(Boolean);
 
         return (
-          <div
-            className="hud-box"
-            style={{
-              padding: "11px 14px",
-              marginBottom: 10,
-              border: "1px solid rgba(56,189,248,0.28)",
-              background: "linear-gradient(135deg, rgba(15,23,42,0.92), rgba(6,9,19,0.94))",
-              fontFamily: "monospace",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span className="pulse-dot" style={{ background: "#38bdf8" }} />
-                <strong style={{ color: "#e0f2fe", fontSize: "0.92rem", letterSpacing: "0.4px" }}>
-                  INSTITUTIONAL TIMING RADAR ({timingRadar.isToday ? "LIVE DIFF vs NORMAL BARS" : timingRadar.activeDate})
-                </strong>
-                {watched.length > 0 && (
-                  <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "#7dd3fc", background: "rgba(56,189,248,0.12)", padding: "2px 8px", borderRadius: 5 }}>
-                    {activeSymbol} WATCH: {watched.join(" · ")}
-                  </span>
-                )}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "0.74rem", fontWeight: 900 }}>
-                {ls.bigPlayerVerified > 0 && (
-                  <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(0,214,143,0.14)", color: "#00D68F" }}>
-                    BIG PLAYER ACC: {ls.bigPlayerAccPct}% ({ls.bigPlayerHits}/{ls.bigPlayerVerified})
-                  </span>
-                )}
-                {ls.quietVerified > 0 && (
-                  <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(148,163,184,0.14)", color: "#cbd5e1" }}>
-                    QUIET MOVE ACC: {ls.quietAccPct}% ({ls.quietHits}/{ls.quietVerified})
-                  </span>
-                )}
-                {ls.totalVerified > 0 && (
-                  <span style={{ padding: "2px 8px", borderRadius: 5, background: "rgba(196,181,253,0.14)", color: "#c4b5fd" }}>
-                    OVERALL: {ls.accuracyPct}% ({ls.totalHits}/{ls.totalVerified})
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {base && (
-              <div style={{ fontSize: "0.74rem", color: "#94a3b8", background: "rgba(255,255,255,0.03)", borderRadius: 6, padding: "5px 9px", marginBottom: 8 }}>
-                <strong style={{ color: "#cbd5e1" }}>{activeSymbol} NORMAL-BAR BASELINE ({base.n} bars on {base.date}):</strong>{" "}
-                OptVol {base.avgOptVolRatio}x · FutBuy {base.avgFutBuyPct}% · Basis {base.avgFutBasis >= 0 ? "+" : ""}{base.avgFutBasis} · PE-CE OI {base.avgPeMinusCeOiL >= 0 ? "+" : ""}{base.avgPeMinusCeOiL}L · HW {base.avgHwPct >= 0 ? "+" : ""}{base.avgHwPct}%
-              </div>
-            )}
-
-            {snaps.length > 0 ? (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(265px, 1fr))", gap: 8 }}>
-                {snaps.map((s) => {
-                  const dv = s.deltaVsNormal || {};
-                  const vc = verdictColor(s.bigPlayerVerdict);
-                  return (
-                    <div key={s.id} style={{ background: "rgba(6,9,19,0.8)", border: `1px solid ${vc}38`, borderRadius: 8, padding: "8px 10px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                        <span style={{ fontWeight: 900, fontSize: "0.86rem", color: "#f8fafc" }}>
-                          {s.symbol} {s.slotTime} <span style={{ color: "#7dd3fc", fontSize: "0.72rem" }}>[{s.role}]</span>
-                        </span>
-                        <span style={{ fontSize: "0.74rem", fontWeight: 900, color: s.color === "GREEN" ? "#00D68F" : "#FF6B6B" }}>
-                          {s.color} · ₹{s.spotClose}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: "0.72rem", fontWeight: 900, color: vc, marginBottom: 4 }}>
-                        {s.bigPlayerVerdict} ({s.orderFlowScore >= 0 ? "+" : ""}{s.orderFlowScore}) · {s.futBuildup}
-                      </div>
-                      <div style={{ fontSize: "0.69rem", color: "#cbd5e1", lineHeight: 1.4 }}>
-                        OptVol {s.optVolRatio}x (<span style={{ color: (dv.volDiffX ?? 0) >= 0.2 ? "#00D68F" : "#94a3b8" }}>{(dv.volDiffX ?? 0) >= 0 ? "+" : ""}{dv.volDiffX}x</span>) · FutBuy {s.futBuyPct}% ({(dv.futBuyShiftPct ?? 0) >= 0 ? "+" : ""}{dv.futBuyShiftPct}%) · OI Δ {(dv.oiFlowShiftL ?? 0) >= 0 ? "+" : ""}{dv.oiFlowShiftL}L · Basis Δ {(dv.futBasisShift ?? 0) >= 0 ? "+" : ""}{dv.futBasisShift}
-                      </div>
-                      <div style={{ fontSize: "0.66rem", color: s.verification?.status === "VERIFIED" ? (s.verification.hit ? "#00D68F" : "#FF6B6B") : "#64748b", fontWeight: 800, marginTop: 4 }}>
-                        {s.verification?.status === "VERIFIED"
-                          ? `${s.verification.hit ? "HIT" : "MISS"} Next Open: ${s.verification.actualGapPts >= 0 ? "+" : ""}${s.verification.actualGapPts} pts (${s.verification.actualGapPct}%)`
-                          : `NORMAL ${dv.normalBarsSeen ?? 0}b tracked · Pending Next 09:15 Open`}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
-                Scanning live 5m bars against normal baseline ({base?.n || 0} normal bars measured) — order-flow deltas log automatically as each watched slot closes.
-              </div>
-            )}
-
-            {verified.length > 0 && !snaps.some((x) => x.verification?.status === "VERIFIED") && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7, paddingTop: 6, borderTop: "1px solid rgba(255,255,255,0.06)", fontSize: "0.68rem" }}>
-                {verified.slice(0, 5).map((v) => (
-                  <span key={`rv-${v.id}`} style={{ padding: "2px 7px", borderRadius: 4, background: v.verification?.hit ? "rgba(0,214,143,0.12)" : "rgba(255,107,107,0.12)", color: v.verification?.hit ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
-                    {v.date.slice(5)} {v.symbol} {v.slotTime} {v.bigPlayerVerdict === "INSTITUTIONAL_ACCUMULATION" ? "ACC" : v.bigPlayerVerdict === "INSTITUTIONAL_DISTRIBUTION" ? "DIST" : "FLOW"} → {v.verification?.actualGapPts >= 0 ? "+" : ""}{v.verification?.actualGapPts}p ({v.verification?.hit ? "HIT" : "MISS"})
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          <AutoScanTerminal
+            logs={scanLogs}
+            tabs={matrixTabs}
+            isScanning={Boolean(gapOutlook?.isScanning || gapScanBusy)}
+            statusLabel={pred?.isLocked ? `AUTO-SCAN MONITOR · ${pred.targetSession} FIXED` : "LIVE AUTO-SCAN ENGINE"}
+          />
         );
       })()}
 
@@ -1363,11 +1216,6 @@ export default function LiveHudView({
                 <HudTile label="FNO MARGIN" value={`₹${Number(groww.fnoMarginUsed ?? 0).toLocaleString("en-IN")}`} sub={`Collat ₹${Number(groww.collateralAvailable ?? 0).toLocaleString("en-IN")}`} color="#48DBFB" />
                 <HudTile label="FNO POS / ORD" value={`${groww.openPositionsCount ?? 0} OPEN · ${groww.ordersCount ?? 0} ORD`} sub={groww.segments?.join("·") || "--"} color="#FECA57" />
               </div>
-              {groww.dataApiNote && (
-                <div style={{ marginTop: 8, fontSize: "0.78rem", color: "#94a3b8", lineHeight: 1.4 }}>
-                  {groww.dataApiNote}{groww.syncedToAiCount > 0 ? ` · Synced ${groww.syncedToAiCount} real fills to AI` : ""} · Sync {groww.lastSyncAt || "--"}
-                </div>
-              )}
               {Array.isArray(groww.positions) && groww.positions.length > 0 && (
                 <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {groww.positions.slice(0, 4).map((p, i) => (
