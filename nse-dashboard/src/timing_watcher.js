@@ -557,27 +557,46 @@ export function verifyPendingTimingSnapshots(candlesBySymbol = {}) {
 
 /**
  * Provides dynamic order-flow confirmation adjustment for gap_predictor.js
- * from today's live key-timing captures + verified big-player vs quiet-move accuracy.
+ * from today's live key-timing captures + verified big-player & per-slot rolling accuracy
+ * (automatically throttles slots/signals that repeatedly failed live verification).
  */
 export function getTimingOrderFlowBoost(symbol, dateStr) {
   const journal = loadTimingJournal();
   const todayRows = journal.snapshots.filter((s) => s.symbol === symbol && s.date === dateStr);
   if (!todayRows.length) {
-    return { orderFlowBoost: 0, flowEvents: 0, bigPlayerAccPct: journal.learnedSummary?.bigPlayerAccPct ?? null, note: null };
+    return { orderFlowBoost: 0, flowEvents: 0, throttledSlots: [], bigPlayerAccPct: journal.learnedSummary?.bigPlayerAccPct ?? null, note: null };
   }
 
+  const slotStats = journal.learnedSummary?.slotStats || {};
   let accCount = 0;
   let distCount = 0;
   let quietCount = 0;
   let scoreSum = 0;
+  const throttledSlots = [];
+
   for (const r of todayRows) {
-    scoreSum += Number(r.orderFlowScore || 0);
+    const st = slotStats[`${symbol}_${r.slotTime}`];
+    let w = 1.0;
+    if (st && st.total >= 3 && st.accPct != null) {
+      if (st.accPct < 45) {
+        w = 0.25;
+        throttledSlots.push(`${r.slotTime}(${st.accPct}%)`);
+      } else if (st.accPct >= 62) {
+        w = 1.2;
+      }
+    }
+    scoreSum += Number(r.orderFlowScore || 0) * w;
     if (r.bigPlayerVerdict === "INSTITUTIONAL_ACCUMULATION") accCount += 1;
     else if (r.bigPlayerVerdict === "INSTITUTIONAL_DISTRIBUTION") distCount += 1;
     else if (r.bigPlayerVerdict === "QUIET_MOVE") quietCount += 1;
   }
 
   let boost = Math.max(-3, Math.min(3, Math.round(scoreSum / Math.max(1, todayRows.length * 0.6))));
+  const bigVerified = journal.learnedSummary?.bigPlayerVerified || 0;
+  const bigAccPct = journal.learnedSummary?.bigPlayerAccPct ?? null;
+  if (bigVerified >= 3 && bigAccPct != null && bigAccPct < 45) {
+    boost = Math.round(boost * 0.5);
+  }
   if (quietCount > accCount + distCount) boost = 0;
   const latest = todayRows[0];
   return {
@@ -586,8 +605,9 @@ export function getTimingOrderFlowBoost(symbol, dateStr) {
     accCount,
     distCount,
     quietCount,
-    bigPlayerAccPct: journal.learnedSummary?.bigPlayerAccPct ?? null,
-    note: `${latest.slotTime} ${latest.bigPlayerVerdict} (${latest.changeSummary})`,
+    throttledSlots,
+    bigPlayerAccPct: bigAccPct,
+    note: `${latest.slotTime} ${latest.bigPlayerVerdict}${throttledSlots.length ? ` · Throttled:${throttledSlots.join(",")}` : ""} (${latest.changeSummary})`,
   };
 }
 

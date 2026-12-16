@@ -16,6 +16,18 @@ function fmtChg(val) {
   return <span style={{ color, fontSize: "0.82rem", fontWeight: 700 }}>{sign}{fmtOI(n)}</span>;
 }
 
+function fmtSignedCr(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "--";
+  const n = Number(val);
+  return `${n >= 0 ? "+" : "-"}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 1 })}Cr`;
+}
+
+function fmtSignedNum(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "--";
+  const n = Math.round(Number(val));
+  return `${n >= 0 ? "+" : ""}${n.toLocaleString("en-IN")}`;
+}
+
 export default function LiveHudView({
   gapOutlook,
   timingRadar,
@@ -30,6 +42,8 @@ export default function LiveHudView({
   indices,
   macro,
   fiiDii,
+  fiiBusy,
+  triggerFiiRefresh,
   signal,
   activeTrade,
   pendingPlan,
@@ -121,6 +135,18 @@ export default function LiveHudView({
         }
         rightBadge={
           <>
+            {(macro?.giftNifty?.last > 0 || gapOutlook?.activePrediction?.giftNifty?.last > 0) && (() => {
+              const g = macro?.giftNifty?.last > 0 ? macro.giftNifty : gapOutlook.activePrediction.giftNifty;
+              const chg = Number(g.pChange ?? 0);
+              return (
+                <span
+                  title={`Live GIFT Nifty Futures (${g.mktTimeIst || "--"})`}
+                  style={{ padding: "3px 10px", borderRadius: 7, fontSize: "0.84rem", fontWeight: 900, background: chg >= 0 ? "rgba(0,214,143,0.14)" : "rgba(255,107,107,0.14)", border: `1px solid ${chg >= 0 ? "rgba(0,214,143,0.35)" : "rgba(255,107,107,0.35)"}`, color: chg >= 0 ? "#00D68F" : "#FF6B6B" }}
+                >
+                  GIFT {Number(g.last).toLocaleString("en-IN")} ({chg >= 0 ? "+" : ""}{chg}%)
+                </span>
+              );
+            })()}
             <span style={{ padding: "3px 10px", borderRadius: 7, fontSize: "0.84rem", fontWeight: 800, background: "rgba(255,255,255,0.06)", color: Number(macro?.vixChangePct || 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>
               VIX {macro?.indiaVix != null ? `${Number(macro.indiaVix).toFixed(2)} (${Number(macro.vixChangePct || 0) >= 0 ? "+" : ""}${Number(macro.vixChangePct || 0).toFixed(2)}%)` : "--"}
             </span>
@@ -222,12 +248,17 @@ export default function LiveHudView({
                           gap: 6,
                         }}
                       >
-                        <span>{gapOutlook.visible ? "TMR" : "TMR PRE"}:</span>
+                        <span>{gapOutlook.activePrediction?.isLocked ? "TMR FIXED" : gapOutlook.visible ? "TMR" : "TMR PRE"}:</span>
                         {items.map((x, idx) => (
                           <span key={x.symbol} style={{ color: pCol(x.direction) }}>
                             {idx > 0 ? "· " : ""}{shortSym(x.symbol)} {x.direction} {x.probabilityPct}% ({x.estGapPts >= 0 ? "+" : ""}{x.estGapPts})
                           </span>
                         ))}
+                        {gp.giftNifty?.last > 0 && (
+                          <span style={{ color: gp.giftNifty.pChange >= 0 ? "#00D68F" : "#FF6B6B" }}>
+                            · GIFT {Math.round(gp.giftNifty.last)} ({gp.giftNifty.pChange >= 0 ? "+" : ""}{gp.giftNifty.pChange}%)
+                          </span>
+                        )}
                       </span>
                     );
                   })()}
@@ -437,6 +468,7 @@ export default function LiveHudView({
         const idxCards = Object.values(pred?.indices || {});
         const cues = pred?.globalCues || [];
         const oil = pred?.crudeOilAnalysis || niftyPred?.oilImpact || null;
+        const part = pred?.participantOi || null;
         const emp = gapOutlook.empiricalRelation || null;
         const empAcc = emp?.modelAccuracy || null;
         const isPreClose = gapOutlook.window?.mode === "LIVE_PRE_CLOSE_SCAN";
@@ -460,6 +492,22 @@ export default function LiveHudView({
                     <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.82rem", fontWeight: 900, background: isPreClose ? "rgba(72,219,251,0.2)" : "rgba(162,155,254,0.2)", color: isPreClose ? "#48DBFB" : "#c4b5fd" }}>
                       {isPreClose ? "● 3PM LIVE GAP SCAN" : `NEXT SESSION · ${pred?.targetSession || "--"}`}
                     </span>
+                    {pred && (
+                      <span
+                        title={pred.lockedReason || "Locks final decision at 15:25 IST / post-close"}
+                        style={{
+                          padding: "3px 9px",
+                          borderRadius: 6,
+                          fontSize: "0.76rem",
+                          fontWeight: 900,
+                          background: pred.isLocked ? "rgba(0,214,143,0.16)" : "rgba(254,202,87,0.16)",
+                          border: `1px solid ${pred.isLocked ? "rgba(0,214,143,0.4)" : "rgba(254,202,87,0.4)"}`,
+                          color: pred.isLocked ? "#00D68F" : "#FECA57",
+                        }}
+                      >
+                        {pred.isLocked ? `FIXED CALL · LOCKED ${pred.lockedAtIst || ""}` : "FORMING · LOCKS 15:25 IST"}
+                      </span>
+                    )}
                     {niftyPred && (
                       <span style={{ color: dirColor(niftyPred.direction), fontWeight: 900, fontSize: "1.1rem" }}>
                         {niftyPred.direction} ({niftyPred.estGapPct >= 0 ? "+" : ""}{niftyPred.estGapPct}%)
@@ -477,22 +525,45 @@ export default function LiveHudView({
                     )}
                     {gapOutlook.v4Stats && (
                       <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(56,189,248,0.14)", border: "1px solid rgba(56,189,248,0.28)", color: "#7dd3fc", fontSize: "0.78rem", fontWeight: 900 }}>
-                        v4: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}{gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}{gapOutlook.v4Stats.avgPtsError != null ? ` · Avg Err ±${gapOutlook.v4Stats.avgPtsError}p` : ""}
+                        v4+: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}{gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}{gapOutlook.v4Stats.avgPtsError != null ? ` · Avg Err ±${gapOutlook.v4Stats.avgPtsError}p` : ""}
                       </span>
                     )}
                   </div>
                   <div style={{ fontSize: "0.84rem", color: "#cbd5e1", marginTop: 4 }}>
                     BASE {pred?.basedOnDate || "--"} · SYNC {pred?.scannedAt || "--"} {pred?.aiOutlook ? `· ${pred.aiOutlook}` : ""}
                   </div>
+                  {pred?.giftNifty?.last > 0 && (
+                    <div style={{ fontSize: "0.75rem", fontWeight: 800, color: pred.giftNifty.spreadVsNiftyPts >= 0 ? "#00D68F" : "#FF6B6B", marginTop: 3 }}>
+                      GIFT NIFTY: {Number(pred.giftNifty.last).toLocaleString("en-IN")} ({pred.giftNifty.pChange >= 0 ? "+" : ""}{pred.giftNifty.pChange}% · {pred.giftNifty.spreadVsNiftyPts >= 0 ? "+" : ""}{pred.giftNifty.spreadVsNiftyPts}p vs Close)
+                    </div>
+                  )}
+                  {pred?.isLocked && pred?.liveMonitor?.statusText && (
+                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: pred.liveMonitor.alignedWithLocked ? "#34d399" : "#FECA57", marginTop: 3 }}>
+                      OVERNIGHT &amp; NEWS MONITOR ({pred.liveMonitor.syncedAtIst}): {pred.liveMonitor.statusText}
+                    </div>
+                  )}
                 </div>
               </div>
-              <button
-                onClick={triggerGapScan}
-                disabled={gapScanBusy || gapOutlook.isScanning}
-                style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: gapScanBusy ? "rgba(72,219,251,0.35)" : "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.86rem", cursor: gapScanBusy ? "wait" : "pointer" }}
-              >
-                {gapScanBusy || gapOutlook.isScanning ? "SCANNING..." : "RESCAN GAP"}
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <button
+                  onClick={() => triggerGapScan()}
+                  disabled={gapScanBusy || gapOutlook.isScanning}
+                  title={pred?.isLocked ? "Update live news/oil/FII monitor while keeping your fixed next-session decision unchanged" : "Scan latest live market & Moneycontrol news"}
+                  style={{ padding: "7px 12px", borderRadius: 8, border: "none", background: gapScanBusy ? "rgba(72,219,251,0.35)" : "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.82rem", cursor: gapScanBusy ? "wait" : "pointer" }}
+                >
+                  {gapScanBusy || gapOutlook.isScanning ? "SCANNING..." : pred?.isLocked ? "SYNC MONITOR" : "RESCAN GAP"}
+                </button>
+                {pred?.isLocked && (
+                  <button
+                    onClick={() => triggerGapScan({ unlock: true })}
+                    disabled={gapScanBusy || gapOutlook.isScanning}
+                    title="Unlock and recalculate/re-fix the official decision for next open"
+                    style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid rgba(254,202,87,0.5)", background: "rgba(254,202,87,0.12)", color: "#FECA57", fontWeight: 900, fontSize: "0.78rem", cursor: gapScanBusy ? "wait" : "pointer" }}
+                  >
+                    RE-FIX
+                  </button>
+                )}
+              </div>
             </div>
 
             {oil && oil.brentLast != null && (
@@ -500,11 +571,24 @@ export default function LiveHudView({
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <strong style={{ color: "#FECA57", fontSize: "0.9rem" }}>CRUDE OIL ↔ INDIA</strong>
                   <span style={{ color: "#f8fafc", fontWeight: 900, fontSize: "0.92rem" }}>
-                    Brent ${oil.brentLast} (<span style={{ color: oil.brentChg <= 0 ? "#00D68F" : "#FF6B6B" }}>{oil.brentChg >= 0 ? "+" : ""}{oil.brentChg}%</span>)
-                    {oil.wtiLast != null ? ` · WTI $${oil.wtiLast} (${oil.wtiChg >= 0 ? "+" : ""}${oil.wtiChg}%)` : ""}
+                    Brent ${oil.brentLast} (<span style={{ color: oil.brentChg > 0 ? "#00D68F" : oil.brentChg < 0 ? "#FF6B6B" : "#cbd5e1" }}>{oil.brentChg >= 0 ? "+" : ""}{oil.brentChg}%</span>)
+                    {oil.wtiLast != null && (
+                      <>
+                        {" · WTI $"}
+                        {oil.wtiLast} (<span style={{ color: oil.wtiChg > 0 ? "#00D68F" : oil.wtiChg < 0 ? "#FF6B6B" : "#cbd5e1" }}>{oil.wtiChg >= 0 ? "+" : ""}{oil.wtiChg}%</span>)
+                      </>
+                    )}
+                    {oil.weekChg != null && (
+                      <span style={{ color: oil.weekChg > 0 ? "#00D68F" : oil.weekChg < 0 ? "#FF6B6B" : "#94a3b8", fontSize: "0.78rem", marginLeft: 6 }}>
+                        [5D {oil.weekChg >= 0 ? "+" : ""}{oil.weekChg}%]
+                      </span>
+                    )}
                   </span>
-                  <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.78rem", fontWeight: 900, background: oil.oilScore >= 4 ? "rgba(0,214,143,0.16)" : oil.oilScore <= -4 ? "rgba(255,107,107,0.16)" : "rgba(255,255,255,0.08)", color: oil.oilScore >= 4 ? "#00D68F" : oil.oilScore <= -4 ? "#FF6B6B" : "#cbd5e1" }}>
-                    {oil.indiaBias} ({oil.oilScore >= 0 ? "+" : ""}{oil.oilScore} · BN {oil.bankNiftyOilScore >= 0 ? "+" : ""}{oil.bankNiftyOilScore ?? oil.oilScore})
+                  <span
+                    title="India imports ~85% of crude oil: rising Brent/WTI raises inflation & weakens India gap odds; falling oil helps India."
+                    style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.78rem", fontWeight: 900, background: oil.oilScore >= 4 ? "rgba(0,214,143,0.16)" : oil.oilScore <= -4 ? "rgba(255,107,107,0.16)" : "rgba(255,255,255,0.08)", color: oil.oilScore >= 4 ? "#00D68F" : oil.oilScore <= -4 ? "#FF6B6B" : "#cbd5e1" }}
+                  >
+                    {oil.brentChg > 0 ? "OIL ↑ → " : oil.brentChg < 0 ? "OIL ↓ → " : ""}{oil.indiaBias} ({oil.oilScore >= 0 ? "+" : ""}{oil.oilScore} · BN {oil.bankNiftyOilScore >= 0 ? "+" : ""}{oil.bankNiftyOilScore ?? oil.oilScore})
                   </span>
                 </div>
                 {oil.empirical?.NIFTY && (
@@ -515,11 +599,65 @@ export default function LiveHudView({
               </div>
             )}
 
+            {(part || pred?.fiiDiiNet != null || macro?.mcDerivative) && (() => {
+              const mc = pred?.mcDerivative || macro?.mcDerivative;
+              const isCashToday = Boolean(pred?.fiiDiiIsToday ?? fiiDii?.isToday);
+              const expDate = pred?.fiiDiiExpectedDate || fiiDii?.expectedDate || "";
+              return (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, background: "rgba(6,9,19,0.82)", border: "1px solid rgba(168,85,247,0.3)", borderRadius: 9, padding: "7px 12px", marginBottom: 8, fontSize: "0.78rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <strong style={{ color: "#c084fc" }}>FII · DII · PRO · RETAILER</strong>
+                    {pred?.fiiDiiNet != null && (
+                      <span style={{ color: pred.fiiDiiNet >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 800 }}>
+                        Cash {pred.fiiDiiDate || "--"} ({isCashToday ? "LIVE" : `PREV · WAIT ${expDate}`}): {fmtSignedCr(pred.fiiDiiNet)} ({pred.fiiDiiBias})
+                      </span>
+                    )}
+                    {mc && (
+                      <span style={{ color: "#e2e8f0", fontWeight: 700 }}>
+                        FII F&amp;O ({mc.date}):{" "}
+                        <span style={{ color: mc.fiiIdxFut >= 0 ? "#00D68F" : "#FF6B6B" }}>IdxFut {fmtSignedCr(mc.fiiIdxFut)}</span>
+                        {" · "}
+                        <span style={{ color: mc.fiiIdxOpt >= 0 ? "#7dd3fc" : "#fca5a5" }}>IdxOpt {fmtSignedCr(mc.fiiIdxOpt)}</span>
+                        {" · "}
+                        <span style={{ color: mc.fiiStkFut >= 0 ? "#00D68F" : "#FF6B6B" }}>StkFut {fmtSignedCr(mc.fiiStkFut)}</span>
+                      </span>
+                    )}
+                    {part && (
+                      <span style={{ color: "#e2e8f0", fontWeight: 700 }}>
+                        NSE OI ({part.date}{part.isToday ? " · LIVE" : " · PREV"}):{" "}
+                        <span style={{ color: (part.FII?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
+                          FII {part.FII?.futIdxLongPct}%L ({fmtSignedNum(part.FII?.futIdxNet)} Δ{fmtSignedNum(part.FII?.futNetDelta)})
+                        </span>
+                        {" · "}
+                        <span style={{ color: (part.DII?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
+                          DII {part.DII?.futIdxLongPct}%L
+                        </span>
+                        {" · "}
+                        <span style={{ color: (part.PRO?.futIdxLongPct ?? 50) >= 50 ? "#00D68F" : "#FF6B6B" }}>
+                          PRO {part.PRO?.futIdxLongPct}%L
+                        </span>
+                        {" · "}
+                        <span style={{ color: (part.RETAILER?.futIdxLongPct ?? 50) >= 50 ? "#7dd3fc" : "#fca5a5" }}>
+                          Retail {part.RETAILER?.futIdxLongPct}%L ({fmtSignedNum(part.RETAILER?.futIdxNet)})
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  {part && (
+                    <span style={{ padding: "2px 8px", borderRadius: 5, fontWeight: 900, background: part.smartScore > 1 ? "rgba(0,214,143,0.14)" : part.smartScore < -1 ? "rgba(255,107,107,0.14)" : "rgba(255,255,255,0.08)", color: part.smartScore > 1 ? "#00D68F" : part.smartScore < -1 ? "#FF6B6B" : "#FECA57" }}>
+                      {part.smartBias} ({part.smartScore >= 0 ? "+" : ""}{part.smartScore})
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
+
             {idxCards.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 10, marginBottom: 8 }}>
                 {idxCards.map((c) => {
                   const fc = c.factors || {};
                   const fut = c.futures;
+                  const cons = c.consensus;
                   const cdl = c.candlePatternAnalysis;
                   const cdlClues = Array.isArray(cdl?.clues) ? cdl.clues : [];
                   return (
@@ -527,12 +665,18 @@ export default function LiveHudView({
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <strong style={{ color: "#f8fafc", fontSize: "1rem" }}>{c.symbol}</strong>
                         <span style={{ color: dirColor(c.direction), fontWeight: 900, fontSize: "0.94rem" }}>
-                          {c.direction} · {c.probabilityPct}% ({c.estGapPts >= 0 ? "+" : ""}{c.estGapPts})
+                          {c.direction} · {c.probabilityPct}% ({c.estGapPts >= 0 ? "+" : ""}{c.estGapPts}{c.estOpenSpot ? ` → ${c.estOpenSpot}` : ""})
                         </span>
                       </div>
-                      <div style={{ fontSize: "0.82rem", color: "#cbd5e1", marginTop: 4, marginBottom: 5 }}>
-                        CLS {c.closePosPct}% · 5D {c.weekRetPct >= 0 ? "+" : ""}{c.weekRetPct}% · PCR {c.pcr}
+                      <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4, marginBottom: 4 }}>
+                        SPOT {c.closeSpot ?? "--"} · CLS {c.closePosPct}% · 5D {c.weekRetPct >= 0 ? "+" : ""}{c.weekRetPct}% · OI PCR {c.pcr}{c.volPcr != null ? ` · VolPCR ${c.volPcr}` : ""}{c.maxPeStrike && c.maxCeStrike ? ` · Walls ${c.maxPeStrike}/${c.maxCeStrike}` : ""}
                       </div>
+                      {cons && (
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4, fontSize: "0.71rem", fontWeight: 800, background: cons.isSingleFactorOnly || cons.isSplitConflict ? "rgba(254,202,87,0.1)" : "rgba(56,189,248,0.08)", border: `1px solid ${cons.isSingleFactorOnly || cons.isSplitConflict ? "rgba(254,202,87,0.28)" : "rgba(56,189,248,0.2)"}`, borderRadius: 6, padding: "3px 7px", marginBottom: 5, color: cons.isSingleFactorOnly || cons.isSplitConflict ? "#FECA57" : "#7dd3fc" }}>
+                          <span>6-PILLAR: {cons.tag}</span>
+                          <span>{cons.bullPillars}↑ · {cons.bearPillars}↓ · {cons.neutralPillars}—</span>
+                        </div>
+                      )}
                       {fut && (
                         <div style={{ fontSize: "0.75rem", fontWeight: 800, color: fut.futScore >= 2 ? "#00D68F" : fut.futScore <= -2 ? "#FF6B6B" : "#FECA57", background: "rgba(255,255,255,0.04)", borderRadius: 6, padding: "4px 7px", marginBottom: 6 }}>
                           {fut.buildupType} · Fut ₹{fut.futLtp} (Basis {fut.futBasis >= 0 ? "+" : ""}{fut.futBasis} / Δ3P {fut.basisDelta3pm >= 0 ? "+" : ""}{fut.basisDelta3pm}) · OI 1D {fut.futOiDayChgPct >= 0 ? "+" : ""}{fut.futOiDayChgPct}% (@3P {fut.futOiAfter3Pct >= 0 ? "+" : ""}{fut.futOiAfter3Pct}%) · Buy {fut.futBuyPct}%{fut.after3WriterBias && fut.after3WriterBias !== "BALANCED" ? ` · ${fut.after3WriterBias}` : ""}
@@ -604,13 +748,16 @@ export default function LiveHudView({
                           </div>
                         );
                       })()}
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(9, minmax(0, 1fr))", gap: 3 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 3 }}>
                         <FactorSpark label="CLS" score={fc.closeScore} />
                         <FactorSpark label="TRD" score={fc.trendScore} />
                         <FactorSpark label="FII" score={fc.fiiScore} />
+                        <FactorSpark label="PT" score={fc.partScore} />
                         <FactorSpark label="OI" score={fc.oiScore} />
                         <FactorSpark label="FUT" score={fc.futScore} />
                         <FactorSpark label="CDL" score={fc.cdlScore} />
+                        <FactorSpark label="NWS" score={fc.newsScore} />
+                        <FactorSpark label="GFT" score={fc.giftScore} />
                         <FactorSpark label="OIL" score={fc.oilScore} />
                         <FactorSpark label="GLB" score={fc.globalScore} />
                         <FactorSpark label="VIX" score={fc.vixScore} />
@@ -640,6 +787,71 @@ export default function LiveHudView({
               </div>
             )}
 
+            {(() => {
+              const mcNews = pred?.moneycontrolNews || macro?.moneycontrolNews;
+              if (!mcNews || !(mcNews.headlines?.length || mcNews.hotCauses?.length)) return null;
+              const nColor = mcNews.sentimentBias === "BULLISH" ? "#00D68F" : mcNews.sentimentBias === "BEARISH" ? "#FF6B6B" : "#FECA57";
+              return (
+                <div style={{ background: "rgba(6,9,19,0.82)", border: "1px solid rgba(56,189,248,0.28)", borderRadius: 9, padding: "8px 12px", marginBottom: 8 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong style={{ color: "#38bdf8", fontSize: "0.84rem" }}>MONEYCONTROL NEWS &amp; CAUSE-EFFECT</strong>
+                      {mcNews.totalScanned > 0 && (
+                        <span style={{ fontSize: "0.72rem", color: "#94a3b8", fontWeight: 700 }}>
+                          {(mcNews.sectionsOk || []).join(" · ")} ({mcNews.totalScanned} articles · {mcNews.syncedAtIst || "--"})
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.75rem", fontWeight: 900, background: `${nColor}20`, color: nColor }}>
+                      {mcNews.sentimentBias} ({mcNews.newsScore >= 0 ? "+" : ""}{mcNews.newsScore})
+                      {mcNews.bullCount != null ? ` · ${mcNews.bullCount}↑ / ${mcNews.bearCount}↓` : ""}
+                    </span>
+                  </div>
+                  {mcNews.aiSynthesis?.marketImpactSummary && (
+                    <div style={{ fontSize: "0.77rem", color: "#e2e8f0", fontWeight: 700, marginBottom: 6, padding: "5px 8px", background: "rgba(56,189,248,0.08)", borderRadius: 6, borderLeft: `3px solid ${nColor}` }}>
+                      {mcNews.aiSynthesis.marketImpactSummary}
+                      {mcNews.aiSynthesis.keyLevelsFromNews ? ` · Levels: ${mcNews.aiSynthesis.keyLevelsFromNews}` : ""}
+                    </div>
+                  )}
+                  {(mcNews.hotCauses || []).length > 0 && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 6, marginBottom: mcNews.headlines?.length ? 6 : 0 }}>
+                      {mcNews.hotCauses.slice(0, 4).map((c, idx) => {
+                        const cc = c.bias === "BULLISH" ? "#00D68F" : c.bias === "BEARISH" ? "#FF6B6B" : "#FECA57";
+                        return (
+                          <div key={`mc-cause-${idx}`} style={{ background: "rgba(15,23,42,0.7)", border: `1px solid ${cc}33`, borderRadius: 6, padding: "5px 8px", fontSize: "0.73rem" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, color: cc, marginBottom: 2 }}>
+                              <span>{c.theme}</span>
+                              <span>{c.bias} ({c.count}x)</span>
+                            </div>
+                            <div style={{ color: "#cbd5e1", lineHeight: 1.3 }}>{c.causeEffect}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {(mcNews.headlines || []).length > 0 && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 6 }}>
+                      {mcNews.headlines.slice(0, 4).map((h, i) => {
+                        const hc = h.impactBias === "BULLISH" ? "#00D68F" : h.impactBias === "BEARISH" ? "#FF6B6B" : "#94a3b8";
+                        return (
+                          <div key={`mc-hl-${i}`} style={{ background: "rgba(15,23,42,0.55)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 6, padding: "5px 8px", fontSize: "0.72rem" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", gap: 6, marginBottom: 2 }}>
+                              <span style={{ color: "#7dd3fc", fontWeight: 900 }}>[{h.sectionLabel || h.section}]</span>
+                              <span style={{ color: hc, fontWeight: 900 }}>{h.impactBias} ({h.impactScore >= 0 ? "+" : ""}{h.impactScore})</span>
+                            </div>
+                            <a href={h.url} target="_blank" rel="noreferrer" style={{ color: "#f8fafc", fontWeight: 700, textDecoration: "none", display: "block", lineHeight: 1.3 }}>
+                              {h.title}
+                            </a>
+                            <div style={{ color: "#94a3b8", marginTop: 2, lineHeight: 1.25 }}>↳ {h.causeEffect}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {(pred?.economicNews?.length > 0 || gapOutlook.history?.length > 0 || gapOutlook.recentGapDays?.length > 0) && (
               <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 8, fontSize: "0.8rem" }}>
                 {gapOutlook.history?.length > 0 && (
@@ -648,12 +860,34 @@ export default function LiveHudView({
                       <span>TRACKED PREDICTION VERIFICATION (PREDICTED vs EXACT PREV CLOSE → NEXT 09:15 OPEN & CLOSE)</span>
                       {gapOutlook.v4Stats && (
                         <span style={{ color: "#7dd3fc", fontSize: "0.74rem" }}>
-                          v4: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}
+                          v4+: {gapOutlook.v4Stats.hits}/{gapOutlook.v4Stats.total}
                           {gapOutlook.v4Stats.accuracyPct != null ? ` · ${gapOutlook.v4Stats.accuracyPct}%` : ""}
                           {gapOutlook.v4Stats.avgPtsError != null ? ` · Avg Err ±${gapOutlook.v4Stats.avgPtsError}p` : ""}
                         </span>
                       )}
                     </div>
+                    {gapOutlook.factorLearning?.weights && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", background: "rgba(15,23,42,0.72)", border: "1px solid rgba(168,85,247,0.22)", borderRadius: 7, padding: "5px 9px", marginBottom: 6, fontSize: "0.7rem" }}>
+                        <strong style={{ color: "#c084fc" }}>SELF-LEARNING WEIGHTS:</strong>
+                        {Object.values(gapOutlook.factorLearning.weights).map((w) => {
+                          const c = w.status === "THROTTLED" ? "#FF6B6B" : w.status === "BOOSTED" ? "#00D68F" : "#cbd5e1";
+                          return (
+                            <span
+                              key={w.id}
+                              title={`${w.label}: ${w.hits}/${w.total} worked (${w.accPct ?? "--"}%) → weight ${w.multiplier}x`}
+                              style={{ padding: "1px 6px", borderRadius: 4, background: "rgba(255,255,255,0.05)", border: `1px solid ${c}33`, color: c, fontWeight: 800 }}
+                            >
+                              {w.id} {w.multiplier}x{w.accPct != null ? ` (${w.accPct}%)` : ""}
+                            </span>
+                          );
+                        })}
+                        {gapOutlook.factorLearning.throttledPillars?.length > 0 && (
+                          <span style={{ color: "#FECA57", fontWeight: 800 }}>
+                            · THROTTLED: {gapOutlook.factorLearning.throttledPillars.join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 6 }}>
                       {gapOutlook.history.slice(0, 6).map((h, i) => {
                         const rowsIdx = h.indices ? Object.values(h.indices) : [{
@@ -687,6 +921,11 @@ export default function LiveHudView({
                                 </span>
                               </div>
                             ))}
+                            {h.failureAutopsy && (
+                              <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.06)", fontSize: "0.69rem", color: h.verdict === "MISS" ? "#fca5a5" : "#86efac", fontWeight: 700 }}>
+                                {h.verdict === "MISS" ? "⚠ " : "✓ "}{h.failureAutopsy}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -985,21 +1224,119 @@ export default function LiveHudView({
             </div>
           </div>
 
-          <div className="hud-box" style={{ padding: 14, fontFamily: "monospace" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: "0.98rem", fontWeight: 900, color: "#48DBFB" }}>FII / DII (₹ CR)</span>
-              {fiiDii.bias && (
-                <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.84rem", fontWeight: 900, background: fiiDii.bias === "BULLISH" ? "rgba(0,214,143,0.18)" : "rgba(255,107,107,0.18)", color: fiiDii.bias === "BULLISH" ? "#00D68F" : "#FF6B6B" }}>
-                  {fiiDii.bias} ({fiiDii.totalNet >= 0 ? "+" : ""}{fiiDii.totalNet})
-                </span>
-              )}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: 8 }}>
-              {fiiDii.rows.slice(0, 5).map((f, i) => (
-                <HudTile key={i} label={f.category || f.date || `FII/DII`} value={`₹${f.netValue ?? "--"}`} sub={f.buyValue != null ? `B:₹${f.buyValue} · S:₹${f.sellValue}` : null} color={Number(f.netValue) >= 0 ? "#00D68F" : "#FF6B6B"} />
-              ))}
-            </div>
-          </div>
+          {(() => {
+            const cashDate = fiiDii.date || macro?.fiiDiiDate || null;
+            const expDate = fiiDii.expectedDate || macro?.fiiDiiExpectedDate || "";
+            const cashIsToday = Boolean(fiiDii.isToday ?? macro?.fiiDiiIsToday);
+            const part = fiiDii.participantOi || macro?.participantOi || gapOutlook?.activePrediction?.participantOi || null;
+            const partIsToday = Boolean(fiiDii.partIsToday ?? part?.isToday);
+            const mcDeriv = fiiDii.mcDerivative || macro?.mcDerivative || null;
+            const srcTag = fiiDii.source ? String(fiiDii.source).toUpperCase() : "";
+            const statusText =
+              cashIsToday && partIsToday
+                ? `LIVE ${cashDate}`
+                : cashIsToday
+                  ? `CASH LIVE ${cashDate} · F&O WAIT ${expDate}`
+                  : `PREV ${cashDate || part?.date || "--"} · WAITING ${expDate || "TODAY"}`;
+            const statusColor = cashIsToday && partIsToday ? "#00D68F" : cashIsToday ? "#48DBFB" : "#FECA57";
+
+            return (
+              <div className="hud-box" style={{ padding: 14, fontFamily: "monospace" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "0.98rem", fontWeight: 900, color: "#48DBFB" }}>FII · DII · PRO · RETAILER</span>
+                    <span
+                      title={srcTag ? `Primary source: ${srcTag} · Synced ${fiiDii.syncedAtIst || "--"}` : ""}
+                      style={{ padding: "2px 8px", borderRadius: 6, fontSize: "0.74rem", fontWeight: 900, background: `${statusColor}22`, border: `1px solid ${statusColor}55`, color: statusColor }}
+                    >
+                      {statusText}{srcTag ? ` · ${srcTag}` : ""}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    {fiiDii.bias && (
+                      <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.8rem", fontWeight: 900, background: fiiDii.bias === "BULLISH" ? "rgba(0,214,143,0.18)" : "rgba(255,107,107,0.18)", color: fiiDii.bias === "BULLISH" ? "#00D68F" : "#FF6B6B" }}>
+                        {fiiDii.bias} ({fiiDii.totalNet >= 0 ? "+" : ""}{fiiDii.totalNet})
+                      </span>
+                    )}
+                    {triggerFiiRefresh && (
+                      <button
+                        onClick={triggerFiiRefresh}
+                        disabled={fiiBusy}
+                        style={{ padding: "3px 9px", borderRadius: 6, border: "1px solid rgba(72,219,251,0.45)", background: fiiBusy ? "rgba(72,219,251,0.22)" : "rgba(72,219,251,0.12)", color: "#48DBFB", fontWeight: 900, fontSize: "0.74rem", cursor: fiiBusy ? "wait" : "pointer", fontFamily: "monospace" }}
+                      >
+                        {fiiBusy ? "SYNCING..." : "REFRESH"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                  {(fiiDii.rows || []).slice(0, 4).map((f, i) => (
+                    <HudTile
+                      key={`cash-${i}`}
+                      label={`${f.category || "CASH"} (${f.date || cashDate || "--"})`}
+                      value={`₹${f.netValue ?? "--"}Cr`}
+                      sub={f.buyValue != null ? `B:₹${f.buyValue} · S:₹${f.sellValue}` : "Provisional Cash Net"}
+                      color={Number(f.netValue) >= 0 ? "#00D68F" : "#FF6B6B"}
+                    />
+                  ))}
+                  {mcDeriv && (
+                    <>
+                      <HudTile
+                        label={`FII IDX FUT (${mcDeriv.date})`}
+                        value={fmtSignedCr(mcDeriv.fiiIdxFut)}
+                        sub="Moneycontrol F&O"
+                        color={mcDeriv.fiiIdxFut >= 0 ? "#00D68F" : "#FF6B6B"}
+                      />
+                      <HudTile
+                        label={`FII IDX OPT (${mcDeriv.date})`}
+                        value={fmtSignedCr(mcDeriv.fiiIdxOpt)}
+                        sub={`StkF ${fmtSignedCr(mcDeriv.fiiStkFut)}`}
+                        color={mcDeriv.fiiIdxOpt >= 0 ? "#7dd3fc" : "#fca5a5"}
+                      />
+                    </>
+                  )}
+                </div>
+
+                {part && (
+                  <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 6, fontSize: "0.74rem" }}>
+                      <span style={{ color: "#c084fc", fontWeight: 900 }}>
+                        NSE F&amp;O PARTICIPANT OI ({part.date}{part.prevDate ? ` vs ${part.prevDate}` : ""}) · {partIsToday ? "LIVE TODAY" : `PREV · WAIT ${part.targetDate || expDate}`}
+                      </span>
+                      <span style={{ fontWeight: 900, color: part.smartScore > 1 ? "#00D68F" : part.smartScore < -1 ? "#FF6B6B" : "#FECA57" }}>
+                        {part.smartBias} ({part.smartScore >= 0 ? "+" : ""}{part.smartScore})
+                      </span>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                      {[
+                        { label: "FII F&O", data: part.FII, isRetail: false },
+                        { label: "DII F&O", data: part.DII, isRetail: false },
+                        { label: "PRO F&O", data: part.PRO, isRetail: false },
+                        { label: "RETAILER (CLIENT)", data: part.RETAILER, isRetail: true },
+                      ]
+                        .filter((x) => x.data)
+                        .map((item) => {
+                          const d = item.data;
+                          const isLong = (d.futIdxLongPct ?? 50) >= 50;
+                          const color = item.isRetail ? (isLong ? "#7dd3fc" : "#fca5a5") : isLong ? "#00D68F" : "#FF6B6B";
+                          return (
+                            <HudTile
+                              key={item.label}
+                              label={item.label}
+                              value={`${d.futIdxLongPct}%L (${fmtSignedNum(d.futIdxNet)})`}
+                              sub={`Δ:${fmtSignedNum(d.futNetDelta)} · C:${fmtSignedNum(d.optIdxCallNet)} · P:${fmtSignedNum(d.optIdxPutNet)}`}
+                              pct={d.futIdxLongPct}
+                              color={color}
+                            />
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {groww && groww.configured && (
             <div className="hud-box" style={{ padding: 14, fontFamily: "monospace", borderColor: groww.connected ? "rgba(0,214,143,0.34)" : "rgba(255,107,107,0.34)" }}>

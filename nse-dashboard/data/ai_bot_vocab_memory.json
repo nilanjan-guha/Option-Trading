@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "learnedTypos": {
+    "stcok": {
+      "canonical": "stock",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "2:15:08 pm"
+    },
+    "premihs": {
+      "canonical": "premium",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "2:15:08 pm"
+    },
+    "whci": {
+      "canonical": "which",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "2:15:08 pm"
+    },
+    "flow": {
+      "canonical": "low",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "2:19:00 pm"
+    },
+    "news.": {
+      "canonical": "news",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "2:19:00 pm"
+    },
+    "orderflow.": {
+      "canonical": "orderflow",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "12:26:30 pm"
+    }
+  },
+  "stockFrequency": {
+    "DEEP": 1,
+    "ITC": 1,
+    "AUTO": 1,
+    "BSE": 1
+  },
+  "recentUpdates": [
+    {
+      "from": "orderflow.",
+      "to": "orderflow",
+      "kind": "KEYWORD",
+      "at": "12:26:30 pm"
+    },
+    {
+      "from": "news.",
+      "to": "news",
+      "kind": "KEYWORD",
+      "at": "2:19:00 pm"
+    },
+    {
+      "from": "flow",
+      "to": "low",
+      "kind": "KEYWORD",
+      "at": "2:19:00 pm"
+    },
+    {
+      "from": "whci",
+      "to": "which",
+      "kind": "KEYWORD",
+      "at": "2:12:38 pm"
+    },
+    {
+      "from": "premihs",
+      "to": "premium",
+      "kind": "KEYWORD",
+      "at": "2:12:38 pm"
+    },
+    {
+      "from": "stcok",
+      "to": "stock",
+      "kind": "KEYWORD",
+      "at": "2:12:38 pm"
+    }
+  ]
+}

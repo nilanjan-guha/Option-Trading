@@ -1,0 +1,37 @@
+[
+  {
+    "id": "moneycontrol_news",
+    "label": "Moneycontrol Markets & Business",
+    "urlTemplate": "https://www.moneycontrol.com/news/business/markets/",
+    "enabled": true,
+    "builtin": true
+  },
+  {
+    "id": "screener",
+    "label": "Screener Fundamentals",
+    "urlTemplate": "https://www.screener.in/company/{SYMBOL}/",
+    "enabled": true,
+    "builtin": true
+  },
+  {
+    "id": "yahoo_quote",
+    "label": "Yahoo Finance News API",
+    "urlTemplate": "https://query1.finance.yahoo.com/v1/finance/search?q={SYMBOL}.NS&newsCount=8",
+    "enabled": true,
+    "builtin": true
+  },
+  {
+    "id": "gnews_rss",
+    "label": "Google News India Stocks RSS",
+    "urlTemplate": "https://news.google.com/rss/search?q={SYMBOL}+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+    "enabled": true,
+    "builtin": true
+  },
+  {
+    "id": "et_markets",
+    "label": "Economic Times Markets",
+    "urlTemplate": "https://economictimes.indiatimes.com/markets/stocks/news",
+    "enabled": false,
+    "builtin": true
+  }
+]

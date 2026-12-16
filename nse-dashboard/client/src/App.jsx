@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import LabHudView from "./LabHudView.jsx";
 import LiveHudView from "./LiveHudView.jsx";
+import AiBotView from "./AiBotView.jsx";
 
 const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
 
@@ -129,7 +130,20 @@ export default function App() {
   const [learning, setLearning] = useState({ state: {}, learned: { patterns: [] } });
   const [selectedDate, setSelectedDate] = useState(null);
   const [marketStatus, setMarketStatus] = useState(null);
-  const [fiiDii, setFiiDii] = useState({ rows: [], bias: null, totalNet: 0 });
+  const [fiiDii, setFiiDii] = useState({
+    rows: [],
+    bias: null,
+    totalNet: 0,
+    date: null,
+    expectedDate: null,
+    isToday: false,
+    source: null,
+    syncedAtIst: null,
+    mcDerivative: null,
+    participantOi: null,
+    partIsToday: false,
+  });
+  const [fiiBusy, setFiiBusy] = useState(false);
   const [lastSync, setLastSync] = useState("--");
 
   async function fetchLive() {
@@ -154,17 +168,31 @@ export default function App() {
         fetch(`${API}/api/fii-dii`).then((r) => r.json()),
         fetch(`${API}/api/market-status`).then((r) => r.json()),
       ]);
-      if (fiiRes.success) {
-        setFiiDii({
-          rows: Array.isArray(fiiRes.rows) ? fiiRes.rows : Array.isArray(fiiRes.data) ? fiiRes.data : [],
-          bias: fiiRes.bias || null,
-          totalNet: fiiRes.totalNet || 0,
-        });
-      }
+      applyFiiResponse(fiiRes);
       if (mktRes.success) setMarketStatus(mktRes.data);
     } catch {
       // ignore
     }
+  }
+
+  function applyFiiResponse(res) {
+    if (!res?.success) return;
+    setFiiDii({
+      rows: Array.isArray(res.rows) ? res.rows : Array.isArray(res.data) ? res.data : [],
+      bias: res.bias || null,
+      totalNet: res.totalNet || 0,
+      fiiNet: res.fiiNet ?? null,
+      diiNet: res.diiNet ?? null,
+      date: res.date || null,
+      expectedDate: res.expectedDate || null,
+      isToday: Boolean(res.isToday),
+      source: res.source || null,
+      sourcesOk: Array.isArray(res.sourcesOk) ? res.sourcesOk : [],
+      syncedAtIst: res.syncedAtIst || null,
+      mcDerivative: res.mcDerivative || null,
+      participantOi: res.participantOi || null,
+      partIsToday: Boolean(res.partIsToday),
+    });
   }
 
   async function fetchOptionChain(sym = activeSymbol) {
@@ -396,16 +424,34 @@ export default function App() {
     }
   }
 
-  async function triggerGapScan() {
+  async function triggerGapScan(opts = {}) {
     if (gapScanBusy) return;
     setGapScanBusy(true);
     try {
-      const res = await fetch(`${API}/api/gap-outlook/scan`, { method: "POST" }).then((r) => r.json());
+      const res = await fetch(`${API}/api/gap-outlook/scan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unlock: Boolean(opts?.unlock), lockNow: Boolean(opts?.lockNow) }),
+      }).then((r) => r.json());
       if (res?.snapshot) setGapOutlook(res.snapshot);
+      fetchSlow();
     } catch {
       // ignore
     } finally {
       setTimeout(() => setGapScanBusy(false), 1200);
+    }
+  }
+
+  async function triggerFiiRefresh() {
+    if (fiiBusy) return;
+    setFiiBusy(true);
+    try {
+      const res = await fetch(`${API}/api/fii-dii/refresh`, { method: "POST" }).then((r) => r.json());
+      applyFiiResponse(res);
+    } catch {
+      // ignore
+    } finally {
+      setTimeout(() => setFiiBusy(false), 800);
     }
   }
 
@@ -535,6 +581,22 @@ export default function App() {
             >
               LAB {learning.state?.isRunning ? "●" : ""}
             </button>
+            <button
+              onClick={() => setActiveTab("aibot")}
+              style={{
+                padding: "7px 16px",
+                borderRadius: 8,
+                border: activeTab === "aibot" ? "1px solid #00D68F" : "1px solid rgba(255,255,255,0.14)",
+                background: activeTab === "aibot" ? "linear-gradient(135deg, rgba(0,214,143,0.25), rgba(72,219,251,0.26))" : "rgba(6,9,19,0.75)",
+                color: activeTab === "aibot" ? "#00D68F" : "#cbd5e1",
+                fontWeight: 900,
+                fontSize: "0.9rem",
+                cursor: "pointer",
+                fontFamily: "monospace",
+              }}
+            >
+              AI BOT
+            </button>
             <span style={{
               padding: "5px 11px",
               borderRadius: 999,
@@ -564,7 +626,9 @@ export default function App() {
           </div>
         </div>
 
-        {activeTab === "learning" ? (
+        {activeTab === "aibot" ? (
+          <AiBotView />
+        ) : activeTab === "learning" ? (
           <LabHudView
             learning={learning}
             aiStatus={aiStatus}
@@ -591,6 +655,8 @@ export default function App() {
             indices={indices}
             macro={macro}
             fiiDii={fiiDii}
+            fiiBusy={fiiBusy}
+            triggerFiiRefresh={triggerFiiRefresh}
             signal={signal}
             activeTrade={activeTrade}
             pendingPlan={pendingPlan}

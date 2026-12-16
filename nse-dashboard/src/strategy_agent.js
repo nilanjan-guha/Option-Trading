@@ -104,6 +104,7 @@ function buildSideMicroHypotheses(symbol, regime, dir, iteration = 1) {
     ["EMA VWAP Momentum", "BOS Break"],
     ["EMA VWAP Momentum", "BOS Break", "Pre-Move Coil"],
     ["EMA VWAP Momentum", "BOS Break", "15m ORB Break", "Pre-Move Coil"],
+    ["BOS Break", "EMA VWAP Momentum", "15m ORB Break"],
     ["BOS Break", "Pre-Move Coil"],
   ];
   const sessions = dir === "BULLISH"
@@ -136,7 +137,7 @@ function buildSideMicroHypotheses(symbol, regime, dir, iteration = 1) {
       minScore: 5 + ((idx + k) % 3),
       minOptBuyerPct: buyerPick,
       minOptVolRatio: (k % 2 === 0) ? 0.95 : 0,
-      requireOptAboveVwap: dir === "BULLISH" && (k % 3 === 0),
+      requireOptAboveVwap: dir === "BULLISH" ? (k % 2 === 0) : (k % 3 === 0),
       requireOptGreenBar: false,
       preferOptPullback: dir === "BULLISH" ? (k % 3 !== 2) : (k % 3 === 2),
       requireOptEma8: true,

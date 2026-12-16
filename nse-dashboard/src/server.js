@@ -36,6 +36,11 @@ import {
   recordCounterfactualEvent,
 } from "./market_behavior_learner.js";
 import {
+  fetchGlobalMacroCues,
+  fetchParticipantOiData,
+  getCachedGiftNifty,
+  getCachedParticipantOi,
+  getExpectedPostCloseDate,
   getGapSnapshotForUi,
   getGapWindowState,
   getVaultCandleProbabilityStats,
@@ -49,6 +54,9 @@ import {
   verifyPendingTimingSnapshots,
 } from "./timing_watcher.js";
 import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./groww.js";
+import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
+import { clearBotHistory, getAiBotOverviewState, runAiStockBotQuery, searchBotStocks } from "./ai_stock_bot/bot_engine.js";
+import { addCustomSource, removeCustomSource, toggleCustomSource } from "./ai_stock_bot/web_scanner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -297,30 +305,210 @@ function readLocalFiiDii() {
   return null;
 }
 
-async function getLatestFiiDiiCached() {
-  if (_fiiCache.raw && Date.now() - _fiiCache.ts < 60_000) {
-    return _fiiCache.raw;
-  }
-  const local = readLocalFiiDii();
-  let chosen = local;
+function parseNumClean(v, fallback = 0) {
+  if (v === null || v === undefined || v === "") return fallback;
+  const n = Number(String(v).replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function parseNextDataJson(html) {
+  const m = String(html || "").match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!m?.[1]) return null;
   try {
-    const todayIst = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-    if (!local || String(local.date || "") < todayIst) {
-      const r = await fetch("https://chirag127.github.io/fii-dii-activity-api/data/latest.json", {
-        signal: AbortSignal.timeout(2500),
-      }).catch(() => null);
-      if (r?.ok) {
-        const remote = await r.json().catch(() => null);
-        if (remote && (!local || String(remote.date || "") > String(local.date || ""))) {
-          chosen = remote;
+    return JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+function parseNseFiiDate(dStr) {
+  const s = String(dStr || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
+  if (!m) return "";
+  const months = { Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06", Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12" };
+  const mm = months[m[2]];
+  return mm ? `${m[3]}-${mm}-${m[1].padStart(2, "0")}` : "";
+}
+
+async function fetchLiveNseFiiDii() {
+  try {
+    const r = await fetch("https://www.nseindia.com/api/fiidiiTradeReact", {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const rows = await r.json().catch(() => null);
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const fii = rows.find((x) => String(x.category || "").toUpperCase().includes("FII"));
+    const dii = rows.find((x) => String(x.category || "").toUpperCase().includes("DII"));
+    const dateIso = parseNseFiiDate(fii?.date || dii?.date);
+    if (!dateIso) return null;
+    return {
+      date: dateIso,
+      source: "nseindia",
+      equity: {
+        fii_buy: parseNumClean(fii?.buyValue),
+        fii_sell: parseNumClean(fii?.sellValue),
+        fii_net: parseNumClean(fii?.netValue),
+        dii_buy: parseNumClean(dii?.buyValue),
+        dii_sell: parseNumClean(dii?.sellValue),
+        dii_net: parseNumClean(dii?.netValue),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGrowwFiiDii() {
+  try {
+    const r = await fetch("https://groww.in/fii-dii-data", {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const nextData = parseNextDataJson(html);
+    const list = nextData?.props?.pageProps?.initialData;
+    if (!Array.isArray(list) || !list.length) return null;
+    const sorted = [...list].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x?.date || ""))).sort((a, b) => b.date.localeCompare(a.date));
+    const latest = sorted[0];
+    if (!latest) return null;
+    return {
+      date: latest.date,
+      source: "groww",
+      equity: {
+        fii_buy: parseNumClean(latest.fii?.grossBuy),
+        fii_sell: parseNumClean(latest.fii?.grossSell),
+        fii_net: parseNumClean(latest.fii?.netBuySell),
+        dii_buy: parseNumClean(latest.dii?.grossBuy),
+        dii_sell: parseNumClean(latest.dii?.grossSell),
+        dii_net: parseNumClean(latest.dii?.netBuySell),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMoneycontrolFiiDii() {
+  try {
+    const r = await fetch("https://www.moneycontrol.com/stocks/marketstats/fii_dii_activity/index.php", {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const nextData = parseNextDataJson(html);
+    const list = nextData?.props?.pageProps?.FiiDiiData?.fiiDiiData;
+    if (!Array.isArray(list) || !list.length) return null;
+    const sorted = [...list].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x?.date || ""))).sort((a, b) => b.date.localeCompare(a.date));
+    const latest = sorted[0];
+    if (!latest) return null;
+    return {
+      date: latest.date,
+      fDate: latest.fDate || latest.date,
+      source: "moneycontrol",
+      equity: {
+        fii_buy: null,
+        fii_sell: null,
+        fii_net: parseNumClean(latest.fiiCM),
+        dii_buy: null,
+        dii_sell: null,
+        dii_net: parseNumClean(latest.diiCM),
+      },
+      mcDerivative: {
+        date: latest.date,
+        fiiIdxFut: parseNumClean(latest.fiiIdxFut),
+        fiiIdxOpt: parseNumClean(latest.fiiIdxOpt),
+        fiiStkFut: parseNumClean(latest.fiiStkFut),
+        fiiStkOpt: parseNumClean(latest.fiiStkOpt),
+        source: "moneycontrol",
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+const FII_SOURCE_PRIORITY = { nseindia: 4, groww: 3, github: 2, local: 1, moneycontrol: 1 };
+
+async function getLatestFiiDiiCached(force = false) {
+  const expectedDate = getExpectedPostCloseDate();
+  const prevRaw = _fiiCache.raw;
+  const cachedIsToday = Boolean(prevRaw?.date && prevRaw.date >= expectedDate);
+  const hasMcDeriv = Boolean(prevRaw?.mcDerivative?.date && prevRaw.mcDerivative.date >= (prevRaw?.date || ""));
+  const ttlMs = cachedIsToday && hasMcDeriv ? 120_000 : 30_000;
+  if (!force && prevRaw && Date.now() - _fiiCache.ts < ttlMs) {
+    return prevRaw;
+  }
+
+  const local = readLocalFiiDii();
+  const localWrapped = local ? { ...local, source: local.source || "local" } : null;
+  let chosen =
+    prevRaw && (!localWrapped || String(prevRaw.date || "") >= String(localWrapped.date || ""))
+      ? prevRaw
+      : localWrapped;
+  let bestMcDeriv = prevRaw?.mcDerivative || null;
+  const sourcesOk = [];
+
+  try {
+    if (force || !chosen || String(chosen.date || "") < expectedDate || !bestMcDeriv) {
+      const [nseRes, growwRes, mcRes, ghRes] = await Promise.all([
+        fetchLiveNseFiiDii().catch(() => null),
+        fetchGrowwFiiDii().catch(() => null),
+        fetchMoneycontrolFiiDii().catch(() => null),
+        fetch("https://chirag127.github.io/fii-dii-activity-api/data/latest.json", {
+          signal: AbortSignal.timeout(3000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => (j?.date ? { ...j, source: j.source || "github" } : null))
+          .catch(() => null),
+      ]);
+
+      for (const cand of [nseRes, growwRes, ghRes, mcRes]) {
+        if (!cand?.date) continue;
+        sourcesOk.push(cand.source);
+        const curDate = String(chosen?.date || "");
+        const candDate = String(cand.date);
+        const curPri = FII_SOURCE_PRIORITY[chosen?.source] ?? 0;
+        const candPri = FII_SOURCE_PRIORITY[cand.source] ?? 0;
+        if (!chosen || candDate > curDate || (candDate === curDate && candPri > curPri)) {
+          chosen = cand;
         }
+      }
+
+      if (mcRes?.mcDerivative && (!bestMcDeriv || mcRes.mcDerivative.date >= bestMcDeriv.date)) {
+        bestMcDeriv = mcRes.mcDerivative;
       }
     }
   } catch {
-    // keep local
+    // keep local/cached
   }
-  if (chosen) _fiiCache = { ts: Date.now(), raw: chosen };
-  return chosen;
+
+  if (chosen) {
+    const merged = {
+      ...chosen,
+      expectedDate,
+      isToday: Boolean(chosen.date && chosen.date >= expectedDate),
+      sourcesOk: sourcesOk.length ? [...new Set(sourcesOk)] : prevRaw?.sourcesOk || [],
+      syncedAtIst: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }),
+      mcDerivative: bestMcDeriv || chosen.mcDerivative || null,
+    };
+    _fiiCache = { ts: Date.now(), raw: merged };
+    return merged;
+  }
+  return prevRaw || null;
 }
 
 function getMacroContext() {
@@ -328,13 +516,17 @@ function getMacroContext() {
   let fiiDiiTotalNet = null;
   let fiiNet = null;
   let diiNet = null;
+  let fiiDiiDate = null;
+  const expectedDate = getExpectedPostCloseDate();
   const d = _fiiCache.raw || readLocalFiiDii();
   if (d) {
     fiiNet = Number(d?.equity?.fii_net ?? 0);
     diiNet = Number(d?.equity?.dii_net ?? 0);
     fiiDiiTotalNet = Number((fiiNet + diiNet).toFixed(2));
     fiiDiiBias = fiiDiiTotalNet >= 0 ? "BULLISH" : "BEARISH";
+    fiiDiiDate = d.date || null;
   }
+  const mcNews = getCachedMoneycontrolNews();
   return {
     indiaVix: _macroCache.vix,
     vixChangePct: _macroCache.vixChgPct,
@@ -345,6 +537,22 @@ function getMacroContext() {
     fiiDiiTotalNet,
     fiiNet,
     diiNet,
+    fiiDiiDate,
+    fiiDiiExpectedDate: expectedDate,
+    fiiDiiIsToday: Boolean(fiiDiiDate && fiiDiiDate >= expectedDate),
+    fiiDiiSource: d?.source || null,
+    mcDerivative: d?.mcDerivative || null,
+    participantOi: getCachedParticipantOi(),
+    giftNifty: getCachedGiftNifty(),
+    moneycontrolNews: mcNews
+      ? {
+        newsScore: mcNews.newsScore,
+        sentimentBias: mcNews.sentimentBias,
+        syncedAtIst: mcNews.syncedAtIst,
+        hotCauses: (mcNews.hotCauses || []).slice(0, 3),
+        topHeadline: mcNews.headlines?.[0]?.title || null,
+      }
+      : null,
   };
 }
 
@@ -430,6 +638,7 @@ async function fetchOptionChainData(pair, token) {
   let expiry = "--";
   let rows = [];
   let note = "";
+  let fullChainStats = null;
 
   if (token && instrumentKey) {
     try {
@@ -443,8 +652,58 @@ async function fetchOptionChainData(pair, token) {
         if (ocRes.ok) {
           const ocJson = await ocRes.json();
           const byStrike = new Map();
+          let fullPeOi = 0;
+          let fullCeOi = 0;
+          let fullPeChg = 0;
+          let fullCeChg = 0;
+          let fullPeVol = 0;
+          let fullCeVol = 0;
+          let maxPeOi = 0;
+          let maxCeOi = 0;
+          let maxPeStrike = null;
+          let maxCeStrike = null;
           for (const item of ocJson?.data || []) {
-            byStrike.set(Number(item.strike_price), item);
+            const stNum = Number(item.strike_price);
+            byStrike.set(stNum, item);
+            const ceMd = item.call_options?.market_data || {};
+            const peMd = item.put_options?.market_data || {};
+            const peOi = Number(peMd.oi ?? 0);
+            const ceOi = Number(ceMd.oi ?? 0);
+            fullPeOi += peOi;
+            fullCeOi += ceOi;
+            fullPeVol += Number(peMd.volume ?? 0);
+            fullCeVol += Number(ceMd.volume ?? 0);
+            if (peOi > maxPeOi) {
+              maxPeOi = peOi;
+              maxPeStrike = stNum;
+            }
+            if (ceOi > maxCeOi) {
+              maxCeOi = ceOi;
+              maxCeStrike = stNum;
+            }
+            if (peMd.prev_oi != null) fullPeChg += peOi - Number(peMd.prev_oi);
+            if (ceMd.prev_oi != null) fullCeChg += ceOi - Number(ceMd.prev_oi);
+          }
+          const atmItem = byStrike.get(atm) || null;
+          const atmCallIv = Number(atmItem?.call_options?.option_greeks?.iv ?? 0) || null;
+          const atmPutIv = Number(atmItem?.put_options?.option_greeks?.iv ?? 0) || null;
+          const ivSkew = atmCallIv != null && atmPutIv != null ? Number((atmPutIv - atmCallIv).toFixed(2)) : null;
+          if (fullCeOi > 0) {
+            fullChainStats = {
+              fullPeOi,
+              fullCeOi,
+              fullPeChg,
+              fullCeChg,
+              fullPeVol,
+              fullCeVol,
+              fullPcr: Number((fullPeOi / fullCeOi).toFixed(2)),
+              volPcr: fullCeVol > 0 ? Number((fullPeVol / fullCeVol).toFixed(2)) : null,
+              maxPeStrike,
+              maxCeStrike,
+              atmCallIv,
+              atmPutIv,
+              ivSkew,
+            };
           }
           const targetStrikes = strikes.length
             ? strikes
@@ -528,7 +787,7 @@ async function fetchOptionChainData(pair, token) {
     }));
   }
 
-  const rawData = { success: true, symbol, spot, atm, expiry, trendBias, rows, note };
+  const rawData = { success: true, symbol, spot, atm, expiry, trendBias, rows, fullChainStats, note };
   const data = enrichOcDataWithLiveFlow(symbol, rawData);
   _ocCache[symbol] = { ts: Date.now(), data };
   return data;
@@ -545,22 +804,82 @@ app.get("/api/option-chain", async (req, res) => {
   }
 });
 
+function buildFiiDiiPayload(d, partOi = getCachedParticipantOi()) {
+  const expectedDate = getExpectedPostCloseDate();
+  const date = d?.date || null;
+  const isToday = Boolean(date && date >= expectedDate);
+  const partIsToday = Boolean(partOi?.date && partOi.date >= expectedDate);
+  const syncedAtIst = d?.syncedAtIst || partOi?.syncedAtIst || new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+  if (!d && !partOi) {
+    return {
+      success: true,
+      rows: [],
+      bias: null,
+      totalNet: 0,
+      fiiNet: null,
+      diiNet: null,
+      date: null,
+      expectedDate,
+      isToday: false,
+      source: null,
+      sourcesOk: [],
+      syncedAtIst,
+      mcDerivative: null,
+      participantOi: null,
+      partIsToday: false,
+    };
+  }
+  const eq = d?.equity || {};
+  const fiiNet = d ? Number(eq.fii_net ?? 0) : null;
+  const diiNet = d ? Number(eq.dii_net ?? 0) : null;
+  const totalNet = d ? Number(((fiiNet || 0) + (diiNet || 0)).toFixed(2)) : 0;
+  const bias = d ? (totalNet >= 0 ? "BULLISH" : "BEARISH") : null;
+  const rows = d
+    ? [
+      { category: "FII CASH", date: d.date || "Latest", buyValue: eq.fii_buy, sellValue: eq.fii_sell, netValue: fiiNet },
+      { category: "DII CASH", date: d.date || "Latest", buyValue: eq.dii_buy, sellValue: eq.dii_sell, netValue: diiNet },
+    ]
+    : [];
+  return {
+    success: true,
+    rows,
+    bias,
+    totalNet,
+    fiiNet,
+    diiNet,
+    date,
+    expectedDate,
+    isToday,
+    source: d?.source || null,
+    sourcesOk: d?.sourcesOk || [],
+    syncedAtIst,
+    mcDerivative: d?.mcDerivative || null,
+    participantOi: partOi || null,
+    partIsToday,
+  };
+}
+
 app.get("/api/fii-dii", async (_req, res) => {
   try {
-    const d = await getLatestFiiDiiCached();
-    if (d) {
-      const eq = d?.equity || {};
-      const fiiNet = Number(eq.fii_net ?? 0);
-      const diiNet = Number(eq.dii_net ?? 0);
-      const totalNet = Number((fiiNet + diiNet).toFixed(2));
-      const bias = totalNet >= 0 ? "BULLISH" : "BEARISH";
-      const rows = [
-        { category: `FII (${d.date || "Latest"})`, buyValue: eq.fii_buy, sellValue: eq.fii_sell, netValue: fiiNet },
-        { category: `DII (${d.date || "Latest"})`, buyValue: eq.dii_buy, sellValue: eq.dii_sell, netValue: diiNet },
-      ];
-      return res.json({ success: true, rows, bias, totalNet, date: d.date });
-    }
-    res.json({ success: true, rows: [], bias: null, totalNet: 0 });
+    const expectedDate = getExpectedPostCloseDate();
+    const [d, partOi] = await Promise.all([
+      getLatestFiiDiiCached(false),
+      fetchParticipantOiData(expectedDate, false).catch(() => getCachedParticipantOi()),
+    ]);
+    res.json(buildFiiDiiPayload(d, partOi));
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/fii-dii/refresh", async (_req, res) => {
+  try {
+    const expectedDate = getExpectedPostCloseDate();
+    const [d, partOi] = await Promise.all([
+      getLatestFiiDiiCached(true),
+      fetchParticipantOiData(expectedDate, true).catch(() => getCachedParticipantOi()),
+    ]);
+    res.json(buildFiiDiiPayload(d, partOi));
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1171,34 +1490,89 @@ app.get("/api/signal", async (req, res) => {
 const _scannerState = { lastScan: "--", results: {} };
 let _scannerRunning = false;
 
-async function refreshGapOutlookFromCache(force = false) {
+async function refreshGapOutlookFromCache(force = false, opts = {}) {
   try {
+    const token = getUpstoxToken();
+    const pairs = getPairs();
+    const win = getGapWindowState();
+    const unlock = Boolean(opts?.unlock);
+    const lockNow = Boolean(opts?.lockNow);
+    const needLiveSync = force || unlock || win.visible;
+    if (needLiveSync) {
+      await Promise.all([
+        Date.now() - (_macroCache.ts || 0) > 40_000 || force
+          ? fetchUpstoxLiveQuotes(pairs, token).catch(() => ({}))
+          : Promise.resolve(_macroCache.indices),
+        getLatestFiiDiiCached(force).catch(() => null),
+        fetchMoneycontrolMarketNews({ force: force || unlock, maxAgeMs: 180_000, includeAi: false }).catch(() => null),
+      ]);
+    }
+
     const disk = loadDatasetFromDisk();
     const candlesBySymbol = {};
     const ocBySymbol = {};
-    for (const pair of getPairs()) {
-      let liveBars = _indexCandlesBySymbol[pair.symbol] || [];
-      if (!liveBars.length) {
-        liveBars = await fetchLiveCandles(pair, "5").catch(() => []);
-      }
-      const diskItem = disk?.dataset?.find((x) => x.symbol === pair.symbol);
-      const diskBars = diskItem?.idxCandles || [];
-      if (liveBars.length >= 1 && diskBars.length) {
-        const lastDiskTs = diskBars[diskBars.length - 1]?.ts || "";
-        const merged = [...diskBars, ...liveBars.filter((b) => b.ts > lastDiskTs)];
-        candlesBySymbol[pair.symbol] = merged;
-      } else {
-        candlesBySymbol[pair.symbol] = liveBars.length ? liveBars : diskBars;
-      }
-      ocBySymbol[pair.symbol] = _ocCache[pair.symbol]?.data?.rows || [];
-    }
+    const fullChainBySymbol = {};
+    const liveIndexQuotes = {};
+
+    await Promise.all(
+      pairs.map(async (pair) => {
+        const ocDue = !(_ocCache[pair.symbol]?.data?.rows?.length) || Date.now() - (_ocCache[pair.symbol]?.ts || 0) > (force ? 20_000 : 45_000);
+        const needLiveCdl = !(_indexCandlesBySymbol[pair.symbol]?.length);
+        const [fetchedBars] = await Promise.all([
+          needLiveCdl ? fetchLiveCandles(pair, "5").catch(() => []) : Promise.resolve(_indexCandlesBySymbol[pair.symbol]),
+          needLiveSync && ocDue ? fetchOptionChainData(pair, token).catch(() => null) : Promise.resolve(null),
+        ]);
+        const liveBars = Array.isArray(fetchedBars) ? fetchedBars : [];
+        const diskItem = disk?.dataset?.find((x) => x.symbol === pair.symbol);
+        const diskBars = diskItem?.idxCandles || [];
+        if (liveBars.length >= 1 && diskBars.length) {
+          const lastDiskTs = diskBars[diskBars.length - 1]?.ts || "";
+          candlesBySymbol[pair.symbol] = [...diskBars, ...liveBars.filter((b) => b.ts > lastDiskTs)];
+        } else {
+          candlesBySymbol[pair.symbol] = liveBars.length ? liveBars : diskBars;
+        }
+
+        const ocCachedData = _ocCache[pair.symbol]?.data;
+        ocBySymbol[pair.symbol] = ocCachedData?.rows || [];
+        if (ocCachedData?.fullChainStats) {
+          fullChainBySymbol[pair.symbol] = ocCachedData.fullChainStats;
+        }
+
+        const upxQ = _macroCache.indices?.[pair.instrument_key];
+        if (upxQ?.last > 0) {
+          liveIndexQuotes[pair.symbol] = upxQ;
+        } else if (needLiveSync) {
+          const yq = await fetchYahooIndex(pair.yahoo_symbol || `^${pair.symbol}`).catch(() => null);
+          if (yq?.last > 0) liveIndexQuotes[pair.symbol] = yq;
+        }
+      })
+    );
     verifyPendingGapPrediction(candlesBySymbol);
     verifyPendingTimingSnapshots(candlesBySymbol);
-    const win = getGapWindowState();
+    const macroNow = getMacroContext();
     if (win.visible || force) {
-      return await runDeepGapScan({ candlesBySymbol, ocBySymbol, macro: getMacroContext(), pairs: getPairs(), token: getUpstoxToken(), force });
+      return await runDeepGapScan({
+        candlesBySymbol,
+        ocBySymbol,
+        fullChainBySymbol,
+        liveIndexQuotes,
+        macro: macroNow,
+        pairs,
+        token,
+        force,
+        unlock,
+        lockNow,
+      });
     }
-    await updateIntradayGapPreview({ candlesBySymbol, ocBySymbol, macro: getMacroContext(), pairs: getPairs(), token: getUpstoxToken() });
+    await updateIntradayGapPreview({
+      candlesBySymbol,
+      ocBySymbol,
+      fullChainBySymbol,
+      liveIndexQuotes,
+      macro: macroNow,
+      pairs,
+      token,
+    });
     return getGapSnapshotForUi();
   } catch {
     return getGapSnapshotForUi();
@@ -1666,9 +2040,21 @@ app.get("/api/gap-outlook", (_req, res) => {
   res.json({ success: true, ...getGapSnapshotForUi() });
 });
 
-app.post("/api/gap-outlook/scan", async (_req, res) => {
-  const data = await refreshGapOutlookFromCache(true);
+app.post("/api/gap-outlook/scan", async (req, res) => {
+  const unlock = Boolean(req.body?.unlock || req.query?.unlock === "1" || req.query?.unlock === "true");
+  const lockNow = Boolean(req.body?.lockNow || req.query?.lockNow === "1" || req.query?.lockNow === "true");
+  const data = await refreshGapOutlookFromCache(true, { unlock, lockNow });
   res.json({ success: true, ...data, snapshot: getGapSnapshotForUi() });
+});
+
+app.get("/api/news/moneycontrol", async (req, res) => {
+  try {
+    const force = req.query?.force === "1" || req.query?.force === "true";
+    const data = await fetchMoneycontrolMarketNews({ force, maxAgeMs: 120_000, includeAi: force });
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to load Moneycontrol news" });
+  }
 });
 
 app.get("/api/timing-radar", (_req, res) => {
@@ -1688,6 +2074,63 @@ app.get("/api/groww/status", async (_req, res) => {
 app.post("/api/groww/sync", async (_req, res) => {
   const snap = await syncGrowwAccountSnapshot(true);
   res.json({ success: true, ...snap });
+});
+
+app.get("/api/ai-bot/state", async (_req, res) => {
+  try {
+    const overview = await getAiBotOverviewState();
+    res.json({ success: true, ...overview });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Failed to load AI Bot state" });
+  }
+});
+
+app.post("/api/ai-bot/ask", async (req, res) => {
+  try {
+    const { question, extraUrls, model } = req.body || {};
+    const report = await runAiStockBotQuery({
+      question,
+      extraUrls: Array.isArray(extraUrls) ? extraUrls : [],
+      model: model || null,
+      macro: getMacroContext(),
+      token: getUpstoxToken(),
+    });
+    const overview = await getAiBotOverviewState();
+    res.json({ success: true, report, ...overview });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err?.message || "AI Bot scan failed" });
+  }
+});
+
+app.post("/api/ai-bot/sources", (req, res) => {
+  try {
+    const { action, id, enabled, url, label } = req.body || {};
+    const sources = action === "toggle"
+      ? toggleCustomSource(id, enabled)
+      : addCustomSource({ url, label });
+    res.json({ success: true, sources });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err?.message || "Invalid website URL" });
+  }
+});
+
+app.delete("/api/ai-bot/sources/:id", (req, res) => {
+  const sources = removeCustomSource(req.params.id);
+  res.json({ success: true, sources });
+});
+
+app.post("/api/ai-bot/history/clear", (_req, res) => {
+  clearBotHistory();
+  res.json({ success: true, history: [] });
+});
+
+app.get("/api/ai-bot/stocks", async (req, res) => {
+  try {
+    const out = await searchBotStocks(req.query.q || "");
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Stock catalog lookup failed" });
+  }
 });
 
 app.get("/api/learning", async (_req, res) => {
@@ -1768,10 +2211,29 @@ app.listen(PORT, () => {
   console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
   getAiResearchSnapshot().catch(() => { });
   setTimeout(runScanner, 1200);
+  setTimeout(() => {
+    const exp = getExpectedPostCloseDate();
+    getLatestFiiDiiCached(false).catch(() => { });
+    fetchParticipantOiData(exp, false).catch(() => { });
+  }, 1500);
   setTimeout(() => refreshGapOutlookFromCache(false).catch(() => { }), 2500);
+  setTimeout(() => fetchGlobalMacroCues(false).catch(() => { }), 1800);
+  setTimeout(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch(() => { }), 2800);
   setTimeout(() => syncGrowwAccountSnapshot(false).catch(() => { }), 3200);
+  // Keep global macro cues (including live GIFT Nifty & Nasdaq Fut) fresh every 60s across open & closed sessions
+  setInterval(() => fetchGlobalMacroCues(false).catch(() => { }), 60_000);
+  // Continuous Moneycontrol News (Latest/Markets/Stocks/Economy/Commodities/World) tracking every 3 min across open & post-close
+  setInterval(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch(() => { }), 180_000);
   // Fast 15s scan + immediate 5m-candle-close sync so signals never arrive 50s stale
   setInterval(runScanner, 15_000);
+  // Poll post-close Cash FII/DII (NSE + Groww + Moneycontrol) & NSE Participant OI (FII/DII/PRO/Retailer) every 35s until today prints
+  setInterval(() => {
+    if (!getGapWindowState().visible) return;
+    const exp = getExpectedPostCloseDate();
+    if (!_fiiCache.raw?.date || _fiiCache.raw.date < exp) getLatestFiiDiiCached(false).catch(() => { });
+    const pCached = getCachedParticipantOi();
+    if (!pCached?.date || pCached.date < exp) fetchParticipantOiData(exp, false).catch(() => { });
+  }, 35_000);
   // Gap Predictor deep pre-close / closed-market refresh every 40s (silent/hidden during 09:15-14:59 intraday)
   setInterval(() => refreshGapOutlookFromCache(false).catch(() => { }), 40_000);
   // Groww broker margins/positions/orders & live-fill AI learning sync every 25s

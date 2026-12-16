@@ -44,7 +44,7 @@ export const DEFAULT_STRATEGY_CONFIG = {
   minBlockTrades: 4,
   minBlockNetR: -2,
   minBlockWinRate: 30,
-  cooldownBars: 8,
+  cooldownBars: 6,
   maxTradesPerDay: 5,
   useKillzones: true,
   useHtfConfluence: true,
@@ -198,6 +198,12 @@ export function precomputeIndicators(candles) {
   const volEma20 = computeEmaSeries(vols, 20);
 
   const atr14 = new Array(candles.length).fill(0);
+  const adx14 = new Array(candles.length).fill(20);
+  const plusDi14 = new Array(candles.length).fill(20);
+  const minusDi14 = new Array(candles.length).fill(20);
+  let smoothPdm = 0;
+  let smoothMdm = 0;
+  let smoothTrAdx = 0;
   const vwapArr = new Array(candles.length).fill(0);
   const cvdArr = new Array(candles.length).fill(0);
   const barDeltaArr = new Array(candles.length).fill(0);
@@ -272,6 +278,36 @@ export function precomputeIndicators(candles) {
       atr14[i] = (atr14[i - 1] * 13 + tr) / 14;
     }
 
+    // Textbook Wilder ADX(14) +DI / -DI for objective Trend Impulse confirmation
+    if (i >= 1) {
+      const upMove = c.h - candles[i - 1].h;
+      const dnMove = candles[i - 1].l - c.l;
+      const pdm = upMove > dnMove && upMove > 0 ? upMove : 0;
+      const mdm = dnMove > upMove && dnMove > 0 ? dnMove : 0;
+      if (i <= 14) {
+        smoothTrAdx += tr;
+        smoothPdm += pdm;
+        smoothMdm += mdm;
+        if (i === 14 && smoothTrAdx > 0) {
+          plusDi14[i] = (smoothPdm / smoothTrAdx) * 100;
+          minusDi14[i] = (smoothMdm / smoothTrAdx) * 100;
+          const diSum = Math.max(plusDi14[i] + minusDi14[i], 0.01);
+          adx14[i] = (Math.abs(plusDi14[i] - minusDi14[i]) / diSum) * 100;
+        }
+      } else {
+        smoothTrAdx = smoothTrAdx - smoothTrAdx / 14 + tr;
+        smoothPdm = smoothPdm - smoothPdm / 14 + pdm;
+        smoothMdm = smoothMdm - smoothMdm / 14 + mdm;
+        if (smoothTrAdx > 0) {
+          plusDi14[i] = (smoothPdm / smoothTrAdx) * 100;
+          minusDi14[i] = (smoothMdm / smoothTrAdx) * 100;
+          const diSum = Math.max(plusDi14[i] + minusDi14[i], 0.01);
+          const dx = (Math.abs(plusDi14[i] - minusDi14[i]) / diSum) * 100;
+          adx14[i] = (adx14[i - 1] * 13 + dx) / 14;
+        }
+      }
+    }
+
     const spread = Math.max(c.h - c.l, 0.05);
     const v = c.v > 0 ? c.v : 1;
     const tp = (c.h + c.l + c.c) / 3;
@@ -312,6 +348,9 @@ export function precomputeIndicators(candles) {
     ema200,
     volEma20,
     atr14,
+    adx14,
+    plusDi14,
+    minusDi14,
     vwapArr,
     cvdArr,
     barDeltaArr,
@@ -378,6 +417,9 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const isMiddayChop = cfg.useKillzones && hhmm > kzEnd && hhmm < aftStart;
   const inKillzone = !cfg.useKillzones || (hhmm >= kzStart && hhmm <= kzEnd) || (hhmm >= aftStart && hhmm <= aftEnd);
   if (!inKillzone) return [];
+  const adx = ind.adx14?.[idx] ?? 20;
+  const plusDi = ind.plusDi14?.[idx] ?? 20;
+  const minusDi = ind.minusDi14?.[idx] ?? 20;
 
   const intWindow = candles.slice(idx - 5, idx);
   const swgWindow = candles.slice(idx - 20, idx);
@@ -655,6 +697,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (isDisplacement && curr.c > curr.o) bullScore += 1;
   if (delta > 0) bullScore += 1;
   if (atKeyBullSR) bullScore += 3;
+  if (adx >= 22 && plusDi > minusDi) bullScore += 1;
   bullScore += htfBonusBull;
 
   let bearScore = 0;
@@ -675,6 +718,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (isDisplacement && curr.c < curr.o) bearScore += 1;
   if (delta < 0) bearScore += 1;
   if (atKeyBearSR) bearScore += 3;
+  if (adx >= 22 && minusDi > plusDi) bearScore += 1;
   bearScore += htfBonusBear;
 
   const effMinScore = isMiddayChop ? cfg.minScore + (cfg.middayPenalty ?? 2) : cfg.minScore;
@@ -921,13 +965,15 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   let structureNote = `Opt Sup ₹${roundTick(nearSupport)} / Res ₹${roundTick(prevResistance)}`;
 
   if (flippedRes != null) {
-    if (spotEntryHint !== "LIMIT_RETEST" && !cfg.preferOptPullback && strongBreakout && livePx <= optEma8 + optAtr * 1.1 && livePx <= curr.c + optAtr * 0.45) {
-      entryMode = "IMMEDIATE_BREAKOUT";
+    // Wait for pullback/retest onto flipped resistance->support / EMA8 instead of chasing exhausted climax breakouts (0% Vault WR)
+    const chaseAboveFlip = livePx > flippedRes + optAtr * 0.45;
+    if (spotEntryHint !== "LIMIT_RETEST" && !cfg.preferOptPullback && strongBreakout && !chaseAboveFlip && volRatio < 1.5 && livePx <= optEma8 + optAtr * 0.75) {
+      entryMode = "IMMEDIATE_SUPPORT";
       plannedEntry = livePx;
       entryZoneLow = roundTick(flippedRes);
       entryZoneHigh = livePx;
-      structureTag = brokeOptOrb15 ? "OPT 15M ORB BREAK (MOMENTUM✓)" : "RES BREAKOUT (VOL✓)";
-      structureNote = `Opt Broke ₹${roundTick(flippedRes)} (${volRatio}x Vol, ${buyerPct}% Buyers, >EMA8 ₹${roundTick(optEma8)}) — Buy CMP`;
+      structureTag = brokeOptOrb15 ? "OPT 15M ORB HOLD (✓)" : "TIGHT RES BREAK (✓)";
+      structureNote = `Opt Broke ₹${roundTick(flippedRes)} cleanly (${volRatio}x Vol, ${buyerPct}% Buyers, >EMA8 ₹${roundTick(optEma8)}) — Enter CMP`;
     } else {
       entryMode = "WAIT_RETEST";
       entryZoneLow = roundTick(Math.max(0.05, Math.min(flippedRes, optEma8) - optAtr * 0.25));
@@ -935,7 +981,7 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
       if (entryZoneHigh < entryZoneLow) entryZoneHigh = roundTick(flippedRes + optAtr * 0.2);
       plannedEntry = roundTick((entryZoneLow + entryZoneHigh) * 0.5);
       structureTag = brokeOptOrb15 ? "WAIT OPT 15M ORB PULLBACK" : "WAIT RES->SUP RETEST";
-      structureNote = `Opt Broke ₹${roundTick(flippedRes)} (weak/stretched @ ₹${livePx}) — Wait Pullback ₹${entryZoneLow}–₹${entryZoneHigh}`;
+      structureNote = `Opt Broke ₹${roundTick(flippedRes)} (retest wait @ ₹${livePx}) — Wait Pullback ₹${entryZoneLow}–₹${entryZoneHigh}`;
     }
   } else {
     const activeSupport = nearSupport >= prevSupport ? nearSupport : prevSupport;
@@ -1311,7 +1357,11 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     });
   }
 
-  const stage1Text = `Regime: ${regime} · VIX ${vix ?? "--"} (${vixChgPct >= 0 ? "+" : ""}${vixChgPct.toFixed(2)}%) · FII/DII ${macroContext.fiiDiiBias || "--"}`;
+  const giftNifty = macroContext.giftNifty || null;
+  const mcNews = macroContext.moneycontrolNews || null;
+  const giftBit = giftNifty?.last > 0 ? ` · GIFT ${Math.round(giftNifty.last)} (${giftNifty.pChange >= 0 ? "+" : ""}${giftNifty.pChange}%)` : "";
+  const mcBit = mcNews?.sentimentBias ? ` · MC ${mcNews.sentimentBias}` : "";
+  const stage1Text = `Regime: ${regime} · VIX ${vix ?? "--"} (${vixChgPct >= 0 ? "+" : ""}${vixChgPct.toFixed(2)}%) · FII/DII ${macroContext.fiiDiiBias || "--"}${giftBit}${mcBit}`;
 
   const validSetups = setups.filter((s) => {
     if (regRule && regRule.enabled !== false) return true;
@@ -1335,6 +1385,11 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       if (chosen.dir === "BULLISH" && (fmb === "BULL_BREAKOUT_LOADING" || fmb === "BULLISH_THRUST")) {
         chosen = { ...chosen, score: chosen.score + 1 };
       } else if (chosen.dir === "BEARISH" && (fmb === "BEAR_BREAKDOWN_LOADING" || fmb === "BEARISH_PRESSURE")) {
+        chosen = { ...chosen, score: chosen.score + 1 };
+      }
+      if (chosen.dir === "BULLISH" && ((giftNifty?.pChange ?? 0) >= 0.2 || mcNews?.sentimentBias === "BULLISH")) {
+        chosen = { ...chosen, score: chosen.score + 1 };
+      } else if (chosen.dir === "BEARISH" && ((giftNifty?.pChange ?? 0) <= -0.2 || mcNews?.sentimentBias === "BEARISH")) {
         chosen = { ...chosen, score: chosen.score + 1 };
       }
     }

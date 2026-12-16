@@ -153,13 +153,14 @@ export async function fetchFuturesInstitutionalFlow({
   token = "",
   candlesBySymbol = {},
   ocBySymbol = {},
+  liveIndexQuotes = {},
   basedOnDate = "",
   mode = "POST_CLOSE_PREDICTOR",
   force = false,
 } = {}) {
   if (!token) return {};
   const now = Date.now();
-  const maxAgeMs = mode === "LIVE_PRE_CLOSE_SCAN" ? 20_000 : 180_000;
+  const maxAgeMs = mode === "LIVE_PRE_CLOSE_SCAN" ? 20_000 : 60_000;
   if (!force && Object.keys(_futFlowMemCache.data).length && _futFlowMemCache.mode === mode && now - _futFlowMemCache.ts < maxAgeMs) {
     return _futFlowMemCache.data;
   }
@@ -193,8 +194,11 @@ export async function fetchFuturesInstitutionalFlow({
       const spotBars = (candlesBySymbol[sym] || []).filter((b) => String(b.ts).startsWith(targetDate));
       const futBars = await fetchFutures5mCandlesForDate(con.instrumentKey, targetDate, token);
       const liveQ = quoteMap[con.instrumentKey] || {};
+      const liveIdxQ = liveIndexQuotes[sym] || null;
 
-      const spotClose = Number(spotBars[spotBars.length - 1]?.c ?? liveQ?.last_price ?? 0);
+      // Prefer official live/closing exchange quote (last_price) over raw 15:25 5m close
+      const rawSpotBarClose = Number(spotBars[spotBars.length - 1]?.c ?? 0);
+      const spotClose = Number(liveIdxQ?.last && liveIdxQ.last > 0 ? liveIdxQ.last : rawSpotBarClose);
       const spotAt1500 = Number(
         (spotBars.find((b) => String(b.ts).slice(11, 16) >= "15:00") || spotBars[Math.max(0, spotBars.length - 6)])?.o ?? spotClose
       );
@@ -203,11 +207,21 @@ export async function fetchFuturesInstitutionalFlow({
       const futAt1500 = futBars.find((b) => String(b.ts).slice(11, 16) >= "15:00") || futBars[Math.max(0, futBars.length - 6)];
       const futCloseBar = futBars.find((b) => String(b.ts).slice(11, 16) === "15:25") || futBars[futBars.length - 1];
 
-      const futLtp = Number(futCloseBar?.c ?? liveQ?.last_price ?? 0);
-      const futPrevClose = Number(liveQ?.ohlc?.close ?? futOpen?.o ?? futLtp);
-      const futChgPct = futOpen?.o > 0 ? Number((((futLtp - futOpen.o) / futOpen.o) * 100).toFixed(2)) : 0;
+      const liveFutLtp = Number(liveQ?.last_price ?? 0);
+      const futLtp = liveFutLtp > 0 ? liveFutLtp : Number(futCloseBar?.c ?? 0);
+      const futPrevClose =
+        liveQ?.net_change != null && futLtp > 0
+          ? Number((futLtp - Number(liveQ.net_change)).toFixed(2))
+          : Number(futOpen?.o ?? futLtp);
+      const futChgPct =
+        futPrevClose > 0 && futLtp > 0
+          ? Number((((futLtp - futPrevClose) / futPrevClose) * 100).toFixed(2))
+          : futOpen?.o > 0
+            ? Number((((futLtp - futOpen.o) / futOpen.o) * 100).toFixed(2))
+            : 0;
+      const futIntradayPct = futOpen?.o > 0 && futLtp > 0 ? Number((((futLtp - futOpen.o) / futOpen.o) * 100).toFixed(2)) : futChgPct;
 
-      const curOi = Number(futCloseBar?.oi || liveQ?.oi || 0);
+      const curOi = Number(liveQ?.oi || futCloseBar?.oi || 0);
       const openOi = Number(futOpen?.oi || curOi || 0);
       const oiAt1500 = Number(futAt1500?.oi || curOi || 0);
       const futOiDayChgPct = openOi > 0 ? Number((((curOi - openOi) / openOi) * 100).toFixed(2)) : 0;
@@ -221,19 +235,35 @@ export async function fetchFuturesInstitutionalFlow({
       const sellQ = Number(liveQ?.total_sell_quantity ?? 0);
       const futBuyPct = buyQ + sellQ > 0 ? Math.round((buyQ / (buyQ + sellQ)) * 100) : 50;
 
-      // Capture live 3:00 PM Option Chain Anchor (puts vs calls added strictly AFTER 15:00)
+      // Capture 15:00 Option Chain Anchor per exact strike so shifted ATM windows never invent fake OI jumps
       const ocRows = ocBySymbol[sym] || [];
-      const curPeOi = ocRows.reduce((s, r) => s + Number(r.pe_oi || 0), 0);
-      const curCeOi = ocRows.reduce((s, r) => s + Number(r.ce_oi || 0), 0);
+      const curPeMap = new Map();
+      const curCeMap = new Map();
+      for (const r of ocRows) {
+        const st = Number(r.strike);
+        if (!Number.isFinite(st)) continue;
+        curPeMap.set(st, Number(r.pe_oi || 0));
+        curCeMap.set(st, Number(r.ce_oi || 0));
+      }
       const anchorKey = `${sym}|${targetDate}`;
-      if (mode === "LIVE_PRE_CLOSE_SCAN" && curPeOi + curCeOi > 0 && !_anchor1500ByDateSym[anchorKey]) {
-        _anchor1500ByDateSym[anchorKey] = { peOi: curPeOi, ceOi: curCeOi, capturedAt: new Date().toLocaleTimeString("en-IN") };
+      if (mode === "LIVE_PRE_CLOSE_SCAN" && curPeMap.size > 0 && !_anchor1500ByDateSym[anchorKey]) {
+        _anchor1500ByDateSym[anchorKey] = {
+          peByStrike: curPeMap,
+          ceByStrike: curCeMap,
+          capturedAt: new Date().toLocaleTimeString("en-IN"),
+        };
       }
       const anchor = _anchor1500ByDateSym[anchorKey];
-      const deltaPeAfter3 = anchor ? curPeOi - anchor.peOi : 0;
-      const deltaCeAfter3 = anchor ? curCeOi - anchor.ceOi : 0;
+      let deltaPeAfter3 = 0;
+      let deltaCeAfter3 = 0;
+      if (anchor?.peByStrike) {
+        for (const [st, peOi] of curPeMap.entries()) {
+          if (anchor.peByStrike.has(st)) deltaPeAfter3 += peOi - anchor.peByStrike.get(st);
+          if (anchor.ceByStrike.has(st)) deltaCeAfter3 += (curCeMap.get(st) || 0) - anchor.ceByStrike.get(st);
+        }
+      }
       const after3WriterBias =
-        Math.abs(deltaPeAfter3 - deltaCeAfter3) > 1000
+        Math.abs(deltaPeAfter3 - deltaCeAfter3) > 5000
           ? deltaPeAfter3 > deltaCeAfter3
             ? "PUT_WRITERS_ACTIVE"
             : "CALL_WRITERS_ACTIVE"
@@ -245,7 +275,7 @@ export async function fetchFuturesInstitutionalFlow({
       const lateVol = lateBars.length ? lateBars.reduce((s, b) => s + (b.v || 0), 0) / lateBars.length : 0;
       const volSurge3pm = avgVol > 0 ? Number((lateVol / avgVol).toFixed(2)) : 1;
 
-      const buildupType = classifyFuturesBuildup(futChgPct, futOiDayChgPct);
+      const buildupType = classifyFuturesBuildup(futIntradayPct, futOiDayChgPct);
 
       // Compute calibrated Institutional Carry Score (-15 .. +15)
       let futScore = 0;
@@ -274,9 +304,10 @@ export async function fetchFuturesInstitutionalFlow({
         symbol: sym,
         tradingSymbol: con.tradingSymbol,
         expiry: con.expiry,
-        futLtp,
+        futLtp: Number(futLtp.toFixed(2)),
         futPrevClose,
         futChgPct,
+        futIntradayPct,
         futBasis,
         basisDelta3pm,
         futOi: curOi,

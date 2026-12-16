@@ -58,7 +58,7 @@
   "minBlockTrades": 4,
   "minBlockNetR": -2,
   "minBlockWinRate": 30,
-  "cooldownBars": 8,
+  "cooldownBars": 6,
   "maxTradesPerDay": 2,
   "useKillzones": true,
   "useHtfConfluence": true,

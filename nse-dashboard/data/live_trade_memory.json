@@ -1,5 +1,44 @@
 [
   {
+    "id": "NIFTY_1797409805381",
+    "ts": "2026-12-16T09:50:01.323Z",
+    "symbol": "NIFTY",
+    "setup": "Pre-Move Coil",
+    "regime": "RANGE",
+    "contract": "NIFTY 25650 PE",
+    "entry": 140,
+    "exitPrice": 151.4,
+    "pnl": 741,
+    "outcomeR": 0.58,
+    "status": "CLOSED_EOD"
+  },
+  {
+    "id": "SENSEX_1797399034850",
+    "ts": "2026-12-16T07:31:07.892Z",
+    "symbol": "SENSEX",
+    "setup": "EMA VWAP Momentum",
+    "regime": "RANGE",
+    "contract": "SENSEX 83900 PE",
+    "entry": 293,
+    "exitPrice": 405.95,
+    "pnl": 2259,
+    "outcomeR": 1.46,
+    "status": "CLOSED_MANUAL"
+  },
+  {
+    "id": "BANKNIFTY_1797312783936",
+    "ts": "2026-12-15T07:03:42.852Z",
+    "symbol": "BANKNIFTY",
+    "setup": "Pre-Move Coil",
+    "regime": "TRENDING",
+    "contract": "BANKNIFTY 64000 PE",
+    "entry": 760,
+    "exitPrice": 639.05,
+    "pnl": -4233.25,
+    "outcomeR": -1,
+    "status": "CLOSED_SL"
+  },
+  {
     "id": "BANKNIFTY_1797224189099",
     "ts": "2026-12-14T06:23:19.293Z",
     "symbol": "BANKNIFTY",

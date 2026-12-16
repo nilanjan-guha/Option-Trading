@@ -3,28 +3,34 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "./ai_router.js";
 import { fetchFuturesInstitutionalFlow } from "./futures_flow.js";
+import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
 import { getTimingOrderFlowBoost, verifyPendingTimingSnapshots } from "./timing_watcher.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const GAP_MEMORY_FILE = path.join(__dirname, "..", "data", "gap_predictions.json");
 const GAP_CANDLE_STATS_FILE = path.join(__dirname, "..", "data", "gap_candle_stats.json");
 const VAULT_DIR = path.join(__dirname, "..", "data", "historical_vault");
-const GAP_MODEL_VERSION = 4;
+const GAP_MODEL_VERSION = 7;
 
 const GLOBAL_SYMBOLS = [
+  { key: "GIFT_NIFTY", label: "GIFT Nifty", tvSymbol: "NSEIX:NIFTY1!", group: "INDIA_FUT", is24h: true, weight: 0.55 },
   { key: "SP500_FUT", label: "S&P 500 Fut", yahoo: "ES=F", group: "US_FUT", is24h: true, weight: 0.25 },
-  { key: "NASDAQ_FUT", label: "Nasdaq Fut", yahoo: "NQ=F", group: "US_FUT", is24h: true, weight: 0.15 },
-  { key: "DOW", label: "Dow Jones", yahoo: "^DJI", group: "US_CASH", weight: 0.35 },
-  { key: "SP500", label: "S&P 500", yahoo: "^GSPC", group: "US_CASH", weight: 0.25 },
-  { key: "NASDAQ", label: "Nasdaq", yahoo: "^IXIC", group: "US_CASH", weight: 0.15 },
-  { key: "FTSE", label: "FTSE 100", yahoo: "^FTSE", group: "EUROPE", weight: 0.15 },
-  { key: "NIKKEI", label: "Nikkei 225", yahoo: "^N225", group: "ASIA", requiresFreshSession: true, weight: 0.45 },
-  { key: "HANGSENG", label: "Hang Seng", yahoo: "^HSI", group: "ASIA", requiresFreshSession: true, weight: 0.35 },
+  { key: "NASDAQ_FUT", label: "Nasdaq Fut", yahoo: "NQ=F", group: "US_FUT", is24h: true, weight: 0.20 },
+  { key: "DOW_FUT", label: "Dow Fut", yahoo: "YM=F", group: "US_FUT", is24h: true, weight: 0.25 },
+  { key: "DOW", label: "Dow Jones", yahoo: "^DJI", group: "US_CASH", requiresFreshCash: true, weight: 0.30 },
+  { key: "SP500", label: "S&P 500", yahoo: "^GSPC", group: "US_CASH", requiresFreshCash: true, weight: 0.25 },
+  { key: "NASDAQ", label: "Nasdaq", yahoo: "^IXIC", group: "US_CASH", requiresFreshCash: true, weight: 0.15 },
+  { key: "INDIA_ETF", label: "India ETF (US)", yahoo: "INDA", group: "INDIA_ADR", requiresFreshCash: true, weight: 0.22 },
+  { key: "FTSE", label: "FTSE 100", yahoo: "^FTSE", group: "EUROPE", weight: 0.16 },
+  { key: "DAX", label: "DAX Germany", yahoo: "^GDAXI", group: "EUROPE", weight: 0.16 },
+  { key: "NIKKEI", label: "Nikkei 225", yahoo: "^N225", group: "ASIA", requiresFreshSession: true, weight: 0.40 },
+  { key: "HANGSENG", label: "Hang Seng", yahoo: "^HSI", group: "ASIA", requiresFreshSession: true, weight: 0.30 },
   { key: "BRENT", label: "Brent Crude", yahoo: "BZ=F", group: "OIL", inverse: true, is24h: true, weight: 0 },
   { key: "WTI", label: "WTI Crude", yahoo: "CL=F", group: "OIL", inverse: true, is24h: true, weight: 0 },
   { key: "USDINR", label: "USD/INR", yahoo: "USDINR=X", group: "FX", inverse: true, is24h: true, weight: 0 },
+  { key: "DXY", label: "Dollar Index", yahoo: "DX-Y.NYB", group: "FX", inverse: true, is24h: true, weight: 0 },
   { key: "USVIX", label: "CBOE VIX", yahoo: "^VIX", group: "VOL", inverse: true, weight: 0 },
-  { key: "US10Y", label: "US 10Y Yield", yahoo: "^TNX", group: "RATES", inverse: true, weight: 0 },
+  { key: "US10Y", label: "US 10Y Yield", yahoo: "^TNX", group: "RATES", requiresFreshCash: true, inverse: true, weight: 0 },
   { key: "GOLD", label: "Gold Futures", yahoo: "GC=F", group: "COMMODITY", is24h: true, weight: 0 },
 ];
 
@@ -32,10 +38,12 @@ export const gapPredictorState = {
   isScanning: false,
   lastScanAt: null,
   lastGlobalSyncAt: 0,
+  lastPartSyncAt: 0,
   lastLlmNewsAt: 0,
   lastCalibAt: 0,
   lastPreviewAt: 0,
   globalCache: [],
+  participantOiCache: null,
   empiricalCalibration: null,
   intradayPreview: null,
 };
@@ -56,6 +64,27 @@ export function getGapWindowState(nowDate = new Date()) {
     return { visible: true, mode: "LIVE_PRE_CLOSE_SCAN", date, time, hhmm, isWeekday, label: "3PM PRE-CLOSE DEEP SCAN" };
   }
   return { visible: true, mode: "POST_CLOSE_PREDICTOR", date, time, hhmm, isWeekday, label: "NEXT SESSION OUTLOOK" };
+}
+
+/**
+ * Expected latest trading session date whose post-close FII/DII/Participant data should be available.
+ * On weekdays >= 15:30 IST this is today; earlier or on weekends it is the most recent prior weekday.
+ */
+export function getExpectedPostCloseDate(nowDate = new Date()) {
+  const win = getGapWindowState(nowDate);
+  if (win.isWeekday && win.hhmm >= 1530) return win.date;
+  const d = new Date(`${win.date}T12:00:00Z`);
+  if (win.isWeekday && win.hhmm < 1530) d.setUTCDate(d.getUTCDate() - 1);
+  for (let i = 0; i < 5; i++) {
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) return d.toISOString().slice(0, 10);
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  return win.date;
+}
+
+export function getCachedParticipantOi() {
+  return gapPredictorState.participantOiCache || null;
 }
 
 let _gapMemCache = { mtimeMs: 0, data: null };
@@ -84,6 +113,7 @@ export function loadGapMemory() {
         historicalStats: parsed.historicalStats || null,
         recentGapDays: Array.isArray(parsed.recentGapDays) ? parsed.recentGapDays : [],
         empiricalRelation: parsed.empiricalRelation || null,
+        factorCalibration: parsed.factorCalibration || null,
         updatedAt: parsed.updatedAt || null,
       };
       _gapMemCache = { mtimeMs: stat.mtimeMs, data: out };
@@ -92,7 +122,7 @@ export function loadGapMemory() {
   } catch {
     // ignore corrupt gap file
   }
-  return { activePrediction: null, history: [], historicalStats: null, recentGapDays: [], empiricalRelation: null, updatedAt: null };
+  return { activePrediction: null, history: [], historicalStats: null, recentGapDays: [], empiricalRelation: null, factorCalibration: null, updatedAt: null };
 }
 
 export function saveGapMemory(mem) {
@@ -106,59 +136,140 @@ export function saveGapMemory(mem) {
 }
 
 /**
- * Fetch exact 1-day and 5-day global quote using range=5d bars (avoids Yahoo range=2d chartPreviousClose distortion).
+ * Fetch live tick quote + accurate 1D & 5D baseline using 15m 5d feed (gives live meta.regularMarketPrice + exact previousClose).
  */
-async function fetchYahooQuick(yahooSym) {
-  try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=1d&range=5d`;
-    const r = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!r.ok) return null;
-    const json = await r.json();
-    const res = json?.chart?.result?.[0];
-    const meta = res?.meta;
-    if (!res || !meta) return null;
+async function fetchYahooQuick(yahooSym, hostIdx = 0) {
+  const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+  const tryOrder = [hosts[hostIdx % 2], hosts[(hostIdx + 1) % 2]];
+  for (let attempt = 0; attempt < tryOrder.length; attempt++) {
+    try {
+      const url = `https://${tryOrder[attempt]}/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=15m&range=5d`;
+      const r = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+        signal: AbortSignal.timeout(4800),
+      });
+      if (!r.ok) {
+        if (attempt === 0) await new Promise((res) => setTimeout(res, 150));
+        continue;
+      }
+      const json = await r.json();
+      const res = json?.chart?.result?.[0];
+      const meta = res?.meta;
+      if (!res || !meta) continue;
 
-    const ts = res.timestamp || [];
-    const closes = res.indicators?.quote?.[0]?.close || [];
-    const bars = [];
-    for (let i = 0; i < ts.length; i++) {
-      const val = Number(closes[i]);
-      if (Number.isFinite(val) && val > 0) {
-        bars.push({
-          date: new Date(ts[i] * 1000).toISOString().slice(0, 10),
-          close: val,
-        });
+      const ts = res.timestamp || [];
+      const closes = res.indicators?.quote?.[0]?.close || [];
+      let firstValidClose = 0;
+      let lastValidClose = 0;
+      const dayCloseMap = new Map();
+      for (let i = 0; i < ts.length; i++) {
+        const val = Number(closes[i]);
+        if (Number.isFinite(val) && val > 0) {
+          if (!firstValidClose) firstValidClose = val;
+          lastValidClose = val;
+          const dStr = new Date(ts[i] * 1000).toISOString().slice(0, 10);
+          dayCloseMap.set(dStr, val);
+        }
+      }
+
+      const last = Number(meta.regularMarketPrice ?? lastValidClose ?? 0);
+      if (!Number.isFinite(last) || last <= 0) continue;
+
+      const mktDate = meta.regularMarketTime
+        ? new Date(meta.regularMarketTime * 1000).toISOString().slice(0, 10)
+        : [...dayCloseMap.keys()].pop() || "";
+      const mktTimeIst = meta.regularMarketTime
+        ? new Date(meta.regularMarketTime * 1000).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })
+        : "";
+
+      const sortedDays = [...dayCloseMap.keys()].sort();
+      const priorDayKey = sortedDays.filter((d) => d < mktDate).pop();
+      const prev = Number(
+        meta.previousClose && meta.previousClose > 0
+          ? meta.previousClose
+          : priorDayKey
+            ? dayCloseMap.get(priorDayKey)
+            : meta.chartPreviousClose ?? last
+      );
+
+      const prev5 = Number(meta.chartPreviousClose && meta.chartPreviousClose > 0 ? meta.chartPreviousClose : firstValidClose || prev);
+      const pChange = prev > 0 ? Number((((last - prev) / prev) * 100).toFixed(2)) : 0;
+      const weekChange = prev5 > 0 ? Number((((last - prev5) / prev5) * 100).toFixed(2)) : 0;
+
+      return {
+        last: Number(last.toFixed(2)),
+        prevClose: Number(prev.toFixed(2)),
+        pChange,
+        weekChange,
+        mktDate,
+        mktTimeIst,
+      };
+    } catch {
+      // try alternate Yahoo host on next iteration
+    }
+  }
+  return null;
+}
+
+const TV_BATCH_FALLBACK_MAP = {
+  SP500_FUT: "CME_MINI:ES1!",
+  NASDAQ_FUT: "CME_MINI:NQ1!",
+  DOW_FUT: "CBOT_MINI:YM1!",
+  DOW: "DJ:DJI",
+  SP500: "SP:SPX",
+  NASDAQ: "NASDAQ:IXIC",
+  FTSE: "FTSE:UKX",
+  DAX: "XETR:DAX",
+  NIKKEI: "TVC:NI225",
+  HANGSENG: "HSI:HSI",
+  BRENT: "TVC:UKOIL",
+  WTI: "TVC:USOIL",
+  USDINR: "FX_IDC:USDINR",
+  DXY: "TVC:DXY",
+  USVIX: "TVC:VIX",
+  US10Y: "TVC:US10Y",
+  GOLD: "COMEX:GC1!",
+};
+
+async function fetchTradingViewBatchFallback(missingItems = []) {
+  const tickers = missingItems.map((it) => TV_BATCH_FALLBACK_MAP[it.key]).filter(Boolean);
+  if (!tickers.length) return {};
+  try {
+    const r = await fetch("https://scanner.tradingview.com/global/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+      body: JSON.stringify({
+        symbols: { tickers },
+        columns: ["close", "change", "change_abs"],
+      }),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return {};
+    const j = await r.json().catch(() => null);
+    const byTicker = {};
+    for (const row of j?.data || []) {
+      const close = Number(row?.d?.[0] ?? 0);
+      if (close > 0) {
+        const chg = Number(row?.d?.[1] ?? 0);
+        const chgAbs = Number(row?.d?.[2] ?? 0);
+        byTicker[row.s] = {
+          last: Number(close.toFixed(2)),
+          prevClose: Number((close - chgAbs).toFixed(2)),
+          pChange: Number(chg.toFixed(2)),
+          weekChange: 0,
+          mktDate: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+          mktTimeIst: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+        };
       }
     }
-
-    const last = Number(meta.regularMarketPrice ?? bars[bars.length - 1]?.close ?? 0);
-    if (!Number.isFinite(last) || last <= 0) return null;
-
-    const mktDate = meta.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString().slice(0, 10) : bars[bars.length - 1]?.date || "";
-    const lastBarDate = bars[bars.length - 1]?.date || "";
-    const prev =
-      bars.length >= 2 && lastBarDate === mktDate
-        ? bars[bars.length - 2].close
-        : bars.length >= 1
-          ? bars[bars.length - 1].close
-          : Number(meta.chartPreviousClose ?? last);
-
-    const prev5 = bars[0]?.close ?? prev;
-    const pChange = prev > 0 ? Number((((last - prev) / prev) * 100).toFixed(2)) : 0;
-    const weekChange = prev5 > 0 ? Number((((last - prev5) / prev5) * 100).toFixed(2)) : 0;
-
-    return {
-      last: Number(last.toFixed(2)),
-      prevClose: Number(prev.toFixed(2)),
-      pChange,
-      weekChange,
-      mktDate,
-    };
+    const byKey = {};
+    for (const it of missingItems) {
+      const tvSym = TV_BATCH_FALLBACK_MAP[it.key];
+      if (tvSym && byTicker[tvSym]) byKey[it.key] = byTicker[tvSym];
+    }
+    return byKey;
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -229,7 +340,8 @@ function getLatestBeforeDate(arr, dateStr) {
  */
 async function refreshEmpiricalGlobalRelation(force = false) {
   const now = Date.now();
-  if (!force && gapPredictorState.empiricalCalibration && now - gapPredictorState.lastCalibAt < 6 * 3600_000) {
+  const maxAge = force ? 30 * 60_000 : 6 * 3600_000;
+  if (gapPredictorState.empiricalCalibration && now - gapPredictorState.lastCalibAt < maxAge) {
     return gapPredictorState.empiricalCalibration;
   }
 
@@ -358,20 +470,306 @@ async function refreshEmpiricalGlobalRelation(force = false) {
   return calib;
 }
 
+async function fetchGiftFrom5Paisa() {
+  try {
+    const r = await fetch("https://www.5paisa.com/share-market-today/gift-nifty", {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const text = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const m = text.match(/Gift Nifty\s+([\d,]+\.\d+)\s+([+-]?[\d,]+\.\d+)\s*\(([+-]?[\d.]+)%\)/i);
+    if (!m) return null;
+    const last = Number(m[1].replace(/,/g, ""));
+    if (!Number.isFinite(last) || last <= 0) return null;
+    const changePts = Number(m[2].replace(/,/g, ""));
+    const pChange = Number(m[3]);
+    const prevM = text.match(/previous close of\s+([\d,]+\.\d+)/i);
+    const openM = text.match(/opened at\s+([\d,]+\.\d+)/i);
+    const hlM = text.match(/high\/low of\s+([\d,]+\.\d+)\s*\/\s*([\d,]+\.\d+)/i);
+    const timeM = text.match(/Updated as on\s+\d+\s+\w+\s+\d{4},\s*([\d:]+\s*(?:AM|PM))/i);
+    const now = new Date();
+    return {
+      source: "5paisa",
+      last: Number(last.toFixed(2)),
+      prevClose: prevM ? Number(prevM[1].replace(/,/g, "")) : Number((last - changePts).toFixed(2)),
+      pChange: Number(pChange.toFixed(2)),
+      changePts: Number(changePts.toFixed(1)),
+      open: openM ? Number(openM[1].replace(/,/g, "")) : last,
+      high: hlM ? Number(hlM[1].replace(/,/g, "")) : last,
+      low: hlM ? Number(hlM[2].replace(/,/g, "")) : last,
+      weekChange: 0,
+      mktDate: now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+      mktTimeIst: timeM?.[1]?.toLowerCase() || now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGiftFromGiftNiftyOrg() {
+  try {
+    const r = await fetch("https://giftnifty.org/", {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const text = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\u2212/g, "-").replace(/\s+/g, " ");
+    const m = text.match(/Gift Nifty\s+([\d,]+\.\d+)\s+([+-]?[\d.]+)%/i);
+    if (!m) return null;
+    const last = Number(m[1].replace(/,/g, ""));
+    if (!Number.isFinite(last) || last <= 0) return null;
+    const pChange = Number(m[2]);
+    const prevClose = Number((last / (1 + pChange / 100)).toFixed(2));
+    const changePts = Number((last - prevClose).toFixed(1));
+    const now = new Date();
+    return {
+      source: "giftnifty.org",
+      last: Number(last.toFixed(2)),
+      prevClose,
+      pChange: Number(pChange.toFixed(2)),
+      changePts,
+      open: last,
+      high: last,
+      low: last,
+      weekChange: 0,
+      mktDate: now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+      mktTimeIst: now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGiftNiftyLive() {
+  // Prioritize real-time NSE IX Session 1 & Session 2 trackers (5paisa / giftnifty.org) over TV NSEIX:NIFTY1! which stalls after Session 1
+  const [paisaRes, orgRes] = await Promise.all([fetchGiftFrom5Paisa(), fetchGiftFromGiftNiftyOrg()]);
+  if (paisaRes?.last > 0) return paisaRes;
+  if (orgRes?.last > 0) return orgRes;
+
+  try {
+    const url = "https://scanner.tradingview.com/symbol?symbol=NSEIX%3ANIFTY1%21&fields=close,change,change_abs,open,high,low,description";
+    const r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    const last = Number(j?.close ?? 0);
+    if (!Number.isFinite(last) || last <= 0) return null;
+    const changePts = Number(Number(j?.change_abs ?? 0).toFixed(1));
+    const pChange = Number(Number(j?.change ?? 0).toFixed(2));
+    const prevClose = Number((last - changePts).toFixed(2));
+    const now = new Date();
+    return {
+      source: "tradingview",
+      last: Number(last.toFixed(2)),
+      prevClose,
+      pChange,
+      changePts,
+      open: Number(j?.open ?? last),
+      high: Number(j?.high ?? last),
+      low: Number(j?.low ?? last),
+      weekChange: 0,
+      mktDate: now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+      mktTimeIst: now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function getCachedGiftNifty() {
+  return gapPredictorState.globalCache.find((g) => g.key === "GIFT_NIFTY") || null;
+}
+
 export async function fetchGlobalMacroCues(force = false) {
   const now = Date.now();
-  if (!force && gapPredictorState.globalCache.length && now - gapPredictorState.lastGlobalSyncAt < 180_000) {
+  const cachedComplete = gapPredictorState.globalCache.length && gapPredictorState.globalCache.filter((g) => g.last == null).length <= 1;
+  if (!force && cachedComplete && now - gapPredictorState.lastGlobalSyncAt < 60_000) {
     return gapPredictorState.globalCache;
   }
-  const results = await Promise.all(
-    GLOBAL_SYMBOLS.map(async (item) => {
-      const q = await fetchYahooQuick(item.yahoo);
-      return q ? { ...item, ...q } : { ...item, last: null, prevClose: null, pChange: 0, weekChange: 0, mktDate: "" };
-    })
-  );
+
+  const prevByKey = new Map(gapPredictorState.globalCache.map((g) => [g.key, g]));
+  const quoteMap = new Map();
+
+  // Fetch GIFT Nifty live in parallel alongside throttled 4-per-batch Yahoo requests (avoids Yahoo 18-way burst 429s)
+  const giftPromise = fetchGiftNiftyLive().then((q) => {
+    if (q) quoteMap.set("GIFT_NIFTY", q);
+  });
+
+  const yahooItems = GLOBAL_SYMBOLS.filter((x) => !x.tvSymbol && x.yahoo);
+  for (let i = 0; i < yahooItems.length; i += 4) {
+    const chunk = yahooItems.slice(i, i + 4);
+    const chunkRes = await Promise.all(
+      chunk.map(async (item, idx) => [item.key, await fetchYahooQuick(item.yahoo, (i / 4) + idx)])
+    );
+    for (const [k, q] of chunkRes) {
+      if (q) quoteMap.set(k, q);
+    }
+    if (i + 4 < yahooItems.length) {
+      await new Promise((res) => setTimeout(res, 140));
+    }
+  }
+  await giftPromise;
+
+  // Batch fallback from TradingView Global Scanner for any symbol where Yahoo dropped/429'd
+  const missingItems = GLOBAL_SYMBOLS.filter((item) => !item.tvSymbol && !quoteMap.has(item.key));
+  if (missingItems.length) {
+    const tvFallback = await fetchTradingViewBatchFallback(missingItems);
+    for (const [k, q] of Object.entries(tvFallback)) {
+      quoteMap.set(k, q);
+    }
+  }
+
+  const results = GLOBAL_SYMBOLS.map((item) => {
+    const fresh = quoteMap.get(item.key);
+    if (fresh) return { ...item, ...fresh };
+    const prevGood = prevByKey.get(item.key);
+    if (prevGood?.last != null) return prevGood;
+    return { ...item, last: null, prevClose: null, pChange: 0, weekChange: 0, mktDate: "", mktTimeIst: "" };
+  });
+
   gapPredictorState.globalCache = results;
   gapPredictorState.lastGlobalSyncAt = now;
   return results;
+}
+
+function formatDdMmYyyy(dateIso) {
+  const [y, m, d] = String(dateIso || "").split("-");
+  return y && m && d ? `${d}${m}${y}` : "";
+}
+
+function parseParticipantCsv(csvText, dateIso) {
+  const lines = String(csvText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const rows = {};
+  for (const line of lines) {
+    if (line.startsWith("\"") || line.startsWith("Client Type")) continue;
+    const cols = line.split(",").map((x) => x.trim());
+    const type = String(cols[0] || "").toUpperCase();
+    if (!["CLIENT", "DII", "FII", "PRO", "TOTAL"].includes(type) || cols.length < 9) continue;
+    const futIdxLong = Number(cols[1] || 0);
+    const futIdxShort = Number(cols[2] || 0);
+    const futStkLong = Number(cols[3] || 0);
+    const futStkShort = Number(cols[4] || 0);
+    const optIdxCallLong = Number(cols[5] || 0);
+    const optIdxPutLong = Number(cols[6] || 0);
+    const optIdxCallShort = Number(cols[7] || 0);
+    const optIdxPutShort = Number(cols[8] || 0);
+    const futTot = futIdxLong + futIdxShort;
+    const key = type === "CLIENT" ? "RETAILER" : type;
+    rows[key] = {
+      role: key,
+      futIdxLong,
+      futIdxShort,
+      futIdxNet: futIdxLong - futIdxShort,
+      futIdxLongPct: futTot > 0 ? Number(((futIdxLong / futTot) * 100).toFixed(1)) : 50,
+      futStkNet: futStkLong - futStkShort,
+      optIdxCallNet: optIdxCallLong - optIdxCallShort,
+      optIdxPutNet: optIdxPutLong - optIdxPutShort,
+    };
+  }
+  return rows.FII && rows.RETAILER ? { date: dateIso, ...rows } : null;
+}
+
+/**
+ * Fetch NSE Derivatives Participant-Wise OI (FII, DII, PRO, CLIENT/Retailer) directly from NSE Archives CSV
+ * across latest + previous trading days so overnight institutional vs retailer flow is quantified live.
+ */
+export async function fetchParticipantOiData(basedOnDate = "", force = false) {
+  const now = Date.now();
+  const todayIst = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const expectedDate = basedOnDate || getExpectedPostCloseDate();
+  const cached = gapPredictorState.participantOiCache;
+  const cachedIsToday = Boolean(cached?.date && cached.date >= expectedDate);
+  const cacheTtlMs = cachedIsToday ? 120_000 : 30_000;
+  if (!force && cached && now - gapPredictorState.lastPartSyncAt < cacheTtlMs) {
+    return cached;
+  }
+
+  const anchor = basedOnDate && basedOnDate > todayIst ? basedOnDate : todayIst;
+  const candidateDates = [];
+  const d = new Date(`${anchor}T12:00:00Z`);
+  for (let i = 0; i < 12; i++) {
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) {
+      candidateDates.push(d.toISOString().slice(0, 10));
+    }
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+
+  const found = [];
+  for (const dt of candidateDates) {
+    if (found.length >= 2) break;
+    const tag = formatDdMmYyyy(dt);
+    try {
+      const r = await fetch(`https://archives.nseindia.com/content/nsccl/fao_participant_oi_${tag}.csv`, {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!r.ok) continue;
+      const txt = await r.text();
+      const parsed = parseParticipantCsv(txt, dt);
+      if (parsed) found.push(parsed);
+    } catch {
+      // skip missing holiday CSV
+    }
+  }
+
+  if (!found.length) return gapPredictorState.participantOiCache;
+
+  const cur = found[0];
+  const prev = found[1] || null;
+  for (const role of ["FII", "DII", "PRO", "RETAILER"]) {
+    if (cur[role] && prev?.[role]) {
+      cur[role].futNetDelta = cur[role].futIdxNet - prev[role].futIdxNet;
+      cur[role].optCallNetDelta = cur[role].optIdxCallNet - prev[role].optIdxCallNet;
+      cur[role].optPutNetDelta = cur[role].optIdxPutNet - prev[role].optIdxPutNet;
+    } else if (cur[role]) {
+      cur[role].futNetDelta = 0;
+      cur[role].optCallNetDelta = 0;
+      cur[role].optPutNetDelta = 0;
+    }
+  }
+
+  // Smart Money (FII + PRO) Index Futures & Option positioning + Retailer Contrarian confirmation
+  let smartScore = 0;
+  const fiiPct = cur.FII?.futIdxLongPct ?? 50;
+  smartScore += Math.max(-4, Math.min(4, (fiiPct - 45) * 0.16));
+  const fiiFutChg = cur.FII?.futNetDelta ?? 0;
+  smartScore += Math.max(-3, Math.min(3, fiiFutChg / 6000));
+  const fiiOptNet = (cur.FII?.optIdxCallNet ?? 0) - (cur.FII?.optIdxPutNet ?? 0);
+  smartScore += Math.max(-2, Math.min(2, fiiOptNet / 150_000));
+  const proOptDelta = ((cur.PRO?.optIdxCallNetDelta ?? 0) - (cur.PRO?.optIdxPutNetDelta ?? 0));
+  smartScore += Math.max(-2, Math.min(2, proOptDelta / 80_000));
+
+  // Contrarian Retailer filter: when Retailers are heavily >62% net long while FII <38% long, mildly bearish; inverse bullish
+  const retPct = cur.RETAILER?.futIdxLongPct ?? 50;
+  if (retPct >= 62 && fiiPct <= 38) smartScore -= 1.5;
+  else if (retPct <= 38 && fiiPct >= 62) smartScore += 1.5;
+
+  const smartBias = smartScore >= 1.8 ? "SMART_MONEY_BULL" : smartScore <= -1.8 ? "SMART_MONEY_BEAR" : "MIXED";
+  const out = {
+    date: cur.date,
+    prevDate: prev?.date || null,
+    targetDate: expectedDate,
+    isToday: Boolean(cur.date >= expectedDate),
+    syncedAtIst: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }),
+    smartScore: Number(smartScore.toFixed(1)),
+    smartBias,
+    FII: cur.FII,
+    DII: cur.DII,
+    PRO: cur.PRO,
+    RETAILER: cur.RETAILER,
+  };
+  gapPredictorState.participantOiCache = out;
+  gapPredictorState.lastPartSyncAt = now;
+  return out;
 }
 
 /**
@@ -508,6 +906,144 @@ export function buildHistoricalGapAnalysis(candles = []) {
   };
 }
 
+function deriveSixPillarsFromDrivers(drivers = {}, pillars = null) {
+  if (Array.isArray(pillars) && pillars.length) {
+    return pillars.map((p) => ({
+      id: p.id,
+      label: p.label,
+      score: Number(p.rawScore ?? p.score ?? 0),
+    }));
+  }
+  const d = drivers || {};
+  return [
+    { id: "GLB", label: "Global+Oil+VIX", score: Number(d.globalScore ?? 0) },
+    { id: "INST", label: "FII/DII/Pro/Retail", score: Number((d.fiiScore ?? 0) + (d.partScore ?? 0)) },
+    { id: "OI", label: "Option PCR+Walls", score: Number(d.oiScore ?? 0) },
+    { id: "FUT", label: "Futures+3PM Flow", score: Number(d.futScore ?? 0) },
+    { id: "STR", label: "Close+Const+3PM", score: Number((d.closeScore ?? 0) + (d.trendScore ?? 0) + (d.constScore ?? 0)) },
+    { id: "CDL", label: "5m Candle Timings", score: Number(d.cdlScore ?? 0) },
+    { id: "NEWS", label: "Moneycontrol News+Macro", score: Number(d.newsScore ?? 0) },
+  ];
+}
+
+function buildGapAttribution(drivers = {}, pillars = null, actualGapPct = 0) {
+  const pList = deriveSixPillarsFromDrivers(drivers, pillars);
+  const actualSign = actualGapPct > 0.04 ? 1 : actualGapPct < -0.04 ? -1 : 0;
+  const workingDrivers = [];
+  const failedDrivers = [];
+  const pillarVerdicts = {};
+
+  for (const p of pList) {
+    const s = Number(p.score || 0);
+    if (Math.abs(s) < 2) {
+      pillarVerdicts[p.id] = "NEUTRAL";
+      continue;
+    }
+    if (actualSign === 0) {
+      if (Math.abs(s) >= 6) {
+        pillarVerdicts[p.id] = "FAIL";
+        failedDrivers.push(`${p.id}(${s > 0 ? `+${s}` : s})`);
+      } else {
+        pillarVerdicts[p.id] = "NEUTRAL";
+      }
+    } else if (Math.sign(s) === actualSign) {
+      pillarVerdicts[p.id] = "WORKED";
+      workingDrivers.push(`${p.id}(${s > 0 ? `+${s}` : s})`);
+    } else {
+      pillarVerdicts[p.id] = "FAIL";
+      failedDrivers.push(`${p.id}(${s > 0 ? `+${s}` : s})`);
+    }
+  }
+
+  return {
+    actualSign,
+    workingDrivers,
+    failedDrivers,
+    pillarVerdicts,
+    summary: failedDrivers.length
+      ? `Failed: ${failedDrivers.join(", ")}${workingDrivers.length ? ` · Worked: ${workingDrivers.join(", ")}` : ""}`
+      : workingDrivers.length
+        ? `Worked: ${workingDrivers.join(", ")}`
+        : "Neutral pillars (flat session)",
+  };
+}
+
+const PILLAR_META = [
+  { id: "GLB", label: "Global+Oil+VIX" },
+  { id: "INST", label: "FII/DII/Pro/Retail" },
+  { id: "OI", label: "Option PCR+Walls" },
+  { id: "FUT", label: "Futures+3PM Flow" },
+  { id: "STR", label: "Close+Const+3PM" },
+  { id: "CDL", label: "5m Candle Timings" },
+  { id: "NEWS", label: "Moneycontrol News+Macro" },
+];
+
+/**
+ * Learn condition-level reliability from verified HIT/MISS history.
+ * Uses Bayesian shrinkage toward 1.0x so repeated failing conditions are down-weighted automatically (0.45x..1.25x).
+ */
+export function computeFactorCalibration(history = []) {
+  const stats = {};
+  for (const m of PILLAR_META) {
+    stats[m.id] = { id: m.id, label: m.label, total: 0, hits: 0, misses: 0, strongFails: 0, accPct: null, multiplier: 1.0, status: "NORMAL" };
+  }
+
+  let sampleChecks = 0;
+  for (const h of history || []) {
+    const entries = h.indices ? Object.values(h.indices) : [h];
+    for (const e of entries) {
+      const att = e.attribution || buildGapAttribution(e.drivers, e.pillars, Number(e.actualGapPct ?? 0));
+      const pList = deriveSixPillarsFromDrivers(e.drivers, e.pillars);
+      const vMap = att.pillarVerdicts || {};
+      sampleChecks += 1;
+      for (const p of pList) {
+        const st = stats[p.id];
+        if (!st) continue;
+        const v = vMap[p.id];
+        if (v === "WORKED") {
+          st.total += 1;
+          st.hits += 1;
+        } else if (v === "FAIL") {
+          st.total += 1;
+          st.misses += 1;
+          if (Math.abs(p.score) >= 5) st.strongFails += 1;
+        }
+      }
+    }
+  }
+
+  const throttledPillars = [];
+  const boostedPillars = [];
+  for (const st of Object.values(stats)) {
+    if (st.total > 0) {
+      st.accPct = Number(((st.hits / st.total) * 100).toFixed(1));
+    }
+    const smoothedAcc = (st.hits + 2.0) / (st.total + 4.0);
+    const rawMult = 1.0 + (smoothedAcc - 0.5) * 1.15 - st.strongFails * 0.04;
+    st.multiplier = Number(Math.max(0.45, Math.min(1.25, rawMult)).toFixed(2));
+    if (st.multiplier <= 0.85) {
+      st.status = "THROTTLED";
+      throttledPillars.push(`${st.id}(${st.multiplier}x, ${st.accPct ?? 0}%)`);
+    } else if (st.multiplier >= 1.1) {
+      st.status = "BOOSTED";
+      boostedPillars.push(`${st.id}(${st.multiplier}x, ${st.accPct ?? 0}%)`);
+    } else {
+      st.status = "NORMAL";
+    }
+  }
+
+  const latestRow = history?.[0] || null;
+  const latestAutopsy = latestRow?.failureAutopsy || latestRow?.attribution?.summary || null;
+
+  return {
+    sampleChecks,
+    weights: stats,
+    throttledPillars,
+    boostedPillars,
+    latestAutopsy,
+  };
+}
+
 /**
  * Verify prior-session prediction once a newer trading session opens across NIFTY, BANKNIFTY & SENSEX,
  * tracking exact Prev Close -> Actual 09:15 Open (Gap Pts / %) AND Close vs Prev Close, plus point error.
@@ -534,8 +1070,35 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
   };
 
   // Backfill legacy single-index history row with exact NIFTY/BANKNIFTY/SENSEX Open/Close/PrevClose details,
-  // and keep latest settled row's actualClose / day-move updated as the session unfolds.
+  // ensure attribution/failureAutopsy exists on history items, and keep latest settled row updated.
   if (mem.history.length > 0) {
+    for (const hRow of mem.history) {
+      if (hRow.indices) {
+        const aggWork = new Set();
+        const aggFail = new Set();
+        for (const r of Object.values(hRow.indices)) {
+          if (!r.attribution) {
+            r.attribution = buildGapAttribution(r.drivers, r.pillars, Number(r.actualGapPct ?? 0));
+            changed = true;
+          }
+          for (const w of r.attribution?.workingDrivers || []) aggWork.add(w);
+          for (const f of r.attribution?.failedDrivers || []) aggFail.add(f);
+        }
+        if (!hRow.failureAutopsy) {
+          const wArr = [...aggWork].slice(0, 4);
+          const fArr = [...aggFail].slice(0, 4);
+          hRow.attribution = { workingDrivers: wArr, failedDrivers: fArr };
+          hRow.failureAutopsy = hRow.verdict === "MISS"
+            ? `Failed: ${fArr.length ? fArr.join(", ") : "Overnight shift"}${wArr.length ? ` · Worked: ${wArr.join(", ")}` : ""}`
+            : `Worked: ${wArr.length ? wArr.join(", ") : "Balanced flat"}${fArr.length ? ` · Ignore noise: ${fArr.join(", ")}` : ""}`;
+          changed = true;
+        }
+      } else if (!hRow.attribution) {
+        hRow.attribution = buildGapAttribution(hRow.drivers, hRow.pillars, Number(hRow.actualGapPct ?? 0));
+        hRow.failureAutopsy = hRow.attribution.summary;
+        changed = true;
+      }
+    }
     const latestHist = mem.history[0];
     const targetDate = latestHist?.targetSession;
     const baseDate = latestHist?.basedOnDate;
@@ -658,6 +1221,7 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
     const hit = predictedDir === actualDir || evalDirectionHit(predictedDir, actualGapPct);
     const ptsError = Number((actualGapPts - predictedPts).toFixed(1));
 
+    const att = buildGapAttribution(predIdx?.factors, predIdx?.consensus?.pillars, actualGapPct);
     perIndex[sym] = {
       symbol: sym,
       modelVersion: active.modelVersion || 1,
@@ -675,6 +1239,8 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
       actualDir,
       ptsError,
       drivers: predIdx?.factors || null,
+      pillars: predIdx?.consensus?.pillars || null,
+      attribution: att,
       verdict: hit ? "HIT" : "MISS",
     };
     idxTotal += 1;
@@ -684,8 +1250,23 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
   const niftyCheck = perIndex.NIFTY || Object.values(perIndex)[0];
   if (!niftyCheck) return mem;
 
+  const workSet = new Set();
+  const failSet = new Set();
+  for (const r of Object.values(perIndex)) {
+    for (const w of r.attribution?.workingDrivers || []) workSet.add(w);
+    for (const f of r.attribution?.failedDrivers || []) failSet.add(f);
+  }
+  const aggWorked = [...workSet].slice(0, 4);
+  const aggFailed = [...failSet].slice(0, 4);
+  const verdictMain = idxHits >= Math.ceil(idxTotal / 2) ? "HIT" : "MISS";
+  const failureAutopsy = verdictMain === "MISS"
+    ? `Failed: ${aggFailed.length ? aggFailed.join(", ") : "Overnight shift"}${aggWorked.length ? ` · Worked: ${aggWorked.join(", ")}` : ""}`
+    : `Worked: ${aggWorked.length ? aggWorked.join(", ") : "Balanced flat"}${aggFailed.length ? ` · Ignore noise: ${aggFailed.join(", ")}` : ""}`;
+
   const settled = {
     modelVersion: active.modelVersion || 1,
+    isLocked: Boolean(active.isLocked),
+    lockedAtIst: active.lockedAtIst || null,
     basedOnDate: active.basedOnDate,
     targetSession: targetDate,
     predicted: niftyCheck.predictedDir,
@@ -705,6 +1286,10 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
     indexHits: idxHits,
     indexTotal: idxTotal,
     indices: perIndex,
+    attribution: { workingDrivers: aggWorked, failedDrivers: aggFailed },
+    failureAutopsy,
+    giftNiftyAtLock: active.giftNifty || null,
+    mcNewsBiasAtLock: active.moneycontrolNews?.sentimentBias || null,
     driverSummary: active.aiOutlook || null,
     verifiedAt: new Date().toLocaleString("en-IN"),
   };
@@ -714,6 +1299,7 @@ export function verifyPendingGapPrediction(candlesInput = {}) {
     mem.history.unshift(settled);
     mem.history = mem.history.slice(0, 60);
   }
+  mem.factorCalibration = computeFactorCalibration(mem.history);
   mem.activePrediction = null;
   mem.updatedAt = new Date().toLocaleString("en-IN");
   saveGapMemory(mem);
@@ -1355,128 +1941,290 @@ function evaluateCandlePatternGapClues(symbol, symCandles = [], basedOnDate = ""
   };
 }
 
-function computeIndexGapScore({ symbol, ocRows = [], macro = {}, globalCues = [], gapAnalysis, basedOnDate, mode, futData = null, candlePatternAnalysis = null }) {
+function isGlobalCueStale(g, basedOnDate) {
+  if (!basedOnDate) return false;
+  if (g.requiresFreshSession && (!g.mktDate || g.mktDate <= basedOnDate)) return true;
+  if (g.requiresFreshCash && (!g.mktDate || g.mktDate < basedOnDate)) return true;
+  return false;
+}
+
+function computeIndexGapScore({
+  symbol,
+  candles = [],
+  ocRows = [],
+  fullChainStats = null,
+  liveIdxQuote = null,
+  macro = {},
+  participantOi = null,
+  globalCues = [],
+  gapAnalysis,
+  basedOnDate,
+  futData = null,
+  candlePatternAnalysis = null,
+  mcNews = null,
+  niftySpotClose = null,
+  factorCalibration = null,
+}) {
   const days = gapAnalysis?.days || [];
-  const latestDay = days[days.length - 1];
-  if (!latestDay) {
+  const latestBarDay = days[days.length - 1];
+  if (!latestBarDay && !(liveIdxQuote?.last > 0)) {
     return { symbol, direction: "FLAT", probabilityPct: 50, estGapPct: 0, estGapPts: 0, factors: {} };
   }
 
-  // 1. Local Closing Structure (empirically r=0.123 on 489 days)
-  const rng = Math.max(latestDay.high - latestDay.low, 0.5);
-  const closePos = (latestDay.close - latestDay.low) / rng;
-  const closeScore = (closePos - 0.5) * 28; // -14 .. +14
+  // Prefer official closing/live exchange quote (e.g. Upstox 25931.5 adjusted close vs raw 15:25 candle 25885.85)
+  const useLiveQuote = Boolean(liveIdxQuote?.last > 0);
+  const spotClose = useLiveQuote ? Number(liveIdxQuote.last) : Number(latestBarDay.close);
+  const sessHigh = useLiveQuote && liveIdxQuote.high > 0 ? Math.max(liveIdxQuote.high, latestBarDay?.high || 0) : (latestBarDay?.high ?? spotClose);
+  const sessLow = useLiveQuote && liveIdxQuote.low > 0 ? Math.min(liveIdxQuote.low, latestBarDay?.low || Infinity) : (latestBarDay?.low ?? spotClose);
+
+  // 1. Local Closing Structure + After-3PM Spot Thrust (15:00 -> Official Close)
+  const rng = Math.max(sessHigh - sessLow, 0.5);
+  const closePos = Math.max(0, Math.min(1, (spotClose - sessLow) / rng));
+  const closeScore = (closePos - 0.5) * 24; // -12 .. +12
+  const dayBars = candles.filter((b) => String(b.ts).startsWith(basedOnDate));
+  const bar1500 = dayBars.find((b) => String(b.ts).slice(11, 16) >= "15:00");
+  const after3SpotPct = bar1500?.o > 0 ? ((spotClose - bar1500.o) / bar1500.o) * 100 : 0;
+  const after3SpotScore = Math.max(-4, Math.min(4, after3SpotPct * 10));
 
   // 2. 5-Day Multi-Session Drift
-  const day5 = days[Math.max(0, days.length - 6)];
-  const weekRetPct = day5?.close > 0 ? ((latestDay.close - day5.close) / day5.close) * 100 : 0;
-  const trendScore = Math.max(-8, Math.min(8, weekRetPct * 2.5));
+  const day5 = days.length ? days[Math.max(0, days.length - 6)] : null;
+  const weekRetPct = day5?.close > 0 ? ((spotClose - day5.close) / day5.close) * 100 : 0;
+  const trendScore = Math.max(-7, Math.min(7, weekRetPct * 2.2));
 
-  // 3. FII / DII Institutional Flow
+  // 3. Cash FII/DII Institutional Flow + NSE Derivatives Participant (FII / DII / PRO / RETAILER)
   const fiiNet = Number(macro?.fiiDiiTotalNet ?? 0);
   const fiiBias = String(macro?.fiiDiiBias || "").toUpperCase();
-  let fiiScore = fiiBias === "BULLISH" ? 8 : fiiBias === "BEARISH" ? -8 : 0;
-  if (fiiNet !== 0) fiiScore = Math.max(-12, Math.min(12, fiiNet / 240));
+  const fiiFresh = !macro?.fiiDiiDate || !basedOnDate || macro.fiiDiiDate >= basedOnDate;
+  const fiiWeight = fiiFresh ? 1.0 : 0.4;
+  let fiiScore = fiiBias === "BULLISH" ? 6 : fiiBias === "BEARISH" ? -6 : 0;
+  if (fiiNet !== 0) fiiScore = Math.max(-10, Math.min(10, fiiNet / 250));
+  fiiScore *= fiiWeight;
 
-  // 4. Institutional Option Chain EOD Positioning (PE vs CE OI Chg & PCR)
-  const totalPeChg = ocRows.reduce((s, r) => s + Number(r.pe_chg_oi || 0), 0);
-  const totalCeChg = ocRows.reduce((s, r) => s + Number(r.ce_chg_oi || 0), 0);
-  const totalPe = ocRows.reduce((s, r) => s + Number(r.pe_oi || 0), 0);
-  const totalCe = ocRows.reduce((s, r) => s + Number(r.ce_oi || 0), 0);
-  const pcr = totalCe > 0 ? totalPe / totalCe : 1.0;
-  let oiScore = 0;
-  if (totalPeChg > totalCeChg && pcr >= 1.05) oiScore = 10;
-  else if (totalCeChg > totalPeChg && pcr <= 0.85) oiScore = -10;
-  else oiScore = Math.max(-8, Math.min(8, (pcr - 0.95) * 16));
+  const partFresh = !participantOi?.date || !basedOnDate || participantOi.date >= basedOnDate;
+  const partWeight = participantOi ? (partFresh ? 1.0 : 0.55) : 0;
+  const partScore = participantOi ? Math.max(-10, Math.min(10, (participantOi.smartScore || 0) * partWeight)) : 0;
+
+  // 4. Smooth Option Chain Pillar (Full-Chain PCR + Net OI Chg + Volume PCR + Wall Magnet + IV Skew — NO sudden cliff!)
+  const totalPeChg = fullChainStats?.fullPeChg ?? ocRows.reduce((s, r) => s + Number(r.pe_chg_oi || 0), 0);
+  const totalCeChg = fullChainStats?.fullCeChg ?? ocRows.reduce((s, r) => s + Number(r.ce_chg_oi || 0), 0);
+  const totalPe = fullChainStats?.fullPeOi ?? ocRows.reduce((s, r) => s + Number(r.pe_oi || 0), 0);
+  const totalCe = fullChainStats?.fullCeOi ?? ocRows.reduce((s, r) => s + Number(r.ce_oi || 0), 0);
+  const pcr = fullChainStats?.fullPcr ?? (totalCe > 0 ? totalPe / totalCe : 1.0);
+  const volPcr = fullChainStats?.volPcr ?? null;
+  const ivSkew = fullChainStats?.ivSkew ?? null;
+  const pcrSmooth = Math.max(-5, Math.min(5, (pcr - 0.95) * 11));
+  const oiChgDen = Math.max(totalPe + totalCe, 1);
+  const oiChgScore = Math.max(-3.5, Math.min(3.5, ((totalPeChg - totalCeChg) / oiChgDen) * 35));
+  const volPcrScore = volPcr != null ? Math.max(-2.5, Math.min(2.5, (volPcr - 0.95) * 6)) : 0;
+  const skewScore = ivSkew != null ? Math.max(-2, Math.min(2, ivSkew * -0.45)) : 0;
+  const oiScore = Math.max(-10, Math.min(10, pcrSmooth + oiChgScore + volPcrScore + skewScore));
 
   // 5. Heavyweight Constituent Accumulation
   const constInfo = macro?.constituents?.[symbol];
   const wtdChg = Number(constInfo?.weightedChangePct ?? 0);
-  const constScore = Math.max(-10, Math.min(10, wtdChg * 9));
+  const constScore = Math.max(-9, Math.min(9, wtdChg * 8));
 
-  // 6. Timezone-Aware Global Equity & Futures Cue
-  //    At 3:00 PM IST (LIVE_PRE_CLOSE_SCAN), prior night's US cash is old; prioritize LIVE US Futures + FTSE + Live Macro.
-  //    Asia (Nikkei/Hang Seng, r=+0.48) ONLY scores when its session date is strictly > basedOnDate (fresh morning before 09:15 IST!).
+  // 6. Timezone-Aware Live Global Equity & Futures Cue (including live GIFT Nifty vs Spot spread)
+  //    Skip prior-night US_CASH / US10Y / INDA until today's US open (20:00 IST) and stale Asia until morning open!
   let eqWeighted = 0;
   let eqWeightSum = 0;
   for (const g of globalCues) {
     if (g.last == null || !g.weight) continue;
-    if (g.requiresFreshSession && (!g.mktDate || g.mktDate <= basedOnDate)) continue;
+    if (isGlobalCueStale(g, basedOnDate)) continue;
     let w = g.weight;
-    if (mode === "LIVE_PRE_CLOSE_SCAN" && g.group === "US_CASH") w *= 0.25;
-    if (mode === "LIVE_PRE_CLOSE_SCAN" && (g.group === "US_FUT" || g.group === "EUROPE")) w *= 1.6;
+    if (g.group === "INDIA_FUT") w *= 1.8;
+    else if (g.group === "US_FUT" || g.group === "EUROPE" || g.group === "INDIA_ADR") w *= 1.45;
     eqWeighted += g.pChange * w;
     eqWeightSum += w;
   }
   const avgEqChg = eqWeightSum > 0 ? eqWeighted / eqWeightSum : 0;
-  const eqScore = Math.max(-36, Math.min(36, avgEqChg * 22));
+  const eqScore = Math.max(-26, Math.min(26, avgEqChg * 20));
 
-  // 7. CBOE VIX Inverse Cue (empirically r=-0.394 on 493 days!)
+  const giftCue = globalCues.find((g) => g.key === "GIFT_NIFTY");
+  const niftyBaseSpot = Number(niftySpotClose || (symbol === "NIFTY" ? spotClose : 0));
+  const hasGift = Boolean(giftCue?.last > 0 && niftyBaseSpot > 0);
+  const giftSpreadPts = hasGift ? Number((giftCue.last - niftyBaseSpot).toFixed(1)) : 0;
+  const giftSpreadPct = hasGift ? Number(((giftSpreadPts / niftyBaseSpot) * 100).toFixed(2)) : 0;
+  const giftScore = giftCue?.last > 0
+    ? Math.max(-10, Math.min(10, giftSpreadPct * 18 + (giftCue.pChange ?? 0) * 6))
+    : 0;
+
+  // 7. CBOE VIX Inverse Cue (empirically r=-0.394 on 493 days)
   const usVix = globalCues.find((g) => g.key === "USVIX");
-  const usVixScore = usVix?.last != null ? Math.max(-16, Math.min(16, -usVix.pChange * 1.4)) : 0;
+  const usVixScore = usVix?.last != null && !isGlobalCueStale(usVix, basedOnDate)
+    ? Math.max(-12, Math.min(12, -usVix.pChange * 1.3))
+    : 0;
 
-  // 8. Crude Oil Asymmetric Shock & Level Score (Brent r=-0.18, BANKNIFTY higher sensitivity)
+  // 8. Crude Oil Asymmetric Shock & Level Score
   const oilImpact = computeCrudeOilImpact(globalCues, symbol);
 
-  // 9. Macro FX & Yields (USD/INR inverse r=-0.15, US 10Y inverse r=-0.12, Gold r=+0.17)
+  // 9. Macro FX, Dollar Index & Yields
   const inr = globalCues.find((g) => g.key === "USDINR");
+  const dxy = globalCues.find((g) => g.key === "DXY");
   const us10 = globalCues.find((g) => g.key === "US10Y");
   const gold = globalCues.find((g) => g.key === "GOLD");
   const fxRateScore = Math.max(
-    -12,
+    -10,
     Math.min(
-      12,
-      (inr?.last != null ? -inr.pChange * 12 : 0) +
-        (us10?.last != null ? -us10.pChange * 1.8 : 0) +
-        (gold?.last != null ? gold.pChange * 1.5 : 0)
+      10,
+      (inr?.last != null ? -inr.pChange * 10 : 0) +
+      (dxy?.last != null ? -dxy.pChange * 5 : 0) +
+      (us10?.last != null && !isGlobalCueStale(us10, basedOnDate) ? -us10.pChange * 1.6 : 0) +
+      (gold?.last != null ? gold.pChange * 1.3 : 0)
     )
   );
 
-  // Combined Global Score (up to +-55 so strong global/oil/VIX shocks properly dominate local noise)
-  const globalScore = Math.max(-55, Math.min(55, Math.round(eqScore + usVixScore + oilImpact.oilScore + fxRateScore)));
-
   // 10. India VIX Dampener/Amplifier
   const vixChg = Number(macro?.vixChangePct ?? 0);
-  const vixScore = vixChg <= -3 ? 6 : vixChg >= 4 ? -6 : 0;
+  const vixScore = vixChg <= -3 ? 5 : vixChg >= 4 ? -5 : 0;
 
-  // 11. Big-Player Index Futures & Post-3PM OI / Basis Positioning (-15 .. +15)
-  const futScore = Number(futData?.futScore ?? 0);
+  // Global & Macro Pillar (capped at +-28 so global alone cannot override 4 domestic institutional pillars)
+  const globalScore = Math.max(-28, Math.min(28, Math.round(eqScore + giftScore * 0.65 + usVixScore + oilImpact.oilScore * 0.8 + fxRateScore + vixScore)));
 
-  // 12. Empirical 3:05-3:25 PM Vault Candle Pattern Edge (-6 .. +6, strictly calibrated against reversal traps)
-  const cdlScore = Number(candlePatternAnalysis?.candleScore ?? 0);
+  // 11. Big-Player Index Futures & Post-3PM OI / Basis Positioning (capped +-12)
+  const futScore = Math.max(-12, Math.min(12, Number(futData?.futScore ?? 0)));
 
-  const totalScore = Math.max(
-    -100,
-    Math.min(100, Math.round(closeScore + trendScore + fiiScore + oiScore + constScore + futScore + cdlScore + globalScore + vixScore))
-  );
-  const estGapPct = Number((totalScore * 0.011).toFixed(2));
-  const estGapPts = Math.round((latestDay.close * estGapPct) / 100);
+  // 12. Empirical 3:05-3:25 PM Vault Candle Pattern Edge (capped +-8)
+  const cdlScore = Math.max(-8, Math.min(8, Number(candlePatternAnalysis?.candleScore ?? 0)));
+
+  // 13. Moneycontrol News Cause-and-Effect Catalyst Score (symbol-aware, capped +-8)
+  let mcNewsRaw = Number(mcNews?.newsScore ?? 0);
+  if (mcNews?.headlines?.length) {
+    const symImpactSum = mcNews.headlines
+      .filter((h) => Array.isArray(h.sectors) && (h.sectors.includes(symbol) || (symbol === "BANKNIFTY" && h.sectors.includes("PSU BANKS"))))
+      .reduce((s, h) => s + Number(h.impactScore || 0), 0);
+    if (symImpactSum !== 0) mcNewsRaw += symImpactSum * 0.35;
+  }
+  const newsScore = Math.max(-8, Math.min(8, Math.round(mcNewsRaw)));
+
+  // 7 Independent Institutional Pillars calibrated dynamically by historical HIT/MISS condition weights
+  const rawPillars = [
+    { id: "GLB", label: "Global+Oil+VIX", rawScore: Math.round(globalScore) },
+    { id: "INST", label: "FII/DII/Pro/Retail", rawScore: Math.round(fiiScore + partScore) },
+    { id: "OI", label: "Option PCR+Walls", rawScore: Math.round(oiScore) },
+    { id: "FUT", label: "Futures+3PM Flow", rawScore: Math.round(futScore) },
+    { id: "STR", label: "Close+Const+3PM", rawScore: Math.round(closeScore + trendScore + constScore + after3SpotScore) },
+    { id: "CDL", label: "5m Candle Timings", rawScore: Math.round(cdlScore) },
+    { id: "NEWS", label: "Moneycontrol News+Macro", rawScore: newsScore },
+  ];
+  const calWeights = factorCalibration?.weights || {};
+  const pillars = rawPillars.map((p) => {
+    const info = calWeights[p.id];
+    const mult = Number(info?.multiplier ?? 1.0);
+    return {
+      ...p,
+      weight: mult,
+      status: info?.status || "NORMAL",
+      liveAccPct: info?.accPct ?? null,
+      score: Math.round(p.rawScore * mult),
+    };
+  });
+
+  let bullPillars = 0;
+  let bearPillars = 0;
+  let neutralPillars = 0;
+  for (const p of pillars) {
+    if (p.score >= 2) bullPillars += 1;
+    else if (p.score <= -2) bearPillars += 1;
+    else neutralPillars += 1;
+  }
+
+  let rawTotal = pillars.reduce((s, p) => s + p.score, 0);
+  const dominantCount = rawTotal >= 0 ? bullPillars : bearPillars;
+  const opposingCount = rawTotal >= 0 ? bearPillars : bullPillars;
+  const isSplitConflict = bullPillars >= 2 && bearPillars >= 2;
+  const isSingleFactorOnly = dominantCount <= 1;
+
+  let consensusTag = `${dominantCount}/${rawPillars.length} ALIGNED`;
+  let effectiveScore = rawTotal;
+  if (isSingleFactorOnly && Math.abs(rawTotal) > 8) {
+    // Reject single-factor hijack: scale down so 1 outlier cannot call GAP_UP / GAP_DOWN alone
+    effectiveScore = Math.round(rawTotal * 0.45);
+    consensusTag = `1-FACTOR BLOCKED (${bullPillars}↑/${bearPillars}↓ → FLAT)`;
+  } else if (isSplitConflict) {
+    // Mixed/conflicted pillars -> dampen magnitude cleanly and require consensus before high conviction
+    effectiveScore = Math.round(rawTotal * 0.65);
+    consensusTag = `SPLIT (${bullPillars}↑/${bearPillars}↓/${neutralPillars}—)`;
+  } else if (dominantCount >= 4 && opposingCount <= 1) {
+    consensusTag = `STRONG CONSENSUS (${dominantCount}/${rawPillars.length})`;
+  }
+
+  const totalScore = Math.max(-100, Math.min(100, Math.round(effectiveScore)));
+  const canCallStrongGap = !isSingleFactorOnly && (!isSplitConflict || dominantCount >= 4 || Math.abs(totalScore) >= 24);
   const direction =
-    totalScore >= 18 ? "GAP_UP" : totalScore <= -18 ? "GAP_DOWN" : totalScore >= 6 ? "FLAT_UP" : totalScore <= -6 ? "FLAT_DOWN" : "FLAT";
-  const probabilityPct = Math.min(89, Math.max(51, Math.round(50 + Math.abs(totalScore) * 0.45)));
+    canCallStrongGap && totalScore >= 18
+      ? "GAP_UP"
+      : canCallStrongGap && totalScore <= -18
+        ? "GAP_DOWN"
+        : totalScore >= 7
+          ? "FLAT_UP"
+          : totalScore <= -7
+            ? "FLAT_DOWN"
+            : "FLAT";
+
+  const rawEstGapPct = totalScore * 0.011;
+  const estGapPct = hasGift && Math.abs(giftSpreadPct) > 0.04
+    ? Number((rawEstGapPct * 0.8 + giftSpreadPct * 0.2).toFixed(2))
+    : Number(rawEstGapPct.toFixed(2));
+  const estGapPts = Math.round((spotClose * estGapPct) / 100);
+  const estOpenSpot = Math.round(spotClose + estGapPts);
+  const rawProb = 50 + Math.abs(totalScore) * 0.42 + Math.max(0, dominantCount - opposingCount) * 2.5;
+  const maxAllowedProb = isSingleFactorOnly ? 55 : isSplitConflict ? 61 : 89;
+  const probabilityPct = Math.min(maxAllowedProb, Math.max(51, Math.round(rawProb)));
 
   return {
     symbol,
-    closeSpot: Number(latestDay.close.toFixed(2)),
+    closeSpot: Number(spotClose.toFixed(2)),
+    estOpenSpot,
     closePosPct: Math.round(closePos * 100),
+    after3SpotPct: Number(after3SpotPct.toFixed(2)),
     weekRetPct: Number(weekRetPct.toFixed(2)),
     pcr: Number(pcr.toFixed(2)),
+    volPcr,
+    ivSkew,
+    maxPeStrike: fullChainStats?.maxPeStrike ?? null,
+    maxCeStrike: fullChainStats?.maxCeStrike ?? null,
     direction,
     totalScore,
+    rawScoreBeforeConsensus: rawTotal,
     probabilityPct,
     estGapPct,
     estGapPts,
+    consensus: {
+      bullPillars,
+      bearPillars,
+      neutralPillars,
+      dominantCount,
+      opposingCount,
+      isSplitConflict,
+      isSingleFactorOnly,
+      tag: consensusTag,
+      pillars,
+    },
     oilImpact,
+    giftNifty: giftCue?.last > 0
+      ? {
+        last: giftCue.last,
+        pChange: giftCue.pChange ?? 0,
+        changePts: giftCue.changePts ?? 0,
+        spreadVsNiftyPts: giftSpreadPts,
+        spreadVsNiftyPct: giftSpreadPct,
+        mktTimeIst: giftCue.mktTimeIst || "",
+      }
+      : null,
     futures: futData || null,
     candlePatternAnalysis: candlePatternAnalysis || null,
     factors: {
-      closeScore: Math.round(closeScore),
+      closeScore: Math.round(closeScore + after3SpotScore),
       trendScore: Math.round(trendScore),
       fiiScore: Math.round(fiiScore),
+      partScore: Math.round(partScore),
       oiScore: Math.round(oiScore),
       constScore: Math.round(constScore),
       futScore: Math.round(futScore),
       cdlScore: Math.round(cdlScore),
+      newsScore,
+      giftScore: Math.round(giftScore),
       oilScore: oilImpact.oilScore,
       globalScore,
       vixScore: Math.round(vixScore),
@@ -1488,27 +2236,34 @@ function computeIndexGapScore({ symbol, ocRows = [], macro = {}, globalCues = []
 function enrichGlobalCuesWithIndiaImpact(globalCues = [], basedOnDate = "", empiricalCalib = null) {
   const corrMap = empiricalCalib?.correlations || {};
   const corrByKey = {
+    GIFT_NIFTY: 0.78,
     DOW: corrMap.DOW_OVERNIGHT?.r ?? 0.43,
     SP500: corrMap.SP500_OVERNIGHT?.r ?? 0.38,
     SP500_FUT: 0.44,
+    DOW_FUT: 0.42,
     NASDAQ: corrMap.NASDAQ_OVERNIGHT?.r ?? 0.32,
     NASDAQ_FUT: 0.35,
+    INDIA_ETF: 0.55,
     FTSE: 0.31,
+    DAX: 0.33,
     NIKKEI: corrMap.NIKKEI_MORNING?.r ?? 0.48,
     HANGSENG: corrMap.HANGSENG_MORNING?.r ?? 0.48,
     BRENT: corrMap.BRENT_OIL?.r ?? -0.18,
     WTI: -0.19,
     USDINR: corrMap.USDINR?.r ?? -0.15,
+    DXY: -0.22,
     USVIX: corrMap.USVIX_OVERNIGHT?.r ?? -0.39,
     US10Y: -0.12,
     GOLD: 0.17,
   };
 
   return globalCues.map((g) => {
-    const staleAsia = Boolean(g.requiresFreshSession && (!g.mktDate || g.mktDate <= basedOnDate));
+    const staleSession = isGlobalCueStale(g, basedOnDate);
     const effChg = g.inverse ? -g.pChange : g.pChange;
-    const indiaEffect = staleAsia
-      ? "PRICED IN CLOSE"
+    const indiaEffect = staleSession
+      ? g.group === "US_CASH" || g.group === "INDIA_ADR" || g.group === "RATES"
+        ? "OPENS 20:00 IST"
+        : "PRICED IN CLOSE"
       : effChg >= 0.25
         ? "BULLISH INDIA"
         : effChg <= -0.25
@@ -1522,17 +2277,34 @@ function enrichGlobalCuesWithIndiaImpact(globalCues = [], basedOnDate = "", empi
       pChange: g.pChange,
       weekChange: g.weekChange ?? 0,
       mktDate: g.mktDate,
+      mktTimeIst: g.mktTimeIst || "",
       inverse: Boolean(g.inverse),
-      activeInScore: !staleAsia,
+      activeInScore: !staleSession,
       indiaEffect,
       rGap: corrByKey[g.key] ?? 0,
     };
   });
 }
 
-function buildMultiIndexGapPredictions({ candlesBySymbol = {}, ocBySymbol = {}, macro = {}, globalCues = [], futuresFlow = {}, niftyAnalysis, latestTradingDate, mode }) {
+function buildMultiIndexGapPredictions({
+  candlesBySymbol = {},
+  ocBySymbol = {},
+  fullChainBySymbol = {},
+  liveIndexQuotes = {},
+  macro = {},
+  participantOi = null,
+  globalCues = [],
+  futuresFlow = {},
+  mcNews = null,
+  niftyAnalysis,
+  latestTradingDate,
+  mode,
+  factorCalibration = null,
+}) {
   const syms = Object.keys(candlesBySymbol).length ? Object.keys(candlesBySymbol) : ["NIFTY", "BANKNIFTY", "SENSEX"];
   const vaultCandleStats = getVaultCandleProbabilityStats(syms);
+  const niftyCdl = candlesBySymbol.NIFTY || [];
+  const niftySpotClose = Number(liveIndexQuotes.NIFTY?.last || niftyCdl[niftyCdl.length - 1]?.c || 0) || null;
   const indexPredictions = {};
   for (const sym of Object.keys(candlesBySymbol)) {
     const symCandles = candlesBySymbol[sym] || [];
@@ -1543,13 +2315,19 @@ function buildMultiIndexGapPredictions({ candlesBySymbol = {}, ocBySymbol = {}, 
       symbol: sym,
       candles: symCandles,
       ocRows: ocBySymbol[sym] || [],
+      fullChainStats: fullChainBySymbol[sym] || null,
+      liveIdxQuote: liveIndexQuotes[sym] || null,
       macro,
+      participantOi,
       globalCues,
       gapAnalysis: ga,
       basedOnDate: latestTradingDate,
       mode,
       futData: futuresFlow[sym] || null,
       candlePatternAnalysis: cdlClues,
+      mcNews,
+      niftySpotClose,
+      factorCalibration,
     });
   }
   return indexPredictions;
@@ -1559,7 +2337,7 @@ function buildMultiIndexGapPredictions({ candlesBySymbol = {}, ocBySymbol = {}, 
  * Lightweight live intraday gap preview (09:15-14:59 IST, throttled every 60s, no AI calls)
  * so the top Signal Card can display a real-time pre-3PM Tomorrow Gap preview badge.
  */
-export async function updateIntradayGapPreview({ candlesBySymbol = {}, ocBySymbol = {}, macro = {}, pairs = [], token = "" } = {}) {
+export async function updateIntradayGapPreview({ candlesBySymbol = {}, ocBySymbol = {}, fullChainBySymbol = {}, liveIndexQuotes = {}, macro = {}, pairs = [], token = "" } = {}) {
   const win = getGapWindowState();
   const niftyCandles = candlesBySymbol.NIFTY || [];
   if (!niftyCandles.length) return gapPredictorState.intradayPreview;
@@ -1570,28 +2348,37 @@ export async function updateIntradayGapPreview({ candlesBySymbol = {}, ocBySymbo
 
   const niftyAnalysis = buildHistoricalGapAnalysis(niftyCandles);
   const latestTradingDate = niftyAnalysis.days[niftyAnalysis.days.length - 1]?.date || win.date;
-  const [globalCues, futuresFlow] = await Promise.all([
+  const [globalCues, participantOi, futuresFlow, mcNews] = await Promise.all([
     fetchGlobalMacroCues(false),
+    fetchParticipantOiData(latestTradingDate, false).catch(() => null),
     fetchFuturesInstitutionalFlow({
       pairs,
       token,
       candlesBySymbol,
       ocBySymbol,
+      liveIndexQuotes,
       basedOnDate: latestTradingDate,
       mode: "LIVE_PRE_CLOSE_SCAN",
       force: false,
     }).catch(() => ({})),
+    fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch(() => getCachedMoneycontrolNews()),
   ]);
 
+  const factorCalibration = computeFactorCalibration(loadGapMemory().history);
   const indexPredictions = buildMultiIndexGapPredictions({
     candlesBySymbol,
     ocBySymbol,
+    fullChainBySymbol,
+    liveIndexQuotes,
     macro,
+    participantOi,
     globalCues,
     futuresFlow,
+    mcNews,
     niftyAnalysis,
     latestTradingDate,
     mode: "LIVE_PRE_CLOSE_SCAN",
+    factorCalibration,
   });
   const niftyPred = indexPredictions.NIFTY || Object.values(indexPredictions)[0] || null;
   if (!niftyPred) return gapPredictorState.intradayPreview;
@@ -1603,17 +2390,48 @@ export async function updateIntradayGapPreview({ candlesBySymbol = {}, ocBySymbo
     basedOnDate: latestTradingDate,
     targetSession: getNextTradingSessionDate(latestTradingDate),
     scannedAt: new Date().toLocaleTimeString("en-IN"),
+    giftNifty: niftyPred?.giftNifty || null,
+    mcNewsBias: mcNews?.sentimentBias || null,
     niftyPrediction: niftyPred,
     indices: indexPredictions,
   };
   return gapPredictorState.intradayPreview;
 }
 
+function summarizeMcNewsForUi(mcNews) {
+  if (!mcNews) return null;
+  return {
+    source: mcNews.source || "moneycontrol.com/news",
+    fetchedDate: mcNews.fetchedDate || "",
+    syncedAtIst: mcNews.syncedAtIst || "",
+    sectionsOk: mcNews.sectionsOk || [],
+    totalScanned: mcNews.totalScanned || 0,
+    newsScore: mcNews.newsScore ?? 0,
+    sentimentBias: mcNews.sentimentBias || "NEUTRAL",
+    bullCount: mcNews.bullCount ?? 0,
+    bearCount: mcNews.bearCount ?? 0,
+    hotCauses: (mcNews.hotCauses || []).slice(0, 4),
+    headlines: (mcNews.headlines || []).slice(0, 8).map((h) => ({
+      section: h.section,
+      sectionLabel: h.sectionLabel,
+      title: h.title,
+      impactBias: h.impactBias,
+      impactScore: h.impactScore,
+      causeEffect: h.causeEffect,
+      sectors: h.sectors,
+      url: h.url,
+    })),
+    aiSynthesis: mcNews.aiSynthesis || null,
+    intradayTimeline: (mcNews.intradayTimeline || []).slice(0, 6),
+  };
+}
+
 /**
  * Deep Next-Day Gap Predictor (Active 15:00-15:30 IST Live Pre-Close + Closed Market).
- * Hidden & disabled automatically during open intraday hours (09:15-14:59 IST Mon-Fri).
+ * Forms during 15:00-15:24 IST, LOCKS/FIXES the official next-day call at >=15:25 IST (or post-close)
+ * so the final decision never flips back and forth unless user explicitly requests unlock=true.
  */
-export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, macro = {}, pairs = [], token = "", force = false } = {}) {
+export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fullChainBySymbol = {}, liveIndexQuotes = {}, macro = {}, pairs = [], token = "", force = false, unlock = false, lockNow = false } = {}) {
   const win = getGapWindowState();
   const niftyCandles = candlesBySymbol.NIFTY || [];
   let mem = verifyPendingGapPrediction(candlesBySymbol);
@@ -1635,13 +2453,125 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
 
   const prevActive = mem.activePrediction;
   const ageMs = prevActive?.generatedAtMs ? Date.now() - prevActive.generatedAtMs : Infinity;
-  const maxFreshMs = win.mode === "LIVE_PRE_CLOSE_SCAN" ? 30_000 : 10 * 60_000;
+  const maxFreshMs = win.mode === "LIVE_PRE_CLOSE_SCAN" ? 30_000 : 60_000;
+  const isSameSession = Boolean(
+    prevActive &&
+    prevActive.modelVersion === GAP_MODEL_VERSION &&
+    prevActive.basedOnDate === latestTradingDate
+  );
+  const isLockedForSession = Boolean(isSameSession && prevActive.isLocked && !unlock);
+  const hasNewerFii = Boolean(macro?.fiiDiiDate && prevActive?.fiiDiiDate && macro.fiiDiiDate > prevActive.fiiDiiDate);
+  const cachedPart = getCachedParticipantOi();
+  const hasNewerPart = Boolean(cachedPart?.date && prevActive?.participantOi?.date && cachedPart.date > prevActive.participantOi.date);
+
+  if (isLockedForSession) {
+    const monitorAgeMs = prevActive.liveMonitor?.updatedAtMs ? Date.now() - prevActive.liveMonitor.updatedAtMs : Infinity;
+    const needMonitorSync = force || hasNewerFii || hasNewerPart || monitorAgeMs >= 90_000;
+    if (!needMonitorSync || gapPredictorState.isScanning) {
+      return {
+        window: win,
+        activePrediction: prevActive,
+        history: mem.history.slice(0, 15),
+        historicalStats: mem.historicalStats || niftyAnalysis.stats,
+        empiricalRelation: mem.empiricalRelation || gapPredictorState.empiricalCalibration,
+        recentGapDays: mem.recentGapDays.length ? mem.recentGapDays : niftyAnalysis.dailyGaps.slice(-12).reverse(),
+      };
+    }
+
+    gapPredictorState.isScanning = true;
+    try {
+      const [globalCues, participantOi, mcNews, empiricalRelation] = await Promise.all([
+        fetchGlobalMacroCues(Boolean(force)),
+        fetchParticipantOiData(latestTradingDate, force).catch(() => cachedPart || prevActive.participantOi),
+        fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 60_000, includeAi: false }).catch(() => getCachedMoneycontrolNews()),
+        Promise.resolve(mem.empiricalRelation || gapPredictorState.empiricalCalibration),
+      ]);
+      const enrichedCues = enrichGlobalCuesWithIndiaImpact(globalCues, latestTradingDate, empiricalRelation);
+      const oilImpact = computeCrudeOilImpact(globalCues, "NIFTY");
+      const bankOilImpact = computeCrudeOilImpact(globalCues, "BANKNIFTY");
+      const symCandles = candlesBySymbol.NIFTY || [];
+      const shadowNifty = symCandles.length
+        ? computeIndexGapScore({
+          symbol: "NIFTY",
+          candles: symCandles,
+          ocRows: ocBySymbol.NIFTY || [],
+          fullChainStats: fullChainBySymbol.NIFTY || null,
+          liveIdxQuote: liveIndexQuotes.NIFTY || null,
+          macro,
+          participantOi,
+          globalCues,
+          gapAnalysis: niftyAnalysis,
+          basedOnDate: latestTradingDate,
+          futData: prevActive.niftyPrediction?.futures || null,
+          candlePatternAnalysis: prevActive.niftyPrediction?.candlePatternAnalysis || null,
+          mcNews,
+          factorCalibration: mem.factorCalibration,
+        })
+        : prevActive.niftyPrediction;
+      const lockedDir = prevActive.niftyPrediction?.direction || "FLAT";
+      const curDir = shadowNifty?.direction || lockedDir;
+      const dirAligned =
+        (lockedDir.includes("UP") && curDir.includes("UP")) ||
+        (lockedDir.includes("DOWN") && curDir.includes("DOWN")) ||
+        (lockedDir.includes("FLAT") && curDir.includes("FLAT"));
+      const nowIst = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+      const updatedLocked = {
+        ...prevActive,
+        scannedAt: nowIst,
+        globalCues: enrichedCues,
+        crudeOilAnalysis: {
+          ...oilImpact,
+          bankNiftyOilScore: bankOilImpact.oilScore,
+          empirical: empiricalRelation?.crudeImpact || prevActive.crudeOilAnalysis?.empirical || null,
+        },
+        participantOi: participantOi || prevActive.participantOi,
+        giftNifty: shadowNifty?.giftNifty || prevActive.giftNifty || null,
+        fiiDiiBias: macro?.fiiDiiBias || prevActive.fiiDiiBias,
+        fiiDiiNet: macro?.fiiDiiTotalNet ?? prevActive.fiiDiiNet,
+        fiiDiiDate: macro?.fiiDiiDate || prevActive.fiiDiiDate,
+        fiiDiiExpectedDate: macro?.fiiDiiExpectedDate || prevActive.fiiDiiExpectedDate,
+        fiiDiiIsToday: Boolean(macro?.fiiDiiIsToday ?? prevActive.fiiDiiIsToday),
+        fiiDiiSource: macro?.fiiDiiSource || prevActive.fiiDiiSource,
+        mcDerivative: macro?.mcDerivative || prevActive.mcDerivative,
+        moneycontrolNews: summarizeMcNewsForUi(mcNews) || prevActive.moneycontrolNews || null,
+        liveMonitor: {
+          updatedAtMs: Date.now(),
+          syncedAtIst: nowIst,
+          overnightDir: curDir,
+          overnightProbPct: shadowNifty?.probabilityPct ?? null,
+          overnightPts: shadowNifty?.estGapPts ?? null,
+          alignedWithLocked: dirAligned,
+          statusText: dirAligned
+            ? `CONFIRMS FIXED CALL (${curDir} ${shadowNifty?.probabilityPct ?? "--"}%)`
+            : `OVERNIGHT DRIFT: ${curDir} (${shadowNifty?.probabilityPct ?? "--"}%) · FIXED ${lockedDir} HELD`,
+          newsBias: mcNews?.sentimentBias || "NEUTRAL",
+          newsScore: mcNews?.newsScore ?? 0,
+        },
+      };
+      const updatedMem = { ...mem, activePrediction: updatedLocked, updatedAt: new Date().toLocaleString("en-IN") };
+      saveGapMemory(updatedMem);
+      gapPredictorState.lastScanAt = nowIst;
+      return {
+        window: win,
+        ...updatedMem,
+        historicalStats: mem.historicalStats || niftyAnalysis.stats,
+        empiricalRelation,
+        recentGapDays: mem.recentGapDays.length ? mem.recentGapDays : niftyAnalysis.dailyGaps.slice(-12).reverse(),
+      };
+    } finally {
+      gapPredictorState.isScanning = false;
+    }
+  }
+
   const needRescan =
     force ||
+    unlock ||
     !prevActive ||
-    prevActive.modelVersion !== GAP_MODEL_VERSION ||
+    !isSameSession ||
+    (win.mode === "LIVE_PRE_CLOSE_SCAN" && win.hhmm >= 1525 && !prevActive.isLocked) ||
     prevActive.mode !== win.mode ||
-    prevActive.basedOnDate !== latestTradingDate ||
+    hasNewerFii ||
+    hasNewerPart ||
     ageMs >= maxFreshMs;
 
   if (!needRescan) {
@@ -1655,6 +2585,11 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
     };
   }
 
+  if (gapPredictorState.isScanning && unlock) {
+    for (let w = 0; w < 20 && gapPredictorState.isScanning; w++) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
   if (gapPredictorState.isScanning) {
     return {
       window: win,
@@ -1668,29 +2603,38 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
 
   gapPredictorState.isScanning = true;
   try {
-    const [globalCues, empiricalRelation, futuresFlow] = await Promise.all([
-      fetchGlobalMacroCues(force),
+    const [globalCues, empiricalRelation, participantOi, futuresFlow, mcNews] = await Promise.all([
+      fetchGlobalMacroCues(true),
       refreshEmpiricalGlobalRelation(force),
+      fetchParticipantOiData(latestTradingDate, force).catch(() => null),
       fetchFuturesInstitutionalFlow({
         pairs,
         token,
         candlesBySymbol,
         ocBySymbol,
+        liveIndexQuotes,
         basedOnDate: latestTradingDate,
         mode: win.mode,
-        force,
+        force: true,
       }).catch(() => ({})),
+      fetchMoneycontrolMarketNews({ force, maxAgeMs: 180_000, includeAi: true }).catch(() => getCachedMoneycontrolNews()),
     ]);
 
+    const factorCalibration = computeFactorCalibration(mem.history);
     const indexPredictions = buildMultiIndexGapPredictions({
       candlesBySymbol,
       ocBySymbol,
+      fullChainBySymbol,
+      liveIndexQuotes,
       macro,
+      participantOi,
       globalCues,
       futuresFlow,
+      mcNews,
       niftyAnalysis,
       latestTradingDate,
       mode: win.mode,
+      factorCalibration,
     });
 
     const niftyPred = indexPredictions.NIFTY || Object.values(indexPredictions)[0] || null;
@@ -1704,50 +2648,78 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
 
     const canAskAi =
       !isLlmInCooldown() &&
-      (force || prevActive?.modelVersion !== GAP_MODEL_VERSION || Date.now() - gapPredictorState.lastLlmNewsAt > 15 * 60_000);
+      (force || unlock || prevActive?.modelVersion !== GAP_MODEL_VERSION || Date.now() - gapPredictorState.lastLlmNewsAt > 15 * 60_000);
     if (canAskAi && niftyPred) {
       const router = await getAiRouterStatus().catch(() => ({ ok: false }));
       if (router.ok) {
         gapPredictorState.lastLlmNewsAt = Date.now();
-        const searchRes = await searchWithFreeLLM(
-          `India Nifty global market crude oil brent FII DII ${latestTradingDate} tomorrow gap up gap down`
-        ).catch(() => null);
-        const snippets = (searchRes?.results || [])
-          .slice(0, 3)
-          .map((r) => {
-            const title = String(r?.title || "").trim();
-            const body = String(r?.snippet || r?.content || r?.description || r?.text || "").trim();
-            if (title && body) return `${title}: ${body.slice(0, 120)}`;
-            return title || body.slice(0, 120);
-          })
-          .filter(Boolean);
+        const aiTask = (async () => {
+          const searchRes = await searchWithFreeLLM(
+            `India Nifty global market crude oil brent FII DII ${latestTradingDate} tomorrow gap up gap down`
+          ).catch(() => null);
+          const snippets = (searchRes?.results || [])
+            .slice(0, 3)
+            .map((r) => {
+              const title = String(r?.title || "").trim();
+              const body = String(r?.snippet || r?.content || r?.description || r?.text || "").trim();
+              if (title && body) return `${title}: ${body.slice(0, 120)}`;
+              return title || body.slice(0, 120);
+            })
+            .filter(Boolean);
 
-        const llmRes = await chatJsonWithFreeLLM({
-          purpose: "next-day-gap-outlook",
-          systemPrompt:
-            "You are an institutional macro strategist explaining how Crude Oil, US/Asian cues, VIX, and FII/DII drive tomorrow's India NIFTY/BANKNIFTY/SENSEX opening gap.",
-          userPrompt: JSON.stringify({
-            date: latestTradingDate,
-            mode: win.mode,
-            nifty: niftyPred,
-            banknifty: indexPredictions.BANKNIFTY,
-            crudeOil: oilImpact,
-            fiiDiiBias: macro?.fiiDiiBias,
-            fiiDiiNetCr: macro?.fiiDiiTotalNet,
-            indiaVix: macro?.indiaVix,
-            activeGlobalCues: enrichedCues
-              .filter((g) => g.activeInScore && g.last != null)
-              .map((g) => ({ label: g.label, last: g.last, chg: g.pChange, indiaEffect: g.indiaEffect })),
-            newsSnippets: snippets,
-            outputSchema: {
-              headline: "Concise 8-14 word next-session call referencing key oil/global driver",
-              economicFactors: ["max 3 crisp 1-line economic/oil/global cues"],
-              riskLevel: "LOW | MEDIUM | HIGH",
-            },
-          }),
-          maxTokens: 320,
-          temperature: 0.2,
-        }).catch(() => null);
+          const llmRes = await chatJsonWithFreeLLM({
+            purpose: "next-day-gap-outlook",
+            systemPrompt:
+              "You are an institutional macro strategist explaining how Moneycontrol news catalysts, Crude Oil, US/Asian cues, VIX, and FII/DII/PRO/Retailer drive tomorrow's India NIFTY/BANKNIFTY/SENSEX opening gap.",
+            userPrompt: JSON.stringify({
+              date: latestTradingDate,
+              mode: win.mode,
+              nifty: niftyPred,
+              banknifty: indexPredictions.BANKNIFTY,
+              crudeOil: oilImpact,
+              moneycontrolNews: mcNews
+                ? {
+                  bias: mcNews.sentimentBias,
+                  score: mcNews.newsScore,
+                  hotCauses: (mcNews.hotCauses || []).slice(0, 3),
+                  headlines: (mcNews.headlines || []).slice(0, 5).map((h) => h.title),
+                }
+                : null,
+              fiiDiiBias: macro?.fiiDiiBias,
+              fiiDiiNetCr: macro?.fiiDiiTotalNet,
+              fiiDiiDate: macro?.fiiDiiDate,
+              participantOi: participantOi
+                ? {
+                  date: participantOi.date,
+                  smartBias: participantOi.smartBias,
+                  FII_futPct: participantOi.FII?.futIdxLongPct,
+                  PRO_futPct: participantOi.PRO?.futIdxLongPct,
+                  RETAILER_futPct: participantOi.RETAILER?.futIdxLongPct,
+                }
+                : null,
+              indiaVix: macro?.indiaVix,
+              activeGlobalCues: enrichedCues
+                .filter((g) => g.activeInScore && g.last != null)
+                .map((g) => ({ label: g.label, last: g.last, chg: g.pChange, indiaEffect: g.indiaEffect })),
+              newsSnippets: snippets,
+              outputSchema: {
+                headline: "Concise 8-14 word next-session call referencing key news/oil/global cause",
+                economicFactors: ["max 3 crisp 1-line cause-and-effect factors (news/oil/global)"],
+                riskLevel: "LOW | MEDIUM | HIGH",
+              },
+            }),
+            maxTokens: 320,
+            temperature: 0.2,
+          }).catch(() => null);
+          return { llmRes, snippets };
+        })();
+
+        const raced = await Promise.race([
+          aiTask,
+          new Promise((resolve) => setTimeout(() => resolve(null), 6500)),
+        ]);
+        const llmRes = raced?.llmRes || null;
+        const snippets = raced?.snippets || [];
 
         if (llmRes?.ok && llmRes.data) {
           const hl = String(llmRes.data.headline || llmRes.data.summary || llmRes.data.call || "").trim();
@@ -1765,13 +2737,17 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
 
     if (!aiOutlook && niftyPred) {
       const f = niftyPred.factors || {};
+      const consTag = niftyPred.consensus?.tag ? ` [${niftyPred.consensus.tag}]` : "";
       const futTag = niftyPred.futures ? ` · ${niftyPred.futures.buildupType} (${f.futScore >= 0 ? "+" : ""}${f.futScore ?? 0})` : "";
-      const cdlTag = f.cdlScore ? ` · Cdl ${f.cdlScore >= 0 ? "+" : ""}${f.cdlScore}` : "";
-      aiOutlook = `${niftyPred.direction} (${niftyPred.probabilityPct}%): Close ${niftyPred.closePosPct}% · Global ${f.globalScore >= 0 ? "+" : ""}${f.globalScore ?? 0} · Oil ${f.oilScore >= 0 ? "+" : ""}${f.oilScore ?? 0}${futTag}${cdlTag} · OI ${f.oiScore >= 0 ? "+" : ""}${f.oiScore ?? 0}`;
+      const newsTag = mcNews ? ` · MC News ${mcNews.sentimentBias} (${f.newsScore >= 0 ? "+" : ""}${f.newsScore ?? 0})` : "";
+      aiOutlook = `${niftyPred.direction} (${niftyPred.probabilityPct}%)${consTag}: Close ${niftyPred.closePosPct}% · Global ${f.globalScore >= 0 ? "+" : ""}${f.globalScore ?? 0}${futTag}${newsTag}`;
     }
     if (!economicNews.length) {
+      const mcCauseNotes = (mcNews?.hotCauses || []).slice(0, 2).map((c) => `MC ${c.theme}: ${c.causeEffect}`);
       economicNews = cleanNewsList([
+        ...mcCauseNotes,
         oilImpact.note,
+        participantOi ? `NSE Derivatives (${participantOi.date}): FII ${participantOi.FII?.futIdxLongPct}% Long (Net ${participantOi.FII?.futIdxNet}) · Retailer ${participantOi.RETAILER?.futIdxLongPct}% Long → ${participantOi.smartBias}` : "",
         ...enrichedCues
           .filter((g) => g.activeInScore && g.last != null && Math.abs(g.pChange) >= 0.4)
           .slice(0, 2)
@@ -1779,13 +2755,31 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
       ]);
     }
 
+    const shouldLockNow = Boolean(
+      win.mode === "POST_CLOSE_PREDICTOR" ||
+      (win.mode === "LIVE_PRE_CLOSE_SCAN" && win.hhmm >= 1525) ||
+      lockNow ||
+      unlock
+    );
+    const scannedAtIst = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+    const lockedReason = shouldLockNow
+      ? win.mode === "LIVE_PRE_CLOSE_SCAN" && win.hhmm >= 1525
+        ? "PRE-CLOSE FINAL LOCK (15:25 IST)"
+        : unlock
+          ? "RE-FIXED DECISION"
+          : "POST-CLOSE FIXED DECISION"
+      : "FORMING LIVE (LOCKS AT 15:25 IST)";
+
     const activePrediction = {
       modelVersion: GAP_MODEL_VERSION,
       basedOnDate: latestTradingDate,
       targetSession: getNextTradingSessionDate(latestTradingDate),
       mode: win.mode,
-      scannedAt: new Date().toLocaleTimeString("en-IN"),
+      scannedAt: scannedAtIst,
       generatedAtMs: Date.now(),
+      isLocked: shouldLockNow,
+      lockedAtIst: shouldLockNow ? scannedAtIst : null,
+      lockedReason,
       niftyPrediction: niftyPred,
       indices: indexPredictions,
       globalCues: enrichedCues,
@@ -1794,11 +2788,33 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
         bankNiftyOilScore: bankOilImpact.oilScore,
         empirical: empiricalRelation?.crudeImpact || null,
       },
+      participantOi: participantOi || null,
+      giftNifty: niftyPred?.giftNifty || null,
+      moneycontrolNews: summarizeMcNewsForUi(mcNews),
+      factorLearning: factorCalibration,
       fiiDiiBias: macro?.fiiDiiBias || null,
       fiiDiiNet: macro?.fiiDiiTotalNet ?? null,
+      fiiDiiDate: macro?.fiiDiiDate || null,
+      fiiDiiExpectedDate: macro?.fiiDiiExpectedDate || getExpectedPostCloseDate(),
+      fiiDiiIsToday: Boolean(macro?.fiiDiiIsToday),
+      fiiDiiSource: macro?.fiiDiiSource || null,
+      mcDerivative: macro?.mcDerivative || null,
       indiaVix: macro?.indiaVix ?? null,
       economicNews,
       aiOutlook,
+      liveMonitor: shouldLockNow
+        ? {
+          updatedAtMs: Date.now(),
+          syncedAtIst: scannedAtIst,
+          overnightDir: niftyPred?.direction || "FLAT",
+          overnightProbPct: niftyPred?.probabilityPct ?? 50,
+          overnightPts: niftyPred?.estGapPts ?? 0,
+          alignedWithLocked: true,
+          statusText: `LOCKED AT ${scannedAtIst} (${lockedReason})`,
+          newsBias: mcNews?.sentimentBias || "NEUTRAL",
+          newsScore: mcNews?.newsScore ?? 0,
+        }
+        : null,
     };
 
     const recentGapDays = niftyAnalysis.dailyGaps.slice(-12).reverse();
@@ -1807,6 +2823,7 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, ma
       history: mem.history,
       historicalStats: niftyAnalysis.stats,
       empiricalRelation,
+      factorCalibration,
       recentGapDays,
       updatedAt: new Date().toLocaleString("en-IN"),
     };
@@ -1835,6 +2852,8 @@ export function getGapSnapshotForUi() {
   const v4ErrArr = v4Rows.map((h) => Math.abs(Number(h.ptsError ?? NaN))).filter(Number.isFinite);
   const v4AvgPtsError = v4ErrArr.length ? Number((v4ErrArr.reduce((s, v) => s + v, 0) / v4ErrArr.length).toFixed(1)) : null;
 
+  const factorLearning = mem.factorCalibration || computeFactorCalibration(mem.history);
+
   return {
     window: win,
     visible: win.visible,
@@ -1842,6 +2861,7 @@ export function getGapSnapshotForUi() {
     activePrediction: win.visible ? mem.activePrediction : null,
     previewPrediction: win.visible ? mem.activePrediction : gapPredictorState.intradayPreview,
     lastVerifiedPrediction: mem.history[0] || null,
+    factorLearning,
     accuracyPct: settledCount > 0 ? Number(((hitCount / settledCount) * 100).toFixed(1)) : null,
     avgPtsError,
     hits: hitCount,
