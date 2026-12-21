@@ -2095,12 +2095,25 @@ app.get("/api/ai-bot/state", async (_req, res) => {
 app.post("/api/ai-bot/ask", async (req, res) => {
   try {
     const { question, extraUrls, model } = req.body || {};
+    const bestSnap = buildBestSignalPayload();
+    const liveContext = {
+      bestSignal: bestSnap.trade || null,
+      activeTrade: bestSnap.activeTrade || null,
+      pendingPlan: bestSnap.pendingPlan || null,
+      agentThought: bestSnap.agentThought || "",
+      gapOutlook: bestSnap.gapOutlook || null,
+      timingRadar: bestSnap.timingRadar || null,
+      scannerBySymbol: Object.fromEntries(
+        Object.entries(_scannerState.results || {}).map(([s, v]) => [s, { regime: v?.regime, action: v?.action, score: v?.score, hasTrade: Boolean(v?.has_trade) }])
+      ),
+    };
     const report = await runAiStockBotQuery({
       question,
       extraUrls: Array.isArray(extraUrls) ? extraUrls : [],
       model: model || null,
       macro: getMacroContext(),
       token: getUpstoxToken(),
+      liveContext,
     });
     const overview = await getAiBotOverviewState();
     res.json({ success: true, report, ...overview });

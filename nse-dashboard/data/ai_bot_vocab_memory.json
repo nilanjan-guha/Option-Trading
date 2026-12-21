@@ -4,8 +4,8 @@
     "stcok": {
       "canonical": "stock",
       "kind": "KEYWORD",
-      "hits": 2,
-      "lastSeen": "2:15:08 pm"
+      "hits": 4,
+      "lastSeen": "10:59:45 am"
     },
     "premihs": {
       "canonical": "premium",
@@ -19,56 +19,375 @@
       "hits": 2,
       "lastSeen": "2:15:08 pm"
     },
-    "flow": {
-      "canonical": "low",
+    "paint": {
+      "canonical": "SEKURITIND",
+      "kind": "STOCK",
+      "hits": 3,
+      "lastSeen": "11:16:06 am"
+    },
+    "future": {
+      "canonical": "FEL",
+      "kind": "STOCK",
+      "hits": 1,
+      "lastSeen": "10:53:04 am"
+    },
+    "anlyse": {
+      "canonical": "analyze",
+      "kind": "KEYWORD",
+      "hits": 4,
+      "lastSeen": "11:20:14 am"
+    },
+    "relince": {
+      "canonical": "RELIANCE",
+      "kind": "STOCK",
+      "hits": 2,
+      "lastSeen": "10:59:18 am"
+    },
+    "pue": {
+      "canonical": "put",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:18 am"
+    },
+    "kal": {
+      "canonical": "tomorrow",
+      "kind": "KEYWORD",
+      "hits": 4,
+      "lastSeen": "11:20:14 am"
+    },
+    "kaisa": {
+      "canonical": "how",
+      "kind": "KEYWORD",
+      "hits": 4,
+      "lastSeen": "11:20:14 am"
+    },
+    "rhga": {
+      "canonical": "will be",
+      "kind": "KEYWORD",
+      "hits": 4,
+      "lastSeen": "11:20:14 am"
+    },
+    "hdfcbnk": {
+      "canonical": "HDFCBANK",
+      "kind": "STOCK",
+      "hits": 2,
+      "lastSeen": "10:59:30 am"
+    },
+    "icicibnk": {
+      "canonical": "ICICIBANK",
+      "kind": "STOCK",
+      "hits": 2,
+      "lastSeen": "10:59:30 am"
+    },
+    "whi": {
+      "canonical": "which",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:30 am"
+    },
+    "btr": {
+      "canonical": "better",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:30 am"
+    },
+    "tmro": {
+      "canonical": "tomorrow",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:30 am"
+    },
+    "giv": {
+      "canonical": "give",
+      "kind": "KEYWORD",
+      "hits": 3,
+      "lastSeen": "11:18:46 am"
+    },
+    "bast": {
+      "canonical": "best",
+      "kind": "KEYWORD",
+      "hits": 3,
+      "lastSeen": "11:18:46 am"
+    },
+    "optn": {
+      "canonical": "option",
+      "kind": "KEYWORD",
+      "hits": 3,
+      "lastSeen": "11:18:46 am"
+    },
+    "undr": {
+      "canonical": "under",
+      "kind": "KEYWORD",
+      "hits": 3,
+      "lastSeen": "11:18:46 am"
+    },
+    "tomorow": {
+      "canonical": "tomorrow",
+      "kind": "KEYWORD",
+      "hits": 5,
+      "lastSeen": "11:18:46 am"
+    },
+    "donw": {
+      "canonical": "down",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:55 am"
+    },
+    "nfty": {
+      "canonical": "NIFTY",
+      "kind": "STOCK",
+      "hits": 3,
+      "lastSeen": "11:18:17 am"
+    },
+    "wht": {
+      "canonical": "what",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:55 am"
+    },
+    "showing": {
+      "canonical": "swing",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "10:59:55 am"
+    },
+    "thata": {
+      "canonical": "theta",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:00:07 am"
+    },
+    "dcy": {
+      "canonical": "decay",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:00:07 am"
+    },
+    "smpl": {
+      "canonical": "simple",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:00:07 am"
+    },
+    "holdin": {
+      "canonical": "hold",
       "kind": "KEYWORD",
       "hits": 1,
-      "lastSeen": "2:19:00 pm"
+      "lastSeen": "11:16:06 am"
+    },
+    "shold": {
+      "canonical": "hold",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "11:16:06 am"
+    },
+    "lng": {
+      "canonical": "long",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:19:54 am"
+    },
+    "fundmntls": {
+      "canonical": "fundamentals",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:19:54 am"
+    },
+    "reslt": {
+      "canonical": "result",
+      "kind": "KEYWORD",
+      "hits": 2,
+      "lastSeen": "11:19:54 am"
+    },
+    "indian": {
+      "canonical": "INDIANB",
+      "kind": "STOCK",
+      "hits": 1,
+      "lastSeen": "11:18:17 am"
+    },
+    "marekt": {
+      "canonical": "market",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "11:18:17 am"
+    },
+    "tday": {
+      "canonical": "today",
+      "kind": "KEYWORD",
+      "hits": 1,
+      "lastSeen": "11:18:17 am"
+    },
+    "tatamtrs": {
+      "canonical": "TATAMOTORS",
+      "kind": "STOCK",
+      "hits": 1,
+      "lastSeen": "11:20:14 am"
     }
   },
   "stockFrequency": {
-    "DEEP": 1,
     "ITC": 1,
     "AUTO": 1,
-    "BSE": 1,
-    "RELIANCE": 4
+    "RELIANCE": 6,
+    "SEKURITIND": 1,
+    "FEL": 1,
+    "PFOCUS": 1,
+    "NIFTY": 4,
+    "HDFCBANK": 1,
+    "ICICIBANK": 1,
+    "SHALPAINTS": 2,
+    "INFY": 2,
+    "TMPV": 1
   },
   "recentUpdates": [
     {
-      "from": "orderflow.",
-      "to": "orderflow",
-      "kind": "KEYWORD",
-      "at": "12:26:30 pm"
+      "from": "tatamtrs",
+      "to": "TATAMOTORS",
+      "kind": "STOCK",
+      "at": "11:20:14 am"
     },
     {
-      "from": "news.",
-      "to": "news",
+      "from": "tday",
+      "to": "today",
       "kind": "KEYWORD",
-      "at": "2:19:00 pm"
+      "at": "11:18:17 am"
     },
     {
-      "from": "flow",
-      "to": "low",
+      "from": "marekt",
+      "to": "market",
       "kind": "KEYWORD",
-      "at": "2:19:00 pm"
+      "at": "11:18:17 am"
     },
     {
-      "from": "whci",
+      "from": "indian",
+      "to": "INDIANB",
+      "kind": "STOCK",
+      "at": "11:18:17 am"
+    },
+    {
+      "from": "reslt",
+      "to": "result",
+      "kind": "KEYWORD",
+      "at": "11:17:46 am"
+    },
+    {
+      "from": "fundmntls",
+      "to": "fundamentals",
+      "kind": "KEYWORD",
+      "at": "11:17:46 am"
+    },
+    {
+      "from": "lng",
+      "to": "long",
+      "kind": "KEYWORD",
+      "at": "11:17:46 am"
+    },
+    {
+      "from": "shold",
+      "to": "hold",
+      "kind": "KEYWORD",
+      "at": "11:16:06 am"
+    },
+    {
+      "from": "holdin",
+      "to": "hold",
+      "kind": "KEYWORD",
+      "at": "11:16:06 am"
+    },
+    {
+      "from": "smpl",
+      "to": "simple",
+      "kind": "KEYWORD",
+      "at": "10:57:58 am"
+    },
+    {
+      "from": "dcy",
+      "to": "decay",
+      "kind": "KEYWORD",
+      "at": "10:57:58 am"
+    },
+    {
+      "from": "thata",
+      "to": "theta",
+      "kind": "KEYWORD",
+      "at": "10:57:58 am"
+    },
+    {
+      "from": "showing",
+      "to": "swing",
+      "kind": "KEYWORD",
+      "at": "10:57:56 am"
+    },
+    {
+      "from": "wht",
+      "to": "what",
+      "kind": "KEYWORD",
+      "at": "10:57:56 am"
+    },
+    {
+      "from": "nfty",
+      "to": "nifty",
+      "kind": "KEYWORD",
+      "at": "10:57:56 am"
+    },
+    {
+      "from": "donw",
+      "to": "down",
+      "kind": "KEYWORD",
+      "at": "10:57:56 am"
+    },
+    {
+      "from": "tomorow",
+      "to": "tomorrow",
+      "kind": "KEYWORD",
+      "at": "10:57:52 am"
+    },
+    {
+      "from": "undr",
+      "to": "under",
+      "kind": "KEYWORD",
+      "at": "10:57:52 am"
+    },
+    {
+      "from": "optn",
+      "to": "option",
+      "kind": "KEYWORD",
+      "at": "10:57:52 am"
+    },
+    {
+      "from": "bast",
+      "to": "best",
+      "kind": "KEYWORD",
+      "at": "10:57:52 am"
+    },
+    {
+      "from": "giv",
+      "to": "give",
+      "kind": "KEYWORD",
+      "at": "10:57:52 am"
+    },
+    {
+      "from": "tmro",
+      "to": "tomorrow",
+      "kind": "KEYWORD",
+      "at": "10:57:50 am"
+    },
+    {
+      "from": "btr",
+      "to": "better",
+      "kind": "KEYWORD",
+      "at": "10:57:50 am"
+    },
+    {
+      "from": "whi",
       "to": "which",
       "kind": "KEYWORD",
-      "at": "2:12:38 pm"
+      "at": "10:57:50 am"
     },
     {
-      "from": "premihs",
-      "to": "premium",
+      "from": "icicibnk",
+      "to": "ICICIBANK",
       "kind": "KEYWORD",
-      "at": "2:12:38 pm"
-    },
-    {
-      "from": "stcok",
-      "to": "stock",
-      "kind": "KEYWORD",
-      "at": "2:12:38 pm"
+      "at": "10:57:50 am"
     }
   ]
 }

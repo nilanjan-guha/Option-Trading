@@ -104,6 +104,7 @@ export function isSchemaEcho(text) {
   const s = String(text || "").trim();
   if (!s) return true;
   if (s.includes(" | ") && /\b(BOTH|BULLISH|BEARISH)\b/.test(s) && /\b(ALL|MORNING_ONLY|MID_AND_AFT)\b/.test(s)) return true;
+  if (/^\s*(Here(?:'s| is) a thinking process:|Let me analyze|1\.\s*\*\*Analyze User Input)/i.test(s)) return true;
   return SCHEMA_ECHO_PATTERNS.some((re) => re.test(s));
 }
 
@@ -466,7 +467,9 @@ export async function chatWithFreeLLM({
         }
 
         const msg = res.data?.choices?.[0]?.message;
-        const content = (msg?.content || msg?.reasoning_content || "").trim();
+        // Never emit raw reasoning_content when content is empty (means model exhausted tokens thinking)
+        const rawContent = String(msg?.content || "").trim();
+        const content = rawContent.replace(/^\s*Here(?:'s| is) a thinking process:[\s\S]*$/i, "").trim();
         const elapsedMs = Date.now() - t0;
         if (res.ok && content) {
           const usage = res.data.usage || {};
@@ -509,7 +512,10 @@ export async function chatWithFreeLLM({
         if (res.status === 429) {
           sawRateLimit = true;
           lastRateMsg = errMsg;
-          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 65_000);
+          const retryMs = /try again in (\d+(?:\.\d+)?)s/i.test(errMsg)
+            ? Math.min(45_000, Math.ceil(Number(RegExp.$1) * 1000) + 1500)
+            : 20_000;
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + retryMs);
           markModelStatus(mdl, false, elapsedMs, `429 ${errMsg}`);
           continue; // Failover immediately to next candidate model!
         }
@@ -530,7 +536,7 @@ export async function chatWithFreeLLM({
   _telemetry.lastError = errors.join("; ");
   if (sawRateLimit) {
     _rateLimitConsecutive += 1;
-    const waitSec = Math.min(180, 45 * Math.pow(2, Math.min(2, _rateLimitConsecutive - 1)));
+    const waitSec = Math.min(45, 12 * Math.pow(2, Math.min(2, _rateLimitConsecutive - 1)));
     _chatRateLimitUntil = Date.now() + waitSec * 1000;
     _telemetry.rateLimitedUntil = _chatRateLimitUntil;
     _telemetry.rateLimitHint =

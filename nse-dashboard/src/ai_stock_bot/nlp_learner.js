@@ -90,7 +90,95 @@ const KEYWORD_SHORTHANDS = {
   niche: "down",
   gir: "fall",
   badh: "rise",
+  btr: "better",
+  bast: "best",
+  bst: "best",
+  smpl: "simple",
+  tday: "today",
+  tdy: "today",
+  giv: "give",
+  gve: "give",
+  tel: "tell",
+  gapup: "gap up",
+  gapdn: "gap down",
+  sig: "signal",
+  sigl: "signal",
+  singl: "signal",
+  scanr: "scanner",
+  undr: "under",
+  nfty: "nifty",
+  bnknfty: "banknifty",
+  bn: "banknifty",
+  snsx: "sensex",
+  dcy: "decay",
+  thata: "theta",
+  thta: "theta",
+  anlyse: "analyze",
+  anlys: "analyze",
+  rk: "risk",
+  rhga: "will be",
+  kaise: "how",
+  kaisa: "how",
+  kyu: "why",
+  kyun: "why",
+  relince: "RELIANCE",
+  relaince: "RELIANCE",
+  ril: "RELIANCE",
+  hdfcbnk: "HDFCBANK",
+  icicibnk: "ICICIBANK",
+  icic: "ICICIBANK",
+  tatamotrs: "TATAMOTORS",
+  tatamtr: "TATAMOTORS",
+  tatamtrs: "TATAMOTORS",
+  ttmtrs: "TATAMOTORS",
+  tmpv: "TMPV",
+  kotakbnk: "KOTAKBANK",
+  bajajfin: "BAJFINANCE",
+  fundamntl: "fundamentals",
+  fundmntls: "fundamentals",
+  fndmntl: "fundamentals",
+  longterm: "long term",
+  invst: "invest",
+  invstmnt: "investment",
+  reslt: "result",
+  reslts: "results",
+  erning: "earnings",
+  erngs: "earnings",
+  divdnd: "dividend",
+  valution: "valuation",
+  pe_ratio: "P/E ratio",
+  infy: "INFY",
+  tcs: "TCS",
+  sbin: "SBIN",
+  wpro: "WIPRO",
+  hcl: "HCLTECH",
+  lt: "LT",
+  maruti: "MARUTI",
+  adani: "ADANIENT",
   straddle: "options",
+};
+
+const STOCK_ALIASES = {
+  nfty: "NIFTY",
+  nif: "NIFTY",
+  bnknfty: "BANKNIFTY",
+  bn: "BANKNIFTY",
+  banknfty: "BANKNIFTY",
+  snsx: "SENSEX",
+  relince: "RELIANCE",
+  relaince: "RELIANCE",
+  ril: "RELIANCE",
+  hdfcbnk: "HDFCBANK",
+  icicibnk: "ICICIBANK",
+  icic: "ICICIBANK",
+  sbi: "SBIN",
+  tatamotrs: "TATAMOTORS",
+  tatamtr: "TATAMOTORS",
+  tatamtrs: "TATAMOTORS",
+  ttmtrs: "TATAMOTORS",
+  tmpv: "TMPV",
+  kotakbnk: "KOTAKBANK",
+  bajajfin: "BAJFINANCE",
 };
 
 const ENGLISH_STOPWORDS = new Set([
@@ -105,6 +193,17 @@ const ENGLISH_STOPWORDS = new Set([
   "STOCK", "STOCKS", "SHARE", "SHARES", "INDEX", "INDICES", "OPTION", "OPTIONS", "PREMIUM", "PREMIUMS",
   "LOT", "LOTS", "RS", "INR", "RUPEES", "BUDGET", "CHEAP", "LOW", "HIGH", "PROFIT", "LOSS", "ANALYZE",
   "LIMITED", "LTD", "INDIA", "IND", "CORP", "CO", "ENTERPRISES", "INDUSTRIES", "FNO",
+  "DEEP", "FIRST", "NEXT", "OPEN", "CLOSE", "FAST", "SAFE", "REAL", "LIVE", "FULL", "PURE", "HOLD", "WAIT",
+  "RISE", "FALL", "LONG", "SHORT", "JUMP", "DROP", "TEST", "STOP", "CARE", "HELP", "TIME", "BACK", "MOVE",
+  "PLAY", "PLUS", "STAR", "TEAM", "VIEW", "IDEA", "DATA", "CASH", "RISK", "GAIN", "LOSS", "WEEK", "DAYS",
+  "YEAR", "DATE", "RATE", "NEWS", "INFO", "FLOW", "TECH", "STUDY", "DETAIL", "SIMPLE", "EXPLAIN", "TODAY",
+  "TOMORROW", "STRONG", "WEAK", "TOP", "BIG", "SMALL", "CLEAN", "MAIN", "ABLE", "MUCH", "MEAN", "MEANS",
+  "DECAY", "THETA", "DELTA", "GAMMA", "VEGA", "SKEW", "GAP", "SIGNAL", "SIGNALS", "SCANNER", "BRAIN",
+  "PLAYBOOK", "STRATEGY", "TRADE", "TRADES", "ACTIVE", "STATUS", "MARKET", "MARKETS", "GLOBAL", "CRUDE",
+  "ORDER", "FLOW", "CHART", "PRICE", "LEVEL", "LEVELS", "ENTRY", "EXIT", "TARGET", "BOOK", "CHAIN",
+  "WALL", "WALLS", "CALL", "PUT", "CALLS", "PUTS", "STRIKE", "EXPIRY", "BULL", "BEAR", "CHOP", "RANGE",
+  "TREND", "WHICH", "BETTER", "COMPARE", "VERSUS", "AGAINST", "USING", "CHECK", "DOING", "RIGHT", "STILL",
+  "HINDI", "ENGLISH", "HINGLISH", "YOUR", "OURS", "MINE", "THEM", "THEY",
 ]);
 
 let _vocabMemCache = null;
@@ -343,8 +442,19 @@ function extractBudgetOptionsFromText(correctedLower = "") {
   return { maxBudgetRs, side, stockOnly };
 }
 
+function extractStrikeHintFromText(text = "") {
+  const m = String(text || "").match(/\b(\d{2,5}(?:\.\d+)?)\s*(ce|pe|call|put)\b/i);
+  if (!m) return null;
+  const strike = Number(m[1]);
+  const side = /^c/i.test(m[2]) ? "CE" : "PE";
+  return strike > 10 && strike < 200000 ? { strike, side } : null;
+}
+
 function classifyExactNeed(correctedLower = "", intentType = "GENERAL_MARKET_QA", budgetParams = null) {
   if (budgetParams) return "OPTION_BUDGET_SCREENER";
+  if (/\b(gap\s*up|gap\s*down|gap\s*outlook|tomorrow\s+gap|btst|stbt)\b/.test(correctedLower)) return "GAP_OUTLOOK";
+  if (/\b(live\s+signal|our\s+bot|scanner|active\s+trade|pending\s+plan|playbook|human\s*brain|trap\s+shield)\b/.test(correctedLower)) return "BOT_LIVE_BRAIN";
+  if (/\b(explain|what is|define|how does|meaning of|in simple)\b/.test(correctedLower)) return "CONCEPT_EXPLAIN";
   if (intentType === "MULTI_STOCK_COMPARE") return "COMPARE_STOCKS";
   if (/\b(why|reason|news|headline|fell|falling|jumped|rallying)\b/.test(correctedLower)) return "WHY_MOVE_NEWS";
   if (/\b(support|resistance|levels|vwap|ema|rsi|target|sl)\b/.test(correctedLower) && !/\b(pe|ce|put|call)\b/.test(correctedLower)) {
@@ -396,7 +506,16 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
       continue;
     }
 
-    // 0. Check trading keyword shorthands / stopwords BEFORE any stock lookup so words like "index" or "weel" never map to random stocks!
+    // 0a. Explicit stock/index typo aliases (always register into detectedSymbols!)
+    if (STOCK_ALIASES[lower]) {
+      const sym = STOCK_ALIASES[lower];
+      addSymbol(sym);
+      correctedTokens.push(sym);
+      if (sym.toLowerCase() !== lower) corrections.push({ from: clean, to: sym, kind: "STOCK", learned: false });
+      continue;
+    }
+
+    // 0b. Check trading keyword shorthands / stopwords BEFORE any stock lookup so words like "index" or "weel" never map to random stocks!
     if (KEYWORD_SHORTHANDS[lower]) {
       const kw = KEYWORD_SHORTHANDS[lower];
       correctedTokens.push(kw);
@@ -432,11 +551,15 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
       continue;
     }
 
-    // 3. Exact Symbol in dynamic Upstox master
+    // 3. Exact Symbol in dynamic Upstox master (protect non-F&O lowercase English words like "deep", "idea")
     if (lex.stockSet.has(upper) && upper.length >= 2) {
-      addSymbol(upper);
-      correctedTokens.push(orig);
-      continue;
+      const meta = masterBySymbol?.[upper];
+      const isLiquidOrExplicit = Boolean(meta?.isIndex || meta?.hasOptions || clean === upper);
+      if (isLiquidOrExplicit) {
+        addSymbol(upper);
+        correctedTokens.push(orig);
+        continue;
+      }
     }
 
     // 4. Dynamically computed Acronym (e.g. SBI -> SBIN, RIL -> RELIANCE)
@@ -481,12 +604,13 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
   const correctedQuestion = [...correctedTokens, ...urls].join(" ").trim();
   const lowerNorm = correctedQuestion.toLowerCase();
   const budgetParams = !detectedSymbols.length ? extractBudgetOptionsFromText(lowerNorm) : null;
+  const strikeHint = extractStrikeHintFromText(lowerNorm);
 
   const prevTurn = Array.isArray(conversationHistory) && conversationHistory.length ? conversationHistory[0] : null;
   const hasPronounFollowUp =
     !budgetParams &&
     (/\b(it|its|that|this stock|same|above|previous|follow up|followup)\b/.test(lowerNorm) ||
-      (/\b(sl|target|levels|option chain|straddle|theta|greeks|iv|news|should i|hold|exit)\b/.test(lowerNorm) && !detectedSymbols.length));
+      (!unresolvedNouns.length && /\b(sl|target|levels|option chain|straddle|theta|greeks|iv|news|should i|hold|exit)\b/.test(lowerNorm) && !detectedSymbols.length));
   const wantsCompareWithPrev =
     detectedSymbols.length === 1 &&
     /\b(compare|vs|versus|between|better than|or)\b/.test(lowerNorm) &&
@@ -524,6 +648,7 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
     primarySymbol: detectedSymbols[0] || null,
     unresolvedNouns: unresolvedNouns.slice(0, 3),
     budgetParams,
+    strikeHint,
     intentType,
     exactNeed,
     isFollowUp,

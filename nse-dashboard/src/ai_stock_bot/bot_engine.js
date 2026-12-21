@@ -1,9 +1,38 @@
+/**
+ * Deep Multi-Tool Agentic AI Market Assistant (bot_engine.js)
+ *
+ * Works like ChatGPT / Perplexity / Antigravity specialized for Indian Equities & F&O:
+ *   1. AI Planner: LLM + NLP lexicon fixes heavy typos/Hinglish/slang, handles multi-turn memory,
+ *      decomposes complex questions, and selects exact tools + 2 targeted internet search queries.
+ *   2. Parallel All-Source Tool Execution:
+ *        - Upstox Live (Spot, Order Book Buyer%, Option Chain OI, Greeks, Futures Flow)
+ *        - Yahoo Finance (5m/15m/1D charts + Relative Strength vs NIFTY)
+ *        - Screener.in (Market Cap, P/E, ROE, ROCE, 52W H/L, Book Value, Pros & Cons)
+ *        - Official NSE India Filings (results, orders, dividends, board announcements)
+ *        - Multi-Source Market News (Moneycontrol, Economic Times, Livemint, Business Standard, Google News, Yahoo News, Watchlist URLs)
+ *        - Parallel Multi-Query FreeLLM Web Search (/v1/search)
+ *        - FII/DII Cash + Participant OI + 15 Global Macro Cues + Crude Oil + GIFT Nifty
+ *        - Live F&O Budget Option Screener (all ~218 NSE F&O stocks)
+ *        - Our Live Trading Brain (Playbook v89+, Blind 2Y Holdout, Gap Predictor, Trap Shield, Timing Edge)
+ *   3. Cross-Checked Markdown Synthesis: Writes a grounded, citation-backed answer addressing EVERY part
+ *      of the user's question (including contradictions), plus `sourcesUsed[]`, `dataQualityScore`, & follow-ups.
+ */
+
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, sanitizeLlmText, searchWithFreeLLM } from "../ai_router.js";
+import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, sanitizeLlmText } from "../ai_router.js";
 import { loadStrategyConfig } from "../strategy.js";
-import { collectFullStockResearchData, getNseMasterLookup, searchYahooIndianEquityFallback } from "./data_collector.js";
+import {
+  toolCompareStocks,
+  toolGetBotLiveBrain,
+  toolGetFullMacroAndFutures,
+  toolGetFundamentalsAndFilings,
+  toolGetStockSnapshot,
+  toolScanBudgetOptions,
+  toolSearchLiveWebAndNews,
+} from "./agent_tools.js";
+import { getNseMasterLookup, searchYahooIndianEquityFallback } from "./data_collector.js";
 import {
   buildCleanStockList,
   loadVocabMemory,
@@ -11,9 +40,8 @@ import {
   searchStockCatalog,
   understandUserQuery,
 } from "./nlp_learner.js";
-import { scanOptionContractsUnderBudget } from "./option_budget_scanner.js";
 import { analyzeStockAndOptionSetup } from "./quant_analyzer.js";
-import { loadCustomSources, scanWebAndNews } from "./web_scanner.js";
+import { loadCustomSources } from "./web_scanner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, "..", "..", "data");
@@ -25,6 +53,7 @@ export const aiBotState = {
   targetSymbol: null,
   startedAt: null,
   lastRunAt: null,
+  liveSteps: [],
 };
 
 function ensureDataDir() {
@@ -47,7 +76,7 @@ export function loadBotHistory() {
 function saveBotHistory(list) {
   ensureDataDir();
   try {
-    fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 30), null, 2), "utf8");
+    fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 40), null, 2), "utf8");
   } catch {
     // ignore write error
   }
@@ -58,422 +87,557 @@ export function clearBotHistory() {
   return [];
 }
 
-async function callFreeLlmWithFailover({ purpose, systemPrompt, userPrompt, model = null, routerStatus }) {
-  if (!routerStatus?.ok) {
-    return { ok: false, error: "Free-LLM router offline on port 3001" };
-  }
-
-  // Primary structured JSON call uses ai_router's built-in fast per-model failover pool (nemotron -> auto -> haiku -> sonnet)
-  const llmJson = await chatJsonWithFreeLLM({
-    purpose,
-    model: model || null,
-    maxTokens: 1200,
-    temperature: 0.25,
-    bypassCooldown: false,
-    systemPrompt,
-    userPrompt,
-  }).catch((err) => ({ ok: false, error: err?.message }));
-
-  if (llmJson?.ok && llmJson.data) {
-    return { ok: true, mode: "json", ...llmJson };
-  }
-
-  // Fallback to fast non-JSON synthesis on router's top healthy model (Groq qwen3.8-27b / freellmapi failover)
-  const rawTxt = await chatWithFreeLLM({
-    purpose: `${purpose}-txt`,
-    model: model || null,
-    maxTokens: 900,
-    temperature: 0.3,
-    bypassCooldown: Boolean(model),
-    systemPrompt: "You are a ChatGPT/Grok-level Indian stock market & F&O analyst. Answer accurately using ONLY the verified live data & headlines provided.",
-    userPrompt,
-  }).catch((err) => ({ ok: false, reason: err?.message }));
-
-  if (rawTxt?.ok && rawTxt.content) {
-    return { ok: true, mode: "text", ...rawTxt };
-  }
-
-  return { ok: false, error: rawTxt?.reason || llmJson?.error || "Free-LLM completion failed" };
+function pushStep(steps, tool, label, summary = "", status = "DONE", ms = 0) {
+  const step = { tool, label, summary, status, ms, at: new Date().toLocaleTimeString("en-IN", { hour12: false }) };
+  steps.push(step);
+  aiBotState.liveSteps = [...steps];
+  aiBotState.phase = label;
 }
 
-function buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons = [], budgetScan = null }) {
-  if (nlp.intentType === "OPTION_BUDGET_SCREENER" && budgetScan) {
-    const top = budgetScan.topPicks || [];
-    const p1 = top[0];
-    if (!p1) {
-      const minNote = budgetScan.cheapestSeen
-        ? `Cheapest liquid F&O option seen right now is ${budgetScan.cheapestSeen.symbol} ${budgetScan.cheapestSeen.strike} ${budgetScan.cheapestSeen.side} @ ₹${budgetScan.cheapestSeen.ltp} (1 Lot = ₹${budgetScan.cheapestSeen.lotCost}, Exp ${budgetScan.cheapestSeen.expiry}).`
-        : "No liquid near-spot stock option lots found within that budget right now.";
-      return {
-        usedLlm: false,
-        provider: "quant-engine",
-        model: "deterministic-screener",
-        tokensUsed: 0,
-        headlineVerdict: `NO LIQUID STOCK OPTION UNDER ₹${budgetScan.maxBudgetRs}/LOT`,
-        directAnswer: `Scanned ${budgetScan.scannedFnoStocks} NSE F&O stocks and ${budgetScan.chainsFetched} live option chains. Zero liquid contracts had 1-lot cost <= ₹${budgetScan.maxBudgetRs}. ${minNote}`,
-        chartOrderFlowSummary: "Try increasing budget (e.g., ₹2,500–₹4,000) or checking near expiry week when premiums decay.",
-        newsAndGlobalImpact: (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ") || "Live F&O scan complete.",
-        optionActionPlan: minNote,
-        keyRisks: ["Avoid ₹0.05–₹0.25 deep OTM lottery strikes with zero bid/ask liquidity."],
-      };
-    }
-    const topLines = top
-      .slice(0, 3)
-      .map((x) => `#${x.rank} ${x.symbol} ${x.strike} ${x.side} @ ₹${x.ltp} (1 Lot ${x.lotSize} = ₹${x.lotCost}, ${x.distFromSpotPct}% OTM, Δ ${x.delta}, Day ${x.dayChgPct >= 0 ? "+" : ""}${x.dayChgPct}%)`)
-      .join(" | ");
-    return {
-      usedLlm: false,
-      provider: "quant-engine",
-      model: "deterministic-screener",
-      tokensUsed: 0,
-      headlineVerdict: `BEST <= ₹${budgetScan.maxBudgetRs}: ${p1.symbol} ${p1.strike} ${p1.side} (₹${p1.lotCost}/LOT)`,
-      directAnswer: `Scanned ${budgetScan.scannedFnoStocks} NSE F&O stocks & ${budgetScan.chainsFetched} live option chains (${budgetScan.qualifyingCount} qualifying strikes <= ₹${budgetScan.maxBudgetRs}). Top Picks: ${topLines}.`,
-      chartOrderFlowSummary: `#1 ${p1.symbol} (₹${p1.spotPrice}, ${p1.dayChgPct >= 0 ? "+" : ""}${p1.dayChgPct}%, Buyers ${p1.buyerPct}%, PCR ${p1.pcr}) · ClosePos ${p1.closePos}% · Dist to strike ${p1.distFromSpotPct}% · Delta ${p1.delta} · IV ${p1.iv}%`,
-      newsAndGlobalImpact: (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ") || "Live directional momentum & Option Chain OI scan.",
-      optionActionPlan: `BUY #1 ${p1.symbol} ${p1.strike} ${p1.side} (Exp ${p1.expiry}) @ ₹${p1.ltp} (1 Lot = ₹${p1.lotCost}) · SL ₹${p1.sl} · T1 ₹${p1.tp1} · T2 ₹${p1.tp2}`,
-      keyRisks: [
-        `OTM ${p1.distFromSpotPct}% requires strong ${p1.side === "PE" ? "downside" : "upside"} follow-through tomorrow to beat Theta (${p1.theta}/day).`,
-        "Always check Bid-Ask spread before placing overnight market orders.",
-      ],
-    };
-  }
-  if (nlp.intentType === "MULTI_STOCK_COMPARE" && comparisons.length >= 2) {
-    const sortedBull = [...comparisons].sort((a, b) => b.netScore - a.netScore);
-    const topBull = sortedBull[0];
-    const topBear = sortedBull[sortedBull.length - 1];
-    const summaryRows = comparisons
-      .map((c) => `${c.symbol} (₹${c.spotPrice}, ${c.dayChgPct >= 0 ? "+" : ""}${c.dayChgPct}%): ${c.directionVerdict} [Up ${c.nextDayUpProbPct}% / Dn ${c.nextDayDownProbPct}%, Score ${c.netScore}]`)
-      .join(" | ");
-    return {
-      usedLlm: false,
-      provider: "quant-engine",
-      model: "deterministic-compare",
-      tokensUsed: 0,
-      headlineVerdict: `TOP BULL: ${topBull.symbol} (${topBull.nextDayUpProbPct}%↑) | WEAKEST: ${topBear.symbol} (${topBear.nextDayDownProbPct}%↓)`,
-      directAnswer: `Side-by-side comparison on "${nlp.correctedQuestion}": ${summaryRows}. Strongest bullish chart/flow setup is ${topBull.symbol} (${topBull.tradeVerdict}); weakest/most bearish is ${topBear.symbol} (${topBear.tradeVerdict}).`,
-      chartOrderFlowSummary: comparisons
-        .map((c) => `${c.symbol}: 1D RSI ${c.rsi1d ?? "--"}, Buyer% ${c.buyerPct ?? "--"}%, PCR ${c.pcr ?? "--"}`)
-        .join(" · "),
-      newsAndGlobalImpact: (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ") || "Driven by multi-TF chart structure, order-flow & global macro.",
-      optionActionPlan: topBull.recommendedOption
-        ? `If longing: ${topBull.symbol} ${topBull.recommendedOption.strike} ${topBull.recommendedOption.side} @ ₹${topBull.recommendedOption.ltp}. If shorting/PE: ${topBear.symbol} ${topBear.recommendedOption?.strike || ""}${topBear.recommendedOption?.side || "PE"}`
-        : "Compare cash support/resistance levels across both names before entry.",
-      keyRisks: quant.riskWarnings.slice(0, 4),
-    };
-  }
+async function planQueryWithAgent({ rawQuestion, nlp, history, routerStatus }) {
+  if (!routerStatus?.ok) return null;
+  const recentTurns = history.slice(0, 5).map((h) => ({
+    q: String(h.question || "").slice(0, 120),
+    sym: h.symbol || null,
+    intent: h.nlp?.exactNeed || h.nlp?.intentType || null,
+    v: String(h.aiAnalysis?.headlineVerdict || "").slice(0, 70),
+  }));
 
-  if (nlp.intentType === "GENERAL_MARKET_QA") {
-    const cues = (researchData.macroContext?.globalCues || [])
-      .slice(0, 4)
-      .map((g) => `${g.label}: ${g.last} (${g.pChange >= 0 ? "+" : ""}${g.pChange}%)`)
-      .join(" · ");
-    const newsTxt = (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ");
-    return {
-      usedLlm: false,
-      provider: "quant-engine",
-      model: "deterministic-qa",
-      tokensUsed: 0,
-      headlineVerdict: `NIFTY ${quant.directionVerdict} (${quant.nextDayUpProbPct}%↑ / ${quant.nextDayDownProbPct}%↓)`,
-      directAnswer: `Live market pulse for "${nlp.correctedQuestion}": NIFTY is at ₹${researchData.instrument.spotPrice} (${researchData.instrument.dayChgPct >= 0 ? "+" : ""}${researchData.instrument.dayChgPct}%), India VIX ${researchData.macroContext.indiaVix ?? "--"}, FII/DII ${researchData.macroContext.fiiDiiBias || "NEUTRAL"}. ${newsTxt ? `Top headlines: ${newsTxt}.` : ""}`,
-      chartOrderFlowSummary: `5m VWAP ₹${researchData.timeframes?.m5?.vwap ?? "--"}, 1D RSI ${researchData.timeframes?.d1?.rsi ?? "--"}, PCR ${researchData.optionChain?.pcr ?? "--"}.`,
-      newsAndGlobalImpact: cues || newsTxt || "Global cues & FII flows active.",
-      optionActionPlan: "Specify any stock name or PE/CE strike anytime for an exact option setup.",
-      keyRisks: quant.riskWarnings.slice(0, 3),
-    };
-  }
+  const res = await chatJsonWithFreeLLM({
+    purpose: "ai-bot-planner",
+    maxTokens: 260,
+    temperature: 0.1,
+    bypassCooldown: true,
+    systemPrompt: [
+      "You are the Deep Research Planner for an Indian Stock Market & F&O AI Agent.",
+      "Silently fix ALL spelling mistakes, slang, and Hinglish ('relince'->'RELIANCE', 'kal'->'tomorrow', 'pue'->'PE', 'btr'->'better', 'fundmntl'->'fundamentals', 'nfty'->'NIFTY', 'deep anlyse' means 'deeply analyze', NOT stock DEEP).",
+      "Resolve follow-up pronouns ('its PE?', 'compare with INFY') using recentTurns.",
+      "Available tools: stock_snapshot, fundamentals_filings, macro_futures, compare_stocks, budget_options, live_news_web, bot_live_brain, concept_only.",
+      "Return ONLY valid JSON with exact keys: correctedQuery (string), symbols (0-3 uppercase NSE symbols), strike (number or null), side ('CE'|'PE'|'BOTH'|null), maxBudgetRs (number or null), tools (array), searchQueries (array of 0-2 sharp web search queries), intent ('STOCK_ANALYSIS'|'FUNDAMENTALS_INVEST'|'COMPARE'|'BUDGET_SCAN'|'GAP_OUTLOOK'|'BOT_STATUS'|'MACRO_NEWS'|'CONCEPT_EXPLAIN').",
+    ].join("\n"),
+    userPrompt: JSON.stringify({
+      userMessage: rawQuestion,
+      nlpHint: {
+        corrected: nlp.correctedQuestion,
+        symbols: nlp.detectedSymbols,
+        strikeHint: nlp.strikeHint,
+        budgetParams: nlp.budgetParams,
+        exactNeed: nlp.exactNeed,
+      },
+      recentTurns,
+    }),
+  }).catch(() => null);
 
-  const { instrument, timeframes, optionChain } = researchData;
-  const { d1, m5 } = timeframes;
-  const opt = quant.recommendedOption;
-  const lv = quant.exactTriggerLevels || {};
-  let tailored = `${instrument.symbol} is at ₹${instrument.spotPrice} (${instrument.dayChgPct >= 0 ? "+" : ""}${instrument.dayChgPct}%). Quant model gives ${quant.nextDayDownProbPct}% next-day downside / ${quant.nextDayUpProbPct}% upside probability (${quant.confidence} confidence, score ${quant.netScore}).`;
-  if (nlp.exactNeed === "LEVELS_SR") {
-    tailored = `${instrument.symbol} (₹${instrument.spotPrice}) Exact Levels — Support: ₹${lv.oiSupportWall ?? lv.support20_1d ?? "--"} (20D Low ₹${lv.support20_1d ?? "--"}), Resistance: ₹${lv.oiResistanceWall ?? lv.resistance20_1d ?? "--"} (20D High ₹${lv.resistance20_1d ?? "--"}), 5m VWAP ₹${lv.vwap5m ?? "--"}, 1D EMA20 ₹${lv.ema20_1d ?? "--"}. Breakdown < ₹${lv.bearishBreakdownSpot} | Breakout > ₹${lv.bullishBreakoutSpot}.`;
-  } else if (nlp.exactNeed === "WHY_MOVE_NEWS") {
-    const topNews = (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ");
-    tailored = `${instrument.symbol} moved ${instrument.dayChgPct >= 0 ? "+" : ""}${instrument.dayChgPct}% to ₹${instrument.spotPrice} (5m Vol ${m5?.volRatio ?? 1}x, Buyers ${researchData.orderFlow?.buyerPct ?? 50}%). ${topNews ? `Key News: ${topNews}` : "Driven by technical/order-flow & macro cues."}`;
-  } else if (nlp.exactNeed === "OPTION_PE_NEXT_DAY" || nlp.exactNeed === "OPTION_CE_NEXT_DAY") {
-    const wantSide = nlp.exactNeed === "OPTION_PE_NEXT_DAY" ? "PE" : "CE";
-    const wantProb = wantSide === "PE" ? quant.nextDayDownProbPct : quant.nextDayUpProbPct;
-    const triggerSpot = wantSide === "PE" ? `Needs spot < ₹${lv.bearishBreakdownSpot}` : `Needs spot > ₹${lv.bullishBreakoutSpot}`;
-    tailored = `${quant.tradeVerdict} (${instrument.symbol} @ ₹${instrument.spotPrice}). Tomorrow ${wantSide === "PE" ? "downside" : "upside"} odds: ${wantProb}% (${triggerSpot}). ${opt ? `Best contract: ${opt.strike} ${opt.side} @ ₹${opt.ltp} (SL ₹${opt.sl} / T1 ₹${opt.tp1}).` : "No F&O option chain available."}`;
-  }
-  const setupBit = quant.setupPatterns?.length ? ` · Setups: ${quant.setupPatterns.slice(0, 3).join(", ")}` : "";
-  const straddleBit = quant.impliedMovePct != null ? ` · Implied Move ±${quant.impliedMovePct}% (±₹${quant.impliedMoveRs})` : "";
-  const rsBit = !instrument.isIndex && quant.relativeStrength5D ? ` · 5D Alpha vs NIFTY ${quant.relativeStrength5D >= 0 ? "+" : ""}${quant.relativeStrength5D}%` : "";
+  if (!res?.ok || !res.data) return null;
+  const d = res.data;
+  const validTools = new Set([
+    "stock_snapshot",
+    "fundamentals_filings",
+    "macro_futures",
+    "compare_stocks",
+    "budget_options",
+    "live_news_web",
+    "bot_live_brain",
+    "concept_only",
+  ]);
+  const tools = Array.isArray(d.tools) ? d.tools.filter((t) => validTools.has(t)) : [];
+  const rawSyms = Array.isArray(d.symbols)
+    ? d.symbols.map((s) => String(s || "").trim().toUpperCase().replace(/\.NS$|\.BO$/, "")).filter((s) => /^[A-Z0-9&-]{2,20}$/.test(s))
+    : [];
+  const bannedFalse = new Set(["DEEP", "BSE", "NSE", "CE", "PE", "CALL", "PUT", "OI", "PCR", "VWAP", "RSI", "EMA", "SL", "TP", "RS", "INR", "FNO", "NIFTY50", "THETA", "DECAY", "ROE", "ROCE", "EPS", "RBI", "FED", "IPO", "ETF", "GDP", "CPI"]);
+  const cleanSyms = rawSyms.filter((s) => !bannedFalse.has(s)).slice(0, 3);
+  const searchQueries = Array.isArray(d.searchQueries)
+    ? d.searchQueries.map((q) => sanitizeLlmText(q, "")).filter((q) => q.length >= 6).slice(0, 2)
+    : [];
   return {
-    usedLlm: false,
-    provider: "quant-engine",
-    model: "deterministic-fallback",
-    tokensUsed: 0,
-    headlineVerdict: quant.tradeVerdict,
-    directAnswer: tailored,
-    chartOrderFlowSummary: `1D Close ₹${d1?.lastClose ?? "--"} vs EMA20 ₹${d1?.ema20 ?? "--"} (RSI ${d1?.rsi ?? "--"}). 5m VWAP ₹${m5?.vwap ?? "--"}. Order Book Buyer% ${researchData.orderFlow?.buyerPct ?? 50}%. PCR ${optionChain?.pcr ?? "--"} (Sup ₹${optionChain?.supportWall ?? d1?.support20 ?? "--"} / Res ₹${optionChain?.resistanceWall ?? d1?.resistance20 ?? "--"})${setupBit}${straddleBit}${rsBit}.`,
-    newsAndGlobalImpact: (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ") || "No fresh breaking stock headlines fetched; driven by technical & macro cues.",
-    optionActionPlan: opt
-      ? `${opt.strike} ${opt.side} (Exp ${opt.expiry}) @ ₹${opt.ltp} · Delta ${opt.delta} · IV ${opt.iv}% · Suggested SL ₹${opt.sl} / T1 ₹${opt.tp1} / T2 ₹${opt.tp2}`
-      : "No active F&O option chain available for this symbol; analyze spot/cash levels only.",
-    keyRisks: quant.riskWarnings.slice(0, 4),
+    usedLlmPlanner: true,
+    model: res.model,
+    correctedQuery: sanitizeLlmText(d.correctedQuery, nlp.correctedQuestion),
+    symbols: cleanSyms,
+    strike: Number.isFinite(Number(d.strike)) && Number(d.strike) > 10 ? Number(d.strike) : (nlp.strikeHint?.strike ?? null),
+    side: ["CE", "PE", "BOTH"].includes(String(d.side || "").toUpperCase()) ? String(d.side).toUpperCase() : (nlp.strikeHint?.side || nlp.budgetParams?.side || null),
+    maxBudgetRs: Number.isFinite(Number(d.maxBudgetRs)) && Number(d.maxBudgetRs) >= 100 ? Math.round(Number(d.maxBudgetRs)) : (nlp.budgetParams?.maxBudgetRs ?? null),
+    tools,
+    searchQueries,
+    intent: sanitizeLlmText(d.intent, nlp.exactNeed || "STOCK_ANALYSIS"),
   };
 }
 
+function buildFallbackMarkdown({ nlp, researchData, quant, webData, comparisons, budgetScan, botBrain, requestedContract, fundamentalsData }) {
+  if (budgetScan) {
+    const top = budgetScan.topPicks || [];
+    if (!top.length) {
+      return `Scanned **${budgetScan.scannedFnoStocks}** NSE F&O stocks (**${budgetScan.chainsFetched}** live option chains). Zero liquid contracts fit **<= ₹${budgetScan.maxBudgetRs}/lot** right now.${budgetScan.cheapestSeen ? ` Cheapest seen: **${budgetScan.cheapestSeen.symbol} ${budgetScan.cheapestSeen.strike} ${budgetScan.cheapestSeen.side}** @ ₹${budgetScan.cheapestSeen.ltp} (1 Lot = ₹${budgetScan.cheapestSeen.lotCost}).` : ""}`;
+    }
+    return [
+      `Scanned **${budgetScan.scannedFnoStocks}** F&O stocks (**${budgetScan.qualifyingCount}** qualifying <= ₹${budgetScan.maxBudgetRs}):`,
+      ...top.slice(0, 5).map((p) => `- **#${p.rank} ${p.symbol} ${p.strike} ${p.side}** (${p.expiry}) @ ₹${p.ltp} × ${p.lotSize} qty = **₹${p.lotCost}/lot** | Δ ${p.delta} · SL ₹${p.sl} · T1 ₹${p.tp1}`),
+    ].join("\n");
+  }
+  if (comparisons?.length >= 2) {
+    const sorted = [...comparisons].sort((a, b) => b.netScore - a.netScore);
+    return [
+      `**Side-by-Side Comparison** (${sorted.map((c) => c.symbol).join(" vs ")}):`,
+      ...sorted.map((c) => `- **${c.symbol}** ₹${c.spotPrice} (${c.dayChgPct >= 0 ? "+" : ""}${c.dayChgPct}%): **${c.directionVerdict}** (Score ${c.netScore}, Up ${c.nextDayUpProbPct}% / Dn ${c.nextDayDownProbPct}%, Buyers ${c.buyerPct}%, PCR ${c.pcr ?? "--"})`),
+    ].join("\n");
+  }
+  if (botBrain && (nlp.exactNeed === "GAP_OUTLOOK" || nlp.exactNeed === "BOT_LIVE_BRAIN")) {
+    const g = botBrain.gapOutlook;
+    const h = botBrain.playbook?.holdout2Y;
+    const lines = [];
+    if (g?.nifty) lines.push(`- **Gap Outlook (${g.basedOnDate} → ${g.targetSession}):** NIFTY **${g.nifty.direction}** (${g.nifty.probabilityPct}%, est ${g.nifty.estGapPts >= 0 ? "+" : ""}${g.nifty.estGapPts}p)`);
+    if (h) lines.push(`- **Playbook v${botBrain.playbook.version} (Blind 2Y Holdout):** ${h.trades}T · ${h.winRate}% WR · PF ${h.pf} · **+₹${h.netPnl}** (${h.roiPct}% ROI)`);
+    if (botBrain.behaviorMemory?.trapShieldAccuracyPct != null) lines.push(`- **Trap Shield:** **${botBrain.behaviorMemory.trapShieldAccuracyPct}%** (${botBrain.behaviorMemory.trapsBlockedCorrectly} saved / ${botBrain.behaviorMemory.trapsBlockedMissedWinner} missed)`);
+    return lines.join("\n") || "Live trading brain loaded.";
+  }
+  const inst = researchData.instrument;
+  const f = fundamentalsData?.fundamentals;
+  return [
+    `**${inst.symbol} — ₹${inst.spotPrice} (${inst.dayChgPct >= 0 ? "+" : ""}${inst.dayChgPct}%)** | **${quant.tradeVerdict}**`,
+    `- **Odds:** Down **${quant.nextDayDownProbPct}%** / Up **${quant.nextDayUpProbPct}%** (Score **${quant.netScore}**, ${quant.confidence})`,
+    f ? `- **Fundamentals [Screener.in]:** MCap ${f.marketCap || "--"} · P/E ${f.pe || "--"} · ROE ${f.roe || "--"} · ROCE ${f.roce || "--"} · 52W ${f.highLow52W || "--"}` : "",
+    requestedContract
+      ? `- **Requested ${requestedContract.matchedStrike} ${requestedContract.side} (${requestedContract.expiry}):** LTP ₹${requestedContract.ltp} · Δ ${requestedContract.delta} · Θ ${requestedContract.theta} · IV ${requestedContract.iv}%`
+      : quant.recommendedOption
+        ? `- **Best Contract:** ${inst.symbol} ${quant.recommendedOption.strike} ${quant.recommendedOption.side} @ ₹${quant.recommendedOption.ltp} (SL ₹${quant.recommendedOption.sl} / T1 ₹${quant.recommendedOption.tp1})`
+        : "",
+    webData?.headlines?.[0] ? `- **Top Headline:** ${webData.headlines[0].title}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+function buildFallbackFollowUps({ sym, intent, budgetScan, comparisons }) {
+  if (budgetScan?.topPicks?.[0]) {
+    const p = budgetScan.topPicks[0];
+    return [`Deep analyze ${p.symbol} ${p.strike} ${p.side} for tomorrow`, `Check fundamentals & filings for ${p.symbol}`, `What is tomorrow's NIFTY gap outlook?`];
+  }
+  if (comparisons?.length >= 2) {
+    return [`Compare fundamentals & P/E of ${comparisons[0].symbol} vs ${comparisons[1].symbol}`, `Exact option setup for ${comparisons[0].symbol}`, `Which F&O stock option comes under ₹2,000 today?`];
+  }
+  if (intent === "GAP_OUTLOOK" || intent === "BOT_LIVE_BRAIN") {
+    return [`Show FII/DII Participant OI, Futures & Crude impact`, `Give me a stock option under ₹1,500`, `What are the top latest market headlines?`];
+  }
+  return [`Check ${sym} fundamentals, P/E, ROE & NSE filings`, `Exact ${sym} support, resistance & OI walls`, `Give me a stock option under ₹1,500 for tomorrow`];
+}
+
+function collectSourcesUsed({ researchData, fundamentalsData, macroFutures, webData, botBrain, budgetScan, comparisons }) {
+  const s = new Set();
+  if (researchData?.instrument?.spotPrice > 0) {
+    s.add(researchData.orderFlow?.source === "YAHOO_INTRADAY" ? "Yahoo Live" : "Upstox Live");
+  }
+  if (researchData?.timeframes?.d1?.available) s.add("Yahoo 5m/15m/1D");
+  if (researchData?.optionChain?.rows?.length) s.add("Upstox Option Chain");
+  if (comparisons?.length >= 2) s.add("Multi-Stock Compare");
+  if (budgetScan?.scannedFnoStocks > 0) s.add(`F&O Screener (${budgetScan.scannedFnoStocks})`);
+  if (fundamentalsData?.fundamentals) s.add("Screener.in");
+  if (fundamentalsData?.filings?.length) s.add("NSE Official Filings");
+  if (macroFutures?.futuresFlow) s.add("Upstox Futures Flow");
+  if (macroFutures?.participantOi) s.add("FII/DII Participant OI");
+  if (macroFutures?.globalCues?.length) s.add(`Global Cues (${macroFutures.globalCues.length})`);
+  if (macroFutures?.giftNifty) s.add("GIFT Nifty");
+  for (const rs of webData?.rssSourcesOk || []) s.add(rs);
+  if (webData?.webSearchOk) s.add("Live Web Search");
+  if (webData?.headlines?.some((h) => /moneycontrol/i.test(h.source || ""))) s.add("Moneycontrol");
+  if (botBrain) s.add(`Trading Brain v${botBrain.playbook?.version || ""}`);
+  if (botBrain?.growwConnected) s.add("Groww API");
+  return [...s];
+}
+
 /**
- * Full conversational ChatGPT/Grok-style AI Stock & Option Research Orchestrator.
+ * Full conversational ChatGPT/Perplexity/Antigravity-style AI Market Agent orchestrator.
  */
-export async function runAiStockBotQuery({ question, extraUrls = [], model = null, macro = {}, token = "" } = {}) {
+export async function runAiStockBotQuery({ question, extraUrls = [], model = null, macro = {}, token = "", liveContext = {} } = {}) {
   const cleanQ = String(question || "").trim();
   if (!cleanQ) throw new Error("Question cannot be empty");
 
   const history = loadBotHistory();
+  const agentSteps = [];
   aiBotState.isBusy = true;
-  aiBotState.phase = "UNDERSTANDING QUERY & CHECKING SPELLING";
+  aiBotState.liveSteps = [];
+  aiBotState.phase = "UNDERSTANDING QUESTION & TYPOS";
   aiBotState.startedAt = new Date().toLocaleTimeString("en-IN");
 
   try {
-    const masterBySymbol = await getNseMasterLookup();
+    const t0 = Date.now();
+    const [masterBySymbol, routerStatus] = await Promise.all([
+      getNseMasterLookup(),
+      getAiRouterStatus().catch(() => ({ ok: false })),
+    ]);
     const nlp = understandUserQuery({ question: cleanQ, masterBySymbol, conversationHistory: history });
 
-    // Dynamic Yahoo Search fallback for unrecognized/obsolete/foreign/misspelled nouns -> learns automatically!
-    if (!nlp.primarySymbol && nlp.unresolvedNouns?.length) {
+    // Step 1: AI Planner
+    const plan = await planQueryWithAgent({ rawQuestion: cleanQ, nlp, history, routerStatus });
+    const chosenIntent = plan?.intent || nlp.exactNeed || "STOCK_ANALYSIS";
+
+    const candidateSyms = [];
+    if (plan?.symbols?.length) {
+      for (const s of plan.symbols) {
+        if (masterBySymbol[s]) candidateSyms.push(s);
+        else {
+          const yHit = await searchYahooIndianEquityFallback(s);
+          if (yHit?.symbol) candidateSyms.push(yHit.symbol);
+          else if (/^TATAMOTOR/i.test(s) && masterBySymbol["TMPV"]) candidateSyms.push("TMPV");
+        }
+      }
+    }
+    if (!candidateSyms.length && nlp.detectedSymbols.length) {
+      for (const s of nlp.detectedSymbols) {
+        if (masterBySymbol[s]) candidateSyms.push(s);
+        else if (/^TATAMOTOR/i.test(s) && masterBySymbol["TMPV"]) candidateSyms.push("TMPV");
+      }
+    }
+    if (!candidateSyms.length && nlp.unresolvedNouns?.length && !["CONCEPT_EXPLAIN", "GAP_OUTLOOK", "BOT_LIVE_BRAIN", "BUDGET_SCAN", "MACRO_NEWS"].includes(chosenIntent)) {
       for (const noun of nlp.unresolvedNouns) {
         const yHit = await searchYahooIndianEquityFallback(noun);
         if (yHit?.symbol) {
-          nlp.detectedSymbols = [yHit.symbol];
-          nlp.primarySymbol = yHit.symbol;
-          nlp.intentType = "SINGLE_STOCK_OPTION";
+          candidateSyms.push(yHit.symbol);
           nlp.corrections.push({ from: noun, to: yHit.symbol, kind: "STOCK", learned: true });
           break;
         }
       }
     }
 
-    recordLearnedQueryInsights({ corrections: nlp.corrections, symbols: nlp.detectedSymbols });
+    const effectiveSymbols = chosenIntent === "CONCEPT_EXPLAIN" ? [] : [...new Set(candidateSyms)].slice(0, 3);
+    const effectiveStrikeHint = plan?.strike && plan?.side && ["CE", "PE"].includes(plan.side)
+      ? { strike: plan.strike, side: plan.side }
+      : nlp.strikeHint;
+    const effectiveBudget = !effectiveStrikeHint && plan?.maxBudgetRs
+      ? { maxBudgetRs: plan.maxBudgetRs, side: plan.side || "BOTH", stockOnly: !effectiveSymbols.length }
+      : (!effectiveStrikeHint ? nlp.budgetParams : null);
 
-    const defaultBenchSym = loadStrategyConfig().pairs?.[0]?.symbol || "NIFTY";
-    const primarySym = nlp.primarySymbol || defaultBenchSym;
-    aiBotState.targetSymbol = nlp.detectedSymbols.join(", ") || "MARKET";
-    aiBotState.phase = `FETCHING MULTI-TF CHARTS, ORDERFLOW & OI (${aiBotState.targetSymbol})`;
+    nlp.correctedQuestion = plan?.correctedQuery || nlp.correctedQuestion;
+    nlp.detectedSymbols = effectiveSymbols;
+    nlp.primarySymbol = effectiveSymbols[0] || null;
+    nlp.exactNeed = chosenIntent;
+    if (effectiveBudget) nlp.intentType = "OPTION_BUDGET_SCREENER";
+    else if (effectiveSymbols.length >= 2) nlp.intentType = "MULTI_STOCK_COMPARE";
+    else if (["CONCEPT_EXPLAIN", "GAP_OUTLOOK", "BOT_LIVE_BRAIN", "MACRO_NEWS"].includes(chosenIntent)) {
+      nlp.intentType = "GENERAL_MARKET_QA";
+    } else if (effectiveSymbols.length === 1) nlp.intentType = "SINGLE_STOCK_OPTION";
 
-    let researchData;
-    let quant;
-    let comparisons = [];
-    let budgetScan = null;
+    recordLearnedQueryInsights({ corrections: nlp.corrections, symbols: effectiveSymbols });
+    pushStep(
+      agentSteps,
+      "planner",
+      `Understood: ${chosenIntent}`,
+      `"${nlp.correctedQuestion.slice(0, 80)}"${effectiveSymbols.length ? ` · ${effectiveSymbols.join(", ")}` : ""}${plan?.usedLlmPlanner ? ` (${plan.model})` : ""}`,
+      "DONE",
+      Date.now() - t0
+    );
 
-    if (nlp.intentType === "OPTION_BUDGET_SCREENER" && nlp.budgetParams) {
-      aiBotState.phase = `SCANNING ALL F&O STOCKS & OPTION CHAINS UNDER ₹${nlp.budgetParams.maxBudgetRs}/LOT`;
-      budgetScan = await scanOptionContractsUnderBudget({
-        ...nlp.budgetParams,
-        token,
-      });
-      const focusSym = budgetScan.topPicks?.[0]?.symbol || budgetScan.cheapestSeen?.symbol || primarySym;
-      nlp.detectedSymbols = [focusSym];
-      nlp.primarySymbol = focusSym;
-      researchData = await collectFullStockResearchData({
-        question: nlp.correctedQuestion,
-        symbolOverride: focusSym,
-        token,
-        macro,
-      });
-    } else if (nlp.intentType === "MULTI_STOCK_COMPARE" && nlp.detectedSymbols.length >= 2) {
-      const multiRaw = await Promise.all(
-        nlp.detectedSymbols.slice(0, 3).map((sym) =>
-          collectFullStockResearchData({ question: nlp.correctedQuestion, symbolOverride: sym, token, macro })
-        )
-      );
-      researchData = multiRaw[0];
-      const emptyWeb = { headlines: [], websitesScanned: [] };
-      const multiQuants = multiRaw.map((rd) => analyzeStockAndOptionSetup({ researchData: rd, webData: emptyWeb, question: nlp.correctedQuestion }));
-      quant = multiQuants[0];
-      comparisons = multiRaw.map((rd, idx) => ({
-        symbol: rd.instrument.symbol,
-        name: rd.instrument.name,
-        spotPrice: rd.instrument.spotPrice,
-        dayChgPct: rd.instrument.dayChgPct,
-        rsi1d: rd.timeframes?.d1?.rsi ?? null,
-        trend1d: rd.timeframes?.d1?.trend ?? null,
-        buyerPct: rd.orderFlow?.buyerPct ?? 50,
-        pcr: rd.optionChain?.pcr ?? null,
-        netScore: multiQuants[idx].netScore,
-        directionVerdict: multiQuants[idx].directionVerdict,
-        nextDayUpProbPct: multiQuants[idx].nextDayUpProbPct,
-        nextDayDownProbPct: multiQuants[idx].nextDayDownProbPct,
-        tradeVerdict: multiQuants[idx].tradeVerdict,
-        recommendedOption: multiQuants[idx].recommendedOption,
-      }));
-    } else {
-      researchData = await collectFullStockResearchData({
-        question: nlp.correctedQuestion,
-        symbolOverride: primarySym,
-        token,
-        macro,
-      });
-    }
-
-    const sym = researchData.instrument.symbol;
-    aiBotState.phase = `CRAWLING WEBSITES & LIVE NEWS (${sym})`;
-    const webData = await scanWebAndNews({
-      symbol: sym,
-      companyName: researchData.instrument.name,
-      question: nlp.correctedQuestion,
-      extraUrls,
-    });
-
-    if (nlp.intentType === "GENERAL_MARKET_QA") {
-      const qaSearch = await searchWithFreeLLM(nlp.correctedQuestion).catch(() => null);
-      if (qaSearch?.ok && qaSearch.results?.length) {
-        for (const r of qaSearch.results.slice(0, 4)) {
-          const title = String(r?.title || "").trim();
-          if (title && !webData.headlines.some((h) => h.title === title)) {
-            webData.headlines.unshift({
-              title,
-              source: "Live Web Search",
-              link: r?.url || r?.link || "",
-              snippet: String(r?.snippet || r?.content || "").slice(0, 200),
-            });
-          }
-        }
+    const isConcept = chosenIntent === "CONCEPT_EXPLAIN";
+    const toolSet = new Set(plan?.tools || []);
+    if (!isConcept) {
+      // Deep-research defaults: always fuse full relevant live APIs!
+      toolSet.add("macro_futures");
+      toolSet.add("live_news_web");
+      if (effectiveBudget) toolSet.add("budget_options");
+      else if (effectiveSymbols.length >= 2) toolSet.add("compare_stocks");
+      else toolSet.add("stock_snapshot");
+      if (chosenIntent === "GAP_OUTLOOK" || chosenIntent === "BOT_LIVE_BRAIN" || /\b(bot|playbook|signal|gap|trap)\b/i.test(nlp.correctedQuestion)) {
+        toolSet.add("bot_live_brain");
+      }
+      if (effectiveSymbols.some((s) => !/^(NIFTY|BANKNIFTY|SENSEX|FINNIFTY|MIDCPNIFTY|BANKEX)$/i.test(s))) {
+        toolSet.add("fundamentals_filings");
       }
     }
 
-    if (!quant) {
+    const defaultBenchSym = loadStrategyConfig().pairs?.[0]?.symbol || "NIFTY";
+    const primarySym = effectiveSymbols[0] || defaultBenchSym;
+    aiBotState.targetSymbol = effectiveSymbols.join(", ") || (effectiveBudget ? `BUDGET<=${effectiveBudget.maxBudgetRs}` : "MARKET");
+
+    let researchData = null;
+    let quant = null;
+    let requestedContract = null;
+    let comparisons = [];
+    let budgetScan = null;
+    let botBrain = null;
+    let fundamentalsData = null;
+    let macroFutures = null;
+    let webData = { headlines: [], websitesScanned: [], rssSourcesOk: [], webSearchAnswers: [] };
+
+    // Step 2: Execute ALL selected live tools in parallel
+    const jobs = [];
+
+    if (toolSet.has("budget_options") && effectiveBudget) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        aiBotState.phase = `Scanning ~218 NSE F&O stocks <= ₹${effectiveBudget.maxBudgetRs}/lot...`;
+        budgetScan = await toolScanBudgetOptions({ ...effectiveBudget, token });
+        pushStep(agentSteps, "budget_options", `F&O Budget Screener`, `${budgetScan.scannedFnoStocks} scanned · ${budgetScan.qualifyingCount} <= ₹${effectiveBudget.maxBudgetRs}`, "DONE", Date.now() - ts);
+      })());
+    }
+
+    if (toolSet.has("bot_live_brain")) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        botBrain = await toolGetBotLiveBrain(liveContext);
+        pushStep(agentSteps, "bot_live_brain", `Trading Brain`, `PB v${botBrain.playbook.version} · Trap ${botBrain.behaviorMemory.trapShieldAccuracyPct ?? "--"}% · Gap ${botBrain.gapOutlook?.nifty?.direction || botBrain.gapOutlook?.mode || "--"}`, "DONE", Date.now() - ts);
+      })());
+    }
+
+    if (toolSet.has("macro_futures")) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        aiBotState.phase = `Fetching Futures Flow, Participant OI, Crude & 15 Global Cues...`;
+        macroFutures = await toolGetFullMacroAndFutures({ symbol: primarySym, token, macro });
+        pushStep(agentSteps, "macro_futures", `Macro, Futures & Participant OI`, `${macroFutures.globalCues?.length || 0} cues · FII ${macroFutures.fiiDiiBias || "--"} · GIFT ${macroFutures.giftNifty?.last || "--"}`, "DONE", Date.now() - ts);
+      })());
+    }
+
+    if (toolSet.has("compare_stocks") && effectiveSymbols.length >= 2) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        aiBotState.phase = `Comparing ${effectiveSymbols.join(" vs ")}...`;
+        const cmp = await toolCompareStocks({ symbols: effectiveSymbols, question: nlp.correctedQuestion, token, macro });
+        researchData = cmp.primary.researchData;
+        quant = cmp.primary.quant;
+        comparisons = cmp.comparisons;
+        pushStep(agentSteps, "compare_stocks", `Compare ${effectiveSymbols.join(" vs ")}`, comparisons.map((c) => `${c.symbol} ₹${c.spotPrice} (${c.netScore})`).join(" | "), "DONE", Date.now() - ts);
+      })());
+    } else if (!effectiveBudget && !isConcept && toolSet.has("stock_snapshot")) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        aiBotState.phase = `Fetching ${primarySym} Spot, 5m/15m/1D & Option Chain...`;
+        const snap = await toolGetStockSnapshot({ symbol: primarySym, question: nlp.correctedQuestion, token, macro, strikeHint: effectiveStrikeHint });
+        researchData = snap.researchData;
+        quant = snap.quant;
+        requestedContract = snap.requestedContract;
+        const ocTxt = researchData.optionChain ? ` · OC ${researchData.optionChain.expiry} PCR ${researchData.optionChain.pcr}` : " · Spot only";
+        pushStep(agentSteps, "stock_snapshot", `${primarySym} Quote, Charts & OI`, `₹${researchData.instrument.spotPrice} (${researchData.instrument.dayChgPct >= 0 ? "+" : ""}${researchData.instrument.dayChgPct}%)${ocTxt}`, "DONE", Date.now() - ts);
+      })());
+    }
+
+    if (toolSet.has("fundamentals_filings") && !/^(NIFTY|BANKNIFTY|SENSEX|FINNIFTY|MIDCPNIFTY|BANKEX)$/i.test(primarySym)) {
+      jobs.push((async () => {
+        const ts = Date.now();
+        aiBotState.phase = `Reading Screener.in & NSE Corporate Filings (${primarySym})...`;
+        fundamentalsData = await toolGetFundamentalsAndFilings(primarySym);
+        const fOk = fundamentalsData.fundamentals ? `P/E ${fundamentalsData.fundamentals.pe || "--"} · ROE ${fundamentalsData.fundamentals.roe || "--"}` : "No Screener";
+        pushStep(agentSteps, "fundamentals_filings", `Fundamentals & NSE Filings`, `${fOk} · ${fundamentalsData.filings?.length || 0} filings`, fundamentalsData.fundamentals || fundamentalsData.filings?.length ? "DONE" : "WARN", Date.now() - ts);
+      })());
+    }
+
+    await Promise.all(jobs);
+
+    if (budgetScan && !researchData) {
+      const pickSym = budgetScan.topPicks?.[0]?.symbol || budgetScan.cheapestSeen?.symbol || primarySym;
+      const ts = Date.now();
+      const [snap, fd] = await Promise.all([
+        toolGetStockSnapshot({ symbol: pickSym, question: nlp.correctedQuestion, token, macro }),
+        toolGetFundamentalsAndFilings(pickSym),
+      ]);
+      researchData = snap.researchData;
+      quant = snap.quant;
+      fundamentalsData = fd;
+      nlp.primarySymbol = pickSym;
+      pushStep(agentSteps, "stock_snapshot", `Inspected #1 Pick ${pickSym}`, `₹${researchData.instrument.spotPrice} · PCR ${researchData.optionChain?.pcr ?? "--"}`, "DONE", Date.now() - ts);
+    }
+
+    if (!researchData) {
+      const snap = await toolGetStockSnapshot({ symbol: defaultBenchSym, question: nlp.correctedQuestion, token, macro });
+      researchData = snap.researchData;
+      quant = snap.quant;
+    }
+
+    if (toolSet.has("live_news_web") && !isConcept) {
+      const ts = Date.now();
+      aiBotState.phase = `Deep-searching Moneycontrol, ET, Livemint, BS, RSS & Web...`;
+      const mainQuery = plan?.searchQueries?.[0] || (chosenIntent === "MACRO_NEWS" ? nlp.correctedQuestion : `${researchData.instrument.symbol} NSE share news outlook ${new Date().toLocaleDateString("en-CA")}`);
+      const extraQueries = plan?.searchQueries?.slice(1) || [];
+      if (!extraQueries.length && chosenIntent === "FUNDAMENTALS_INVEST") {
+        extraQueries.push(`${researchData.instrument.symbol} earnings Q3 analyst target India`);
+      }
+      webData = await toolSearchLiveWebAndNews({
+        symbol: researchData.instrument.symbol,
+        companyName: researchData.instrument.name,
+        query: mainQuery,
+        extraQueries,
+        extraUrls,
+      });
+      pushStep(
+        agentSteps,
+        "live_news_web",
+        `Multi-Source Internet Research`,
+        `${webData.headlines.length} headlines · ${(webData.rssSourcesOk || []).length} RSS feeds · webSearch=${webData.webSearchOk ? "OK" : "OFF"}`,
+        "DONE",
+        Date.now() - ts
+      );
       quant = analyzeStockAndOptionSetup({ researchData, webData, question: nlp.correctedQuestion });
     }
 
-    aiBotState.phase = `AI LLM SYNTHESIS (${nlp.intentType})`;
-    const routerStatus = await getAiRouterStatus().catch(() => ({ ok: false }));
-    const recentConversation = history.slice(0, 4).map((h) => ({
-      question: h.question,
-      corrected: h.nlp?.correctedQuestion,
-      symbol: h.symbol,
-      verdict: h.aiAnalysis?.headlineVerdict,
-      answer: String(h.aiAnalysis?.directAnswer || "").slice(0, 260),
-    }));
+    const sourcesUsed = isConcept
+      ? ["FreeLLM Reasoning Engine"]
+      : collectSourcesUsed({ researchData, fundamentalsData, macroFutures, webData, botBrain, budgetScan, comparisons });
+    const dataQualityScore = isConcept ? 100 : Math.min(100, Math.round(sourcesUsed.length * 10 + (webData.headlines.length >= 6 ? 12 : 0)));
 
-    const compactCues = (researchData.macroContext?.globalCues || []).filter((g) => ["GIFT_NIFTY", "BRENT", "SP500_FUT", "NASDAQ_FUT", "USVIX", "USDINR"].includes(g.key));
-    const compactD1 = researchData.timeframes?.d1?.available
-      ? { c: researchData.timeframes.d1.lastClose, ema20: researchData.timeframes.d1.ema20, ema50: researchData.timeframes.d1.ema50, rsi: researchData.timeframes.d1.rsi, trend: researchData.timeframes.d1.trend, sup20: researchData.timeframes.d1.support20, res20: researchData.timeframes.d1.resistance20, volRatio: researchData.timeframes.d1.volRatio }
-      : null;
-    const compactM5 = researchData.timeframes?.m5?.available
-      ? { c: researchData.timeframes.m5.lastClose, vwap: researchData.timeframes.m5.vwap, rsi: researchData.timeframes.m5.rsi, trend: researchData.timeframes.m5.trend, volRatio: researchData.timeframes.m5.volRatio }
-      : null;
-
+    // Step 3: Deep Grounded Conversational Synthesis
+    const tSynth = Date.now();
+    aiBotState.phase = `Synthesizing across ${sourcesUsed.length} live sources...`;
     const evidencePacket = {
-      question: cleanQ,
-      corrected: nlp.correctedQuestion,
-      intent: `${nlp.intentType}:${nlp.exactNeed}`,
-      recentTurns: recentConversation.slice(0, 2),
-      instrument: {
-        symbol: researchData.instrument.symbol,
-        spot: researchData.instrument.spotPrice,
-        dayChgPct: researchData.instrument.dayChgPct,
-        rs1D: researchData.instrument.relativeStrength1D,
-        rs5D: researchData.instrument.relativeStrength5D,
-      },
-      budgetScan: budgetScan
-        ? {
-            maxBudgetRs: budgetScan.maxBudgetRs,
-            side: budgetScan.side,
-            scanned: budgetScan.scannedFnoStocks,
-            qualifying: budgetScan.qualifyingCount,
-            topPicks: (budgetScan.topPicks || []).slice(0, 4).map((p) => ({ sym: p.symbol, strike: p.strike, side: p.side, ltp: p.ltp, lotCost: p.lotCost, delta: p.delta, score: p.pickScore })),
-          }
-        : undefined,
-      comparisons: comparisons.length ? comparisons : undefined,
-      tf: { d1: compactD1, m5: compactM5, m15Trend: researchData.timeframes?.m15?.trend, niftyTrend1D: researchData.timeframes?.nifty1D?.trend },
-      orderFlow: { buyerPct: researchData.orderFlow?.buyerPct ?? 50, avgPrice: researchData.orderFlow?.avgPrice ?? null },
-      optionChain: researchData.optionChain
-        ? {
-            expiry: researchData.optionChain.expiry,
-            atm: researchData.optionChain.atmStrike,
-            pcr: researchData.optionChain.pcr,
-            straddleRs: researchData.optionChain.atmStraddleRs,
-            impliedMovePct: researchData.optionChain.impliedMovePct,
-            ivSkew: researchData.optionChain.ivSkew,
-            supWall: researchData.optionChain.supportWall,
-            resWall: researchData.optionChain.resistanceWall,
-          }
-        : null,
-      macro: {
-        vix: researchData.macroContext?.indiaVix,
-        fiiBias: researchData.macroContext?.fiiDiiBias,
-        mcNews: researchData.macroContext?.mcNewsBias,
-        cues: compactCues,
-      },
-      quant: {
-        verdict: quant.tradeVerdict,
-        dir: quant.directionVerdict,
-        netScore: quant.netScore,
-        upProb: quant.nextDayUpProbPct,
-        dnProb: quant.nextDayDownProbPct,
-        patterns: quant.setupPatterns,
-        levels: quant.exactTriggerLevels,
-        scores: quant.factorScores,
-        recOption: quant.recommendedOption,
-        risks: quant.riskWarnings?.slice(0, 3),
-      },
-      headlines: webData.headlines.slice(0, 5).map((h) => `${h.title} (${h.source || "news"})`),
-      webSnippets: webData.websitesScanned
-        .filter((w) => w.ok && w.snippet)
-        .slice(0, 2)
-        .map((w) => ({ label: w.label, excerpt: w.snippet.slice(0, 180) })),
+      q: cleanQ,
+      intent: chosenIntent,
+      understood: nlp.correctedQuestion,
+      prev: history.slice(0, 4).map((h) => ({ q: String(h.question || "").slice(0, 90), sym: h.symbol, v: h.aiAnalysis?.headlineVerdict })),
+      sourcesUsed,
+      data: isConcept
+        ? { conceptMode: true }
+        : {
+            sym: researchData.instrument.symbol,
+            name: researchData.instrument.name,
+            spot: researchData.instrument.spotPrice,
+            chgPct: researchData.instrument.dayChgPct,
+            rs5D: researchData.instrument.relativeStrength5D,
+            m5: researchData.timeframes?.m5?.available ? { c: researchData.timeframes.m5.lastClose, vwap: researchData.timeframes.m5.vwap, rsi: researchData.timeframes.m5.rsi, trend: researchData.timeframes.m5.trend } : null,
+            m15Trend: researchData.timeframes?.m15?.trend || null,
+            d1: researchData.timeframes?.d1?.available ? { dailyEma20: researchData.timeframes.d1.ema20, dailyEma50: researchData.timeframes.d1.ema50, rsi: researchData.timeframes.d1.rsi, trend: researchData.timeframes.d1.trend, support20DayLow: researchData.timeframes.d1.support20, resistance20DayHigh: researchData.timeframes.d1.resistance20 } : null,
+            buyerPct: researchData.orderFlow?.buyerPct ?? 50,
+            oc: researchData.optionChain
+              ? {
+                  exp: researchData.optionChain.expiry,
+                  pcr: researchData.optionChain.pcr,
+                  impliedPct: researchData.optionChain.impliedMovePct,
+                  maxPeOiStrike: researchData.optionChain.supportWall,
+                  maxCeOiStrike: researchData.optionChain.resistanceWall,
+                  peMinusCeChgL: researchData.optionChain.peMinusCeChgL,
+                  note: "If maxPeOiStrike > spot, those are ITM puts (bearish positioning, NOT support)",
+                }
+              : null,
+            reqStrike: requestedContract,
+            fundamentals: fundamentalsData?.fundamentals
+              ? {
+                  mcap: fundamentalsData.fundamentals.marketCap,
+                  pe: fundamentalsData.fundamentals.pe,
+                  roe: fundamentalsData.fundamentals.roe,
+                  roce: fundamentalsData.fundamentals.roce,
+                  bv: fundamentalsData.fundamentals.bookValue,
+                  divY: fundamentalsData.fundamentals.dividendYield,
+                  hl52w: fundamentalsData.fundamentals.highLow52W,
+                  pros: fundamentalsData.fundamentals.pros.slice(0, 2),
+                  cons: fundamentalsData.fundamentals.cons.slice(0, 2),
+                }
+              : null,
+            nseFilings: (fundamentalsData?.filings || []).slice(0, 3).map((x) => `${x.date}: ${x.category} - ${x.summary.slice(0, 90)}`),
+            quant: {
+              verdict: quant.tradeVerdict,
+              dir: quant.directionVerdict,
+              score: quant.netScore,
+              up: quant.nextDayUpProbPct,
+              dn: quant.nextDayDownProbPct,
+              rec: quant.recommendedOption ? { strike: quant.recommendedOption.strike, side: quant.recommendedOption.side, ltp: quant.recommendedOption.ltp, delta: quant.recommendedOption.delta, sl: quant.recommendedOption.sl, tp1: quant.recommendedOption.tp1 } : null,
+            },
+            compare: comparisons.length ? comparisons : undefined,
+            budget: budgetScan ? { maxBudget1LotRs: budgetScan.maxBudgetRs, scanned: budgetScan.scannedFnoStocks, found: budgetScan.qualifyingCount, top: (budgetScan.topPicks || []).slice(0, 5).map((p) => ({ sym: p.symbol, strike: p.strike, side: p.side, exp: p.expiry, ltp: p.ltp, qtyPerLot: p.lotSize, oneLotCostRs: p.lotCost, delta: p.delta, sl: p.sl, tp1: p.tp1 })) } : undefined,
+            macro: macroFutures ? { gift: macroFutures.giftNifty?.last, giftChg: macroFutures.giftNifty?.pChange, vix: macroFutures.indiaVix, fii: macroFutures.fiiDiiBias, fiiNetCr: macroFutures.fiiDiiTotalNet, crude: macroFutures.crudeImpact?.label || macroFutures.crudeImpact?.summary, partOi: macroFutures.participantOi, fut: macroFutures.futuresFlow, cues: (macroFutures.globalCues || []).slice(0, 8).map((c) => `${c.label} ${c.pChange >= 0 ? "+" : ""}${c.pChange}%`) } : undefined,
+            brain: botBrain ? { pbVer: botBrain.playbook.version, holdout2Y: botBrain.playbook.holdout2Y, trapShield: botBrain.behaviorMemory.trapShieldAccuracyPct, preMoveAcc: botBrain.behaviorMemory.preMoveAccuracyPct, gap: botBrain.gapOutlook } : undefined,
+            webAnswers: (webData.webSearchAnswers || []).slice(0, 2).map((a) => a.answer.slice(0, 260)),
+            headlines: webData.headlines.slice(0, 5).map((h) => `[${h.source}] ${h.title}`),
+          },
     };
 
-    const llmRes = await callFreeLlmWithFailover({
-      purpose: `ai-stock-bot-${sym}`,
-      model: model && model !== "auto" ? model : null,
-      routerStatus,
-      systemPrompt: [
-        "You are an elite conversational Indian Stock Market & F&O AI Assistant (like ChatGPT / Grok tailored for NSE/BSE trading).",
-        "Handle ANY question naturally: single-stock options, side-by-side stock comparisons, follow-up questions referencing recentTurns, or general market/macro explanations.",
-        "Base EVERY price, OI, RSI, percentage, and news claim strictly on the real evidencePacket provided. NEVER invent numbers.",
-        "ALWAYS populate every JSON string field cleanly (never leave directAnswer blank).",
-        "Return valid JSON with exact keys:",
-        "{",
-        '  "headlineVerdict": "crisp 4-8 word actionable call or topic headline",',
-        '  "directAnswer": "clear 3-5 sentence direct conversational answer addressing the user question using real Spot/OI/Chart/News numbers",',
-        '  "chartOrderFlowSummary": "exact technical, implied move, and buyer/seller order-flow interpretation",',
-        '  "newsAndGlobalImpact": "how live news, Crude Oil, US Futures, and FII/DII affect the outlook",',
-        '  "optionActionPlan": "exact strike/side/entry/SL/target or practical next step",',
-        '  "keyRisks": ["2 to 3 crisp bullet risk warnings"]',
-        "}",
-      ].join("\n"),
-      userPrompt: JSON.stringify(evidencePacket),
-    });
+    const llmJson = routerStatus?.ok
+      ? await chatJsonWithFreeLLM({
+          purpose: `ai-agent-deep-${researchData.instrument.symbol}`,
+          model: model && model !== "auto" ? model : null,
+          maxTokens: 1150,
+          temperature: 0.28,
+          bypassCooldown: true,
+          systemPrompt: [
+            "You are a frontier-grade Indian Stock Market & F&O Deep Research AI Agent (ChatGPT + Perplexity + Antigravity combined).",
+            "Understand ANY typo/Hinglish silently and answer EVERY part of the user's question accurately in clean, direct Markdown.",
+            "Cite real sources inline in brackets (e.g. [Screener.in], [NSE Filing], [Upstox OC], [Economic Times], [Moneycontrol], [Web Search]).",
+            "Cross-check contradictions honestly (e.g. oversold RSI vs bearish PCR, strong fundamentals vs falling 5m/1D chart, FII selling vs global rally).",
+            "STRICT GROUNDING: NEVER invent sector averages, EPS growth %, filing details, or dates not in the JSON! If a headline/filing only gives a date/category, state only that. Do NOT apply quant.rec's SL/TP to reqStrike. Remember: for PE, strike < spot = OTM; for CE, strike > spot = OTM.",
+            "Use exact field names accurately: dailyEma20 is EMA, support20DayLow/resistance20DayHigh are 20-day price low/high, qtyPerLot is shares in 1 lot, oneLotCostRs is total ₹ for 1 lot.",
+            "Return ONLY valid JSON with exact keys:",
+            "{",
+            '  "headlineVerdict": "concise 4-9 word verdict",',
+            '  "answerMarkdown": "clear structured Markdown answer with bold numbers, short bullets/table, direct call & inline [Source] citations",',
+            '  "chartOrderFlowSummary": "1 line chart/flow summary (or empty)",',
+            '  "newsAndGlobalImpact": "1 line news/macro summary (or empty)",',
+            '  "optionActionPlan": "exact strike/SL/target or next step (or empty)",',
+            '  "keyRisks": ["2-3 short risk bullets"],',
+            '  "followUpSuggestions": ["3 separate short strings, NO newlines inside a string"]',
+            "}",
+          ].join("\n"),
+          userPrompt: JSON.stringify(evidencePacket),
+        }).catch(() => null)
+      : null;
 
-    const fb = buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons, budgetScan });
+    const fbMd = buildFallbackMarkdown({ nlp, researchData, quant, webData, comparisons, budgetScan, botBrain, requestedContract, fundamentalsData });
+    const fbFollowUps = buildFallbackFollowUps({ sym: researchData.instrument.symbol, intent: chosenIntent, budgetScan, comparisons });
     let aiAnalysis;
-    if (llmRes.ok && llmRes.mode === "json") {
-      const d = llmRes.data || {};
+
+    if (llmJson?.ok && llmJson.data) {
+      const d = llmJson.data;
+      const md = sanitizeLlmText(d.answerMarkdown || d.directAnswer || d.answer, fbMd);
+      const cleanFollows = Array.isArray(d.followUpSuggestions)
+        ? d.followUpSuggestions
+            .flatMap((x) => String(x || "").split(/\r?\n/))
+            .map((x) => sanitizeLlmText(x.replace(/^[-*•\d.]+\s*/, "").trim(), ""))
+            .filter((x) => x.length >= 8)
+            .slice(0, 3)
+        : [];
       aiAnalysis = {
         usedLlm: true,
-        provider: llmRes.provider,
-        model: llmRes.model,
-        tokensUsed: llmRes.usage?.total_tokens || 0,
-        headlineVerdict: sanitizeLlmText(d.headlineVerdict || d.headline, fb.headlineVerdict),
-        directAnswer: sanitizeLlmText(d.directAnswer || d.answer || d.direct_answer || d.summary, fb.directAnswer),
-        chartOrderFlowSummary: sanitizeLlmText(d.chartOrderFlowSummary || d.chartSummary, fb.chartOrderFlowSummary),
-        newsAndGlobalImpact: sanitizeLlmText(d.newsAndGlobalImpact || d.newsImpact, fb.newsAndGlobalImpact),
-        optionActionPlan: sanitizeLlmText(d.optionActionPlan || d.actionPlan, fb.optionActionPlan),
-        keyRisks: Array.isArray(d.keyRisks) && d.keyRisks.length
-          ? d.keyRisks.map((x) => sanitizeLlmText(x, "")).filter(Boolean).length
-            ? d.keyRisks.map((x) => sanitizeLlmText(x, "")).filter(Boolean)
-            : fb.keyRisks
-          : fb.keyRisks,
+        provider: llmJson.provider,
+        model: llmJson.model,
+        tokensUsed: llmJson.usage?.total_tokens || 0,
+        headlineVerdict: sanitizeLlmText(d.headlineVerdict, quant.tradeVerdict),
+        answerMarkdown: md,
+        directAnswer: md.replace(/\*\*/g, "").slice(0, 600),
+        chartOrderFlowSummary: sanitizeLlmText(d.chartOrderFlowSummary, ""),
+        newsAndGlobalImpact: sanitizeLlmText(d.newsAndGlobalImpact, ""),
+        optionActionPlan: sanitizeLlmText(d.optionActionPlan, ""),
+        keyRisks: Array.isArray(d.keyRisks) ? d.keyRisks.map((x) => sanitizeLlmText(x, "")).filter(Boolean).slice(0, 4) : (quant.riskWarnings || []).slice(0, 3),
+        followUpSuggestions: cleanFollows.length ? cleanFollows : fbFollowUps,
       };
-    } else if (llmRes.ok && llmRes.mode === "text") {
-      aiAnalysis = {
-        ...fb,
-        usedLlm: true,
-        provider: llmRes.provider,
-        model: llmRes.model,
-        tokensUsed: llmRes.usage?.total_tokens || 0,
-        directAnswer: String(llmRes.content || "").trim().slice(0, 2200) || fb.directAnswer,
-      };
+      pushStep(agentSteps, "llm_synth", `Synthesized (${llmJson.model})`, `${sourcesUsed.length} sources · ${llmJson.usage?.total_tokens || 0} tokens`, "DONE", Date.now() - tSynth);
     } else {
-      aiAnalysis = {
-        ...fb,
-        llmError: llmRes.error,
-      };
+      const rawTxt = routerStatus?.ok
+        ? await chatWithFreeLLM({
+            purpose: `ai-agent-txt-${researchData.instrument.symbol}`,
+            model: model && model !== "auto" ? model : null,
+            maxTokens: 900,
+            temperature: 0.3,
+            bypassCooldown: true,
+            systemPrompt: "You are a sharp Indian Stock Market & F&O Deep Research AI Agent. Answer in clean Markdown with inline [Source] citations using ONLY data from the JSON.",
+            userPrompt: JSON.stringify(evidencePacket),
+          }).catch(() => null)
+        : null;
+      if (rawTxt?.ok && rawTxt.content) {
+        aiAnalysis = {
+          usedLlm: true,
+          provider: rawTxt.provider,
+          model: rawTxt.model,
+          tokensUsed: rawTxt.usage?.total_tokens || 0,
+          headlineVerdict: quant.tradeVerdict,
+          answerMarkdown: rawTxt.content,
+          directAnswer: rawTxt.content.slice(0, 600),
+          chartOrderFlowSummary: "",
+          newsAndGlobalImpact: "",
+          optionActionPlan: "",
+          keyRisks: (quant.riskWarnings || []).slice(0, 3),
+          followUpSuggestions: fbFollowUps,
+        };
+        pushStep(agentSteps, "llm_synth", `Synthesized (${rawTxt.model})`, `Markdown fallback · ${sourcesUsed.length} sources`, "DONE", Date.now() - tSynth);
+      } else {
+        aiAnalysis = {
+          usedLlm: false,
+          provider: "quant-engine",
+          model: "deterministic-fallback",
+          tokensUsed: 0,
+          headlineVerdict: quant.tradeVerdict,
+          answerMarkdown: fbMd,
+          directAnswer: fbMd.replace(/\*\*/g, "").slice(0, 600),
+          chartOrderFlowSummary: "",
+          newsAndGlobalImpact: "",
+          optionActionPlan: "",
+          keyRisks: (quant.riskWarnings || []).slice(0, 3),
+          followUpSuggestions: fbFollowUps,
+          llmError: llmJson?.error || "Free-LLM unavailable",
+        };
+        pushStep(agentSteps, "llm_synth", `Quant Fallback`, `LLM unreachable — verified live data shown`, "WARN", Date.now() - tSynth);
+      }
     }
 
     const report = {
@@ -481,9 +645,16 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
       askedAt: new Date().toLocaleString("en-IN"),
       question: cleanQ,
       nlp,
-      symbol: sym,
+      symbol: researchData.instrument.symbol,
+      agentSteps,
+      sourcesUsed,
+      dataQualityScore,
+      requestedContract,
+      fundamentalsData,
+      macroFutures,
       budgetScan,
       comparisons,
+      botBrain,
       instrument: researchData.instrument,
       timeframes: researchData.timeframes,
       recentDailyBars: researchData.recentDailyBars,
@@ -521,6 +692,7 @@ export async function getAiBotOverviewState() {
   const onlineEp = (router.providers || []).find((p) => p.online);
   const vocabMem = loadVocabMemory();
   const cleanCount = buildCleanStockList(master).length;
+  const badSym = new Set(["DEEP", "BSE"]);
 
   return {
     state: aiBotState,
@@ -536,6 +708,7 @@ export async function getAiBotOverviewState() {
       learnedTyposCount: Object.keys(vocabMem.learnedTypos || {}).length,
       recentLearned: (vocabMem.recentUpdates || []).slice(0, 12),
       topAskedStocks: Object.entries(vocabMem.stockFrequency || {})
+        .filter(([sym]) => !badSym.has(sym))
         .sort((a, b) => b[1] - a[1])
         .slice(0, 10)
         .map(([symbol, count]) => ({ symbol, count })),
