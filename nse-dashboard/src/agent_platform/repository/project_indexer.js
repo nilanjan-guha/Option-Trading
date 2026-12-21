@@ -1,8 +1,9 @@
 /**
- * Whole-Repository Content-Hashed Indexer (agent_platform/repository/project_indexer.js)
+ * Whole-Repository & Submodule Content-Hashed Indexer (agent_platform/repository/project_indexer.js)
  *
- * Indexes backend (.js/.mjs), React frontend (.jsx/.css/.html), scripts, tests, configs, CI,
- * and docs — validated by Git commit SHA + SHA-256 file hashes (never stale mtime alone).
+ * Indexes `nse-dashboard` PLUS sibling integration modules (`freellmapi`, `Moneycontrol_api`,
+ * `fii-dii-activity-api`, `nse-mcp`) and root `.github/` workflows across JS/TS/Python/React/CSS/JSON/MD.
+ * Uses SHA-256 content hashes + Git HEAD for exact freshness.
  */
 
 import { execFileSync } from "child_process";
@@ -23,11 +24,15 @@ const SKIP_DIRS = new Set([
   ".agent_worktrees",
   "automation",
   "backups",
+  "shards",
   "__pycache__",
+  ".venv",
+  "venv",
   ".claude",
+  "repo-assets",
 ]);
 
-const ALLOWED_EXTENSIONS = new Set([".js", ".mjs", ".jsx", ".css", ".html", ".json", ".md", ".yml", ".yaml"]);
+const ALLOWED_EXTENSIONS = new Set([".js", ".mjs", ".ts", ".tsx", ".py", ".jsx", ".css", ".html", ".json", ".md", ".yml", ".yaml"]);
 const SKIP_LARGE_DATA = new Set([
   "dataset_cache.json",
   "vault_manifest.json",
@@ -41,6 +46,26 @@ const SKIP_LARGE_DATA = new Set([
   "package-lock.json",
 ]);
 
+const SUBMODULE_SKIP_DIRS = new Set([
+  "docs",
+  "desktop",
+  "examples",
+  "cli",
+  "client",
+  "data",
+  "tests",
+  "test",
+  "__tests__",
+  "locales",
+  "i18n",
+  "public",
+  "static",
+  "assets",
+  "coverage",
+  "playwright-report",
+  ".next",
+]);
+const SUBMODULE_DIRS = ["freellmapi", "Moneycontrol_api", "fii-dii-activity-api", "nse-mcp"];
 const CHUNK_LINES = 50;
 const CHUNK_STRIDE = 38;
 
@@ -48,18 +73,20 @@ let _repoIndexCache = {
   signature: "",
   gitHead: "",
   builtAt: null,
-  files: [], // { relPath, absPath, kind, lines, sha256, bytes, symbols, riskLevel, isProtected }
-  chunks: [], // { id, relPath, startLine, endLine, kind, text, tf, len }
+  files: [],
+  chunks: [],
   df: new Map(),
   avgLen: 1,
 };
 
 function classifyFileKind(rel) {
-  if (rel.startsWith("tests/") || rel.includes(".test.")) return "TEST";
-  if (rel.startsWith("scripts/")) return "SCRIPT";
+  if (rel.startsWith("tests/") || rel.includes(".test.") || rel.includes("/tests/")) return "TEST";
+  if (rel.startsWith("scripts/") || rel.includes("/scripts/")) return "SCRIPT";
   if (rel.startsWith(".github/") || rel.endsWith(".yml") || rel.endsWith(".yaml")) return "CI";
+  if (rel.endsWith(".py")) return "PYTHON";
   if (rel.endsWith(".css")) return "STYLE";
-  if (rel.startsWith("client/") && (rel.endsWith(".jsx") || rel.endsWith(".js") || rel.endsWith(".html"))) return "FRONTEND";
+  if (rel.endsWith(".jsx") || rel.endsWith(".tsx") || (rel.includes("/client/") && (rel.endsWith(".js") || rel.endsWith(".html"))) || rel.startsWith("client/")) return "FRONTEND";
+  if (SUBMODULE_DIRS.some((m) => rel.startsWith(`${m}/`))) return "SUBMODULE";
   if (rel.startsWith("src/")) return "BACKEND";
   if (rel.endsWith(".json")) return "CONFIG";
   if (rel.endsWith(".md")) return "DOC";
@@ -75,32 +102,40 @@ export function tokenizeCode(text = "") {
 
 function extractSymbols(text = "", kind = "") {
   const syms = [];
-  if (kind === "BACKEND" || kind === "FRONTEND" || kind === "SCRIPT" || kind === "TEST") {
+  if (["BACKEND", "FRONTEND", "SCRIPT", "TEST", "SUBMODULE"].includes(kind)) {
     for (const m of text.matchAll(/\bexport\s+(?:async\s+)?(?:function\*?|const|class|default\s+function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
       if (!syms.includes(m[1])) syms.push(m[1]);
     }
     for (const m of text.matchAll(/\bapp\.(get|post|put|delete)\(\s*["']([^"']+)["']/g)) {
       syms.push(`${m[1].toUpperCase()} ${m[2]}`);
     }
+  } else if (kind === "PYTHON") {
+    for (const m of text.matchAll(/^(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)/gm)) {
+      if (!syms.includes(m[1])) syms.push(m[1]);
+    }
   }
   return syms.slice(0, 24);
 }
 
-function collectFiles(dir, out = []) {
+function collectFiles(dir, out = [], { isSubmodule = false, maxSubmoduleFiles = 45 } = {}) {
   if (!fs.existsSync(dir)) return out;
+  if (isSubmodule && out.length >= maxSubmoduleFiles) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
+    if (isSubmodule && SUBMODULE_SKIP_DIRS.has(entry.name)) continue;
     if (entry.name.startsWith(".env") || entry.name === ".operator_token") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      collectFiles(full, out);
+      collectFiles(full, out, { isSubmodule, maxSubmoduleFiles });
     } else if (entry.isFile()) {
       if (SKIP_LARGE_DATA.has(entry.name)) continue;
+      if (isSubmodule && /\.(md|lock|txt)$/i.test(entry.name)) continue;
       const ext = path.extname(entry.name).toLowerCase();
       if (!ALLOWED_EXTENSIONS.has(ext)) continue;
       const stat = fs.statSync(full);
-      if (stat.size > 350_000) continue; // Guard against indexing multi-MB dumps
+      if (stat.size > 350_000) continue;
       out.push(full);
+      if (isSubmodule && out.length >= maxSubmoduleFiles) return out;
     }
   }
   return out;
@@ -125,20 +160,31 @@ export function buildWholeProjectIndex(force = false) {
     path.join(DASHBOARD_ROOT, "package.json"),
     path.join(DASHBOARD_ROOT, "data", "strategy_config.json"),
     path.join(REPO_ROOT, ".github"),
+    path.join(REPO_ROOT, ".gitignore"),
   ];
 
   const absFiles = [];
   for (const r of roots) {
     if (!fs.existsSync(r)) continue;
     const st = fs.statSync(r);
-    if (st.isDirectory()) collectFiles(r, absFiles);
+    if (st.isDirectory()) collectFiles(r, absFiles, { isSubmodule: false });
     else if (st.isFile()) absFiles.push(r);
+  }
+  for (const m of SUBMODULE_DIRS) {
+    const subDir = path.join(REPO_ROOT, m);
+    if (fs.existsSync(subDir)) {
+      const subCollected = collectFiles(subDir, [], { isSubmodule: true, maxSubmoduleFiles: 35 });
+      absFiles.push(...subCollected);
+    }
   }
 
   const fileEntries = [];
   const sigParts = [];
   for (const abs of absFiles) {
-    const rel = path.relative(DASHBOARD_ROOT, abs).replace(/\\/g, "/").replace(/^\.\.\//, "");
+    const insideDashboard = abs.startsWith(DASHBOARD_ROOT + path.sep);
+    const rel = insideDashboard
+      ? path.relative(DASHBOARD_ROOT, abs).replace(/\\/g, "/")
+      : path.relative(REPO_ROOT, abs).replace(/\\/g, "/");
     let buf;
     try {
       buf = fs.readFileSync(abs);
@@ -147,7 +193,7 @@ export function buildWholeProjectIndex(force = false) {
     }
     const sha256 = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16);
     sigParts.push(`${rel}:${sha256}`);
-    fileEntries.push({ abs, rel, text: buf.toString("utf8"), sha256, bytes: buf.length });
+    fileEntries.push({ abs, rel, repoModule: insideDashboard ? "nse-dashboard" : (rel.split("/")[0] || "root"), text: buf.toString("utf8"), sha256, bytes: buf.length });
   }
 
   const gitHead = getCurrentGitHead();
@@ -170,6 +216,7 @@ export function buildWholeProjectIndex(force = false) {
     files.push({
       relPath: fe.rel,
       absPath: fe.abs,
+      repoModule: fe.repoModule,
       kind,
       lines: lines.length,
       sha256: fe.sha256,
@@ -183,7 +230,7 @@ export function buildWholeProjectIndex(force = false) {
       const end = Math.min(lines.length, i + CHUNK_LINES);
       const snippet = lines.slice(i, end).join("\n");
       if (snippet.trim().length < 15) continue;
-      const tokens = tokenizeCode(`${fe.rel} ${symbols.join(" ")} ${snippet}`);
+      const tokens = tokenizeCode(`${fe.rel} ${fe.repoModule} ${symbols.join(" ")} ${snippet}`);
       if (!tokens.length) continue;
       const tf = new Map();
       for (const tok of tokens) tf.set(tok, (tf.get(tok) || 0) + 1);
@@ -192,6 +239,7 @@ export function buildWholeProjectIndex(force = false) {
       chunks.push({
         id: `${fe.rel}:${i + 1}-${end}`,
         relPath: fe.rel,
+        repoModule: fe.repoModule,
         startLine: i + 1,
         endLine: end,
         kind,
@@ -218,12 +266,17 @@ export function buildWholeProjectIndex(force = false) {
 export function getWholeProjectIndexStats() {
   const idx = buildWholeProjectIndex();
   const byKind = {};
-  for (const f of idx.files) byKind[f.kind] = (byKind[f.kind] || 0) + 1;
+  const byModule = {};
+  for (const f of idx.files) {
+    byKind[f.kind] = (byKind[f.kind] || 0) + 1;
+    byModule[f.repoModule] = (byModule[f.repoModule] || 0) + 1;
+  }
   return {
     gitHead: idx.gitHead,
     builtAt: idx.builtAt,
     fileCount: idx.files.length,
     chunkCount: idx.chunks.length,
     byKind,
+    byModule,
   };
 }

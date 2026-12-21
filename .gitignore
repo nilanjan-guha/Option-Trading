@@ -4,9 +4,13 @@ nse-dashboard/node_modules/
 nse-dashboard/client/node_modules/
 nse-dashboard/data/dataset_cache.json
 nse-dashboard/data/automation/
+nse-dashboard/data/shards/
 nse-dashboard/.agent_worktrees/
 nse-mcp/node_modules/
 __pycache__/
+ml_service/__pycache__/
+ml_service/*.pkl
+ml_service/*.joblib
 *.pyc
 *.tmp
 *.bak

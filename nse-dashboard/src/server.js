@@ -72,10 +72,18 @@ import {
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   listEngineeringTasks,
+  listMcpTools,
   loadTaskEvents,
+  mintSseEventToken,
+  pauseEngineeringTask,
+  registerTradingRuntimeAccessors,
+  resumeEngineeringTask,
+  retryFailedTaskStep,
   rollbackEngineeringTask,
   startNewEngineeringTask,
   subscribeTaskSse,
+  verifyOperatorTokenCandidate,
+  verifySseEventToken,
 } from "./agent_platform/index.js";
 import {
   generateDailyMarketBriefWithLLM,
@@ -138,14 +146,23 @@ app.use(
   cors({
     origin(origin, cb) {
       if (isAllowedOrigin(origin)) return cb(null, true);
-      return cb(new Error("Origin not allowed by dashboard CORS policy"));
+      const err = new Error("Origin not allowed by dashboard CORS policy");
+      err.status = 403;
+      return cb(err);
     },
     allowedHeaders: ["Content-Type", "Authorization", "x-agent-token"],
   })
 );
+app.use((err, _req, res, next) => {
+  if (err && err.status === 403) {
+    return res.status(403).json({ success: false, error: err.message });
+  }
+  return next(err);
+});
 app.use(express.json());
 
 const PORT = Number(process.env.PORT || 5002);
+const HOST = process.env.HOST || "127.0.0.1";
 const NSE_MCP_ENTRY = path.resolve(__dirname, "..", "..", "nse-mcp", "dist", "index.js");
 
 let mcpClient = null;
@@ -2464,13 +2481,14 @@ app.get("/api/ai/research", async (_req, res) => {
 app.get("/api/sentinel/auth-bootstrap", (req, res) => {
   const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
   const origin = req.headers.origin;
-  if (!isLoopbackIp(req.ip) || fetchSite === "cross-site" || (origin && !isAllowedOrigin(origin))) {
+  const hostOrigin = req.headers.host ? `http://${req.headers.host}` : null;
+  if (!isLoopbackIp(req.ip) || fetchSite === "cross-site" || (origin && !isAllowedOrigin(origin)) || (hostOrigin && !isAllowedOrigin(hostOrigin))) {
     return res.status(403).json({ ok: false, error: "Loopback operator origin required" });
   }
   return res.json({ ok: true, token: getOperatorToken() });
 });
 
-app.get("/api/sentinel/status", (req, res) => {
+app.get("/api/sentinel/status", requireOperatorAuth, (req, res) => {
   const limit = Math.min(200, Math.max(20, Number(req.query.limit || 80)));
   res.json(getAutomationSnapshot(limit));
 });
@@ -2480,7 +2498,7 @@ app.post("/api/sentinel/analyze", requireOperatorAuth, async (_req, res) => {
   res.json({ success: true, result, snapshot: getAutomationSnapshot(100) });
 });
 
-app.get("/api/sentinel/chat", (_req, res) => {
+app.get("/api/sentinel/chat", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, history: getAgentChatHistory() });
 });
 
@@ -2547,7 +2565,7 @@ app.post("/api/sentinel/patch/auto-toggle", requireOperatorAuth, (req, res) => {
   res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot() });
 });
 
-app.get("/api/sentinel/dialogue", (_req, res) => {
+app.get("/api/sentinel/dialogue", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, dialogue: getDialogueSnapshot(), lifecycle: getLifecycleSnapshot() });
 });
 
@@ -2566,17 +2584,19 @@ app.post("/api/sentinel/dialogue/toggle", requireOperatorAuth, (req, res) => {
 });
 
 app.post("/api/sentinel/lifecycle/auto-toggle", requireOperatorAuth, (req, res) => {
-  const lifecycle = setAutoRestartEnabled(Boolean(req.body?.enabled));
-  res.json({ success: true, lifecycle, snapshot: getAutomationSnapshot(100) });
+  const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
+  const lifecycle = setAutoRestartEnabled(Boolean(req.body?.enabled), { operatorToken });
+  res.status(lifecycle.blocked ? 403 : 200).json({ success: !lifecycle.blocked, lifecycle, snapshot: getAutomationSnapshot(100) });
 });
 
 app.post("/api/sentinel/lifecycle/restart", requireOperatorAuth, (req, res) => {
+  const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
   const reason = String(req.body?.reason || "Manual graceful restart from Ops War-Room").trim();
-  const out = triggerGracefulRestart({ reason, triggeredBy: "USER_UI", force: true, delayMs: 1400 });
-  res.json({ success: Boolean(out.ok), ...out, lifecycle: getLifecycleSnapshot() });
+  const out = triggerGracefulRestart({ reason, triggeredBy: "USER_UI", operatorToken, force: true, delayMs: 1400 });
+  res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, lifecycle: getLifecycleSnapshot() });
 });
 
-app.get("/api/agent/memory", (_req, res) => {
+app.get("/api/agent/memory", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, items: listMemoryItems() });
 });
 
@@ -2591,7 +2611,7 @@ app.delete("/api/agent/memory/:id", requireOperatorAuth, (req, res) => {
   res.json({ success: ok, items: listMemoryItems() });
 });
 
-app.get("/api/agent/tools", (_req, res) => {
+app.get("/api/agent/tools", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, tools: listRegisteredTools(), approvals: getApprovalsSnapshot() });
 });
 
@@ -2601,7 +2621,7 @@ app.post("/api/agent/approvals/resolve", requireOperatorAuth, (req, res) => {
   res.json({ success: Boolean(rec), rec, approvals: getApprovalsSnapshot() });
 });
 
-app.get("/api/agent/eval", (_req, res) => {
+app.get("/api/agent/eval", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, report: getLastEvalReport() });
 });
 
@@ -2610,8 +2630,8 @@ app.post("/api/agent/eval/run", requireOperatorAuth, async (_req, res) => {
   res.json({ success: true, report, snapshot: getAutomationSnapshot(100) });
 });
 
-// --- Stage 5: Engineering Command Center (Lead Engineer <-> Developer) Endpoints & SSE ---
-app.get("/api/engineering/overview", (_req, res) => {
+// --- Stage 5: Engineering Command Center (Lead Engineer <-> Developer) Endpoints & Secure SSE ---
+app.get("/api/engineering/overview", requireOperatorAuth, (_req, res) => {
   res.json({
     success: true,
     git: getGitContext(),
@@ -2620,7 +2640,7 @@ app.get("/api/engineering/overview", (_req, res) => {
   });
 });
 
-app.get("/api/engineering/tasks", (_req, res) => {
+app.get("/api/engineering/tasks", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, tasks: listEngineeringTasks(30) });
 });
 
@@ -2631,14 +2651,27 @@ app.post("/api/engineering/tasks", requireOperatorAuth, (req, res) => {
   res.status(202).json({ success: true, task, tasks: listEngineeringTasks(25) });
 });
 
-app.get("/api/engineering/tasks/:taskId", (req, res) => {
+app.get("/api/engineering/tasks/:taskId", requireOperatorAuth, (req, res) => {
   const task = getEngineeringTask(String(req.params.taskId || ""));
   if (!task) return res.status(404).json({ success: false, error: "Task not found" });
   res.json({ success: true, task, events: loadTaskEvents(task.taskId) });
 });
 
+app.post("/api/engineering/tasks/:taskId/sse-token", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  if (!getEngineeringTask(taskId)) return res.status(404).json({ ok: false, error: "Task not found" });
+  const sseToken = mintSseEventToken(taskId, 300_000);
+  res.json({ ok: Boolean(sseToken), taskId, sseToken, expiresInMs: 300_000 });
+});
+
 app.get("/api/engineering/tasks/:taskId/events", (req, res) => {
   const taskId = String(req.params.taskId || "");
+  const headerTok = String(req.headers["x-agent-token"] || "").trim();
+  const sseTok = String(req.query?.sseToken || "").trim();
+  const allowed = verifySseEventToken(sseTok, taskId) || verifyOperatorTokenCandidate(headerTok);
+  if (!allowed) {
+    return res.status(401).json({ success: false, error: "Unauthorized: valid sseToken or x-agent-token required" });
+  }
   if (!getEngineeringTask(taskId)) return res.status(404).json({ success: false, error: "Task not found" });
   return subscribeTaskSse(taskId, req, res);
 });
@@ -2671,10 +2704,34 @@ app.post("/api/engineering/tasks/:taskId/cancel", requireOperatorAuth, (req, res
   res.status(out.ok ? 200 : 404).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
 });
 
-app.get("/api/engineering/tasks/:taskId/diff", (req, res) => {
+app.post("/api/engineering/tasks/:taskId/pause", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const out = pauseEngineeringTask(taskId);
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.post("/api/engineering/tasks/:taskId/resume", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const out = resumeEngineeringTask(taskId, { runAsync: true });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.post("/api/engineering/tasks/:taskId/retry", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const stepId = req.body?.stepId ? String(req.body.stepId) : null;
+  const out = retryFailedTaskStep(taskId, { stepId, runAsync: true });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.get("/api/engineering/tasks/:taskId/diff", requireOperatorAuth, (req, res) => {
   const task = getEngineeringTask(String(req.params.taskId || ""));
   if (!task) return res.status(404).json({ success: false, error: "Task not found" });
   res.json({ success: true, taskId: task.taskId, branchName: task.branchName, filesChanged: task.filesChanged || [], diff: task.diff || "", reviewVerdict: task.reviewVerdict || null });
+});
+
+app.get("/api/mcp/tools", requireOperatorAuth, async (_req, res) => {
+  const tools = await listMcpTools().catch(() => []);
+  res.json({ success: true, count: tools.length, tools });
 });
 
 app.post("/api/ai/research/run", async (_req, res) => {
@@ -2714,8 +2771,15 @@ process.on("unhandledRejection", (err) => {
   console.error("[SERVER] Unhandled rejection prevented crash:", err?.message || err);
 });
 
-const httpServer = app.listen(PORT, () => {
-  console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
+const httpServer = app.listen(PORT, HOST, () => {
+  console.log(`NSE Dashboard Node.js server running at http://${HOST}:${PORT}`);
+  registerTradingRuntimeAccessors({
+    getScannerState: () => _scannerState,
+    getMacroContext: () => getMacroContext(),
+    getOrderFlowIntel: () => _orderFlowIntelBySymbol,
+    getGrowwSnapshot: () => getGrowwSnapshotForUi(),
+    getGapSnapshot: () => getGapSnapshotForUi(),
+  });
   // Auto-start Agent-1 (Sentinel + Watchdog), Agent-2 (Solver RAG + Web Search + Dialogue), and Server Lifecycle
   setAiEventListener((ev) => recordRuntimeEvent(ev));
   startAutomationAgents({

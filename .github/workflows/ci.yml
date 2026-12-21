@@ -31,5 +31,9 @@ jobs:
       - name: Run engineering agent unit & security tests
         run: npm test
 
+      - name: Run frontend React + 3D Studio Vitest suite
+        working-directory: nse-dashboard/client
+        run: npm test
+
       - name: Run full system invariant audit & client build
         run: npm run audit

@@ -30,12 +30,19 @@ export async function runIndependentLeadReview({
   const findings = [];
   const allowedContractFiles = new Set((contract?.affectedFiles || []).map((f) => f.relPath));
   const touched = devResult?.edits?.map((e) => e.relPath) || [];
+  const touchesFrontend = touched.some((f) => f.startsWith("client/"));
 
   if (!devResult?.testResults?.ok) {
     findings.push("Blocking: Worktree validation tests/audit did not pass.");
   }
+  if (touchesFrontend && devResult?.testResults?.frontend && !devResult.testResults.frontend.ok) {
+    findings.push("Blocking: Frontend JSX/oxlint/Vite verification failed.");
+  }
   if (!devResult?.diff || !touched.length) {
     findings.push("Blocking: Empty Git diff or zero modified files.");
+  }
+  if (!devResult?.baseCommit || !devResult?.baseFileHashes) {
+    findings.push("Blocking: Missing baseCommit/baseFileHashes integrity anchor.");
   }
   for (const rel of touched) {
     const risk = classifyPathRisk(rel);

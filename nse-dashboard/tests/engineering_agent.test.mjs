@@ -8,23 +8,43 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  advanceToBacktested,
+  advanceToHoldoutPassed,
+  approveAndLandEngineeringTask,
   authorizePatchServiceCall,
   buildDynamicExecutionPlan,
+  callMcpTool,
   classifyEngineeringIntent,
   classifyPathRisk,
+  enterPaperTrading,
   getFileDependencies,
+  getLatestMlReport,
   getOperatorToken,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   isAllowedOrigin,
+  listMcpTools,
+  mintSseEventToken,
+  partitionVaultFilesDisjoint,
+  pauseEngineeringTask,
+  queryJsonShard,
   readRepoFile,
+  recordDatasetVersion,
+  recordPaperTradeOutcome,
+  registerStrategyCandidate,
   requireOperatorAuth,
+  resumeEngineeringTask,
+  rollbackEngineeringTask,
+  searchExternalDocumentation,
   searchWholeRepository,
   startNewEngineeringTask,
-  rollbackEngineeringTask,
+  STEP_STATES,
   TASK_STATES,
-  approveAndLandEngineeringTask,
+  verifyDatasetSplitIntegrity,
+  verifySseEventToken,
+  appendToJsonShard,
 } from "../src/agent_platform/index.js";
+import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
 import { invokeTool } from "../src/agent_platform/tool_registry.js";
 
@@ -90,6 +110,18 @@ test("Stage 1 Security: Default-deny file risk & centralized patcher authorizati
     headers: { "x-agent-token": getOperatorToken(), origin: "http://localhost:5173" },
   }, rOk, () => { nextCalled = true; });
   assert.equal(nextCalled, true);
+
+  // Sensitive GET routes are also strictly operator-auth protected
+  let getNext = false;
+  const rGetUnauth = mockRes();
+  requireOperatorAuth({ method: "GET", originalUrl: "/api/engineering/overview", headers: {} }, rGetUnauth, () => { getNext = true; });
+  assert.equal(getNext, false);
+  assert.equal(rGetUnauth._out.code, 401);
+
+  // Short-lived SSE tokens are strictly bound to their taskId
+  const sseTok = mintSseEventToken("TASK-1001", 60_000);
+  assert.equal(verifySseEventToken(sseTok, "TASK-1001"), true);
+  assert.equal(verifySseEventToken(sseTok, "TASK-9999"), false);
 });
 
 test("Stage 1 Tool Registry: Timeout cleans up cleanly on fast tool execution", async () => {
@@ -97,7 +129,7 @@ test("Stage 1 Tool Registry: Timeout cleans up cleanly on fast tool execution", 
   assert.equal(res.ok, true);
 });
 
-test("Stage 2 Repository: Whole-project indexer covers backend, frontend, tests & deps", () => {
+test("Stage 2 Repository & Multi-JSON Shards: Submodules, shard append/query & docs classifier", async () => {
   const stats = getWholeProjectIndexStats();
   assert.ok(stats.fileCount >= 30, `Expected >=30 indexed files, got ${stats.fileCount}`);
   assert.ok(stats.byKind.BACKEND >= 10);
@@ -112,9 +144,32 @@ test("Stage 2 Repository: Whole-project indexer covers backend, frontend, tests 
 
   assert.equal(readRepoFile(".env").ok, false);
   assert.equal(readRepoFile("src/strategy.js", { startLine: 1, endLine: 20 }).ok, true);
+
+  // Multi-JSON sharded storage append & bounded query (clean up temp shard afterward)
+  const tag = `test_ev_${Date.now()}`;
+  try {
+    const wr = appendToJsonShard("unit_test_events", "2026-12", { id: tag, score: 42 }, { maxItems: 50 });
+    assert.equal(wr.ok, true);
+    const rd = queryJsonShard("unit_test_events", "2026-12", { limit: 10 });
+    assert.equal(rd.ok, true);
+    assert.ok(rd.records.some((r) => r.id === tag));
+  } finally {
+    fs.rmSync(path.resolve(process.cwd(), "data", "shards", "unit_test_events"), { recursive: true, force: true });
+  }
+
+  const docOffline = await searchExternalDocumentation({ query: "React Three Fiber Canvas docs", offline: true });
+  assert.equal(docOffline.ok, true);
+  assert.equal(docOffline.citations[0].authority, "OFFICIAL_SPEC");
 });
 
-test("Stage 3 Planner: Accurate Hinglish/English intent classification & dynamic workflows", () => {
+test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool calls", async () => {
+  const mcpList = await listMcpTools();
+  assert.ok(Array.isArray(mcpList));
+  assert.ok(mcpList.some((t) => t.name === "getMarketSnapshot"));
+  assert.ok(mcpList.some((t) => t.name === "getStrategyLeaderboard"));
+  assert.ok(mcpList.some((t) => t.name === "getMlSignalReport"));
+  const snapRes = await callMcpTool("getMarketSnapshot", {});
+  assert.ok(snapRes && typeof snapRes === "object");
   const c1 = classifyEngineeringIntent("Check scanner mein kya problem hai");
   assert.equal(c1.intent, "BUG_DIAGNOSIS");
   assert.equal(buildDynamicExecutionPlan(c1).mode, "INVESTIGATE_ONLY");
@@ -154,12 +209,21 @@ test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> 
     assert.equal(task.status, TASK_STATES.AWAITING_APPROVAL, `Unexpected status ${task.status}: ${task.error || ""}`);
     assert.ok(task.diff.includes("+ * Local BM25 Code & Knowledge-Base RAG Index (rag_code_index.js) [Worktree Verified]"));
     assert.equal(task.reviewVerdict?.approvedByLead, true);
+    assert.ok(task.diffHash && task.baseCommit && task.baseFileHashes?.[markerRel]);
     assert.equal(fs.readFileSync(mainAbs, "utf8"), originalMain, "Main working tree MUST stay untouched before explicit approval!");
 
     // Unauthorized landing without operator token MUST be blocked
     const blockedApprove = approveAndLandEngineeringTask(task.taskId, { operatorToken: null });
     assert.equal(blockedApprove.ok, false);
     assert.equal(blockedApprove.blocked, true);
+
+    // Pause -> Resume checkpoint verification on a paused task does not reset completed steps
+    const pausedTask = pauseEngineeringTask(task.taskId);
+    assert.equal(pausedTask.ok, true);
+    assert.equal(pausedTask.task.status, TASK_STATES.PAUSED);
+    const resumed = await resumeEngineeringTask(task.taskId, { offline: true, runAsync: false });
+    assert.equal(resumed.ok, true);
+    assert.ok(resumed.task.steps.every((s) => s.status === STEP_STATES.COMPLETED || s.status === STEP_STATES.RECOVERED));
 
     // Follow-up status query returns real live state
     const stReply = await handleTaskFollowupMessage(task.taskId, "Avi kya kaam hua?");
@@ -168,5 +232,78 @@ test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> 
   } finally {
     rollbackEngineeringTask(task.taskId);
     assert.equal(fs.readFileSync(mainAbs, "utf8"), originalMain);
+  }
+});
+
+test("Stage 7 Holdout Isolation & Champion Paper-Trading Lifecycle", () => {
+  const sampleFiles = Array.from({ length: 18 }, (_, i) => `NIFTY_2025-0${Math.floor(i / 9) + 1}-${String(i + 10)}.json`);
+  const splits = partitionVaultFilesDisjoint(sampleFiles);
+  const integrity = verifyDatasetSplitIntegrity(splits.trainFiles, splits.valHoldoutFiles, splits.blindHoldoutFiles);
+  assert.equal(integrity.ok, true);
+  assert.equal(integrity.totalOverlap, 0);
+  assert.ok(splits.blindHoldoutFiles.length >= 3);
+
+  // Verify recordDatasetVersion attaches short SHA-256 configHash & integrityOk=true (restore latest manifest afterward)
+  const dsLatestPath = path.resolve(process.cwd(), "data", "shards", "dataset_versions_latest.json");
+  const hadDsLatest = fs.existsSync(dsLatestPath);
+  const prevDsLatest = hadDsLatest ? fs.readFileSync(dsLatestPath, "utf8") : null;
+  try {
+    const dsEntry = recordDatasetVersion({
+      configHash: JSON.stringify({ minScore: 7 }),
+      trainVault: { filesCount: splits.trainFiles.length, all: { totalCandles: 100, dataset: splits.trainFiles.map((f) => ({ unitKey: f })) } },
+      holdoutVault: { filesCount: splits.valHoldoutFiles.length, all: { totalCandles: 60, dataset: splits.valHoldoutFiles.map((f) => ({ unitKey: f })) } },
+      blindVault: { filesCount: splits.blindHoldoutFiles.length, all: { totalCandles: 30, dataset: splits.blindHoldoutFiles.map((f) => ({ unitKey: f })) } },
+    });
+    assert.equal(dsEntry.integrityOk, true);
+    assert.equal(dsEntry.configHash.length, 16);
+  } finally {
+    if (hadDsLatest) fs.writeFileSync(dsLatestPath, prevDsLatest, "utf8");
+    else fs.rmSync(dsLatestPath, { force: true });
+  }
+  const mlRep = getLatestMlReport();
+  assert.ok(mlRep && typeof mlRep === "object");
+
+  // LLM research sanitizer MUST strip vault/blind holdout fields
+  const llmSafe = sanitizePlaybookForLlmResearch({
+    portfolioTotals: { roiPct: 4.5, netPnl: 12000 },
+    vaultPortfolioSummary: { netPnl: 99999, pf: 2.2 },
+    indexSummary: { NIFTY: { trades: 20, wins: 12, losses: 8, winRate: 60, netPnl: 8000, vault: { netPnl: 50000 } } },
+    leaderboard: [{ setup: "ORB", netPnl: 4000, vaultStats: { netPnl: 12000 } }],
+  });
+  assert.equal("vaultPortfolioSummary" in llmSafe, false);
+  assert.equal("vault" in llmSafe.indexSummary.NIFTY, false);
+  assert.equal("vaultStats" in llmSafe.topLeaderboard[0], false);
+
+  // Candidate -> Backtested -> Holdout Passed -> Paper Trading -> Champion (restore shard state cleanly after test)
+  const lifecyclePath = path.resolve(process.cwd(), "data", "shards", "strategy_lifecycle.json");
+  const promDir = path.resolve(process.cwd(), "data", "shards", "strategy_promotions");
+  const hadLifecycle = fs.existsSync(lifecyclePath);
+  const prevLifecycle = hadLifecycle ? fs.readFileSync(lifecyclePath, "utf8") : null;
+  const hadProm = fs.existsSync(promDir);
+  try {
+    const goodId = `TEST_CHAMP_${Date.now()}`;
+    registerStrategyCandidate({ candidateId: goodId, config: { minScore: 8 }, minPaperTrades: 3, maxDrawdownRs: 3000, maxAvgSlippagePts: 2.5, minPfDriftRatio: 0.6 });
+    assert.equal(advanceToBacktested(goodId, { trades: 25, netPnl: 9000, profitFactor: 1.8 }).ok, true);
+    assert.equal(advanceToHoldoutPassed(goodId, { validationMetrics: { netPnl: 4000, pf: 1.4 }, blindHoldoutMetrics: { netPnl: 3000, pf: 1.35 } }).ok, true);
+    assert.equal(enterPaperTrading(goodId).ok, true);
+    recordPaperTradeOutcome(goodId, { pnl: 1500, slippagePts: 0.8 });
+    recordPaperTradeOutcome(goodId, { pnl: -500, slippagePts: 1.0 });
+    const prom = recordPaperTradeOutcome(goodId, { pnl: 1200, slippagePts: 0.7 });
+    assert.equal(prom.ok, true);
+    assert.equal(prom.promoted, true);
+    assert.equal(prom.candidate.stage, "CHAMPION");
+
+    const driftId = `TEST_DRIFT_${Date.now()}`;
+    registerStrategyCandidate({ candidateId: driftId, config: { minScore: 7 }, minPaperTrades: 2, maxDrawdownRs: 1500 });
+    advanceToBacktested(driftId, { trades: 15, netPnl: 5000, profitFactor: 1.5 });
+    advanceToHoldoutPassed(driftId, { validationMetrics: { netPnl: 2000, pf: 1.2 }, blindHoldoutMetrics: { netPnl: 1500, pf: 1.2 } });
+    enterPaperTrading(driftId);
+    const rej = recordPaperTradeOutcome(driftId, { pnl: -1800, slippagePts: 1.2 });
+    assert.equal(rej.rejected, true);
+    assert.equal(rej.candidate.stage, "REJECTED");
+  } finally {
+    if (hadLifecycle) fs.writeFileSync(lifecyclePath, prevLifecycle, "utf8");
+    else fs.rmSync(lifecyclePath, { force: true });
+    if (!hadProm) fs.rmSync(promDir, { recursive: true, force: true });
   }
 });

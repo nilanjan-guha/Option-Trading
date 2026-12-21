@@ -1,6 +1,6 @@
 {
   "version": 100,
-  "updatedAt": "22/12/2026, 1:15:04 am",
+  "updatedAt": "22/12/2026, 1:58:29 am",
   "playbook": {
     "NIFTY": {
       "TRENDING": {
@@ -123,7 +123,7 @@
             "profitFactor": 0,
             "netPnl": 0
           },
-          "aiDiagnosis": "Forensic auto-diagnosis queued 3 repairs (LLM cooldown/offline)",
+          "aiDiagnosis": "Forensics reveal severe leakage in Range Mean Reversion (7 trades, 28.6% WR, -1382.05 PnL) and SFP Sweeps (4 trades, 50% WR, -734.27 PnL). The 0915-0930 session is a capital drain (-2253.37 PnL), while 15m ORB Break (100% WR) and Afternoon sessions (66.7% WR, 2.35 PF) are the only consistent alpha generators.",
           "reason": "CE Option-First Smart-Money Lead (Vol>=1.5, Buy>=64%, ATM) (Vault +₹0 0T PF 0 · Recent ₹0)"
         },
         "peRule": {
@@ -210,7 +210,7 @@
           "profitFactor": 0.56,
           "netPnl": -1421.6
         },
-        "aiDiagnosis": "Forensic auto-diagnosis queued 3 repairs (LLM cooldown/offline)",
+        "aiDiagnosis": "Forensics reveal severe leakage in Range Mean Reversion (7 trades, 28.6% WR, -1382.05 PnL) and SFP Sweeps (4 trades, 50% WR, -734.27 PnL). The 0915-0930 session is a capital drain (-2253.37 PnL), while 15m ORB Break (100% WR) and Afternoon sessions (66.7% WR, 2.35 PF) are the only consistent alpha generators.",
         "reason": "Vault +₹-1421.6 (4T PF 0.56) | CE:+₹0 · PE:+₹-1421.6"
       },
       "EXPIRY": {
@@ -755,7 +755,7 @@
             "profitFactor": 0.01,
             "netPnl": -1487.04
           },
-          "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
+          "aiDiagnosis": "Forensics reveal a catastrophic -11620.57 net PnL across 14 trades with a 35.7% win rate, heavily skewed by EOD exits (8/14). The SFP Sweep and EMA VWAP Momentum setups are bleeding capital (PF 0.11 and 0.01 respectively), while BOS Break is the only profitable setup (PF 5.0). The current strategy fails due to excessive EOD holding and poor mean reversion timing in the afternoon session.",
           "reason": "CE Option-First Smart-Money Lead (Vol>=1.5, Buy>=64%, ATM) (Vault +₹-1487.04 2T PF 0.01 · Recent ₹0)"
         },
         "peRule": {
@@ -842,7 +842,7 @@
           "profitFactor": 0.52,
           "netPnl": -1365.75
         },
-        "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
+        "aiDiagnosis": "Forensics reveal a catastrophic -11620.57 net PnL across 14 trades with a 35.7% win rate, heavily skewed by EOD exits (8/14). The SFP Sweep and EMA VWAP Momentum setups are bleeding capital (PF 0.11 and 0.01 respectively), while BOS Break is the only profitable setup (PF 5.0). The current strategy fails due to excessive EOD holding and poor mean reversion timing in the afternoon session.",
         "reason": "Vault +₹-1365.75 (8T PF 0.52) | CE:+₹-1487.04 · PE:+₹121.29"
       },
       "TRENDING": {
@@ -3247,12 +3247,12 @@
       "winRate": 42.9,
       "netPnl": -1219.91,
       "vault": {
-        "trades": 41,
-        "wins": 19,
-        "losses": 22,
-        "winRate": 46.3,
-        "pf": 1.28,
-        "netPnl": 6092.87
+        "trades": 45,
+        "wins": 24,
+        "losses": 21,
+        "winRate": 53.3,
+        "pf": 1.82,
+        "netPnl": 17006.15
       }
     },
     "BANKNIFTY": {
@@ -3262,12 +3262,12 @@
       "winRate": 66.7,
       "netPnl": 6992.61,
       "vault": {
-        "trades": 27,
-        "wins": 12,
-        "losses": 15,
-        "winRate": 44.4,
-        "pf": 0.54,
-        "netPnl": -7388.25
+        "trades": 17,
+        "wins": 7,
+        "losses": 10,
+        "winRate": 41.2,
+        "pf": 0.53,
+        "netPnl": -5799.42
       }
     },
     "SENSEX": {
@@ -3278,11 +3278,11 @@
       "netPnl": -3254.2,
       "vault": {
         "trades": 90,
-        "wins": 49,
-        "losses": 41,
-        "winRate": 54.4,
-        "pf": 1.87,
-        "netPnl": 26201.89
+        "wins": 50,
+        "losses": 40,
+        "winRate": 55.6,
+        "pf": 1.76,
+        "netPnl": 23599.3
       }
     }
   },
@@ -3419,70 +3419,70 @@
   },
   "vaultPortfolioSummary": {
     "mode": "HOLDOUT_ODD",
-    "filesCount": 76,
-    "totalCandles": 33288,
-    "capitalUsed": 57961.25,
-    "roiPct": 43,
-    "trades": 158,
-    "wins": 80,
-    "losses": 78,
-    "winRate": 50.6,
-    "pf": 1.37,
-    "netPnl": 24906.51,
+    "filesCount": 71,
+    "totalCandles": 31086,
+    "capitalUsed": 65352.25,
+    "roiPct": 53.3,
+    "trades": 152,
+    "wins": 81,
+    "losses": 71,
+    "winRate": 53.3,
+    "pf": 1.54,
+    "netPnl": 34806.03,
     "ce": {
-      "trades": 28,
-      "wins": 10,
-      "losses": 18,
-      "winRate": 35.7,
-      "pf": 0.97,
-      "netPnl": -723.99
+      "trades": 25,
+      "wins": 12,
+      "losses": 13,
+      "winRate": 48,
+      "pf": 1.34,
+      "netPnl": 5191.07
     },
     "pe": {
-      "trades": 130,
-      "wins": 70,
-      "losses": 60,
-      "winRate": 53.8,
-      "pf": 1.54,
-      "netPnl": 25630.5
+      "trades": 127,
+      "wins": 69,
+      "losses": 58,
+      "winRate": 54.3,
+      "pf": 1.6,
+      "netPnl": 29614.96
     },
     "bySymbol": {
       "NIFTY": {
-        "trades": 41,
-        "wins": 19,
-        "losses": 22,
-        "winRate": 46.3,
-        "pf": 1.28,
-        "netPnl": 6092.87
+        "trades": 45,
+        "wins": 24,
+        "losses": 21,
+        "winRate": 53.3,
+        "pf": 1.82,
+        "netPnl": 17006.15
       },
       "SENSEX": {
         "trades": 90,
-        "wins": 49,
-        "losses": 41,
-        "winRate": 54.4,
-        "pf": 1.87,
-        "netPnl": 26201.89
+        "wins": 50,
+        "losses": 40,
+        "winRate": 55.6,
+        "pf": 1.76,
+        "netPnl": 23599.3
       },
       "BANKNIFTY": {
-        "trades": 27,
-        "wins": 12,
-        "losses": 15,
-        "winRate": 44.4,
-        "pf": 0.54,
-        "netPnl": -7388.25
+        "trades": 17,
+        "wins": 7,
+        "losses": 10,
+        "winRate": 41.2,
+        "pf": 0.53,
+        "netPnl": -5799.42
       }
     }
   },
   "vaultSummary": {
-    "vaultRound": 480,
+    "vaultRound": 483,
     "vaultProgressPct": 100,
     "completedUnits": 263,
     "totalUnits": 263,
-    "strategyScanUnits": 230,
-    "strategyScanPct": 87.5,
+    "strategyScanUnits": 120,
+    "strategyScanPct": 45.6,
     "totalHistCandles": 1373997,
     "totalHistContracts": 2772,
     "totalHistTrades": 43306,
-    "lastTestedFactor": "22 Archetypes · SENSEX 2025-01-28",
-    "etaText": "R#480 LIVE (230/263)"
+    "lastTestedFactor": "22 Archetypes · SENSEX 2025-12-04",
+    "etaText": "R#483 LIVE (120/263)"
   }
 }

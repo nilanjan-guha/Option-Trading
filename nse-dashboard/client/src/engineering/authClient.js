@@ -27,14 +27,11 @@ export async function getOperatorToken() {
 
 export async function operatorFetch(pathOrUrl, options = {}) {
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${API_BASE}${pathOrUrl}`;
-  const method = String(options.method || "GET").toUpperCase();
   const headers = { ...(options.headers || {}) };
-  if (method !== "GET" && method !== "HEAD") {
-    const tok = await getOperatorToken();
-    if (tok) headers["x-agent-token"] = tok;
-  }
+  const tok = await getOperatorToken();
+  if (tok) headers["x-agent-token"] = tok;
   const res = await fetch(url, { ...options, headers });
-  if (res.status === 401 && method !== "GET") {
+  if (res.status === 401) {
     _cachedToken = null;
     const freshTok = await getOperatorToken();
     if (freshTok) {
@@ -42,4 +39,11 @@ export async function operatorFetch(pathOrUrl, options = {}) {
     }
   }
   return res;
+}
+
+export async function mintTaskSseUrl(taskId) {
+  const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}/sse-token`, { method: "POST" });
+  const j = await res.json();
+  if (!j?.ok || !j.sseToken) throw new Error(j?.error || "Failed to acquire task SSE token");
+  return `${API_BASE}/api/engineering/tasks/${encodeURIComponent(taskId)}/events?sseToken=${encodeURIComponent(j.sseToken)}`;
 }

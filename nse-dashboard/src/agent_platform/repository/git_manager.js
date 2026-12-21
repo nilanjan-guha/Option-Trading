@@ -1,11 +1,10 @@
 /**
- * Isolated Git Inspector & Worktree Manager (agent_platform/repository/git_manager.js)
- *
- * Uses execFileSync("git", [...args]) exclusively (zero shell string interpolation).
- * Supports isolated branch/worktree sandboxes for Agent B (`Developer`) changes + clean diffing.
+ * Isolated Git Inspector, Dirty-Tree Protection, Hash Verification & Worktree Manager
+ * (agent_platform/repository/git_manager.js)
  */
 
 import { execFileSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { DASHBOARD_ROOT, REPO_ROOT } from "./project_indexer.js";
@@ -28,15 +27,61 @@ function runGit(args = [], cwd = REPO_ROOT, timeout = 12_000) {
 export function getGitContext(cwd = REPO_ROOT) {
   const branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"], cwd).stdout.trim() || "unknown";
   const head = runGit(["rev-parse", "--short", "HEAD"], cwd).stdout.trim() || "unknown";
+  const fullHead = runGit(["rev-parse", "HEAD"], cwd).stdout.trim() || "unknown";
   const statusOut = runGit(["status", "-s"], cwd).stdout;
-  const dirtyFiles = statusOut
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(0, 40);
+  const dirtyFiles = statusOut.split(/\r?\n/).map((l) => l.replace(/^\s+/, "").trim()).filter(Boolean);
+  const dirtyCodeFiles = dirtyFiles.filter((l) => !l.includes("nse-dashboard/data/"));
+  const dirtyDataFiles = dirtyFiles.filter((l) => l.includes("nse-dashboard/data/"));
   const logOut = runGit(["log", "-n", "5", "--oneline"], cwd).stdout;
   const recentCommits = logOut.split(/\r?\n/).filter(Boolean);
-  return { branch, head, dirtyCount: dirtyFiles.length, dirtyFiles, recentCommits };
+  return {
+    branch,
+    head,
+    fullHead,
+    dirtyCount: dirtyFiles.length,
+    dirtyCodeCount: dirtyCodeFiles.length,
+    dirtyDataCount: dirtyDataFiles.length,
+    dirtyFiles: dirtyFiles.slice(0, 40),
+    dirtyCodeFiles: dirtyCodeFiles.slice(0, 25),
+    recentCommits,
+  };
+}
+
+/**
+ * Inspect main working tree for unaccounted dirty code edits on target paths before landing.
+ */
+export function checkWorkingTreeSafety(targetRelPaths = []) {
+  const ctx = getGitContext(REPO_ROOT);
+  const normalizedTargets = new Set(
+    (targetRelPaths || []).map((p) => {
+      const s = String(p || "").replace(/\\/g, "/").replace(/^nse-dashboard\//, "");
+      return `nse-dashboard/${s}`;
+    })
+  );
+  const conflictingDirty = ctx.dirtyCodeFiles
+    .map((line) => line.replace(/^[MADRCU?!\s]+/, "").trim())
+    .filter((filePart) => normalizedTargets.has(filePart));
+  return {
+    baseCommit: ctx.fullHead,
+    dirtyCodeCount: ctx.dirtyCodeCount,
+    conflictingDirty,
+    safeForDirectLanding: conflictingDirty.length === 0,
+  };
+}
+
+export function captureBaseFileHashes(relPaths = [], baseDashboardRoot = DASHBOARD_ROOT) {
+  const hashes = {};
+  for (const raw of relPaths) {
+    const rel = String(raw || "").replace(/\\/g, "/").replace(/^nse-dashboard\//, "");
+    const abs = path.resolve(baseDashboardRoot, rel);
+    if (!fs.existsSync(abs)) {
+      hashes[rel] = "MISSING";
+      continue;
+    }
+    const buf = fs.readFileSync(abs);
+    hashes[rel] = crypto.createHash("sha256").update(buf).digest("hex").slice(0, 16);
+  }
+  return hashes;
 }
 
 export function getGitDiff({ cwd = REPO_ROOT, file = null } = {}) {
@@ -46,9 +91,6 @@ export function getGitDiff({ cwd = REPO_ROOT, file = null } = {}) {
   return { ok: res.ok, diff: res.stdout || "", error: res.error || null };
 }
 
-/**
- * Create an isolated Git worktree + dedicated branch `agent/<taskId>` for safe Developer coding & testing.
- */
 export function createIsolatedWorktree(taskId) {
   const cleanId = String(taskId || "").replace(/[^a-zA-Z0-9_-]/g, "");
   if (!cleanId) return { ok: false, error: "Invalid taskId for worktree" };
@@ -57,10 +99,16 @@ export function createIsolatedWorktree(taskId) {
   const branchName = `agent/${cleanId.toLowerCase()}`;
 
   if (fs.existsSync(wtPath)) {
-    return { ok: true, worktreePath: wtPath, dashboardPath: path.join(wtPath, "nse-dashboard"), branchName, reused: true };
+    return {
+      ok: true,
+      baseCommit: getGitContext(REPO_ROOT).fullHead,
+      worktreePath: wtPath,
+      dashboardPath: path.join(wtPath, "nse-dashboard"),
+      branchName,
+      reused: true,
+    };
   }
 
-  // Prune stale registrations before adding
   runGit(["worktree", "prune"], REPO_ROOT);
   const branchExists = runGit(["show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], REPO_ROOT).ok;
   const addArgs = branchExists
@@ -68,11 +116,11 @@ export function createIsolatedWorktree(taskId) {
     : ["worktree", "add", "-b", branchName, wtPath, "HEAD"];
 
   const res = runGit(addArgs, REPO_ROOT, 20_000);
-  if (!res.ok) {
-    return { ok: false, error: res.error };
-  }
+  if (!res.ok) return { ok: false, error: res.error };
+
   return {
     ok: true,
+    baseCommit: getGitContext(REPO_ROOT).fullHead,
     worktreePath: wtPath,
     dashboardPath: path.join(wtPath, "nse-dashboard"),
     branchName,
@@ -80,10 +128,15 @@ export function createIsolatedWorktree(taskId) {
   };
 }
 
+/**
+ * Generates a COMPLETE unified git diff inside the isolated worktree including
+ * newly created files, modifications, deletions, and renames (`git add -A` scoped cleanly to worktree).
+ */
 export function getWorktreeStatusAndDiff(worktreePath) {
   if (!worktreePath || !fs.existsSync(worktreePath)) return { ok: false, error: "Worktree does not exist" };
+  runGit(["add", "-A"], worktreePath);
   const status = runGit(["status", "-s"], worktreePath);
-  const diff = runGit(["diff"], worktreePath);
+  const diff = runGit(["diff", "--cached"], worktreePath);
   return {
     ok: true,
     dirtyFiles: (status.stdout || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean),

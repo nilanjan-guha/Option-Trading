@@ -11,6 +11,19 @@ import { getSentinelSnapshot } from "../automation_agents/runtime_sentinel.js";
 import { applyPatchById, getPatchSnapshot, proposePatchWithRag, rollbackPatchById } from "../automation_agents/self_patcher.js";
 import { listMemoryItems, retrieveRelevantMemories, upsertMemoryItem } from "./memory_engine.js";
 import { authorizeToolCall, sanitizeUntrustedContent } from "./policy_engine.js";
+import {
+  getBacktestEvidence,
+  getDataSourceHealth,
+  getLearningState,
+  getMarketSnapshot,
+  getOrderFlowSnapshot,
+  getScannerDiagnostics,
+  getStrategyLeaderboard,
+  getTradeOutcomeMemory,
+  getVaultCoverage,
+} from "./tools/market_context_tools.js";
+import { searchExternalDocumentation } from "./tools/research_tools.js";
+import { queryJsonShard, queryLargeMarketArtifact } from "./data_store/json_shard_store.js";
 
 const TOOLS = new Map();
 
@@ -152,3 +165,17 @@ registerTool({
   description: "Roll back an applied patch from its timestamped backup.",
   execute: ({ patchId } = {}, ctx = {}) => rollbackPatchById(patchId, { approvalId: ctx.approvalId || null }),
 });
+
+// --- Stage 2-3 Market Context, Sharded Data & Documentation Read Tools ---
+registerTool({ name: "getMarketSnapshot", kind: "READ", requiresApproval: false, description: "Read latest macro, index candles summary & GIFT/VIX.", execute: (args) => getMarketSnapshot(args) });
+registerTool({ name: "getDataSourceHealth", kind: "READ", requiresApproval: false, description: "Read Upstox, NSE, Groww & macro source health.", execute: () => getDataSourceHealth() });
+registerTool({ name: "getScannerDiagnostics", kind: "READ", requiresApproval: false, description: "Read scanner symbol scores, signals & blocks.", execute: (args) => getScannerDiagnostics(args) });
+registerTool({ name: "getOrderFlowSnapshot", kind: "READ", requiresApproval: false, description: "Read 5m/1m footprint, OFI, OBI, VPIN & PRE-MOVE.", execute: (args) => getOrderFlowSnapshot(args) });
+registerTool({ name: "getLearningState", kind: "READ", requiresApproval: false, description: "Read learner state, risk guards & dataset coverage.", execute: () => getLearningState() });
+registerTool({ name: "getStrategyLeaderboard", kind: "READ", requiresApproval: false, description: "Read strategy playbook rankings & win/PF stats.", execute: (args) => getStrategyLeaderboard(args) });
+registerTool({ name: "getBacktestEvidence", kind: "READ", requiresApproval: false, description: "Read walk-forward experiment metrics.", execute: (args) => getBacktestEvidence(args) });
+registerTool({ name: "getTradeOutcomeMemory", kind: "READ", requiresApproval: false, description: "Read live trades & counterfactual outcome shards.", execute: (args) => getTradeOutcomeMemory(args) });
+registerTool({ name: "getVaultCoverage", kind: "READ", requiresApproval: false, description: "Read 2Y historical Vault completion & bar coverage.", execute: () => getVaultCoverage() });
+registerTool({ name: "query_market_shard", kind: "READ", requiresApproval: false, description: "Query sharded multi-JSON market records.", execute: ({ namespace, key, symbol, limit } = {}) => queryJsonShard(namespace, key, { symbol, limit }) });
+registerTool({ name: "query_large_artifact", kind: "READ", requiresApproval: false, description: "Query bounded summary of large data JSON artifacts.", execute: (args) => queryLargeMarketArtifact(args?.artifactName, args) });
+registerTool({ name: "search_official_docs", kind: "READ", requiresApproval: false, timeoutMs: 18_000, description: "Search official technical docs with provenance.", execute: (args) => searchExternalDocumentation(args) });

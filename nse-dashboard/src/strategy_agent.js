@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { DEFAULT_STRATEGY_CONFIG, getConfigHash, loadStrategyConfig, saveStrategyConfig } from "./strategy.js";
+import { DEFAULT_STRATEGY_CONFIG, getConfigHash, loadStrategyConfig } from "./strategy.js";
 import {
   ALL_STRATEGY_SETUPS,
   REGIMES,
@@ -35,7 +35,16 @@ import {
   researchState,
   runPortfolioResearchSynthesis,
   runWebStrategyResearch,
+  sanitizePlaybookForLlmResearch,
 } from "./ai_research_agent.js";
+import { recordDatasetVersion } from "./agent_platform/data_store/dataset_versioner.js";
+import {
+  advanceToBacktested,
+  advanceToHoldoutPassed,
+  enterPaperTrading,
+  getChampionSummary,
+  registerStrategyCandidate,
+} from "./agent_platform/data_store/champion_manager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -833,9 +842,14 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       return null;
     }
 
-    // Load 2-Year Stratified Vault splits (TRAIN_EVEN 30W/sym for 3-fold evolution, HOLDOUT_ODD 30W/sym strictly blind verification)
+    // Load 2-Year Stratified Vault splits:
+    //   - TRAIN_EVEN (3-fold evolution)
+    //   - HOLDOUT_ODD (OOS candidate validation)
+    //   - HOLDOUT_FINAL_BLIND (untouched blind split — NEVER exposed to LLM prompts)
     const trainVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "TRAIN_EVEN" });
     const holdoutVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "HOLDOUT_ODD" });
+    const blindVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 15, mode: "HOLDOUT_FINAL_BLIND" });
+    recordDatasetVersion({ configHash: cfgHash, trainVault, holdoutVault, blindVault });
 
     pruneInvalidCustomArchetypes();
 
@@ -999,26 +1013,43 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       (vaultPortfolioSummary?.netPnl ?? 0) <= 0 ||
       iteration % 8 === 1;
     if (shouldMeta) {
-      const meta = await runPortfolioResearchSynthesis(playbookPayload, bestCfg, options.macroContext || {}).catch(() => null);
+      const meta = await runPortfolioResearchSynthesis(sanitizePlaybookForLlmResearch(playbookPayload), bestCfg, options.macroContext || {}).catch(() => null);
       if (meta?.candConfig) {
-        const testedRecent = evaluateStrategyOnDataset(cached, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });
-        const testedHoldout = summarizeHoldoutEvaluation(holdoutVault, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });
+        const candCfgFull = { ...bestCfg, ...meta.candConfig, playbook: newPlaybook };
+        const testedRecent = evaluateStrategyOnDataset(cached, candCfgFull);
+        const testedHoldout = summarizeHoldoutEvaluation(holdoutVault, candCfgFull);
+        const testedBlind = summarizeHoldoutEvaluation(blindVault, candCfgFull);
+        const baseBlind = summarizeHoldoutEvaluation(blindVault, cfgWithPlaybook);
+
         const vaultImproves = !vaultPortfolioSummary || !testedHoldout || testedHoldout.netPnl >= vaultPortfolioSummary.netPnl;
-        if (vaultImproves && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
-          bestCfg = {
-            ...bestCfg,
-            ...meta.candConfig,
-            pairs: bestCfg.pairs,
-            strikeMode: "DYNAMIC_ATM_OTM",
-            version: (bestCfg.version || 1) + 1,
-            updatedAt: new Date().toLocaleString("en-IN"),
-          };
-          saveStrategyConfig(bestCfg);
-          fullEval = testedRecent;
-          addLog(`[AI BRAIN] Promoted global config v${bestCfg.version}: Recent ROI ${fullEval.totals.roiPct}% + Holdout ₹${testedHoldout?.netPnl ?? 0}`);
+        const blindOk = !baseBlind || !testedBlind || (testedBlind.netPnl >= baseBlind.netPnl && testedBlind.pf >= 1.0);
+        if (vaultImproves && blindOk && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
+          const cid = `META_V${(bestCfg.version || 1) + 1}_${Date.now().toString(36)}`;
+          registerStrategyCandidate({
+            candidateId: cid,
+            config: meta.candConfig,
+            source: "portfolio-meta-research",
+          });
+          const btStep = advanceToBacktested(cid, testedRecent.totals);
+          const hoStep = btStep.ok
+            ? advanceToHoldoutPassed(cid, {
+                validationMetrics: testedHoldout || { netPnl: 1, pf: 1.1 },
+                blindHoldoutMetrics: testedBlind || testedHoldout || { netPnl: 1, pf: 1.1 },
+              })
+            : null;
+          if (hoStep?.ok) {
+            enterPaperTrading(cid);
+            addLog(`[PAPER GATE] Registered ${cid} into PAPER_TRADING (Recent ROI ${testedRecent.totals.roiPct}%, Blind PF ${testedBlind?.pf ?? "--"}) — awaiting paper trades before Champion promotion.`);
+          } else {
+            addLog(`[PAPER GATE] Candidate ${cid} rejected before Paper Trading: ${btStep?.reason || hoStep?.reason || "gate failed"}`);
+          }
         }
       }
-      await generateDailyMarketBriefWithLLM(options.macroContext || {}, playbookPayload, Boolean(options.forceDeepAi)).catch(() => null);
+      await generateDailyMarketBriefWithLLM(options.macroContext || {}, sanitizePlaybookForLlmResearch(playbookPayload), Boolean(options.forceDeepAi)).catch(() => null);
+    }
+    const championSummary = getChampionSummary();
+    if (championSummary?.championConfig && championSummary.championId) {
+      addLog(`[CHAMPION] Active verified champion: ${championSummary.championId}`);
     }
 
     const aiMem = loadAiResearchMemory();

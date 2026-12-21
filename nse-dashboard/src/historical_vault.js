@@ -257,7 +257,7 @@ function unitFilePath(symbol, expiry) {
   return path.join(VAULT_DIR, `${symbol}_${expiry}.json`);
 }
 
-function convertVaultPayloadToDatasetItem(unitPayload, baseCfg = {}) {
+function convertVaultPayloadToDatasetItem(unitPayload, baseCfg = {}, unitKey = null) {
   const ind = precomputeIndicators(unitPayload.idxCandles);
   const optDataByStrikeType = {};
   const availableStrikes = { CE: new Set(), PE: new Set() };
@@ -275,6 +275,8 @@ function convertVaultPayloadToDatasetItem(unitPayload, baseCfg = {}) {
 
   return {
     symbol: unitPayload.symbol,
+    expiry: unitPayload.expiry || null,
+    unitKey: unitKey || `${unitPayload.symbol}_${unitPayload.expiry || unitPayload.idxCandles?.[0]?.ts || ""}`,
     step: unitPayload.step || 50,
     lotSize: authLot,
     idxCandles: unitPayload.idxCandles,
@@ -341,7 +343,10 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
     if (mode === "TRAIN_EVEN") {
       pool = symFiles.filter((_, idx) => idx % 2 === 0);
     } else if (mode === "HOLDOUT_ODD") {
-      pool = symFiles.filter((_, idx) => idx % 2 === 1);
+      pool = symFiles.filter((_, idx) => idx % 6 === 1 || idx % 6 === 3);
+      if (!pool.length) pool = symFiles.filter((_, idx) => idx % 2 === 1);
+    } else if (mode === "HOLDOUT_FINAL_BLIND") {
+      pool = symFiles.filter((_, idx) => idx % 6 === 5);
     }
     if (!pool.length) pool = symFiles;
     const chosen = selectEvenlySpaced(pool, filesPerSym);
@@ -352,7 +357,7 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
       try {
         const payload = JSON.parse(fs.readFileSync(path.join(VAULT_DIR, fname), "utf8"));
         if (!payload?.idxCandles?.length || !Object.keys(payload.options || {}).length) continue;
-        const dsItem = convertVaultPayloadToDatasetItem(payload, { ...baseCfg, pairs: activePairs });
+        const dsItem = convertVaultPayloadToDatasetItem(payload, { ...baseCfg, pairs: activePairs }, fname);
         symItems.push(dsItem);
         symCandles += dsItem.idxCandles.length;
         allDataset.push(dsItem);

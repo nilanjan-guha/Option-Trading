@@ -17,6 +17,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
 import { flushSentinelLog, recordRuntimeEvent } from "./runtime_sentinel.js";
+import { authorizePatchServiceCall } from "../agent_platform/policy_engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DASHBOARD_ROOT = path.resolve(__dirname, "..", "..");
@@ -79,7 +80,11 @@ function saveLifecycleState() {
   }
 }
 
-export function setAutoRestartEnabled(enabled) {
+export function setAutoRestartEnabled(enabled, { operatorToken = null } = {}) {
+  const auth = authorizePatchServiceCall({ action: "lifecycle_toggle", operatorToken, persistAudit: true });
+  if (!auth.allowed) {
+    return { ok: false, blocked: true, error: auth.reason, ...getLifecycleSnapshot() };
+  }
   loadLifecycleState();
   _state.autoRestartEnabled = Boolean(enabled);
   if (_state.autoRestartEnabled && _state.safeMode) {
@@ -227,9 +232,16 @@ export function triggerGracefulRestart({
   targetFile = null,
   issue = null,
   triggeredBy = "AUTONOMOUS_AGENT",
+  operatorToken = null,
   force = false,
   delayMs = 1400,
 } = {}) {
+  if (force || triggeredBy === "USER_UI") {
+    const auth = authorizePatchServiceCall({ action: "lifecycle_restart", operatorToken, persistAudit: true });
+    if (!auth.allowed) {
+      return { ok: false, blocked: true, reason: auth.reason };
+    }
+  }
   const gate = canAutoRestart({ force });
   if (!gate.allowed) {
     if (gate.deferred) {

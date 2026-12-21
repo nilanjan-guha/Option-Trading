@@ -55,20 +55,53 @@ export function isLoopbackIp(ip = "") {
   return s === "127.0.0.1" || s === "::1" || s === "::ffff:127.0.0.1" || s.startsWith("127.");
 }
 
+const ALLOWED_DEFAULT_ORIGINS = new Set([
+  "http://localhost:5002",
+  "http://127.0.0.1:5002",
+  "http://[::1]:5002",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5174",
+]);
+
 export function isAllowedOrigin(origin) {
-  if (!origin) return true; // non-browser same-host / curl / server-side requests
+  if (!origin) return true; // non-browser same-host / curl / local Node tests
   const extra = String(process.env.ALLOWED_CORS_ORIGINS || "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  if (extra.includes(origin)) return true;
-  try {
-    const u = new URL(origin);
-    return (u.protocol === "http:" || u.protocol === "https:") &&
-      (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
-  } catch {
+  if (extra.includes(origin) || ALLOWED_DEFAULT_ORIGINS.has(origin)) return true;
+  return false;
+}
+
+const _sseEventTokens = new Map(); // token -> { taskId, expiresAtMs }
+
+/**
+ * Issue a short-lived, single-task SSE stream token so long-lived x-agent-token never enters URLs.
+ */
+export function mintSseEventToken(taskId, ttlMs = 300_000) {
+  const now = Date.now();
+  for (const [k, v] of _sseEventTokens.entries()) {
+    if (v.expiresAtMs <= now) _sseEventTokens.delete(k);
+  }
+  const cleanTaskId = String(taskId || "").trim();
+  if (!cleanTaskId) return null;
+  const tok = crypto.randomBytes(24).toString("hex");
+  _sseEventTokens.set(tok, { taskId: cleanTaskId, expiresAtMs: now + Math.max(15_000, ttlMs) });
+  return tok;
+}
+
+export function verifySseEventToken(candidate, taskId) {
+  const now = Date.now();
+  const tok = String(candidate || "").trim();
+  const rec = _sseEventTokens.get(tok);
+  if (!rec) return false;
+  if (rec.expiresAtMs <= now || rec.taskId !== String(taskId || "").trim()) {
+    if (rec.expiresAtMs <= now) _sseEventTokens.delete(tok);
     return false;
   }
+  return true;
 }
 
 export function verifyOperatorTokenCandidate(candidate) {
@@ -356,19 +389,19 @@ export function authorizeToolCall(toolDef, args = {}, { approvalId = null, persi
  * completely independent of HTTP routes or tool_registry!).
  */
 export function authorizePatchServiceCall({
-  action = "apply", // apply | rollback | auto_toggle
+  action = "apply", // apply | rollback | auto_toggle | lifecycle_restart | lifecycle_toggle
   patch = null,
   approvalId = null,
   operatorToken = null,
   persistAudit = true,
 } = {}) {
-  if (action === "auto_toggle") {
+  if (action === "auto_toggle" || action === "lifecycle_restart" || action === "lifecycle_toggle") {
     const okTok = verifyOperatorTokenCandidate(operatorToken);
     if (!okTok) {
-      appendAuditLog({ type: "PATCH_POLICY_DENIED", source: "self-patcher", ok: false, detail: "Blocked auto_toggle without valid operator token" }, persistAudit);
-      return { allowed: false, reason: "Operator authorization required to toggle auto-apply policy" };
+      appendAuditLog({ type: "POLICY_DENIED", source: action, ok: false, detail: `Blocked ${action} without valid operator token` }, persistAudit);
+      return { allowed: false, reason: `Operator authorization required for ${action}` };
     }
-    appendAuditLog({ type: "PATCH_POLICY_ALLOW", source: "self-patcher", ok: true, detail: "Authorized auto_toggle" }, persistAudit);
+    appendAuditLog({ type: "POLICY_ALLOW", source: action, ok: true, detail: `Authorized ${action}` }, persistAudit);
     return { allowed: true };
   }
 

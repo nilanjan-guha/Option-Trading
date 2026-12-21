@@ -5,18 +5,24 @@
  * -> Independent Verification (Agent A Review) -> Explicit User Approval -> Controlled Landing.
  */
 
+import { chatWithFreeLLM, isLlmInCooldown } from "../../ai_router.js";
 import { gatherEngineeringEvidence, runLeadEngineerAnalysis } from "../agents/lead_engineer_agent.js";
 import { runDeveloperImplementation } from "../agents/developer_agent.js";
 import { runIndependentLeadReview } from "../agents/reviewer.js";
 import { buildDynamicExecutionPlan } from "../planner/dynamic_planner.js";
 import { classifyEngineeringIntent, INTENTS } from "../planner/intent_classifier.js";
 import { STEP_STATES, TASK_STATES } from "../planner/task_contracts.js";
+import { searchWholeRepository } from "../repository/code_search.js";
 import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository/git_manager.js";
-import { landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
+import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
+import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
 import { runAllowlistedAudit, runAllowlistedUnitTests } from "../tools/testing_tools.js";
 import { emitTaskEvent, loadTaskEvents } from "./event_manager.js";
 import { areStepDependenciesSatisfied, executeStepWithRecovery } from "./recovery_manager.js";
 import { appendTaskMessage, createEngineeringTask, getEngineeringTask, listEngineeringTasks, updateEngineeringTask } from "./task_manager.js";
+
+const _activeRunners = new Set();
+const MAX_CONCURRENT_RUNNERS = 2;
 
 function emitAndRecord(taskId, payload) {
   return emitTaskEvent({ taskId, ...payload });
@@ -43,33 +49,63 @@ export function startNewEngineeringTask(userRequest, { runAsync = true, explicit
   return executeEngineeringTask(task.taskId, { explicitEdits, offline });
 }
 
-export async function executeEngineeringTask(taskId, { explicitEdits = null, offline = false } = {}) {
+export async function executeEngineeringTask(taskId, { explicitEdits = null, offline = false, resume = false } = {}) {
   let task = getEngineeringTask(taskId);
   if (!task) return null;
+  if (_activeRunners.has(taskId)) return task;
+  if (_activeRunners.size >= MAX_CONCURRENT_RUNNERS) {
+    updateEngineeringTask(taskId, { status: TASK_STATES.BLOCKED, error: `Concurrency cap (${MAX_CONCURRENT_RUNNERS}) reached — resume when an active task finishes.` });
+    return getEngineeringTask(taskId);
+  }
 
-  let evidence = null;
-  let testReport = null;
-  let contract = task.contract || null;
-  let devResult = null;
+  _activeRunners.add(taskId);
+  try {
+    let evidence = null;
+    let testReport = task.testResults || null;
+    let contract = task.contract || null;
+    let devResult = (task.edits?.length && task.worktreePath)
+      ? {
+          ok: Boolean(task.testResults?.ok),
+          edits: task.edits,
+          diff: task.diff,
+          baseCommit: task.baseCommit,
+          baseFileHashes: task.baseFileHashes,
+          testResults: task.testResults,
+          worktreePath: task.worktreePath,
+          branchName: task.branchName,
+        }
+      : null;
 
-  updateEngineeringTask(taskId, { status: TASK_STATES.ANALYZING, error: null });
-
-  for (const step of task.steps) {
-    task = getEngineeringTask(taskId);
-    if (task.cancelled) {
-      updateEngineeringTask(taskId, { status: TASK_STATES.CANCELLED });
-      emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_CANCELLED", status: TASK_STATES.CANCELLED, message: "Task cancelled by operator." });
-      return getEngineeringTask(taskId);
+    updateEngineeringTask(taskId, { status: TASK_STATES.ANALYZING, paused: false, error: null });
+    if (resume) {
+      emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_RESUMED", status: TASK_STATES.ANALYZING, message: `Resuming ${taskId} from last completed checkpoint...` });
     }
 
-    const depCheck = areStepDependenciesSatisfied(step, task.steps);
-    if (!depCheck.ok) {
-      step.status = STEP_STATES.BLOCKED;
-      step.error = depCheck.reason;
-      updateEngineeringTask(taskId, { status: TASK_STATES.BLOCKED, error: depCheck.reason, steps: task.steps });
-      emitAndRecord(taskId, { agentId: step.owner, event: "STEP_BLOCKED", status: TASK_STATES.BLOCKED, message: depCheck.reason });
-      return getEngineeringTask(taskId);
-    }
+    for (const step of task.steps) {
+      task = getEngineeringTask(taskId);
+      if (task.cancelled) {
+        updateEngineeringTask(taskId, { status: TASK_STATES.CANCELLED, activeStepId: null });
+        emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_CANCELLED", status: TASK_STATES.CANCELLED, message: "Task cancelled by operator." });
+        return getEngineeringTask(taskId);
+      }
+      if (task.paused) {
+        updateEngineeringTask(taskId, { status: TASK_STATES.PAUSED, resumableFromStatus: task.status, activeStepId: step.id });
+        emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_PAUSED", status: TASK_STATES.PAUSED, message: `Paused cleanly before step: ${step.name}` });
+        return getEngineeringTask(taskId);
+      }
+
+      if (step.status === STEP_STATES.COMPLETED || step.status === STEP_STATES.RECOVERED) {
+        continue;
+      }
+
+      const depCheck = areStepDependenciesSatisfied(step, task.steps);
+      if (!depCheck.ok) {
+        step.status = STEP_STATES.BLOCKED;
+        step.error = depCheck.reason;
+        updateEngineeringTask(taskId, { status: TASK_STATES.BLOCKED, error: depCheck.reason, steps: task.steps });
+        emitAndRecord(taskId, { agentId: step.owner, event: "STEP_BLOCKED", status: TASK_STATES.BLOCKED, message: depCheck.reason });
+        return getEngineeringTask(taskId);
+      }
 
     const stepState =
       step.action === "DEVELOPER_IMPLEMENT" ? TASK_STATES.IMPLEMENTING
@@ -156,10 +192,14 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
           emitEvent: (ev) => emitAndRecord(taskId, { ...ev, status: TASK_STATES.IMPLEMENTING }),
         });
         if (!devResult.ok) return { ok: false, error: devResult.error };
+        const diffHash = buildTaskDiffHash(devResult.edits, devResult.baseCommit, devResult.baseFileHashes);
         updateEngineeringTask(taskId, {
           edits: devResult.edits,
           filesChanged: devResult.edits.map((e) => e.relPath),
           diff: devResult.diff,
+          diffHash,
+          baseCommit: devResult.baseCommit || null,
+          baseFileHashes: devResult.baseFileHashes || {},
           worktreePath: devResult.worktreePath,
           branchName: devResult.branchName,
           testResults: devResult.testResults,
@@ -167,14 +207,25 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
         appendTaskMessage(taskId, {
           sender: "AGENT",
           agentId: "DEVELOPER",
-          text: `Implemented changes in isolated worktree (${devResult.branchName}): ${(devResult.edits || []).map((e) => e.relPath).join(", ")}. Validation checks passed cleanly.`,
+          text: `Implemented changes in isolated worktree (${devResult.branchName}, diffHash:${diffHash}): ${(devResult.edits || []).map((e) => e.relPath).join(", ")}. Validation checks passed cleanly.`,
         });
         return { ok: true, devResult };
       }
       if (step.action === "INDEPENDENT_REVIEW") {
+        const latestTask = getEngineeringTask(taskId);
+        const reviewTarget = devResult || {
+          ok: Boolean(latestTask?.testResults?.ok),
+          edits: latestTask?.edits || [],
+          diff: latestTask?.diff || "",
+          baseCommit: latestTask?.baseCommit || "",
+          baseFileHashes: latestTask?.baseFileHashes || {},
+          testResults: latestTask?.testResults || null,
+          worktreePath: latestTask?.worktreePath || null,
+          branchName: latestTask?.branchName || null,
+        };
         const verdict = await runIndependentLeadReview({
-          contract,
-          devResult,
+          contract: contract || latestTask?.contract,
+          devResult: reviewTarget,
           offline,
           emitEvent: (ev) => emitAndRecord(taskId, { ...ev, status: TASK_STATES.REVIEWING }),
         });
@@ -189,13 +240,19 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
       return { ok: true };
     });
 
-    updateEngineeringTask(taskId, { steps: task.steps, activeStepId: null });
+    updateEngineeringTask(taskId, { steps: task.steps, activeStepId: null, lastCheckpointAt: new Date().toISOString() });
     if (!res.ok) {
       updateEngineeringTask(taskId, { status: TASK_STATES.FAILED, error: res.error });
       emitAndRecord(taskId, { agentId: step.owner, event: "STEP_FAILED", status: TASK_STATES.FAILED, message: `${step.name} failed: ${res.error}` });
       return getEngineeringTask(taskId);
     }
     emitAndRecord(taskId, { agentId: step.owner, event: "STEP_COMPLETED", status: TASK_STATES.ANALYZING, message: `${step.name} completed (${step.ms}ms)` });
+
+    if (getEngineeringTask(taskId)?.paused) {
+      updateEngineeringTask(taskId, { status: TASK_STATES.PAUSED, resumableFromStatus: stepState });
+      emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_PAUSED", status: TASK_STATES.PAUSED, message: `Paused cleanly after checkpoint: ${step.name}` });
+      return getEngineeringTask(taskId);
+    }
   }
 
   const hasPendingEdits = Boolean((getEngineeringTask(taskId)?.edits || []).length);
@@ -210,6 +267,78 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
       : "Task completed cleanly.",
   });
   return getEngineeringTask(taskId);
+  } finally {
+    _activeRunners.delete(taskId);
+  }
+}
+
+export function pauseEngineeringTask(taskId) {
+  const task = getEngineeringTask(taskId);
+  if (!task) return { ok: false, error: "Task not found" };
+  if ([TASK_STATES.COMPLETED, TASK_STATES.CANCELLED, TASK_STATES.ROLLED_BACK].includes(task.status)) {
+    return { ok: false, error: `Cannot pause task in terminal state ${task.status}` };
+  }
+  const prevStatus = task.status;
+  const updated = updateEngineeringTask(taskId, {
+    paused: true,
+    resumableFromStatus: task.resumableFromStatus || prevStatus,
+    status: _activeRunners.has(taskId) ? prevStatus : TASK_STATES.PAUSED,
+  });
+  emitAndRecord(taskId, {
+    agentId: "SYSTEM",
+    event: "TASK_PAUSED",
+    status: TASK_STATES.PAUSED,
+    message: _activeRunners.has(taskId)
+      ? "Pause requested — will halt at current step checkpoint."
+      : "Task paused — ready to resume.",
+  });
+  return { ok: true, task: updated };
+}
+
+export function resumeEngineeringTask(taskId, { explicitEdits = null, offline = false, runAsync = true } = {}) {
+  const task = getEngineeringTask(taskId);
+  if (!task) return { ok: false, error: "Task not found" };
+  if ([TASK_STATES.COMPLETED, TASK_STATES.CANCELLED, TASK_STATES.ROLLED_BACK].includes(task.status)) {
+    return { ok: false, error: `Cannot resume task in terminal state ${task.status}` };
+  }
+  if (_activeRunners.has(taskId)) {
+    return { ok: true, alreadyRunning: true, task };
+  }
+  updateEngineeringTask(taskId, { paused: false, error: null });
+  if (runAsync) {
+    setImmediate(() => {
+      executeEngineeringTask(taskId, { explicitEdits, offline, resume: true }).catch(() => {});
+    });
+    return { ok: true, scheduled: true, task: getEngineeringTask(taskId) };
+  }
+  return executeEngineeringTask(taskId, { explicitEdits, offline, resume: true }).then((t) => ({ ok: true, task: t }));
+}
+
+export function retryFailedTaskStep(taskId, { stepId = null, explicitEdits = null, offline = false, runAsync = true } = {}) {
+  const task = getEngineeringTask(taskId);
+  if (!task) return { ok: false, error: "Task not found" };
+  const idx = task.steps.findIndex((s) =>
+    stepId ? s.id === stepId : (s.status === STEP_STATES.FAILED || s.status === STEP_STATES.BLOCKED)
+  );
+  if (idx === -1) {
+    return resumeEngineeringTask(taskId, { explicitEdits, offline, runAsync });
+  }
+  for (let i = idx; i < task.steps.length; i += 1) {
+    const st = task.steps[i];
+    if (st.status === STEP_STATES.FAILED || st.status === STEP_STATES.BLOCKED || i === idx) {
+      st.status = STEP_STATES.PENDING;
+      st.error = null;
+      st.attempts = 0;
+    }
+  }
+  updateEngineeringTask(taskId, { steps: task.steps, paused: false, error: null });
+  emitAndRecord(taskId, {
+    agentId: "SYSTEM",
+    event: "STEP_RETRY_QUEUED",
+    status: TASK_STATES.ANALYZING,
+    message: `Reset failed checkpoint (${task.steps[idx].name}) for clean retry.`,
+  });
+  return resumeEngineeringTask(taskId, { explicitEdits, offline, runAsync });
 }
 
 /**
@@ -253,9 +382,58 @@ export async function handleTaskFollowupMessage(taskId, messageText, { operatorT
     return { ok: rb.ok, reply, task: getEngineeringTask(taskId) };
   }
 
-  // Re-run follow-up analysis asynchronously if user asked a new question/fix on the thread
+  if (/\b(resume|continue|aage badh|chalao)\b/i.test(cleanMsg)) {
+    const out = resumeEngineeringTask(taskId, { runAsync: true });
+    const reply = out.ok ? `Resumed ${taskId} from last completed checkpoint.` : `Cannot resume ${taskId}: ${out.error}`;
+    appendTaskMessage(taskId, { sender: "AGENT", agentId: "LEAD_ENGINEER", text: reply });
+    return { ok: Boolean(out.ok), reply, task: getEngineeringTask(taskId) };
+  }
+
+  if (/\b(retry|re-run|dobara)\b/i.test(cleanMsg)) {
+    const out = retryFailedTaskStep(taskId, { runAsync: true });
+    const reply = out.ok ? `Queued retry of failed checkpoint on ${taskId}.` : `Retry notice: ${out.error}`;
+    appendTaskMessage(taskId, { sender: "AGENT", agentId: "DEVELOPER", text: reply });
+    return { ok: Boolean(out.ok), reply, task: getEngineeringTask(taskId) };
+  }
+
+  // Re-run grounded contextual follow-up using live task evidence, market snapshot & repo search
   const evs = loadTaskEvents(taskId);
-  const reply = `Follow-up noted by Lead Engineer (${task.status}, ${evs.length} logged events). Latest note: ${task.reviewVerdict?.summary || task.contract?.summary || "Ready"}`;
+  const repoHits = searchWholeRepository(cleanMsg, { topK: 3 });
+  const market = getMarketSnapshot();
+  const learning = getLearningState();
+  const recentSteps = task.steps.map((s) => `${s.name}:${s.status}`).join(", ");
+  let reply =
+    `${task.taskId} [${task.status}] | Steps: ${recentSteps} | Inspected: ${task.filesInspected.slice(0, 3).join(", ") || "none"}` +
+    (repoHits.length ? ` | Repo hits: ${repoHits.map((h) => h.relPath).join(", ")}` : "") +
+    (market?.available ? ` | Spot: NIFTY ${market.indices?.NIFTY?.spot || "--"}` : "") +
+    (learning?.available ? ` | Playbook ${learning.playbookVersion || "--"}` : "");
+
+  if (!isLlmInCooldown()) {
+    const llm = await chatWithFreeLLM({
+      purpose: `task-followup-${taskId}`,
+      tier: "fast",
+      maxTokens: 280,
+      temperature: 0.2,
+      systemPrompt: [
+        "You are Agent A (Lead Engineer) responding factually to a follow-up on an active engineering task.",
+        "Only cite facts present in the task state, steps, market snapshot, and repo hits provided.",
+        "Keep answers concise (2-4 sentences) in Hinglish/English matching the query.",
+      ].join("\n"),
+      userPrompt: JSON.stringify({
+        taskId: task.taskId,
+        status: task.status,
+        query: cleanMsg,
+        recentSteps,
+        contractSummary: task.contract?.summary || null,
+        reviewSummary: task.reviewVerdict?.summary || null,
+        recentEvents: evs.slice(-6).map((e) => `${e.event}:${e.message}`),
+        repoHits: repoHits.map((h) => `${h.relPath}:${h.startLine}-${h.endLine}`),
+        marketIndices: market?.indices || null,
+      }),
+    }).catch(() => null);
+    if (llm?.ok && llm.text) reply = llm.text;
+  }
+
   appendTaskMessage(taskId, { sender: "AGENT", agentId: "LEAD_ENGINEER", text: reply });
   return { ok: true, reply, task: getEngineeringTask(taskId), operatorTokenPresent: Boolean(operatorToken) };
 }
@@ -265,7 +443,13 @@ export function approveAndLandEngineeringTask(taskId, { operatorToken = null } =
   if (!task) return { ok: false, error: "Task not found" };
   if (!task.edits?.length) return { ok: false, error: "No pending edits on this task" };
 
-  const landed = landApprovedTaskEdits({ taskId, edits: task.edits, operatorToken });
+  const landed = landApprovedTaskEdits({
+    taskId,
+    edits: task.edits,
+    baseCommit: task.baseCommit || "",
+    baseFileHashes: task.baseFileHashes || null,
+    operatorToken,
+  });
   if (!landed.ok) {
     emitAndRecord(taskId, { agentId: "SYSTEM", event: "APPROVAL_BLOCKED", status: TASK_STATES.BLOCKED, message: landed.error });
     return landed;

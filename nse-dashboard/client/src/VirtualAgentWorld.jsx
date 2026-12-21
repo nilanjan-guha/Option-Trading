@@ -3,9 +3,7 @@ import AgentStatusPanel from "./engineering/AgentStatusPanel.jsx";
 import { ApprovalCenter, CodeDiffViewer } from "./engineering/CodeDiffViewer.jsx";
 import EngineeringStudioCanvas from "./engineering/EngineeringStudioCanvas.jsx";
 import TaskTimeline from "./engineering/TaskTimeline.jsx";
-import { getApiBase, operatorFetch } from "./engineering/authClient.js";
-
-const API_BASE = getApiBase();
+import { mintTaskSseUrl, operatorFetch } from "./engineering/authClient.js";
 
 /**
  * Unified Autonomous Ops & Engineering Command Center (rendered inside LAB tab)
@@ -14,10 +12,11 @@ const API_BASE = getApiBase();
  * search the web + whole repository, open isolated Git worktree engineering tasks, verify diffs,
  * and converse autonomously in real time inside one Isometric 2.5D Virtual Studio.
  */
-export default function VirtualAgentWorld() {
+export default function VirtualAgentWorld({ learning = null }) {
   const feedEndRef = useRef(null);
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
+  const [marketSnap, setMarketSnap] = useState(null);
   const [activeTask, setActiveTask] = useState(null);
   const [events, setEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
@@ -34,7 +33,7 @@ export default function VirtualAgentWorld() {
   const loadTask = useCallback(async (taskId) => {
     if (!taskId) return;
     try {
-      const res = await fetch(`${API_BASE}/api/engineering/tasks/${encodeURIComponent(taskId)}`);
+      const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}`);
       const j = await res.json();
       if (j?.success && j.task) {
         setActiveTask(j.task);
@@ -48,8 +47,8 @@ export default function VirtualAgentWorld() {
     const pullAll = async () => {
       try {
         const [sRes, oRes] = await Promise.all([
-          fetch(`${API_BASE}/api/sentinel/status?limit=120`),
-          fetch(`${API_BASE}/api/engineering/overview`),
+          operatorFetch(`/api/sentinel/status?limit=120`),
+          operatorFetch(`/api/engineering/overview`),
         ]);
         if (!sRes.ok) throw new Error(`HTTP ${sRes.status}`);
         const [sJson, oJson] = await Promise.all([sRes.json(), oRes.json().catch(() => null)]);
@@ -71,29 +70,50 @@ export default function VirtualAgentWorld() {
     };
     pullAll();
     const t = setInterval(pullAll, 2800);
-    return () => { alive = false; clearInterval(t); };
+
+    const pullMarket = async () => {
+      try {
+        const mRes = await fetch(`/api/indices`);
+        if (mRes.ok) {
+          const mJson = await mRes.json();
+          if (alive && mJson?.success) setMarketSnap(mJson);
+        }
+      } catch { /* ignore */ }
+    };
+    pullMarket();
+    const tm = setInterval(pullMarket, 8000);
+
+    return () => { alive = false; clearInterval(t); clearInterval(tm); };
   }, [loadTask]);
 
-  // Persistent SSE event stream for active isolated engineering task
+  // Persistent authenticated SSE event stream for active isolated engineering task
   useEffect(() => {
     const tid = activeTask?.taskId;
     if (!tid) return undefined;
 
-    const es = new EventSource(`${API_BASE}/api/engineering/tasks/${encodeURIComponent(tid)}/events`);
-    es.onopen = () => setSseConnected(true);
-    es.onerror = () => setSseConnected(false);
-    es.addEventListener("task_event", (msg) => {
-      try {
-        const ev = JSON.parse(msg.data);
-        setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev, ev].slice(-120)));
-        if (["STEP_COMPLETED", "PLAN_READY", "AWAITING_APPROVAL", "TASK_COMPLETED", "STEP_FAILED", "TASK_LANDED", "TASK_ROLLED_BACK"].includes(ev.event)) {
-          loadTask(tid);
-        }
-      } catch { /* ignore */ }
-    });
+    let closed = false;
+    let es = null;
+    mintTaskSseUrl(tid)
+      .then((sseUrl) => {
+        if (closed) return;
+        es = new EventSource(sseUrl);
+        es.onopen = () => setSseConnected(true);
+        es.onerror = () => setSseConnected(false);
+        es.addEventListener("task_event", (msg) => {
+          try {
+            const ev = JSON.parse(msg.data);
+            setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev, ev].slice(-120)));
+            if (["STEP_COMPLETED", "PLAN_READY", "AWAITING_APPROVAL", "TASK_COMPLETED", "STEP_FAILED", "TASK_LANDED", "TASK_ROLLED_BACK", "TASK_PAUSED", "TASK_RESUMED"].includes(ev.event)) {
+              loadTask(tid);
+            }
+          } catch { /* ignore */ }
+        });
+      })
+      .catch(() => setSseConnected(false));
 
     return () => {
-      es.close();
+      closed = true;
+      es?.close();
       setSseConnected(false);
     };
   }, [activeTask?.taskId, loadTask]);
@@ -226,6 +246,39 @@ export default function VirtualAgentWorld() {
     }
   };
 
+  const pauseTask = async (taskId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}/pause`, { method: "POST" });
+      const j = await res.json();
+      if (j?.task) setActiveTask(j.task);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resumeTask = async (taskId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}/resume`, { method: "POST" });
+      const j = await res.json();
+      if (j?.task) setActiveTask(j.task);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryTask = async (taskId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}/retry`, { method: "POST" });
+      const j = await res.json();
+      if (j?.task) setActiveTask(j.task);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const applyPatch = async (patchId) => {
     setPatchBusyId(patchId);
     try {
@@ -297,16 +350,21 @@ export default function VirtualAgentWorld() {
         onToggleAutoSafe={toggleAutoSafe}
         onToggleAutoRestart={toggleAutoRestart}
         onReboot={triggerManualReboot}
+        onPauseTask={pauseTask}
+        onResumeTask={resumeTask}
+        onRetryTask={retryTask}
         onCancelTask={cancelTask}
       />
 
-      {/* Realistic Isometric 2.5D Virtual Engineering & Ops Studio */}
+      {/* Realistic 3D Three.js + React Three Fiber Engineering & Market Studio (with 2D fallback) */}
       <EngineeringStudioCanvas
         task={activeTask}
         events={events}
         repoStats={overview?.repoIndex}
         dialogue={dlg}
         sentinel={sent}
+        marketSnap={marketSnap}
+        learning={learning}
         paused={paused}
       />
 

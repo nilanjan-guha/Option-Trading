@@ -763,21 +763,52 @@ export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList 
 /**
  * Portfolio-level LLM research brief & optional global config hypothesis generator.
  */
+/**
+ * Strip holdout/blind vault performance numbers before feeding playbook state to any LLM prompt
+ * so LLM candidate generation never leaks or overfits untouched evaluation splits.
+ */
+export function sanitizePlaybookForLlmResearch(playbookPayload = {}) {
+  if (!playbookPayload || typeof playbookPayload !== "object") return {};
+  const cleanIndexSummary = {};
+  for (const [sym, info] of Object.entries(playbookPayload.indexSummary || {})) {
+    cleanIndexSummary[sym] = {
+      trades: info?.trades || 0,
+      wins: info?.wins || 0,
+      losses: info?.losses || 0,
+      winRate: info?.winRate || 0,
+      netPnl: info?.netPnl || 0,
+      // Explicitly omit info.vault (holdout metrics)
+    };
+  }
+  const cleanLeaderboard = (playbookPayload.leaderboard || []).slice(0, 6).map((row) => {
+    const copy = { ...row };
+    delete copy.vaultStats;
+    return copy;
+  });
+  return {
+    portfolioTotals: playbookPayload.portfolioTotals || {},
+    indexSummary: cleanIndexSummary,
+    topLeaderboard: cleanLeaderboard,
+    diagnoses: playbookPayload.diagnoses || {},
+  };
+}
+
 export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, macroContext = {}) {
   const router = await checkRouterOnline();
   if (!router.online || isLlmInCooldown()) return null;
 
   researchState.phase = "LLM PORTFOLIO META-RESEARCH";
   const behaviorCtx = getBehaviorLearningContext();
+  const safePayload = sanitizePlaybookForLlmResearch(playbookPayload);
   const res = await chatJsonWithFreeLLM({
     purpose: "portfolio-meta-research",
     systemPrompt:
       "You are the Lead Quant Portfolio Manager reviewing this live Indian index options system. Provide an evolving data-grounded synthesis and one bounded config candidate to test.",
     userPrompt: JSON.stringify({
-      portfolioTotals: playbookPayload?.portfolioTotals,
-      indexSummary: playbookPayload?.indexSummary,
-      topLeaderboard: (playbookPayload?.leaderboard || []).slice(0, 6),
-      diagnoses: playbookPayload?.diagnoses,
+      portfolioTotals: safePayload.portfolioTotals,
+      indexSummary: safePayload.indexSummary,
+      topLeaderboard: safePayload.topLeaderboard,
+      diagnoses: safePayload.diagnoses,
       liveBehaviorContext: {
         todaySession: behaviorCtx.todaySession,
         counterfactualStats: behaviorCtx.stats,

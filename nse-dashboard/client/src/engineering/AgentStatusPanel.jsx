@@ -9,6 +9,9 @@ export default function AgentStatusPanel({
   onToggleAutoSafe,
   onToggleAutoRestart,
   onReboot,
+  onPauseTask,
+  onResumeTask,
+  onRetryTask,
   onCancelTask,
 }) {
   const sent = snap?.sentinel || {};
@@ -27,6 +30,7 @@ export default function AgentStatusPanel({
     IMPLEMENTING: "#34d399",
     TESTING: "#a78bfa",
     REVIEWING: "#38bdf8",
+    PAUSED: "#FECA57",
     WEB_SEARCHING: "#f472b6",
     WAIT_AI_QUOTA: "#FECA57",
     FAILED: "#FF6B6B",
@@ -93,7 +97,31 @@ export default function AgentStatusPanel({
         >
           {paused ? "ANIM:OFF" : "ANIM:ON"}
         </button>
-        {activeTask && ["ANALYZING", "IMPLEMENTING", "TESTING", "AWAITING_APPROVAL"].includes(activeTask.status) && (
+        {activeTask && ["ANALYZING", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(activeTask.status) && (
+          <button
+            onClick={() => onPauseTask?.(activeTask.taskId)}
+            style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(254,202,87,0.45)", background: "rgba(254,202,87,0.14)", color: "#FECA57", fontSize: "0.68rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            PAUSE
+          </button>
+        )}
+        {activeTask && ["PAUSED", "BLOCKED", "PLAN_READY"].includes(activeTask.status) && (
+          <button
+            onClick={() => onResumeTask?.(activeTask.taskId)}
+            style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(0,214,143,0.45)", background: "rgba(0,214,143,0.16)", color: "#00D68F", fontSize: "0.68rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            RESUME
+          </button>
+        )}
+        {activeTask && ["FAILED", "BLOCKED"].includes(activeTask.status) && (
+          <button
+            onClick={() => onRetryTask?.(activeTask.taskId)}
+            style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(162,155,254,0.45)", background: "rgba(162,155,254,0.16)", color: "#c4b5fd", fontSize: "0.68rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            RETRY
+          </button>
+        )}
+        {activeTask && ["ANALYZING", "IMPLEMENTING", "TESTING", "AWAITING_APPROVAL", "PAUSED", "BLOCKED"].includes(activeTask.status) && (
           <button
             onClick={() => onCancelTask?.(activeTask.taskId)}
             style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(255,107,107,0.45)", background: "rgba(255,107,107,0.14)", color: "#FF6B6B", fontSize: "0.68rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}

@@ -29,8 +29,10 @@ function loadIndex() {
     if (t && t.taskId) {
       // If server rebooted mid-step cleanly recover task into resumable BLOCKED state instead of fake RUNNING
       if (t.status === TASK_STATES.ANALYZING || t.status === TASK_STATES.IMPLEMENTING || t.status === TASK_STATES.TESTING || t.status === TASK_STATES.REVIEWING) {
+        t.resumableFromStatus = t.resumableFromStatus || t.status;
         t.status = TASK_STATES.BLOCKED;
-        t.error = "Interrupted by server restart — ready to resume or re-run.";
+        t.paused = false;
+        t.error = "Interrupted by server restart — ready to resume from last completed checkpoint.";
       }
       _tasks.set(t.taskId, t);
     }
@@ -73,10 +75,16 @@ export function createEngineeringTask({ userRequest, classified, plan }) {
     backups: [],
     contract: null,
     diff: "",
+    diffHash: null,
+    baseCommit: null,
+    baseFileHashes: {},
     testResults: null,
     reviewVerdict: null,
     worktreePath: null,
     branchName: `agent/${taskId.toLowerCase()}`,
+    paused: false,
+    resumableFromStatus: null,
+    lastCheckpointAt: null,
     cancelled: false,
     error: null,
     messages: [
@@ -118,6 +126,8 @@ export function listEngineeringTasks(limit = 25) {
       filesInspectedCount: t.filesInspected?.length || 0,
       filesChangedCount: t.filesChanged?.length || 0,
       branchName: t.branchName,
+      diffHash: t.diffHash || null,
+      paused: Boolean(t.paused),
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
     }));

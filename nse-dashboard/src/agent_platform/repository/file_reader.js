@@ -8,13 +8,16 @@ import path from "path";
 import { classifyPathRisk, normalizeDashboardRelPath } from "../policy_engine.js";
 import { buildWholeProjectIndex, DASHBOARD_ROOT, REPO_ROOT } from "./project_indexer.js";
 
+const ROOT_LEVEL_MODULES = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", ".github/"];
+
 export function resolveSafeRepoPath(rawPath = "", baseRoot = DASHBOARD_ROOT) {
   const norm = normalizeDashboardRelPath(rawPath);
   const risk = classifyPathRisk(norm);
   if (!risk.allowed) return { ok: false, error: risk.reason, risk };
 
-  // .github/ lives one level above nse-dashboard/
-  const root = norm.startsWith(".github/") ? REPO_ROOT : baseRoot;
+  // Root-level modules & .github/ live directly under REPO_ROOT rather than nse-dashboard/
+  const isRootScoped = ROOT_LEVEL_MODULES.some((m) => norm.startsWith(m)) || norm === ".gitignore";
+  const root = isRootScoped ? REPO_ROOT : baseRoot;
   const abs = path.resolve(root, norm);
   if (!abs.startsWith(root + path.sep) && abs !== root) {
     return { ok: false, error: "Path escapes repository root boundary", risk };

@@ -216,7 +216,7 @@ export default function LabHudView({
       </div>
 
       {/* 2. Live Autonomous Virtual Agent World + Real Console + RAG Issue Tracker */}
-      <VirtualAgentWorld />
+      <VirtualAgentWorld learning={learning} />
 
       {/* 3. Essential Strategy View: Playbook Matrix LEFT | Top Rankings RIGHT */}
       <div className="hud-split-2">

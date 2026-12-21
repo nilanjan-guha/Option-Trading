@@ -383,15 +383,19 @@ assert(
   `tradeGuard=${tradeGuard.reason} phase=${dlgSnap.phase} zeroQuickChips=true`
 );
 
-// 11c. Unified Autonomous Lab & Engineering Studio Security Check
+// 11c. Unified Autonomous Lab, Three.js 3D Studio, MCP Bridge & Blind Holdout Safety Check
 const policyTxt = fs.readFileSync(path.join(SRC, "agent_platform", "policy_engine.js"), "utf8");
 const appJsx = fs.readFileSync(path.join(CLIENT_SRC, "App.jsx"), "utf8");
 const studioJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "EngineeringStudioCanvas.jsx"), "utf8");
 assert(
   serverTxt.includes("requireOperatorAuth") &&
     serverTxt.includes("isAllowedOrigin") &&
+    serverTxt.includes("mintSseEventToken") &&
     serverTxt.includes("/api/engineering/tasks/:taskId/events") &&
     serverTxt.includes("/api/engineering/tasks/:taskId/approve") &&
+    serverTxt.includes("/api/engineering/tasks/:taskId/pause") &&
+    serverTxt.includes("/api/engineering/tasks/:taskId/resume") &&
+    serverTxt.includes("/api/mcp/tools") &&
     patcherTxt.includes("authorizePatchServiceCall") &&
     policyTxt.includes("PROTECTED_CRITICAL_PATHS") &&
     worldJsx.includes("EventSource") &&
@@ -399,10 +403,20 @@ assert(
     !worldJsx.includes("<input") &&
     !worldJsx.includes("<form") &&
     !appJsx.includes("AI ENG") &&
-    studioJsx.includes("isoProject") &&
+    studioJsx.includes("@react-three/fiber") &&
+    studioJsx.includes("WebGLErrorBoundary") &&
+    studioJsx.includes("Studio2DFallback") &&
+    fs.existsSync(path.join(SRC, "mcp", "trading_agent_mcp.js")) &&
+    fs.existsSync(path.join(SRC, "agent_platform", "data_store", "json_shard_store.js")) &&
+    fs.existsSync(path.join(SRC, "agent_platform", "data_store", "champion_manager.js")) &&
+    fs.existsSync(path.join(SRC, "agent_platform", "data_store", "dataset_versioner.js")) &&
+    fs.existsSync(path.join(SRC, "agent_platform", "tools", "ml_bridge.js")) &&
+    fs.existsSync(path.join(ROOT, "..", "ml_service", "trainer.py")) &&
+    fs.existsSync(path.join(ROOT, "..", "ml_service", "app.py")) &&
+    fs.existsSync(path.join(ROOT, "client", "src", "__tests__", "Studio.test.jsx")) &&
     fs.existsSync(path.join(ROOT, "tests", "engineering_agent.test.mjs")),
-  "Unified Autonomous Lab + Engineering Studio & Zero Human Input Policy",
-  "single-LAB-tab + zero-input + auth + CORS + policy-in-patcher + SSE + isometric 2.5D studio"
+  "Unified Autonomous Lab + 3D R3F Studio + MCP + Blind Holdout + Zero Human Input Policy",
+  "single-LAB-tab + zero-input + auth-all-routes + SSE-token + MCP-server + multi-JSON-shards + R3F-3D-studio"
 );
 
 // 12. Client Vite build check (skipped via --no-vite during fast self-patch verification)
