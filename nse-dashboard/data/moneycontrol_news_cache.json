@@ -1,16 +1,18 @@
 {
   "source": "moneycontrol.com/news",
   "fetchedDate": "2026-12-22",
-  "fetchedAtMs": 1797879627104,
-  "syncedAtIst": "12:30:33 am",
+  "fetchedAtMs": 1797881925450,
+  "syncedAtIst": "1:08:49 am",
   "sectionsOk": [
     "LATEST",
     "MARKETS",
     "STOCKS",
     "ECONOMY",
-    "COMMODITIES"
+    "COMMODITIES",
+    "WORLD",
+    "MC_PY_API"
   ],
-  "totalScanned": 107,
+  "totalScanned": 109,
   "newsScore": 7.4,
   "sentimentBias": "BULLISH",
   "bullCount": 10,
@@ -252,7 +254,13 @@
   ],
   "allRecentTitles": [
     {
-      "section": "MARKETS",
+      "section": "LATEST",
+      "title": "Supreet Chemicals IPO: Company raises Rs 120 crore from anchor investors ahead of Rs 400-crore public issue",
+      "url": "https://www.moneycontrol.com/news/business/ipo/supreet-chemicals-ipo-company-raises-rs-120-crore-from-anchor-investors-ahead-of-rs-400-crore-public-issue-14108782.html",
+      "articleId": 14108782
+    },
+    {
+      "section": "LATEST",
       "title": "Sagar Defence raises Rs 1,508 crore via anchor book; Abakkus, Tata Mutual Fund participate despite conflict-of-interest concerns",
       "url": "https://www.moneycontrol.com/news/business/ipo/sagar-defence-raises-rs-1-508-crore-via-anchor-book-abakkus-tata-mutual-fund-participate-despite-conflict-of-interest-concerns-14108778.html",
       "articleId": 14108778
@@ -262,24 +270,6 @@
       "title": "'Stop blaming India for your failures': New Delhi hits back at Pakistan over Reko Diq attack allegations, flags Balochistan crisis",
       "url": "https://www.moneycontrol.com/news/india/stop-blaming-india-for-your-failures-new-delhi-hits-back-at-pakistan-over-reko-diq-attack-allegations-flags-balochistan-crisis-14108776.html",
       "articleId": 14108776
-    },
-    {
-      "section": "LATEST",
-      "title": "Can an allotment letter protect a late homebuyer claim? NCLAT says claims must be filed on time",
-      "url": "https://www.moneycontrol.com/news/business/can-an-allotment-letter-protect-a-late-homebuyer-claim-nclat-says-claims-must-be-filed-on-time-14108774.html",
-      "articleId": 14108774
-    },
-    {
-      "section": "LATEST",
-      "title": "Can ESI contributions be deducted before workmen's dues in company liquidation? Madras High Court explains",
-      "url": "https://www.moneycontrol.com/news/business/can-esi-contributions-be-deducted-before-workmen-s-dues-in-company-liquidation-madras-high-court-explains-14108757.html",
-      "articleId": 14108757
-    },
-    {
-      "section": "LATEST",
-      "title": "Sweeping changes in immigration rules; foreigners , OCI cardholders barred from participating in protests",
-      "url": "https://www.moneycontrol.com/news/india/sweeping-changes-in-immigration-rules-foreigners-oci-cardholders-barred-from-participating-in-protests-14108754.html",
-      "articleId": 14108754
     },
     {
       "section": "MARKETS",
@@ -370,9 +360,48 @@
       "title": "OMCs suffer Rs 88,153-crore losses on petrol, diesel sales in April-November 2026: Centre tells Rajya Sabha",
       "url": "https://www.moneycontrol.com/news/business/economy/omcs-suffer-rs-88-153-crore-losses-on-petrol-diesel-sales-in-april-november-2026-centre-tells-rajya-sabha-14108598.html",
       "articleId": 14108598
+    },
+    {
+      "section": "ECONOMY",
+      "title": "Stock exchanges suspended 776 companies, delisted 674 in five years; BSE accounts for bulk of action",
+      "url": "https://www.moneycontrol.com/news/business/economy/stock-exchanges-suspended-776-companies-delisted-674-in-five-years-bse-accounts-for-bulk-of-action-14108595.html",
+      "articleId": 14108595
+    },
+    {
+      "section": "ECONOMY",
+      "title": "No specific decison to monetise Rs 15,000 cr worth of CPSUs' land in FY27: Govt",
+      "url": "https://www.moneycontrol.com/news/business/economy/no-specific-decison-to-monetise-rs-15-000-cr-worth-of-cpsus-land-in-fy27-govt-14108578.html",
+      "articleId": 14108578
     }
   ],
   "intradayTimeline": [
+    {
+      "timeIst": "01:00 am",
+      "section": "LATEST",
+      "title": "Live: Broad-based selloff in markets, defence stocks outperform | Closing Bell",
+      "impactBias": "BEARISH",
+      "impactScore": -2,
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "url": "https://www.moneycontrol.com/news/videos/business/markets/live-broad-based-selloff-in-markets-defence-stocks-outperform-closing-bell-14108456.html"
+    },
+    {
+      "timeIst": "01:00 am",
+      "section": "LATEST",
+      "title": "Supreet Chemicals IPO: Company raises Rs 120 crore from anchor investors ahead of Rs 400-crore public issue",
+      "impactBias": "NEUTRAL",
+      "impactScore": 0,
+      "causeEffect": "Direct India market/macro flow catalyst being monitored across live session.",
+      "url": "https://www.moneycontrol.com/news/business/ipo/supreet-chemicals-ipo-company-raises-rs-120-crore-from-anchor-investors-ahead-of-rs-400-crore-public-issue-14108782.html"
+    },
+    {
+      "timeIst": "01:00 am",
+      "section": "LATEST",
+      "title": "Om Birla Sagar Defence IPO",
+      "impactBias": "NEUTRAL",
+      "impactScore": 0,
+      "causeEffect": "Direct India market/macro flow catalyst being monitored across live session.",
+      "url": "https://www.moneycontrol.com/news/india/national-interest-must-remain-paramount-om-birla-s-message-to-mps-ahead-of-winter-session-14108185.html"
+    },
     {
       "timeIst": "12:00 am",
       "section": "STOCKS",

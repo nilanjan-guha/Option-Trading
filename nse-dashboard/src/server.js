@@ -32,26 +32,51 @@ import {
   applyPatchById,
   askAutomationAgent,
   clearAgentChatHistory,
+  clearAutonomousDialogue,
   deleteMemoryItem,
   getAgentChatHistory,
   getApprovalsSnapshot,
   getAutomationSnapshot,
+  getDialogueSnapshot,
   getLastEvalReport,
+  getLifecycleSnapshot,
+  getOperatorToken,
   getPatchSnapshot,
+  isAllowedOrigin,
+  isLoopbackIp,
   listMemoryItems,
   listRegisteredTools,
   markJobEnd,
   markJobStart,
   proposePatchWithRag,
   recordRuntimeEvent,
+  requestApproval,
+  requireOperatorAuth,
   resolveApproval,
   rollbackPatchById,
   runAgentEvaluationSuite,
+  runAutonomousDialogueStep,
   runRagDiagnosisCycle,
   setAutoApplySafe,
+  setAutoRestartEnabled,
+  setAutonomousDialogueEnabled,
   startAutomationAgents,
+  triggerGracefulRestart,
   upsertMemoryItem,
 } from "./automation_agents/index.js";
+import {
+  approveAndLandEngineeringTask,
+  cancelEngineeringTask,
+  getEngineeringTask,
+  getGitContext,
+  getWholeProjectIndexStats,
+  handleTaskFollowupMessage,
+  listEngineeringTasks,
+  loadTaskEvents,
+  rollbackEngineeringTask,
+  startNewEngineeringTask,
+  subscribeTaskSse,
+} from "./agent_platform/index.js";
 import {
   generateDailyMarketBriefWithLLM,
   getAiResearchSnapshot,
@@ -109,7 +134,15 @@ function getUpstoxToken() {
   return "";
 }
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (isAllowedOrigin(origin)) return cb(null, true);
+      return cb(new Error("Origin not allowed by dashboard CORS policy"));
+    },
+    allowedHeaders: ["Content-Type", "Authorization", "x-agent-token"],
+  })
+);
 app.use(express.json());
 
 const PORT = Number(process.env.PORT || 5002);
@@ -2428,12 +2461,21 @@ app.get("/api/ai/research", async (_req, res) => {
   res.json({ success: true, ...snapshot });
 });
 
+app.get("/api/sentinel/auth-bootstrap", (req, res) => {
+  const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+  const origin = req.headers.origin;
+  if (!isLoopbackIp(req.ip) || fetchSite === "cross-site" || (origin && !isAllowedOrigin(origin))) {
+    return res.status(403).json({ ok: false, error: "Loopback operator origin required" });
+  }
+  return res.json({ ok: true, token: getOperatorToken() });
+});
+
 app.get("/api/sentinel/status", (req, res) => {
   const limit = Math.min(200, Math.max(20, Number(req.query.limit || 80)));
   res.json(getAutomationSnapshot(limit));
 });
 
-app.post("/api/sentinel/analyze", async (_req, res) => {
+app.post("/api/sentinel/analyze", requireOperatorAuth, async (_req, res) => {
   const result = await runRagDiagnosisCycle({ force: true, maxDiagnose: 2 });
   res.json({ success: true, result, snapshot: getAutomationSnapshot(100) });
 });
@@ -2442,51 +2484,109 @@ app.get("/api/sentinel/chat", (_req, res) => {
   res.json({ success: true, history: getAgentChatHistory() });
 });
 
-app.post("/api/sentinel/chat", async (req, res) => {
+app.post("/api/sentinel/chat", requireOperatorAuth, async (req, res) => {
   const message = String(req.body?.message || "").trim();
   const out = await askAutomationAgent(message);
   res.json({ success: Boolean(out.ok), ...out, snapshot: getAutomationSnapshot(100) });
 });
 
-app.post("/api/sentinel/chat/clear", (_req, res) => {
+app.post("/api/sentinel/chat/clear", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, history: clearAgentChatHistory() });
 });
 
-app.post("/api/sentinel/patch/propose", async (req, res) => {
+app.post("/api/sentinel/patch/propose", requireOperatorAuth, async (req, res) => {
   const { instruction, issueId } = req.body || {};
   const issue = issueId ? (getAutomationSnapshot(20).rag?.openIssues || []).find((i) => i.id === issueId) || null : null;
   const out = await proposePatchWithRag({ instruction: String(instruction || ""), issue });
   res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
 });
 
-app.post("/api/sentinel/patch/apply", (req, res) => {
-  const { patchId } = req.body || {};
-  const out = applyPatchById(String(patchId || ""), { triggeredBy: "USER_UI" });
-  res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
+app.post("/api/sentinel/patch/apply", requireOperatorAuth, (req, res) => {
+  const patchId = String(req.body?.patchId || "");
+  const patch = getPatchSnapshot().patches?.find((p) => p.id === patchId);
+  let approvalId = req.body?.approvalId || patch?.approvalId || null;
+  if (patch) {
+    const targetFile = patch.policyPath || (patch.targetFile.startsWith("src/") ? patch.targetFile : `src/${patch.targetFile}`);
+    const apr = approvalId
+      ? { id: approvalId }
+      : requestApproval("apply_verified_patch", { patchId: patch.id, targetFile, diffHash: patch.diffHash }, `UI apply ${patch.id}`, true);
+    resolveApproval(apr.id, true, true);
+    approvalId = apr.id;
+  }
+  const out = applyPatchById(patchId, { triggeredBy: "USER_UI", approvalId });
+  let restartOut = null;
+  if (out.ok && out.needsRestart && getLifecycleSnapshot().autoRestartEnabled) {
+    restartOut = triggerGracefulRestart({
+      reason: `User applied verified patch ${out.patch?.id} (${out.patch?.targetFile})`,
+      patchId: out.patch?.id || null,
+      targetFile: out.patch?.targetFile || null,
+      triggeredBy: "USER_PATCH_APPLY",
+      delayMs: 1800,
+    });
+  }
+  res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, restartOut, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
 });
 
-app.post("/api/sentinel/patch/rollback", (req, res) => {
-  const { patchId } = req.body || {};
-  const out = rollbackPatchById(String(patchId || ""));
-  res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
+app.post("/api/sentinel/patch/rollback", requireOperatorAuth, (req, res) => {
+  const patchId = String(req.body?.patchId || "");
+  const patch = getPatchSnapshot().patches?.find((p) => p.id === patchId);
+  let approvalId = req.body?.approvalId || null;
+  if (patch) {
+    const targetFile = patch.policyPath || (patch.targetFile.startsWith("src/") ? patch.targetFile : `src/${patch.targetFile}`);
+    const apr = requestApproval("rollback_patch", { patchId: patch.id, targetFile, diffHash: patch.diffHash }, `UI rollback ${patch.id}`, true);
+    resolveApproval(apr.id, true, true);
+    approvalId = apr.id;
+  }
+  const out = rollbackPatchById(patchId, { approvalId });
+  res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
 });
 
-app.post("/api/sentinel/patch/auto-toggle", (req, res) => {
-  const enabled = setAutoApplySafe(Boolean(req.body?.enabled));
-  res.json({ success: true, autoApplySafeEnabled: enabled, patches: getPatchSnapshot() });
+app.post("/api/sentinel/patch/auto-toggle", requireOperatorAuth, (req, res) => {
+  const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
+  const out = setAutoApplySafe(Boolean(req.body?.enabled), { operatorToken });
+  res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot() });
+});
+
+app.get("/api/sentinel/dialogue", (_req, res) => {
+  res.json({ success: true, dialogue: getDialogueSnapshot(), lifecycle: getLifecycleSnapshot() });
+});
+
+app.post("/api/sentinel/dialogue/step", requireOperatorAuth, async (_req, res) => {
+  const out = await runAutonomousDialogueStep({ force: true });
+  res.json({ success: Boolean(out?.ok), ...out, snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/dialogue/clear", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, dialogue: clearAutonomousDialogue(), snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/dialogue/toggle", requireOperatorAuth, (req, res) => {
+  const dialogue = setAutonomousDialogueEnabled(Boolean(req.body?.enabled));
+  res.json({ success: true, dialogue, snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/lifecycle/auto-toggle", requireOperatorAuth, (req, res) => {
+  const lifecycle = setAutoRestartEnabled(Boolean(req.body?.enabled));
+  res.json({ success: true, lifecycle, snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/lifecycle/restart", requireOperatorAuth, (req, res) => {
+  const reason = String(req.body?.reason || "Manual graceful restart from Ops War-Room").trim();
+  const out = triggerGracefulRestart({ reason, triggeredBy: "USER_UI", force: true, delayMs: 1400 });
+  res.json({ success: Boolean(out.ok), ...out, lifecycle: getLifecycleSnapshot() });
 });
 
 app.get("/api/agent/memory", (_req, res) => {
   res.json({ success: true, items: listMemoryItems() });
 });
 
-app.post("/api/agent/memory", (req, res) => {
+app.post("/api/agent/memory", requireOperatorAuth, (req, res) => {
   const { category = "INSTRUCTION", text = "" } = req.body || {};
   const item = upsertMemoryItem({ category, text, source: "user-ui" }, true);
   res.json({ success: Boolean(item), item, items: listMemoryItems() });
 });
 
-app.delete("/api/agent/memory/:id", (req, res) => {
+app.delete("/api/agent/memory/:id", requireOperatorAuth, (req, res) => {
   const ok = deleteMemoryItem(String(req.params.id || ""), true);
   res.json({ success: ok, items: listMemoryItems() });
 });
@@ -2495,7 +2595,7 @@ app.get("/api/agent/tools", (_req, res) => {
   res.json({ success: true, tools: listRegisteredTools(), approvals: getApprovalsSnapshot() });
 });
 
-app.post("/api/agent/approvals/resolve", (req, res) => {
+app.post("/api/agent/approvals/resolve", requireOperatorAuth, (req, res) => {
   const { approvalId, approve = true } = req.body || {};
   const rec = resolveApproval(String(approvalId || ""), Boolean(approve), true);
   res.json({ success: Boolean(rec), rec, approvals: getApprovalsSnapshot() });
@@ -2505,9 +2605,76 @@ app.get("/api/agent/eval", (_req, res) => {
   res.json({ success: true, report: getLastEvalReport() });
 });
 
-app.post("/api/agent/eval/run", async (_req, res) => {
+app.post("/api/agent/eval/run", requireOperatorAuth, async (_req, res) => {
   const report = await runAgentEvaluationSuite({ persistReport: true });
   res.json({ success: true, report, snapshot: getAutomationSnapshot(100) });
+});
+
+// --- Stage 5: Engineering Command Center (Lead Engineer <-> Developer) Endpoints & SSE ---
+app.get("/api/engineering/overview", (_req, res) => {
+  res.json({
+    success: true,
+    git: getGitContext(),
+    repoIndex: getWholeProjectIndexStats(),
+    tasks: listEngineeringTasks(25),
+  });
+});
+
+app.get("/api/engineering/tasks", (_req, res) => {
+  res.json({ success: true, tasks: listEngineeringTasks(30) });
+});
+
+app.post("/api/engineering/tasks", requireOperatorAuth, (req, res) => {
+  const instruction = String(req.body?.instruction || req.body?.message || "").trim();
+  if (!instruction) return res.status(400).json({ success: false, error: "instruction is required" });
+  const task = startNewEngineeringTask(instruction, { runAsync: true });
+  res.status(202).json({ success: true, task, tasks: listEngineeringTasks(25) });
+});
+
+app.get("/api/engineering/tasks/:taskId", (req, res) => {
+  const task = getEngineeringTask(String(req.params.taskId || ""));
+  if (!task) return res.status(404).json({ success: false, error: "Task not found" });
+  res.json({ success: true, task, events: loadTaskEvents(task.taskId) });
+});
+
+app.get("/api/engineering/tasks/:taskId/events", (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  if (!getEngineeringTask(taskId)) return res.status(404).json({ success: false, error: "Task not found" });
+  return subscribeTaskSse(taskId, req, res);
+});
+
+app.post("/api/engineering/tasks/:taskId/message", requireOperatorAuth, async (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const message = String(req.body?.message || "").trim();
+  const operatorToken = String(req.headers["x-agent-token"] || "").trim();
+  const out = await handleTaskFollowupMessage(taskId, message, { operatorToken });
+  if (!out.ok && out.error === "Task not found") return res.status(404).json({ success: false, ...out });
+  res.json({ success: Boolean(out.ok), ...out });
+});
+
+app.post("/api/engineering/tasks/:taskId/approve", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
+  const out = approveAndLandEngineeringTask(taskId, { operatorToken });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.post("/api/engineering/tasks/:taskId/rollback", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const out = rollbackEngineeringTask(taskId);
+  res.status(out.ok ? 200 : 404).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.post("/api/engineering/tasks/:taskId/cancel", requireOperatorAuth, (req, res) => {
+  const taskId = String(req.params.taskId || "");
+  const out = cancelEngineeringTask(taskId);
+  res.status(out.ok ? 200 : 404).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
+});
+
+app.get("/api/engineering/tasks/:taskId/diff", (req, res) => {
+  const task = getEngineeringTask(String(req.params.taskId || ""));
+  if (!task) return res.status(404).json({ success: false, error: "Task not found" });
+  res.json({ success: true, taskId: task.taskId, branchName: task.branchName, filesChanged: task.filesChanged || [], diff: task.diff || "", reviewVerdict: task.reviewVerdict || null });
 });
 
 app.post("/api/ai/research/run", async (_req, res) => {
@@ -2547,11 +2714,13 @@ process.on("unhandledRejection", (err) => {
   console.error("[SERVER] Unhandled rejection prevented crash:", err?.message || err);
 });
 
-app.listen(PORT, () => {
+const httpServer = app.listen(PORT, () => {
   console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
-  // Auto-start Agent-1 (Runtime Sentinel + Watchdog) & Agent-2 (RAG Diagnostician + Fix Tracker) on `npm start`
+  // Auto-start Agent-1 (Sentinel + Watchdog), Agent-2 (Solver RAG + Web Search + Dialogue), and Server Lifecycle
   setAiEventListener((ev) => recordRuntimeEvent(ev));
   startAutomationAgents({
+    httpServer,
+    getActiveTradesCount: () => Object.values(_activeTrades).filter((t) => t && t.status === "OPEN").length,
     getScannerRunning: () => _scannerRunning,
     getLearnerState: () => learnerState,
     getVaultState: () => vaultState,

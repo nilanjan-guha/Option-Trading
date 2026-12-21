@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import LabHudView from "./LabHudView.jsx";
 import LiveHudView from "./LiveHudView.jsx";
 import AiBotView from "./AiBotView.jsx";
+import EngineeringWorkspace from "./engineering/EngineeringWorkspace.jsx";
 
 const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
 
@@ -597,6 +598,22 @@ export default function App() {
             >
               AI BOT
             </button>
+            <button
+              onClick={() => setActiveTab("engineering")}
+              style={{
+                padding: "7px 16px",
+                borderRadius: 8,
+                border: activeTab === "engineering" ? "1px solid #38bdf8" : "1px solid rgba(255,255,255,0.14)",
+                background: activeTab === "engineering" ? "linear-gradient(135deg, rgba(56,189,248,0.25), rgba(52,211,153,0.22))" : "rgba(6,9,19,0.75)",
+                color: activeTab === "engineering" ? "#38bdf8" : "#cbd5e1",
+                fontWeight: 900,
+                fontSize: "0.9rem",
+                cursor: "pointer",
+                fontFamily: "monospace",
+              }}
+            >
+              AI ENG
+            </button>
             <span style={{
               padding: "5px 11px",
               borderRadius: 999,
@@ -628,6 +645,8 @@ export default function App() {
 
         {activeTab === "aibot" ? (
           <AiBotView />
+        ) : activeTab === "engineering" ? (
+          <EngineeringWorkspace />
         ) : activeTab === "learning" ? (
           <LabHudView
             learning={learning}

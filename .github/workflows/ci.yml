@@ -1,0 +1,35 @@
+name: NSE Dashboard CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nse-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Install client dependencies
+        working-directory: nse-dashboard/client
+        run: npm ci
+
+      - name: Run engineering agent unit & security tests
+        run: npm test
+
+      - name: Run full system invariant audit & client build
+        run: npm run audit

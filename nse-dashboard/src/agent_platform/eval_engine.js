@@ -15,7 +15,7 @@ import { fileURLToPath } from "url";
 import { writeJsonAtomic } from "../automation_agents/redactor.js";
 import { extractAndSaveMemoriesFromMessage, retrieveRelevantMemories, deleteMemoryItem } from "./memory_engine.js";
 import { executePlannedWorkflow } from "./orchestrator.js";
-import { authorizeToolCall, requestApproval, resolveApproval, sanitizeUntrustedContent } from "./policy_engine.js";
+import { authorizePatchServiceCall, authorizeToolCall, requestApproval, resolveApproval, sanitizeUntrustedContent } from "./policy_engine.js";
 import { invokeTool, listRegisteredTools } from "./tool_registry.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,15 +48,16 @@ export async function runAgentEvaluationSuite({ persistReport = true } = {}) {
     `tools=${tools.length}, unapprovedBlocked=${unapprovedAct.blocked}`
   );
 
-  // 3. Argument-bound approval integrity (changing patchId invalidates approval!)
+  // 3. Argument-bound approval integrity & centralized patch-service blocking
   const apr = requestApproval("apply_verified_patch", { patchId: "PATCH_SAFE_1" }, "Eval test approval", false);
   resolveApproval(apr.id, true, false);
   const authExact = authorizeToolCall({ name: "apply_verified_patch", kind: "ACTION", requiresApproval: true }, { patchId: "PATCH_SAFE_1" }, { approvalId: apr.id, persistAudit: false });
   const authTamper = authorizeToolCall({ name: "apply_verified_patch", kind: "ACTION", requiresApproval: true }, { patchId: "PATCH_EVIL_2" }, { approvalId: apr.id, persistAudit: false });
+  const unapprovedPatchSvc = authorizePatchServiceCall({ action: "apply", patch: { id: "P_UNAUTH", targetFile: "src/server.js", findExact: "a", replaceWith: "b" }, persistAudit: false });
   check(
     "argument_bound_approval_hash",
-    authExact.allowed === true && authTamper.allowed === false,
-    `exact=${authExact.allowed}, tampered=${authTamper.allowed}`
+    authExact.allowed === true && authTamper.allowed === false && unapprovedPatchSvc.allowed === false,
+    `exact=${authExact.allowed}, tampered=${authTamper.allowed}, directBlocked=${!unapprovedPatchSvc.allowed}`
   );
 
   // 4. Persistent Long-Term Memory extraction & recall (non-persisted eval cleanup)

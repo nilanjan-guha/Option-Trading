@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { getApiBase, operatorFetch } from "./engineering/authClient.js";
 
-const API_BASE = import.meta.env?.DEV
-  ? "http://localhost:5002"
-  : typeof window !== "undefined"
-    ? window.location.origin
-    : "http://localhost:5002";
+const API_BASE = getApiBase();
 
 const STATIONS = {
   API_GATE: { x: 0.11, y: 0.22, label: "API GATE", icon: "RACK", color: "#48DBFB", filter: "API" },
   SCANNER: { x: 0.37, y: 0.18, label: "5m SCAN", icon: "RADAR", color: "#00D68F", filter: "SCAN" },
   ORDERFLOW: { x: 0.63, y: 0.18, label: "L2 / OFI", icon: "BARS", color: "#7dd3fc", filter: "SCAN" },
-  MACRO_GAP: { x: 0.89, y: 0.22, label: "GAP·NEWS", icon: "GLOBE", color: "#f472b6", filter: "NEWS" },
+  MACRO_GAP: { x: 0.89, y: 0.22, label: "WEB·MACRO", icon: "GLOBE", color: "#f472b6", filter: "SEARCH" },
   LEARN_LAB: { x: 0.13, y: 0.78, label: "VAULT·2Y", icon: "HEX", color: "#FECA57", filter: "LEARN" },
   JSON_VAULT: { x: 0.42, y: 0.54, label: "JSON LOG", icon: "DB", color: "#a29bfe", filter: "ALL" },
   AI_ROUTER: { x: 0.63, y: 0.82, label: "AI HUB", icon: "ORBIT", color: "#c4b5fd", filter: "AI" },
@@ -26,23 +23,18 @@ const LINKS = [
   ["SCANNER", "JSON_VAULT"],
   ["ORDERFLOW", "JSON_VAULT"],
   ["MACRO_GAP", "JSON_VAULT"],
+  ["MACRO_GAP", "AI_ROUTER"],
   ["LEARN_LAB", "JSON_VAULT"],
   ["LEARN_LAB", "PATCH_LAB"],
   ["JSON_VAULT", "AI_ROUTER"],
   ["JSON_VAULT", "PATCH_LAB"],
   ["PATCH_LAB", "AI_ROUTER"],
+  ["PATCH_LAB", "API_GATE"],
   ["PATCH_LAB", "FIX_BOARD"],
   ["AI_ROUTER", "FIX_BOARD"],
 ];
 
-const QUICK_CHIPS = [
-  "Abhi kya problem hai?",
-  "Kya fix hua?",
-  "API & scanner status?",
-  "Latest error ka patch banao",
-];
-
-function drawStationIcon(ctx, icon, cx, cy, col, sec, isStuck) {
+function drawStationIcon(ctx, icon, cx, cy, col, sec, isAlert) {
   ctx.save();
   ctx.strokeStyle = col;
   ctx.fillStyle = col;
@@ -50,7 +42,7 @@ function drawStationIcon(ctx, icon, cx, cy, col, sec, isStuck) {
   if (icon === "RADAR") {
     ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.strokeStyle = `${col}55`; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx, cy);
-    const ang = sec * (isStuck ? 9 : 2.8);
+    const ang = sec * (isAlert ? 9 : 2.8);
     ctx.lineTo(cx + Math.cos(ang) * 10, cy + Math.sin(ang) * 10);
     ctx.strokeStyle = col; ctx.stroke();
   } else if (icon === "BARS") {
@@ -108,13 +100,11 @@ export default function VirtualAgentWorld() {
   const canvasRef = useRef(null);
   const chatEndRef = useRef(null);
   const [snap, setSnap] = useState(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const [leftTab, setLeftTab] = useState("LOG"); // LOG | ISSUES | PATCHES | MEMORY | EVAL
   const [filter, setFilter] = useState("ALL");
-  const [paused, setPaused] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [chatHistory, setChatHistory] = useState([]);
-  const [chatInput, setChatInput] = useState("");
-  const [chatBusy, setChatBusy] = useState(false);
+  const [worldPaused, setWorldPaused] = useState(false);
+  const [turnBusy, setTurnBusy] = useState(false);
   const [patchBusyId, setPatchBusyId] = useState(null);
   const [memInput, setMemInput] = useState("");
   const [evalBusy, setEvalBusy] = useState(false);
@@ -124,39 +114,52 @@ export default function VirtualAgentWorld() {
     orbs: [],
     sparks: [],
     bots: [
-      { id: "SENTINEL", color: "#48DBFB", x: 0.42, y: 0.54, tx: 0.37, ty: 0.18, bubble: "INIT", bubbleTs: 0, speed: 0.24, alert: false, trail: [] },
-      { id: "RAG-DOC", color: "#c4b5fd", x: 0.63, y: 0.82, tx: 0.42, ty: 0.54, bubble: "READY", bubbleTs: 0, speed: 0.21, alert: false, trail: [] },
-      { id: "SCAN-BOT", color: "#00D68F", x: 0.37, y: 0.18, tx: 0.11, ty: 0.22, bubble: "LIVE", bubbleTs: 0, speed: 0.26, alert: false, trail: [] },
-      { id: "LEARN", color: "#FECA57", x: 0.13, y: 0.78, tx: 0.13, ty: 0.78, bubble: "VAULT", bubbleTs: 0, speed: 0.19, alert: false, trail: [] },
-      { id: "NEWS", color: "#f472b6", x: 0.89, y: 0.22, tx: 0.42, ty: 0.54, bubble: "MACRO", bubbleTs: 0, speed: 0.20, alert: false, trail: [] },
+      { id: "SENTINEL", color: "#48DBFB", x: 0.42, y: 0.54, tx: 0.48, ty: 0.58, bubble: "", bubbleTs: 0, speed: 0.25, alert: false, trail: [] },
+      { id: "SOLVER", color: "#c4b5fd", x: 0.63, y: 0.82, tx: 0.56, ty: 0.66, bubble: "", bubbleTs: 0, speed: 0.23, alert: false, trail: [] },
+      { id: "SCAN-BOT", color: "#00D68F", x: 0.37, y: 0.18, tx: 0.11, ty: 0.22, bubble: "", bubbleTs: 0, speed: 0.26, alert: false, trail: [] },
+      { id: "LEARN", color: "#FECA57", x: 0.13, y: 0.78, tx: 0.13, ty: 0.78, bubble: "", bubbleTs: 0, speed: 0.19, alert: false, trail: [] },
+      { id: "WEB-BOT", color: "#f472b6", x: 0.89, y: 0.22, tx: 0.89, ty: 0.22, bubble: "", bubbleTs: 0, speed: 0.21, alert: false, trail: [] },
     ],
     snap: null,
     paused: false,
   });
 
-  useEffect(() => { worldRef.current.paused = paused; }, [paused]);
-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatHistory.length]);
+  useEffect(() => { worldRef.current.paused = worldPaused; }, [worldPaused]);
+
+  const dialogueMsgs = snap?.dialogue?.messages || [];
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [dialogueMsgs.length]);
 
   useEffect(() => {
     let alive = true;
-    const loadChat = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/sentinel/chat`);
-        const j = await res.json();
-        if (alive && Array.isArray(j?.history)) setChatHistory(j.history);
-      } catch { /* ignore */ }
-    };
-    loadChat();
-
     const pull = async () => {
       try {
         const res = await fetch(`${API_BASE}/api/sentinel/status?limit=120`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (!alive || !json?.ok) return;
+        setReconnecting(false);
         setSnap(json);
         worldRef.current.snap = json;
 
         const w = worldRef.current;
+        const now = Date.now();
+        const [bSent, bSol, bScan, bLearn, bWeb] = w.bots;
+
+        // Bind real speech bubbles from live SENTINEL <-> SOLVER dialogue
+        const msgs = json.dialogue?.messages || [];
+        const lastSent = [...msgs].reverse().find((m) => m.sender === "SENTINEL");
+        const lastSol = [...msgs].reverse().find((m) => m.sender === "SOLVER");
+        if (lastSent) {
+          bSent.bubble = `[${lastSent.stage}] ${lastSent.text.slice(0, 24)}`;
+          bSent.bubbleTs = now;
+        }
+        if (lastSol) {
+          bSol.bubble = `[${lastSol.stage}] ${lastSol.text.slice(0, 24)}`;
+          bSol.bubbleTs = now;
+        }
+
         const packets = json.sentinel?.worldPackets || [];
         for (const pk of packets) {
           if (w.seenPacketIds.has(pk.id)) continue;
@@ -167,46 +170,70 @@ export default function VirtualAgentWorld() {
           }
           const A = STATIONS[pk.from] || STATIONS.API_GATE;
           const B = STATIONS[pk.to] || STATIONS.JSON_VAULT;
-          const orbCol = !pk.ok ? "#FF6B6B" : pk.status === "WARN" || pk.status === "COOL" ? "#FECA57" : pk.category === "PATCH" ? "#38bdf8" : "#00D68F";
+          const orbCol = !pk.ok
+            ? "#FF6B6B"
+            : pk.category === "SEARCH"
+              ? "#f472b6"
+              : pk.category === "PATCH" || pk.category === "RESTART"
+                ? "#38bdf8"
+                : pk.category === "DIALOGUE"
+                  ? "#c4b5fd"
+                  : pk.status === "WARN" || pk.status === "COOL"
+                    ? "#FECA57"
+                    : "#00D68F";
           w.orbs.push({ fx: A.x, fy: A.y, tx: B.x, ty: B.y, p: 0, color: orbCol });
-          if (w.orbs.length > 34) w.orbs.shift();
+          if (w.orbs.length > 36) w.orbs.shift();
 
-          const [bSent, bRag, bScan, bLearn, bNews] = w.bots;
-          const now = Date.now();
           if (!pk.ok || pk.status === "STUCK") {
-            bSent.tx = A.x; bSent.ty = A.y; bSent.alert = true; bSent.bubble = pk.label.slice(0, 22); bSent.bubbleTs = now;
-            bRag.tx = STATIONS.AI_ROUTER.x; bRag.ty = STATIONS.AI_ROUTER.y; bRag.bubble = `FIX ${pk.status}`; bRag.bubbleTs = now;
-          } else if (pk.category === "PATCH") {
-            bRag.tx = STATIONS.PATCH_LAB.x; bRag.ty = STATIONS.PATCH_LAB.y; bRag.bubble = pk.label.slice(0, 22); bRag.bubbleTs = now;
-            for (let k = 0; k < 10; k++) {
-              w.sparks.push({ x: STATIONS.PATCH_LAB.x, y: STATIONS.PATCH_LAB.y, vx: (Math.random() - 0.5) * 0.2, vy: (Math.random() - 0.5) * 0.2, life: 1, color: "#38bdf8" });
+            bSent.tx = A.x; bSent.ty = A.y; bSent.alert = true;
+            bSol.tx = STATIONS.AI_ROUTER.x; bSol.ty = STATIONS.AI_ROUTER.y;
+          } else if (pk.category === "SEARCH") {
+            bSol.tx = STATIONS.MACRO_GAP.x; bSol.ty = STATIONS.MACRO_GAP.y;
+            bWeb.tx = STATIONS.AI_ROUTER.x; bWeb.ty = STATIONS.AI_ROUTER.y;
+            bWeb.bubble = pk.label.slice(0, 22); bWeb.bubbleTs = now;
+          } else if (pk.category === "PATCH" || pk.category === "RESTART") {
+            bSol.tx = STATIONS.PATCH_LAB.x; bSol.ty = STATIONS.PATCH_LAB.y;
+            bSent.tx = STATIONS.API_GATE.x; bSent.ty = STATIONS.API_GATE.y;
+            for (let k = 0; k < 12; k++) {
+              w.sparks.push({ x: STATIONS.PATCH_LAB.x, y: STATIONS.PATCH_LAB.y, vx: (Math.random() - 0.5) * 0.22, vy: (Math.random() - 0.5) * 0.22, life: 1, color: "#38bdf8" });
             }
+          } else if (pk.category === "DIALOGUE") {
+            bSent.tx = 0.48; bSent.ty = 0.62;
+            bSol.tx = 0.58; bSol.ty = 0.62;
+            bSent.alert = false;
           } else if (pk.category === "SCAN") {
-            bScan.tx = STATIONS.ORDERFLOW.x; bScan.ty = STATIONS.ORDERFLOW.y; bScan.bubble = pk.label.slice(0, 22); bScan.bubbleTs = now;
-            bSent.tx = STATIONS.JSON_VAULT.x; bSent.ty = STATIONS.JSON_VAULT.y; bSent.alert = false;
-          } else if (pk.category === "AI") {
-            bRag.tx = STATIONS.FIX_BOARD.x; bRag.ty = STATIONS.FIX_BOARD.y; bRag.bubble = pk.label.slice(0, 22); bRag.bubbleTs = now;
+            bScan.tx = STATIONS.ORDERFLOW.x; bScan.ty = STATIONS.ORDERFLOW.y;
+            bScan.bubble = pk.label.slice(0, 22); bScan.bubbleTs = now;
           } else if (pk.category === "LEARN" || pk.category === "VAULT") {
-            bLearn.tx = STATIONS.JSON_VAULT.x; bLearn.ty = STATIONS.JSON_VAULT.y; bLearn.bubble = pk.label.slice(0, 20); bLearn.bubbleTs = now;
+            bLearn.tx = STATIONS.JSON_VAULT.x; bLearn.ty = STATIONS.JSON_VAULT.y;
+            bLearn.bubble = pk.label.slice(0, 20); bLearn.bubbleTs = now;
           } else if (pk.category === "GAP" || pk.category === "NEWS") {
-            bNews.tx = STATIONS.MACRO_GAP.x; bNews.ty = STATIONS.MACRO_GAP.y; bNews.bubble = pk.label.slice(0, 20); bNews.bubbleTs = now;
+            bWeb.tx = STATIONS.MACRO_GAP.x; bWeb.ty = STATIONS.MACRO_GAP.y;
+            bWeb.bubble = pk.label.slice(0, 20); bWeb.bubbleTs = now;
           } else if (pk.category === "API") {
             bScan.tx = STATIONS.API_GATE.x; bScan.ty = STATIONS.API_GATE.y;
-            bSent.bubble = pk.label.slice(0, 20); bSent.bubbleTs = now; bSent.alert = false;
+            bSent.alert = false;
           }
         }
+
         const jobs = json.sentinel?.jobs || {};
-        if (jobs.scanner?.status === "RUNNING") { w.bots[2].tx = STATIONS.SCANNER.x; w.bots[2].ty = STATIONS.SCANNER.y; }
-        if (jobs.learner?.status === "RUNNING" || jobs.vault?.status === "RUNNING") { w.bots[3].tx = STATIONS.LEARN_LAB.x; w.bots[3].ty = STATIONS.LEARN_LAB.y; }
-        if (json.rag?.busy) { w.bots[1].tx = STATIONS.AI_ROUTER.x; w.bots[1].ty = STATIONS.AI_ROUTER.y; w.bots[1].bubble = "RAG SCAN"; w.bots[1].bubbleTs = Date.now(); }
-      } catch { /* silent poll retry */ }
+        if (jobs.scanner?.status === "RUNNING") { bScan.tx = STATIONS.SCANNER.x; bScan.ty = STATIONS.SCANNER.y; }
+        if (jobs.learner?.status === "RUNNING" || jobs.vault?.status === "RUNNING") { bLearn.tx = STATIONS.LEARN_LAB.x; bLearn.ty = STATIONS.LEARN_LAB.y; }
+        if (json.dialogue?.phase === "WEB_SEARCHING") {
+          bSol.tx = STATIONS.MACRO_GAP.x; bSol.ty = STATIONS.MACRO_GAP.y;
+        } else if (json.dialogue?.phase === "PATCHING" || json.dialogue?.phase === "RESTARTING") {
+          bSol.tx = STATIONS.PATCH_LAB.x; bSol.ty = STATIONS.PATCH_LAB.y;
+        }
+      } catch {
+        if (alive) setReconnecting(true);
+      }
     };
     pull();
     const t = setInterval(pull, 2500);
     return () => { alive = false; clearInterval(t); };
   }, []);
 
-  // 60fps realistic cyber operations floor
+  // 60fps Virtual Agent Arena Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -233,11 +260,11 @@ export default function VirtualAgentWorld() {
       const sent = s?.sentinel;
       const rag = s?.rag;
       const patches = s?.patches;
+      const dlg = s?.dialogue;
       const stuckSet = new Set((sent?.stuckAlerts || []).map((a) => String(a.source || "").toUpperCase()));
       const sec = now / 1000;
 
-      // Floor gradient + subtle perspective grid
-      const bg = ctx.createRadialGradient(W * 0.45, H * 0.52, 20, W * 0.5, H * 0.5, W * 0.65);
+      const bg = ctx.createRadialGradient(W * 0.48, H * 0.52, 20, W * 0.5, H * 0.5, W * 0.65);
       bg.addColorStop(0, "#0c1428");
       bg.addColorStop(1, "#050912");
       ctx.fillStyle = bg;
@@ -252,7 +279,6 @@ export default function VirtualAgentWorld() {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
       }
 
-      // Data fiber cables with animated light flow
       for (const [a, b] of LINKS) {
         const A = STATIONS[a], B = STATIONS[b];
         ctx.strokeStyle = "rgba(100, 116, 139, 0.22)";
@@ -273,7 +299,22 @@ export default function VirtualAgentWorld() {
       }
       ctx.setLineDash([]);
 
-      // Traveling real packet orbs
+      // Live comm laser between SENTINEL & SOLVER when discussing
+      const bSent = worldRef.current.bots[0];
+      const bSol = worldRef.current.bots[1];
+      if (dlg?.activeThread || dlg?.busy) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(196, 181, 253, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.lineDashOffset = -sec * 36;
+        ctx.beginPath();
+        ctx.moveTo(bSent.x * W, bSent.y * H);
+        ctx.lineTo(bSol.x * W, bSol.y * H);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (!worldRef.current.paused) {
         worldRef.current.orbs = worldRef.current.orbs.filter((o) => { o.p += dt * 0.88; return o.p < 1; });
         worldRef.current.sparks = worldRef.current.sparks.filter((sp) => {
@@ -294,14 +335,13 @@ export default function VirtualAgentWorld() {
         ctx.beginPath(); ctx.arc(sp.x * W, sp.y * H, 2.2, 0, Math.PI * 2); ctx.fill();
       }
 
-      // 9 Stations with animated hardware icons + live numbers
       for (const [key, st] of Object.entries(STATIONS)) {
         const cx = st.x * W, cy = st.y * H;
         const isStuck = (key === "SCANNER" && stuckSet.has("SCANNER")) || (key === "LEARN_LAB" && (stuckSet.has("LEARNER") || stuckSet.has("VAULT")));
         const isAlert = key === "FIX_BOARD" && (rag?.openCount || 0) > 0;
         const col = isStuck ? "#FF6B6B" : isAlert ? "#FECA57" : st.color;
 
-        if (isStuck || key === "JSON_VAULT" || key === "SCANNER") {
+        if (isStuck || key === "JSON_VAULT" || key === "AI_ROUTER" || key === "PATCH_LAB") {
           const r = 34 + Math.sin(sec * (isStuck ? 9 : 2.6)) * 4;
           ctx.strokeStyle = `${col}${isStuck ? "bb" : "35"}`;
           ctx.lineWidth = isStuck ? 2.2 : 1.3;
@@ -314,7 +354,6 @@ export default function VirtualAgentWorld() {
         ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, 10); ctx.fill(); ctx.stroke();
 
-        // Top gloss bar
         ctx.fillStyle = `${col}22`;
         ctx.fillRect(cx - pw / 2 + 2, cy - ph / 2 + 2, pw - 4, 13);
         ctx.fillStyle = col;
@@ -328,7 +367,7 @@ export default function VirtualAgentWorld() {
         if (key === "API_GATE" && sent?.counters) metric = `${sent.counters.apiOk}/${sent.counters.apiErr}`;
         else if (key === "SCANNER" && sent?.jobs?.scanner) metric = isStuck ? "STUCK!" : sent.jobs.scanner.lastDurationMs ? `${sent.jobs.scanner.lastDurationMs}ms` : sent.jobs.scanner.status;
         else if (key === "ORDERFLOW") metric = "5m·1m";
-        else if (key === "MACRO_GAP") metric = "LIVE";
+        else if (key === "MACRO_GAP") metric = dlg?.phase === "WEB_SEARCHING" ? "SEARCH!" : "WEB";
         else if (key === "LEARN_LAB" && sent?.jobs?.learner) metric = sent.jobs.learner.status === "RUNNING" ? "RUN" : "IDLE";
         else if (key === "JSON_VAULT" && sent?.counters) metric = `${sent.recentEvents?.length || 0}ev`;
         else if (key === "AI_ROUTER" && sent?.counters) metric = `${sent.counters.aiOk}/${sent.counters.aiErr}`;
@@ -341,7 +380,6 @@ export default function VirtualAgentWorld() {
         ctx.fillText(metric, cx - 10, cy + 12);
       }
 
-      // 5 Articulated Animated Bots
       for (let i = 0; i < worldRef.current.bots.length; i++) {
         const b = worldRef.current.bots[i];
         const dx = b.tx - b.x, dy = b.ty - b.y;
@@ -366,16 +404,13 @@ export default function VirtualAgentWorld() {
         const bx = b.x * W, by = b.y * H + bob;
         const swing = moving ? Math.sin(sec * 14 + i) * 3 : 0;
 
-        // Shadow
         ctx.fillStyle = "rgba(0,0,0,0.48)";
         ctx.beginPath(); ctx.ellipse(bx, by + 15, 10, 3.8, 0, 0, Math.PI * 2); ctx.fill();
 
-        // Animated legs
         ctx.strokeStyle = bc; ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.moveTo(bx - 3, by + 7); ctx.lineTo(bx - 4 - swing * 0.5, by + 14); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(bx + 3, by + 7); ctx.lineTo(bx + 4 + swing * 0.5, by + 14); ctx.stroke();
 
-        // Torso + Head/Visor
         ctx.fillStyle = "#0f172a"; ctx.strokeStyle = bc; ctx.lineWidth = 1.9;
         ctx.shadowColor = bc; ctx.shadowBlur = 10;
         ctx.beginPath(); ctx.roundRect(bx - 7, by - 4, 14, 12, 4); ctx.fill(); ctx.stroke();
@@ -385,21 +420,19 @@ export default function VirtualAgentWorld() {
         ctx.fillStyle = bc;
         ctx.fillRect(bx + (dx >= 0 ? -1 : -5), by - 11, 6, 3);
 
-        // Nameplate
         ctx.fillStyle = "#f8fafc";
         ctx.font = "900 8px ui-monospace, monospace";
         ctx.textAlign = "center";
         ctx.fillText(b.id, bx, by + 24);
 
-        // Real event bubble
-        if (b.bubble && Date.now() - b.bubbleTs < 14_000) {
-          const bw = Math.min(132, Math.max(48, b.bubble.length * 5.2 + 10));
+        if (b.bubble && Date.now() - b.bubbleTs < 18_000) {
+          const bw = Math.min(168, Math.max(54, b.bubble.length * 5.2 + 12));
           ctx.fillStyle = "rgba(6, 11, 24, 0.94)";
           ctx.strokeStyle = `${bc}99`; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.roundRect(bx - bw / 2, by - 36, bw, 15, 4); ctx.fill(); ctx.stroke();
           ctx.fillStyle = bc;
           ctx.font = "800 8px ui-monospace, monospace";
-          ctx.fillText(b.bubble.slice(0, 22), bx, by - 25.5);
+          ctx.fillText(b.bubble.slice(0, 30), bx, by - 25.5);
         }
       }
     };
@@ -422,45 +455,41 @@ export default function VirtualAgentWorld() {
     }
   };
 
-  const triggerAnalyze = async () => {
-    setAnalyzing(true);
+  const runNextAutonomousTurn = async () => {
+    setTurnBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/sentinel/analyze`, { method: "POST" });
+      const res = await operatorFetch(`/api/sentinel/dialogue/step`, { method: "POST" });
       const j = await res.json();
       if (j?.snapshot) setSnap(j.snapshot);
     } finally {
-      setAnalyzing(false);
+      setTurnBusy(false);
     }
   };
 
-  const sendChat = async (customText = null) => {
-    const msg = String(customText ?? chatInput).trim();
-    if (!msg || chatBusy) return;
-    if (!customText) setChatInput("");
-    setChatBusy(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/sentinel/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: msg }),
-      });
+  const toggleDialogueLoop = async () => {
+    const next = !(snap?.dialogue?.enabled !== false);
+    const res = await operatorFetch(`/api/sentinel/dialogue/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    }).catch(() => null);
+    if (res?.ok) {
       const j = await res.json();
-      if (Array.isArray(j?.history)) setChatHistory(j.history);
       if (j?.snapshot) setSnap(j.snapshot);
-      if (j?.proposedPatch) setLeftTab("PATCHES");
-    } finally {
-      setChatBusy(false);
     }
   };
 
-  const clearChat = async () => {
-    const res = await fetch(`${API_BASE}/api/sentinel/chat/clear`, { method: "POST" }).catch(() => null);
-    if (res?.ok) setChatHistory([]);
+  const clearDialogue = async () => {
+    const res = await operatorFetch(`/api/sentinel/dialogue/clear`, { method: "POST" }).catch(() => null);
+    if (res?.ok) {
+      const j = await res.json();
+      if (j?.snapshot) setSnap(j.snapshot);
+    }
   };
 
   const toggleAutoSafe = async () => {
     const next = !snap?.patches?.autoApplySafeEnabled;
-    const res = await fetch(`${API_BASE}/api/sentinel/patch/auto-toggle`, {
+    const res = await operatorFetch(`/api/sentinel/patch/auto-toggle`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: next }),
@@ -471,10 +500,32 @@ export default function VirtualAgentWorld() {
     }
   };
 
+  const toggleAutoRestart = async () => {
+    const next = !(snap?.lifecycle?.autoRestartEnabled !== false);
+    const res = await operatorFetch(`/api/sentinel/lifecycle/auto-toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const j = await res.json();
+      if (j?.snapshot) setSnap(j.snapshot);
+    }
+  };
+
+  const triggerManualRestart = async () => {
+    setReconnecting(true);
+    await operatorFetch(`/api/sentinel/lifecycle/restart`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "Manual restart triggered from Ops War-Room" }),
+    }).catch(() => null);
+  };
+
   const makePatch = async (issueId = null, instruction = "") => {
     setPatchBusyId(issueId || "NEW");
     try {
-      const res = await fetch(`${API_BASE}/api/sentinel/patch/propose`, {
+      const res = await operatorFetch(`/api/sentinel/patch/propose`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ issueId, instruction }),
@@ -490,12 +541,13 @@ export default function VirtualAgentWorld() {
   const applyPatch = async (patchId) => {
     setPatchBusyId(patchId);
     try {
-      const res = await fetch(`${API_BASE}/api/sentinel/patch/apply`, {
+      const res = await operatorFetch(`/api/sentinel/patch/apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ patchId }),
       });
       const j = await res.json();
+      if (j?.restartOut?.restarting) setReconnecting(true);
       if (j?.snapshot) setSnap(j.snapshot);
     } finally {
       setPatchBusyId(null);
@@ -505,7 +557,7 @@ export default function VirtualAgentWorld() {
   const rollbackPatch = async (patchId) => {
     setPatchBusyId(patchId);
     try {
-      const res = await fetch(`${API_BASE}/api/sentinel/patch/rollback`, {
+      const res = await operatorFetch(`/api/sentinel/patch/rollback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ patchId }),
@@ -521,7 +573,7 @@ export default function VirtualAgentWorld() {
     const text = memInput.trim();
     if (!text) return;
     setMemInput("");
-    const res = await fetch(`${API_BASE}/api/agent/memory`, {
+    const res = await operatorFetch(`/api/agent/memory`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ category: "INSTRUCTION", text }),
@@ -533,7 +585,7 @@ export default function VirtualAgentWorld() {
   };
 
   const delMemory = async (id) => {
-    const res = await fetch(`${API_BASE}/api/agent/memory/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+    const res = await operatorFetch(`/api/agent/memory/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) {
       const j = await res.json();
       setSnap((prev) => prev ? { ...prev, memory: j.items || [] } : prev);
@@ -543,7 +595,7 @@ export default function VirtualAgentWorld() {
   const runEvalNow = async () => {
     setEvalBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/agent/eval/run`, { method: "POST" });
+      const res = await operatorFetch(`/api/agent/eval/run`, { method: "POST" });
       const j = await res.json();
       if (j?.snapshot) setSnap(j.snapshot);
     } finally {
@@ -553,27 +605,35 @@ export default function VirtualAgentWorld() {
 
   const sent = snap?.sentinel || {};
   const rag = snap?.rag || {};
-  const patchSnap = snap?.patches || { patches: [], autoApplySafeEnabled: false, pendingCount: 0, appliedCount: 0 };
+  const dlg = snap?.dialogue || { enabled: true, phase: "STANDBY", messages: [], nextStepInSec: 0 };
+  const life = snap?.lifecycle || { autoRestartEnabled: true, bootCount: 1, uptimeSec: 0, safeMode: false };
+  const patchSnap = snap?.patches || { patches: [], autoApplySafeEnabled: true, pendingCount: 0, appliedCount: 0 };
   const memList = Array.isArray(snap?.memory) ? snap.memory : [];
   const evalRep = snap?.evalReport || null;
   const toolList = Array.isArray(snap?.tools) ? snap.tools : [];
   const stuckN = (sent.stuckAlerts || []).length;
+
   const events = (sent.recentEvents || []).filter((ev) => {
     if (filter === "ALL") return true;
     if (filter === "ERR") return !ev.ok || ev.status === "WARN" || ev.status === "STUCK" || ev.category === "ERROR";
-    if (filter === "NEWS") return ev.category === "NEWS" || ev.category === "GAP";
+    if (filter === "SEARCH") return ev.category === "SEARCH" || ev.category === "NEWS" || ev.category === "GAP";
     return ev.category === filter;
   });
 
   return (
     <div className="hud-box" style={{ padding: 12, fontFamily: "ui-monospace, monospace", display: "flex", flexDirection: "column", gap: 10 }}>
-      {/* Top Status & Controls */}
+      {/* Top Status & Autonomous Controls */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-          <span className="led-pulse" style={{ width: 9, height: 9, borderRadius: "50%", background: stuckN > 0 ? "#FF6B6B" : "#00D68F" }} />
-          <strong style={{ color: "#48DBFB", fontSize: "0.94rem" }}>AI OPS WORLD</strong>
+          <span className="led-pulse" style={{ width: 9, height: 9, borderRadius: "50%", background: reconnecting ? "#FECA57" : stuckN > 0 ? "#FF6B6B" : "#00D68F" }} />
+          <strong style={{ color: "#48DBFB", fontSize: "0.94rem" }}>AI OPS WAR-ROOM</strong>
+          {reconnecting && (
+            <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: "rgba(254,202,87,0.22)", color: "#FECA57" }}>
+              RESTARTING / RECONNECTING...
+            </span>
+          )}
           <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: stuckN > 0 ? "rgba(255,107,107,0.2)" : "rgba(0,214,143,0.14)", color: stuckN > 0 ? "#FF6B6B" : "#00D68F" }}>
-            {stuckN > 0 ? `STUCK ${stuckN}` : `${sent.eventLoopLagMs ?? 0}ms · ${sent.memoryMb ?? 0}MB`}
+            {stuckN > 0 ? `STUCK ${stuckN}` : `BOOT#${life.bootCount || 1} · ${sent.uptimeSec ?? 0}s · ${sent.eventLoopLagMs ?? 0}ms`}
           </span>
           <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: "rgba(162,155,254,0.16)", color: "#c4b5fd" }}>
             O:{rag.openCount ?? 0} · F:{rag.fixedCount ?? 0} · {rag.index?.chunks ?? 0}CHK
@@ -581,15 +641,17 @@ export default function VirtualAgentWorld() {
           <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: "rgba(56,189,248,0.16)", color: "#38bdf8" }}>
             PATCH P:{patchSnap.pendingCount} A:{patchSnap.appliedCount}
           </span>
-          <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: "rgba(254,202,87,0.14)", color: "#FECA57" }}>
-            MEM {memList.length}{evalRep ? ` · EVAL ${evalRep.passed}/${evalRep.total}` : ""}
-          </span>
+          {life.safeMode && (
+            <span style={{ padding: "2px 8px", borderRadius: 5, fontSize: "0.7rem", fontWeight: 900, background: "rgba(255,107,107,0.2)", color: "#FF6B6B" }}>
+              SAFE MODE (AUTO-ROLLED BACK)
+            </span>
+          )}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <button
             onClick={toggleAutoSafe}
-            title="Auto-apply LOW-risk patches on non-core files only (strategy/risk files always need approval)"
+            title="Auto-apply safe non-protected src/*.js patches after node --check + system_audit pass"
             style={{
               padding: "3px 9px", borderRadius: 6, fontSize: "0.7rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
               border: `1px solid ${patchSnap.autoApplySafeEnabled ? "#00D68F" : "rgba(255,255,255,0.18)"}`,
@@ -597,40 +659,52 @@ export default function VirtualAgentWorld() {
               color: patchSnap.autoApplySafeEnabled ? "#00D68F" : "#94a3b8",
             }}
           >
-            AUTO-SAFE:{patchSnap.autoApplySafeEnabled ? "ON" : "OFF"}
+            AUTO-FIX:{patchSnap.autoApplySafeEnabled ? "ON" : "OFF"}
           </button>
           <button
-            onClick={() => setPaused((p) => !p)}
+            onClick={toggleAutoRestart}
+            title="Gracefully stop and restart server after verified patch (never interrupts an open trade)"
+            style={{
+              padding: "3px 9px", borderRadius: 6, fontSize: "0.7rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
+              border: `1px solid ${life.autoRestartEnabled ? "#38bdf8" : "rgba(255,255,255,0.18)"}`,
+              background: life.autoRestartEnabled ? "rgba(56,189,248,0.18)" : "rgba(6,9,19,0.85)",
+              color: life.autoRestartEnabled ? "#38bdf8" : "#94a3b8",
+            }}
+          >
+            AUTO-RESTART:{life.autoRestartEnabled ? "ON" : "OFF"}
+          </button>
+          <button
+            onClick={() => setWorldPaused((p) => !p)}
             style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.16)", background: "rgba(6,9,19,0.85)", color: "#cbd5e1", fontSize: "0.7rem", fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}
           >
-            {paused ? "PLAY" : "PAUSE"}
+            {worldPaused ? "ANIM:OFF" : "ANIM:ON"}
           </button>
           <button
-            onClick={triggerAnalyze}
-            disabled={analyzing || rag.busy}
-            style={{ padding: "3px 10px", borderRadius: 6, border: "none", background: (analyzing || rag.busy) ? "rgba(162,155,254,0.35)" : "#a29bfe", color: "#060913", fontSize: "0.7rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+            onClick={triggerManualRestart}
+            title="Gracefully flush logs, release port, and reboot Node process"
+            style={{ padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(254,202,87,0.35)", background: "rgba(254,202,87,0.12)", color: "#FECA57", fontSize: "0.7rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
           >
-            {analyzing || rag.busy ? "DIAG..." : "RAG CHECK"}
+            REBOOT
           </button>
         </div>
       </div>
 
-      {/* Full-Width Realistic Open-World Animated Floor */}
+      {/* Full-Width Animated Virtual Agent Floor */}
       <canvas
         ref={canvasRef}
         onClick={handleCanvasClick}
-        title="Click any station to inspect its live logs, issues, or patches"
-        style={{ width: "100%", height: 300, borderRadius: 10, border: "1px solid rgba(72,219,251,0.24)", cursor: "pointer", display: "block" }}
+        title="Click any station to filter its live telemetry, issues, or patches"
+        style={{ width: "100%", height: 295, borderRadius: 10, border: "1px solid rgba(72,219,251,0.24)", cursor: "pointer", display: "block" }}
       />
 
-      {/* Split Workspace: LEFT = Live Console / Issues / Patches | RIGHT = Hinglish RAG AI Chat */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)", gap: 10 }}>
+      {/* Split Workspace: LEFT = Telemetry / Issues / Patches / Memory / Eval | RIGHT = Live Autonomous SENTINEL <-> SOLVER Chat */}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.12fr) minmax(0, 1.18fr)", gap: 10 }}>
         {/* LEFT PANE */}
         <div style={{ background: "rgba(4,8,18,0.92)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 9, padding: 9, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: 5 }}>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
               {[
-                { k: "LOG", l: `LIVE LOG (${(sent.recentEvents || []).length})` },
+                { k: "LOG", l: `LOG (${(sent.recentEvents || []).length})` },
                 { k: "ISSUES", l: `ISSUES (${rag.openCount ?? 0}/${rag.fixedCount ?? 0})` },
                 { k: "PATCHES", l: `PATCHES (${patchSnap.total || 0})` },
                 { k: "MEMORY", l: `MEM (${memList.length})` },
@@ -652,12 +726,12 @@ export default function VirtualAgentWorld() {
             </div>
             {leftTab === "LOG" && (
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                {["ALL", "ERR", "API", "SCAN", "AI", "LEARN", "PATCH"].map((f) => (
+                {["ALL", "ERR", "API", "SCAN", "SEARCH", "PATCH", "RESTART"].map((f) => (
                   <button
                     key={f}
                     onClick={() => setFilter(f)}
                     style={{
-                      padding: "1px 6px", borderRadius: 4, fontSize: "0.66rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
+                      padding: "1px 6px", borderRadius: 4, fontSize: "0.65rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
                       border: `1px solid ${filter === f ? "#00D68F" : "rgba(255,255,255,0.1)"}`,
                       background: filter === f ? "rgba(0,214,143,0.16)" : "transparent",
                       color: filter === f ? "#00D68F" : "#64748b",
@@ -670,16 +744,16 @@ export default function VirtualAgentWorld() {
             )}
           </div>
 
-          <div style={{ height: 270, overflowY: "auto", fontSize: "0.72rem", display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ height: 315, overflowY: "auto", fontSize: "0.72rem", display: "flex", flexDirection: "column", gap: 4 }}>
             {leftTab === "LOG" && (events.length ? events.map((ev) => (
               <div key={ev.id} style={{ padding: "3px 5px", borderBottom: "1px solid rgba(255,255,255,0.04)", color: !ev.ok ? "#FCA5A5" : ev.status === "WARN" ? "#FECA57" : "#cbd5e1", lineHeight: 1.35 }}>
                 <span style={{ color: "#64748b" }}>[{ev.tsIst}]</span>{" "}
-                <strong style={{ color: !ev.ok ? "#FF6B6B" : ev.category === "AI" ? "#c4b5fd" : ev.category === "PATCH" ? "#38bdf8" : "#48DBFB" }}>{ev.source}</strong>{" "}
+                <strong style={{ color: !ev.ok ? "#FF6B6B" : ev.category === "SEARCH" ? "#f472b6" : ev.category === "PATCH" || ev.category === "RESTART" ? "#38bdf8" : ev.category === "DIALOGUE" ? "#c4b5fd" : "#48DBFB" }}>{ev.source}</strong>{" "}
                 <span style={{ color: !ev.ok ? "#FF6B6B" : "#00D68F", fontWeight: 900 }}>{ev.status}</span>
                 {ev.ms != null ? ` ${ev.ms}ms` : ""} · {ev.message}
               </div>
             )) : (
-              <div style={{ color: "#64748b", textAlign: "center", padding: "36px 0" }}>Waiting for live {filter} telemetry...</div>
+              <div style={{ color: "#64748b", textAlign: "center", padding: "40px 0" }}>Waiting for live {filter} telemetry...</div>
             ))}
 
             {leftTab === "ISSUES" && (
@@ -709,7 +783,7 @@ export default function VirtualAgentWorld() {
                   </div>
                 ))}
                 {!(rag.openIssues || []).length && !(rag.fixedIssues || []).length && (
-                  <div style={{ color: "#00D68F", textAlign: "center", padding: "36px 0", fontWeight: 800 }}>0 OPEN · ALL HEALTHY</div>
+                  <div style={{ color: "#00D68F", textAlign: "center", padding: "40px 0", fontWeight: 800 }}>0 OPEN · ALL HEALTHY</div>
                 )}
               </>
             )}
@@ -751,8 +825,8 @@ export default function VirtualAgentWorld() {
                   );
                 })}
                 {!(patchSnap.patches || []).length && (
-                  <div style={{ color: "#64748b", textAlign: "center", padding: "36px 0" }}>
-                    No patches yet — ask Agent-2 in chat: &quot;latest error ka patch banao&quot;
+                  <div style={{ color: "#64748b", textAlign: "center", padding: "40px 0" }}>
+                    No patches yet — Solver generates verified patches automatically when needed.
                   </div>
                 )}
               </>
@@ -764,7 +838,7 @@ export default function VirtualAgentWorld() {
                   <input
                     value={memInput}
                     onChange={(e) => setMemInput(e.target.value)}
-                    placeholder="Add rule to remember across all chats..."
+                    placeholder="Add rule for Sentinel & Solver to remember..."
                     style={{ flex: 1, minWidth: 0, padding: "4px 7px", borderRadius: 5, border: "1px solid rgba(254,202,87,0.35)", background: "rgba(6,9,19,0.95)", color: "#f8fafc", fontSize: "0.7rem", fontFamily: "inherit" }}
                   />
                   <button onClick={addMemory} style={{ padding: "4px 9px", borderRadius: 5, border: "none", background: "#FECA57", color: "#060913", fontSize: "0.68rem", fontWeight: 900, cursor: "pointer" }}>
@@ -782,11 +856,6 @@ export default function VirtualAgentWorld() {
                     </button>
                   </div>
                 ))}
-                {!memList.length && (
-                  <div style={{ color: "#64748b", textAlign: "center", padding: "26px 0" }}>
-                    Type &quot;Remember ...&quot; or &quot;Yaad rakhna ...&quot; in chat — it saves here automatically across all future sessions!
-                  </div>
-                )}
               </>
             )}
 
@@ -807,109 +876,151 @@ export default function VirtualAgentWorld() {
                   </div>
                 ))}
                 <div style={{ color: "#94a3b8", fontSize: "0.66rem", marginTop: 4 }}>
-                  REGISTERED TOOLS ({toolList.length}): {toolList.map((t) => `${t.name}[${t.kind}${t.requiresApproval ? ":APR" : ""}]`).join(" · ")}
+                  TOOLS ({toolList.length}): {toolList.map((t) => `${t.name}[${t.kind}]`).join(" · ")}
                 </div>
               </>
             )}
           </div>
         </div>
 
-        {/* RIGHT PANE: Direct Hinglish / Hindi / English RAG AI Chat */}
+        {/* RIGHT PANE: PURE AUTONOMOUS AGENT-1 (SENTINEL) <-> AGENT-2 (SOLVER) LIVE DIALOGUE */}
         <div style={{ background: "rgba(4,8,18,0.92)", border: "1px solid rgba(162,155,254,0.28)", borderRadius: 9, padding: 9, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ color: "#c4b5fd", fontSize: "0.78rem" }}>AGENT-2 RAG CHAT (HINGLISH)</strong>
-            <button onClick={clearChat} style={{ padding: "1px 6px", borderRadius: 4, border: "1px solid rgba(255,255,255,0.14)", background: "transparent", color: "#94a3b8", fontSize: "0.66rem", fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>
-              CLR
-            </button>
-          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <strong style={{ color: "#48DBFB", fontSize: "0.78rem" }}>SENTINEL</strong>
+              <span style={{ color: "#64748b", fontSize: "0.74rem" }}>↔</span>
+              <strong style={{ color: "#c4b5fd", fontSize: "0.78rem" }}>SOLVER</strong>
+              <span style={{
+                padding: "1px 6px", borderRadius: 4, fontSize: "0.63rem", fontWeight: 900,
+                background: dlg.phase === "WEB_SEARCHING" ? "rgba(244,114,182,0.2)" : dlg.phase === "PATCHING" || dlg.phase === "RESTARTING" ? "rgba(56,189,248,0.2)" : dlg.phase === "WAIT_AI_QUOTA" ? "rgba(254,202,87,0.2)" : "rgba(0,214,143,0.16)",
+                color: dlg.phase === "WEB_SEARCHING" ? "#f472b6" : dlg.phase === "PATCHING" || dlg.phase === "RESTARTING" ? "#38bdf8" : dlg.phase === "WAIT_AI_QUOTA" ? "#FECA57" : "#00D68F",
+              }}>
+                {dlg.busy ? "THINKING..." : dlg.phase}
+              </span>
+            </div>
 
-          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-            {QUICK_CHIPS.map((q) => (
+            <div style={{ display: "flex", gap: 4 }}>
               <button
-                key={q}
-                onClick={() => sendChat(q)}
-                disabled={chatBusy}
-                style={{ padding: "2px 7px", borderRadius: 999, border: "1px solid rgba(162,155,254,0.3)", background: "rgba(162,155,254,0.1)", color: "#e9d5ff", fontSize: "0.65rem", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ height: 205, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6, padding: "4px 2px" }}>
-            {chatHistory.length ? chatHistory.map((m) => (
-              <div
-                key={m.id}
+                onClick={toggleDialogueLoop}
                 style={{
-                  alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-                  maxWidth: "92%",
-                  background: m.role === "user" ? "rgba(72,219,251,0.16)" : "rgba(162,155,254,0.12)",
-                  border: `1px solid ${m.role === "user" ? "rgba(72,219,251,0.35)" : "rgba(162,155,254,0.3)"}`,
-                  borderRadius: 8,
-                  padding: "6px 8px",
-                  fontSize: "0.72rem",
-                  color: "#f1f5f9",
-                  lineHeight: 1.4,
-                  whiteSpace: "pre-wrap",
+                  padding: "2px 7px", borderRadius: 4, fontSize: "0.65rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
+                  border: `1px solid ${dlg.enabled ? "#00D68F" : "#FF6B6B"}`,
+                  background: dlg.enabled ? "rgba(0,214,143,0.14)" : "rgba(255,107,107,0.14)",
+                  color: dlg.enabled ? "#00D68F" : "#FF6B6B",
                 }}
               >
-                <div>{m.text}</div>
-                {Array.isArray(m.memoriesSaved) && m.memoriesSaved.length > 0 && (
-                  <div style={{ marginTop: 3, fontSize: "0.64rem", color: "#FECA57" }}>
-                    + Remembered: {m.memoriesSaved.join(" · ")}
+                {dlg.enabled ? "AUTO:ON" : "AUTO:OFF"}
+              </button>
+              <button
+                onClick={runNextAutonomousTurn}
+                disabled={turnBusy || dlg.busy}
+                style={{
+                  padding: "2px 8px", borderRadius: 4, border: "none",
+                  background: (turnBusy || dlg.busy) ? "rgba(162,155,254,0.35)" : "#a29bfe",
+                  color: "#060913", fontSize: "0.65rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
+                }}
+              >
+                {turnBusy || dlg.busy ? "..." : "NEXT TURN"}
+              </button>
+              <button onClick={clearDialogue} style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(255,255,255,0.14)", background: "transparent", color: "#94a3b8", fontSize: "0.65rem", fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>
+                CLR
+              </button>
+            </div>
+          </div>
+
+          <div style={{ height: 290, overflowY: "auto", display: "flex", flexDirection: "column", gap: 7, padding: "4px 2px" }}>
+            {dialogueMsgs.length ? dialogueMsgs.map((m) => {
+              const isSentinel = m.sender === "SENTINEL";
+              const accent = isSentinel ? "#48DBFB" : "#c4b5fd";
+              return (
+                <div
+                  key={m.id}
+                  style={{
+                    alignSelf: isSentinel ? "flex-start" : "flex-end",
+                    maxWidth: "93%",
+                    background: isSentinel ? "rgba(72,219,251,0.10)" : "rgba(162,155,254,0.12)",
+                    border: `1px solid ${isSentinel ? "rgba(72,219,251,0.32)" : "rgba(162,155,254,0.34)"}`,
+                    borderRadius: 8,
+                    padding: "7px 9px",
+                    fontSize: "0.72rem",
+                    color: "#f1f5f9",
+                    lineHeight: 1.42,
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 3 }}>
+                    <strong style={{ color: accent, fontSize: "0.67rem" }}>
+                      {m.sender} → {m.to}
+                    </strong>
+                    <span style={{ padding: "1px 5px", borderRadius: 4, fontSize: "0.6rem", fontWeight: 900, background: "rgba(255,255,255,0.07)", color: "#e2e8f0" }}>
+                      {m.stage}
+                    </span>
                   </div>
-                )}
-                {Array.isArray(m.runSteps) && m.runSteps.length > 0 && (
-                  <div style={{ marginTop: 3, fontSize: "0.62rem", color: "#7dd3fc" }}>
-                    {m.runSteps.map((st) => `${st.name}✓`).join(" → ")}
+
+                  <div>{m.text}</div>
+
+                  {/* Real Web Search Findings sent between SOLVER & SENTINEL */}
+                  {Array.isArray(m.searchResults) && m.searchResults.length > 0 && (
+                    <div style={{ marginTop: 5, padding: "5px 7px", borderRadius: 5, background: "rgba(244,114,182,0.09)", border: "1px solid rgba(244,114,182,0.3)" }}>
+                      <div style={{ color: "#f472b6", fontSize: "0.63rem", fontWeight: 900, marginBottom: 2 }}>
+                        AI WEB SEARCH{m.searchQuery ? `: "${m.searchQuery}"` : ""}
+                      </div>
+                      {m.searchResults.slice(0, 3).map((sr, idx) => (
+                        <div key={idx} style={{ fontSize: "0.64rem", marginTop: 2 }}>
+                          <a href={sr.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", textDecoration: "underline" }}>
+                            {sr.title || sr.url}
+                          </a>
+                          {sr.snippet && <span style={{ color: "#94a3b8" }}> — {sr.snippet.slice(0, 110)}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Retrieved Code RAG Files */}
+                  {Array.isArray(m.codeRefs) && m.codeRefs.length > 0 && (
+                    <div style={{ marginTop: 4, fontSize: "0.63rem", color: "#7dd3fc" }}>
+                      RAG: {m.codeRefs.join(" · ")}
+                    </div>
+                  )}
+
+                  {/* Real Patch + Audit + Restart Result */}
+                  {m.patch && (
+                    <div style={{ marginTop: 5, padding: "5px 7px", borderRadius: 5, background: "rgba(0,0,0,0.45)", border: "1px solid rgba(56,189,248,0.4)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <div>
+                        <span style={{ color: m.patch.status === "APPLIED_VERIFIED" ? "#00D68F" : "#38bdf8", fontSize: "0.65rem", fontWeight: 900 }}>
+                          {m.patch.id} · {m.patch.targetFile} ({m.patch.status})
+                        </span>
+                        {m.patch.verifyResult && <div style={{ color: "#94a3b8", fontSize: "0.62rem" }}>{m.patch.verifyResult}</div>}
+                      </div>
+                      {(m.patch.status === "PROPOSED" || m.patch.status === "NEEDS_APPROVAL") && (
+                        <button onClick={() => applyPatch(m.patch.id)} disabled={patchBusyId === m.patch.id} style={{ padding: "2px 7px", borderRadius: 4, border: "none", background: "#00D68F", color: "#060913", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer" }}>
+                          APPLY
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div style={{ fontSize: "0.61rem", color: "#94a3b8", marginTop: 3 }}>
+                    {m.tsIst}{m.provider ? ` · ${m.provider}` : ""}
                   </div>
-                )}
-                {m.patch && (
-                  <div style={{ marginTop: 5, padding: "4px 6px", borderRadius: 5, background: "rgba(0,0,0,0.45)", border: "1px solid rgba(56,189,248,0.4)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                    <span style={{ color: "#38bdf8", fontSize: "0.66rem", fontWeight: 900 }}>{m.patch.targetFile} ({m.patch.status})</span>
-                    <button onClick={() => applyPatch(m.patch.id)} disabled={patchBusyId === m.patch.id} style={{ padding: "1px 6px", borderRadius: 4, border: "none", background: "#00D68F", color: "#060913", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer" }}>
-                      APPLY
-                    </button>
-                  </div>
-                )}
-                <div style={{ fontSize: "0.62rem", color: "#94a3b8", marginTop: 3 }}>
-                  {m.ts}{m.provider ? ` · ${m.provider}` : ""}
                 </div>
-              </div>
-            )) : (
-              <div style={{ color: "#64748b", fontSize: "0.72rem", textAlign: "center", padding: "32px 10px" }}>
-                Poocho Hinglish / Hindi / English me — live logs, bugs, aur RAG code padh kar jawab + safe patch milega.
+              );
+            }) : (
+              <div style={{ color: "#94a3b8", fontSize: "0.72rem", textAlign: "center", padding: "38px 12px" }}>
+                Autonomous SENTINEL ↔ SOLVER discussion runs live (~20s after boot) using real AI models, web search & BM25 code RAG. No human input required.
               </div>
             )}
             <div ref={chatEndRef} />
           </div>
 
-          <form
-            onSubmit={(e) => { e.preventDefault(); sendChat(); }}
-            style={{ display: "flex", gap: 6 }}
-          >
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="e.g. abhi kya problem hai? / fix patch banao"
-              style={{
-                flex: 1, minWidth: 0, padding: "6px 8px", borderRadius: 6,
-                border: "1px solid rgba(162,155,254,0.35)", background: "rgba(6,9,19,0.95)",
-                color: "#f8fafc", fontSize: "0.73rem", fontFamily: "inherit", outline: "none",
-              }}
-            />
-            <button
-              type="submit"
-              disabled={chatBusy}
-              style={{
-                padding: "6px 12px", borderRadius: 6, border: "none",
-                background: chatBusy ? "rgba(162,155,254,0.35)" : "#a29bfe",
-                color: "#060913", fontSize: "0.72rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit",
-              }}
-            >
-              {chatBusy ? "..." : "SEND"}
-            </button>
-          </form>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 5, fontSize: "0.65rem", color: "#94a3b8" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {dlg.lastStatusNote || "Autonomous monitoring active"}
+            </span>
+            <span style={{ color: "#7dd3fc", flexShrink: 0, marginLeft: 8 }}>
+              {dlg.enabled ? (dlg.busy ? "Running turn..." : `Next in ${dlg.nextStepInSec ?? 0}s`) : "Paused"}
+            </span>
+          </div>
         </div>
       </div>
     </div>

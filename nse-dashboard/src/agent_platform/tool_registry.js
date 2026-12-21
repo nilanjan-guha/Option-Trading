@@ -49,17 +49,22 @@ export async function invokeTool(name, args = {}, opts = {}) {
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), tool.timeoutMs);
+  let raceTimer = null;
   const t0 = Date.now();
   try {
+    const timeoutPromise = new Promise((_, reject) => {
+      raceTimer = setTimeout(() => reject(new Error(`Tool ${name} timeout (${tool.timeoutMs}ms)`)), tool.timeoutMs);
+    });
     const out = await Promise.race([
       Promise.resolve(tool.execute(args, { signal: ctrl.signal, ...opts })),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`Tool ${name} timeout (${tool.timeoutMs}ms)`)), tool.timeoutMs)),
+      timeoutPromise,
     ]);
     return { ok: true, tool: name, kind: tool.kind, ms: Date.now() - t0, data: out };
   } catch (err) {
     return { ok: false, tool: name, kind: tool.kind, ms: Date.now() - t0, error: sanitizeUntrustedContent(err?.message || "tool failed", name) };
   } finally {
     clearTimeout(timer);
+    clearTimeout(raceTimer);
   }
 }
 
@@ -137,7 +142,7 @@ registerTool({
   requiresApproval: true, // Strictly requires exact argument-bound human approval!
   timeoutMs: 32_000,
   description: "Apply a staged patch on disk with backup, syntax check, and auto-rollback.",
-  execute: ({ patchId } = {}) => applyPatchById(patchId, { triggeredBy: "APPROVED_ORCHESTRATOR" }),
+  execute: ({ patchId } = {}, ctx = {}) => applyPatchById(patchId, { triggeredBy: "APPROVED_ORCHESTRATOR", approvalId: ctx.approvalId || null }),
 });
 
 registerTool({
@@ -145,5 +150,5 @@ registerTool({
   kind: "ACTION",
   requiresApproval: true,
   description: "Roll back an applied patch from its timestamped backup.",
-  execute: ({ patchId } = {}) => rollbackPatchById(patchId),
+  execute: ({ patchId } = {}, ctx = {}) => rollbackPatchById(patchId, { approvalId: ctx.approvalId || null }),
 });

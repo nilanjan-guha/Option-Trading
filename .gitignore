@@ -2,8 +2,9 @@
 node_modules/
 nse-dashboard/node_modules/
 nse-dashboard/client/node_modules/
-nse-dashboard/dataset_cache.json
+nse-dashboard/data/dataset_cache.json
 nse-dashboard/data/automation/
+nse-dashboard/.agent_worktrees/
 nse-mcp/node_modules/
 __pycache__/
 *.pyc

@@ -31,15 +31,17 @@ const CF_DEEP_MODELS = [
   "@cf/meta/llama-4-scout-17b-16e-instruct",
 ];
 
-// Live-verified Google AI Studio / Gemini OpenAI-compat models (fast non-timeout subset)
+// Live-verified Google AI Studio / Gemini OpenAI-compat models (each model family carries an independent free RPD quota)
 const GEMINI_FAST_MODELS = [
+  "gemini-3.1-flash-lite",
   "gemini-flash-lite-latest",
   "gemini-3.5-flash-lite",
   "gemini-3-flash-preview",
 ];
 const GEMINI_DEEP_MODELS = [
-  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
   "gemini-3-flash-preview",
+  "gemini-3.5-flash-lite",
   "gemini-flash-lite-latest",
 ];
 
@@ -650,7 +652,7 @@ function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCoo
       }
     }
     // If every model on this endpoint is cooling (e.g. RPD exhausted), return [] so router jumps straight to next provider!
-    return pick.slice(0, tier === "fast" ? 3 : 4);
+    return pick.slice(0, tier === "fast" ? 4 : 5);
   }
   const defaultModel = requestedModel || getEnvVar("LLM_MODEL", "auto");
   const activeProv = _aiRouterCache.status?.providers?.find((p) => p.name === ep.name && p.online);
@@ -731,8 +733,8 @@ export async function chatWithFreeLLM({
       const timeoutMs = getEndpointTimeoutMs(ep.name, mdl);
       try {
         // Thinking models need extra headroom so reasoning doesn't truncate JSON output
-        const safeMaxTokens =
-          mdl === "gemini-3-flash-preview" && jsonMode ? Math.max(maxTokens, 1200) : maxTokens;
+        const isThinkingModel = /gemini-3-flash-preview|nemotron|qwen3|flint|intellect/i.test(String(mdl || ""));
+        const safeMaxTokens = isThinkingModel ? Math.max(maxTokens, 1200) : maxTokens;
         const payload = {
           model: mdl,
           messages: [
@@ -758,6 +760,23 @@ export async function chatWithFreeLLM({
           },
           timeoutMs
         );
+
+        // Single calm retry on transient HTTP 503 overload (avoids dropping healthy Gemini model on 1s blip)
+        if (res.status === 503) {
+          await new Promise((r) => setTimeout(r, 950));
+          res = await fetchJsonWithTimeout(
+            `${ep.baseUrl}/chat/completions`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${ep.apiKey}`,
+              },
+              body: JSON.stringify(payload),
+            },
+            timeoutMs
+          );
+        }
 
         if (!res.ok && jsonMode && (res.status === 400 || res.status === 422)) {
           const { response_format: _rf, ...fallbackPayload } = payload;
@@ -873,7 +892,7 @@ export async function chatWithFreeLLM({
         }
 
         if (res.status >= 500 || !res.ok) {
-          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 45_000);
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + (res.status === 503 ? 18_000 : 45_000));
           markModelStatus(mdl, false, elapsedMs, `HTTP ${res.status} ${errMsg}`, "COOLING");
           markProviderStatus(ep.name, false, { errText: `HTTP ${res.status} ${errMsg}`, status: "COOLING" });
         }

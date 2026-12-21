@@ -66,6 +66,7 @@ let _externalStatusGetters = {
   getScannerRunning: () => false,
   getLearnerState: () => null,
   getVaultState: () => null,
+  onFatalException: null,
 };
 
 function makeFingerprint(category, source, message) {
@@ -121,7 +122,10 @@ export function loadSentinelStateFromDisk() {
 
 function inferStations(category, source) {
   const s = String(source || "").toUpperCase();
+  if (category === "RESTART" || s.includes("LIFECYCLE")) return { from: "PATCH_LAB", to: "API_GATE" };
   if (category === "PATCH" || s.includes("PATCH")) return { from: "PATCH_LAB", to: "FIX_BOARD" };
+  if (category === "SEARCH" || s.includes("SEARCH")) return { from: "AI_ROUTER", to: "MACRO_GAP" };
+  if (category === "DIALOGUE" || s.includes("DIALOGUE") || s.includes("SOLVER")) return { from: "JSON_VAULT", to: "AI_ROUTER" };
   if (category === "AI" || s.includes("RAG")) return { from: "AI_ROUTER", to: "JSON_VAULT" };
   if (category === "LEARN" || category === "VAULT") return { from: "LEARN_LAB", to: "JSON_VAULT" };
   if (category === "GAP" || category === "NEWS" || s.includes("MACRO") || s.includes("FII") || s.includes("MC_")) {
@@ -388,6 +392,16 @@ export function installProcessHooks() {
       detail: String(err?.stack || "").slice(0, 700),
     });
     flushSentinelLog();
+    if (typeof _externalStatusGetters.onFatalException === "function") {
+      try {
+        _externalStatusGetters.onFatalException(err);
+      } catch {
+        setTimeout(() => process.exit(1), 500);
+      }
+    } else {
+      // Controlled shutdown instead of remaining alive in potentially corrupted state
+      setTimeout(() => process.exit(1), 800);
+    }
   });
 }
 

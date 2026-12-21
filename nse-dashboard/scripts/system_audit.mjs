@@ -32,6 +32,8 @@ import {
 import { retrieveRelevantChunks } from "../src/automation_agents/rag_code_index.js";
 import { syncTrackerWithSentinel } from "../src/automation_agents/rag_issue_agent.js";
 import { applyPatchById, rollbackPatchById } from "../src/automation_agents/self_patcher.js";
+import { getDialogueSnapshot, searchTechnicalWeb } from "../src/automation_agents/agent_dialogue.js";
+import { canAutoRestart, getLifecycleSnapshot, registerServerRuntime } from "../src/automation_agents/server_lifecycle.js";
 import { runAgentEvaluationSuite } from "../src/agent_platform/eval_engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -155,12 +157,15 @@ assert(
     serverTxt.includes("startAutomationAgents") &&
     serverTxt.includes("/api/sentinel/status") &&
     serverTxt.includes("/api/sentinel/chat") &&
+    serverTxt.includes("/api/sentinel/dialogue") &&
+    serverTxt.includes("/api/sentinel/lifecycle/restart") &&
     serverTxt.includes("/api/sentinel/patch/apply") &&
     serverTxt.includes("/api/sentinel/patch/rollback") &&
+    serverTxt.includes("getActiveTradesCount") &&
     serverTxt.includes("setAiEventListener") &&
     gapTxt.includes("latestTradingDate < prevActive.basedOnDate"),
   "server.js & gap_predictor live safety wiring",
-  "riskState + realCharges + crashGuard + 5mFootprint + arbiterBoost + preMoveWatch + midnightGapGuard + 2Agents + chat + patcher"
+  "riskState + realCharges + crashGuard + 5mFootprint + arbiterBoost + preMoveWatch + midnightGapGuard + 2Agents + dialogue + lifecycle + patcher"
 );
 
 // 7. Timing baseline sanity (no poisoned >100% buyer ratios)
@@ -349,6 +354,50 @@ assert(
   evalReport.failed === 0 && evalReport.total >= 5,
   "Agent Platform Evaluation Suite (injection, perms, approval hash, memory, orchestrator)",
   `${evalReport.passed}/${evalReport.total} (${evalReport.scorePct}%) in ${evalReport.durationMs}ms`
+);
+
+// 11b. Autonomous Two-Agent Dialogue + Safe Self-Restart + Zero Hardcoded Prompt Chips
+const supTxt = fs.readFileSync(path.join(ROOT, "scripts", "supervisor.mjs"), "utf8");
+const dlgTxt = fs.readFileSync(path.join(SRC, "automation_agents", "agent_dialogue.js"), "utf8");
+const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "VirtualAgentWorld.jsx"), "utf8");
+const fakeHttp = { close: () => {} };
+registerServerRuntime({ httpServer: fakeHttp, getActiveTradesCount: () => 1 });
+const tradeGuard = canAutoRestart({ force: false });
+registerServerRuntime({ httpServer: fakeHttp, getActiveTradesCount: () => 0 });
+const dlgSnap = getDialogueSnapshot();
+const lifeSnap = getLifecycleSnapshot();
+assert(
+  supTxt.includes("RESTART_EXIT_CODE = 42") &&
+    typeof searchTechnicalWeb === "function" &&
+    dlgTxt.includes("sanitizeUntrustedContent") &&
+    tradeGuard.allowed === false &&
+    tradeGuard.deferred === true &&
+    !worldJsx.includes("QUICK_CHIPS") &&
+    worldJsx.includes("SENTINEL") &&
+    worldJsx.includes("SOLVER") &&
+    worldJsx.includes("AUTO-RESTART") &&
+    typeof dlgSnap.phase === "string" &&
+    typeof lifeSnap.bootCount === "number",
+  "Autonomous two-agent dialogue & safe self-restart guards",
+  `tradeGuard=${tradeGuard.reason} phase=${dlgSnap.phase} zeroQuickChips=true`
+);
+
+// 11c. 7-Stage Engineering Command Center Security & Module Structure Check
+const policyTxt = fs.readFileSync(path.join(SRC, "agent_platform", "policy_engine.js"), "utf8");
+const engWsJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "EngineeringWorkspace.jsx"), "utf8");
+const studioJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "EngineeringStudioCanvas.jsx"), "utf8");
+assert(
+  serverTxt.includes("requireOperatorAuth") &&
+    serverTxt.includes("isAllowedOrigin") &&
+    serverTxt.includes("/api/engineering/tasks/:taskId/events") &&
+    serverTxt.includes("/api/engineering/tasks/:taskId/approve") &&
+    patcherTxt.includes("authorizePatchServiceCall") &&
+    policyTxt.includes("PROTECTED_CRITICAL_PATHS") &&
+    engWsJsx.includes("EventSource") &&
+    studioJsx.includes("isoProject") &&
+    fs.existsSync(path.join(ROOT, "tests", "engineering_agent.test.mjs")),
+  "7-Stage Engineering Command Center & P0 Security Boundary",
+  "auth + CORS + policy-in-patcher + SSE + isometric 2.5D studio + unit tests"
 );
 
 // 12. Client Vite build check (skipped via --no-vite during fast self-patch verification)

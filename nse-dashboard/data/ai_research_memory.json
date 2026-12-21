@@ -1,10 +1,44 @@
 {
   "version": 1,
-  "updatedAt": "22/12/2026, 12:31:52 am",
+  "updatedAt": "22/12/2026, 1:09:42 am",
   "cycleCount": 948,
-  "totalExperiments": 455419,
+  "totalExperiments": 455623,
   "promotedExperiments": 30817,
   "webResearch": [
+    {
+      "ts": "12:54:09 am",
+      "fetchedAt": "22/12/2026, 12:54:09 am",
+      "fetchedAtMs": 1797881049245,
+      "ok": true,
+      "provider": "freellmapi-3001",
+      "bottleneckSig": "NIFTY|TRENDING|HEALTHY",
+      "reasonForSearch": "Bot-generated follow-up research goal from latest LLM portfolio/bucket analysis",
+      "query": "NIFTY expiry option buying 15m ORB breakout volatility expansion statistics",
+      "engine": "parallel-search",
+      "answer": "",
+      "takeaways": [
+        "NIFTY Opening Range Breakout Backtest Data (1-Minute) | Options Data: **A NIFTY opening range breakout backtest needs NIFTY 50 index 1-minute bars to set the range and detect the b",
+        "nifty-options-research-lab/docs/research/03-our-test-results.md at main · sahilempire/nifty-options-research-lab · GitHub: # Our Own Test Results\n\nEverything measured on real NIFTY option data, not simulated. Two datasets:\n2020–2023 "
+      ],
+      "suggestedIdea": null
+    },
+    {
+      "ts": "12:38:08 am",
+      "fetchedAt": "22/12/2026, 12:38:08 am",
+      "fetchedAtMs": 1797880088972,
+      "ok": true,
+      "provider": "freellmapi-3001",
+      "bottleneckSig": "NIFTY|TRENDING|HEALTHY",
+      "reasonForSearch": "NIFTY TRENDING weakness (HEALTHY)",
+      "query": "NSE NIFTY option buyer delta theta IV skew filter intraday trending",
+      "engine": "parallel-search",
+      "answer": "",
+      "takeaways": [
+        "NSE Option Chain Live: Index & F&O Stock Options, OI, IV: × **Quantsapp** Faster in the app: live data, alerts, trading [Open](https://web.quantsapp.com/option-chain)\n\n",
+        "Live NIFTY Option Chain with Greeks, PCR & Max Pain | Strota: [Strota](https://strota.in/) / NIFTY Option Chain — Live, with Greeks\n\n# NIFTY Option Chain — Live, with Greek"
+      ],
+      "suggestedIdea": null
+    },
     {
       "ts": "12:17:17 am",
       "fetchedAt": "22/12/2026, 12:17:17 am",
@@ -555,134 +589,6 @@
         "Bank Nifty Options: Monthly Expiry Trading Strategies: Bank Nifty [options expiry](https://zing.trade/blog/future-and-option/options-expiry-explained-dates-settlemen"
       ],
       "suggestedIdea": null
-    },
-    {
-      "ts": "9:09:15 pm",
-      "fetchedAt": "21/12/2026, 9:09:15 pm",
-      "fetchedAtMs": 1797867555362,
-      "ok": true,
-      "provider": "freellmapi-3001",
-      "bottleneckSig": "NIFTY|TRENDING|HEALTHY",
-      "reasonForSearch": "Bot-generated follow-up research goal from latest LLM portfolio/bucket analysis",
-      "query": "Nifty option buying gamma expansion 15m ORB Break afternoon session",
-      "engine": "parallel-search",
-      "answer": "",
-      "takeaways": [
-        "Gamma expansion accelerates exponentially during the final hour of expiry week when directional moves breach morning consolidation boundaries.",
-        "Afternoon session momentum breakouts benefit from higher delta sensitivity, turning modest index distance into outsized option gains."
-      ],
-      "suggestedIdea": {
-        "id": "NIFTY_GAMMA_ORB_AFTERNOON",
-        "label": "Nifty Gamma ORB Afternoon Breakout",
-        "origin": "AI_WEB_IDEA",
-        "aiModel": "gemini-3.5-flash-lite",
-        "hypothesis": "Captures late-session explosive directional expansion by trading 15m range breaks during high gamma states, overcoming morning mean-reversion chop.",
-        "allowedSetups": [
-          "15m ORB Break"
-        ],
-        "allowedDirections": "BOTH",
-        "sessionFilter": "AFTERNOON_ONLY",
-        "avoidOpenMins": 10,
-        "minScore": 7,
-        "bodyMinRatio": 0.45,
-        "wickMinRatio": 0.3,
-        "volMult": 1.15,
-        "stretchAtrMult": 1.5,
-        "slAtrMult": 1.2,
-        "beTriggerR": 1.25,
-        "beLockR": 0.25,
-        "trailStepR": 1.9,
-        "trailAtrMult": 0.5,
-        "rrTarget": 2.5,
-        "maxHoldBars": 12,
-        "cooldownBars": 8,
-        "maxTradesPerDay": 5,
-        "strikeMode": "DYNAMIC_ATM_OTM",
-        "useKillzones": true,
-        "useHtfConfluence": true,
-        "requireVwapSide": true,
-        "requireEmaAlignment": false,
-        "requireHtfTrendAlign": false,
-        "minOptBuyerPct": 55,
-        "minOptVolRatio": 0,
-        "requireOptAboveVwap": false,
-        "requireOptAboveEma20": false,
-        "requireOptOrbBreak": false,
-        "requireOptGreenBar": false,
-        "preferOptPullback": false,
-        "requireOptEma8": false,
-        "skipHour13": false,
-        "maxStopPct": 0.15,
-        "maxRiskPerTradeRs": 3000,
-        "maxDailyLossRs": 4500,
-        "maxConsecLosses": 2,
-        "useTier2Breakouts": true
-      }
-    },
-    {
-      "ts": "8:52:31 pm",
-      "fetchedAt": "21/12/2026, 8:52:31 pm",
-      "fetchedAtMs": 1797866551392,
-      "ok": true,
-      "provider": "freellmapi-3001",
-      "bottleneckSig": "NIFTY|TRENDING|HEALTHY",
-      "reasonForSearch": "Bot-generated follow-up research goal from latest LLM portfolio/bucket analysis",
-      "query": "NIFTY option buying strategies for expiry regime",
-      "engine": "parallel-search",
-      "answer": "",
-      "takeaways": [
-        "Expiry day gamma acceleration creates massive delta shifts during late-session 50-point Nifty moves, turning moderate moves into outsized option gains.",
-        "Intraday ATM option buying strategies capture extreme gamma expansion efficiently on weekly expiry sessions.",
-        "Strict risk management and precise ATM strike selection are critical to survive rapid time decay prior to afternoon expansion."
-      ],
-      "suggestedIdea": {
-        "id": "EXPIRY_ATM_MOMENTUM_BUY",
-        "label": "Expiry ATM Momentum Buy",
-        "origin": "AI_WEB_IDEA",
-        "aiModel": "gemini-3.5-flash-lite",
-        "hypothesis": "Capitalizes on late-session gamma spikes during expiry regimes by entering high-momentum breakouts with ATM options.",
-        "allowedSetups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "allowedDirections": "BOTH",
-        "sessionFilter": "MID_AND_AFT",
-        "avoidOpenMins": 15,
-        "minScore": 7,
-        "bodyMinRatio": 0.45,
-        "wickMinRatio": 0.3,
-        "volMult": 1.15,
-        "stretchAtrMult": 1.5,
-        "slAtrMult": 1.2,
-        "beTriggerR": 1.25,
-        "beLockR": 0.25,
-        "trailStepR": 1.9,
-        "trailAtrMult": 0.5,
-        "rrTarget": 2.5,
-        "maxHoldBars": 12,
-        "cooldownBars": 8,
-        "maxTradesPerDay": 5,
-        "strikeMode": "ATM",
-        "useKillzones": true,
-        "useHtfConfluence": true,
-        "requireVwapSide": true,
-        "requireEmaAlignment": false,
-        "requireHtfTrendAlign": false,
-        "minOptBuyerPct": 55,
-        "minOptVolRatio": 0,
-        "requireOptAboveVwap": false,
-        "requireOptAboveEma20": false,
-        "requireOptOrbBreak": false,
-        "requireOptGreenBar": false,
-        "preferOptPullback": false,
-        "requireOptEma8": false,
-        "skipHour13": false,
-        "maxStopPct": 0.15,
-        "maxRiskPerTradeRs": 3000,
-        "maxDailyLossRs": 4500,
-        "maxConsecLosses": 2,
-        "useTier2Breakouts": true
-      }
     }
   ],
   "bucketBriefs": {
@@ -714,38 +620,38 @@
       ]
     },
     "NIFTY_CE|TRENDING": {
-      "updatedAt": "21/12/2026, 11:48:06 pm",
+      "updatedAt": "22/12/2026, 1:08:57 am",
       "provider": "gemini-direct",
-      "model": "gemini-3.5-flash-lite",
-      "diagnosis": "Forensics show 14 trades with 42.9% win rate and a net PnL of +18.13, dragged down heavily by Range Mean Reversion (7 trades, -1382.05 PnL) and morning open sessions like 0915-0930 (-2253.37). Conversely, 15m ORB Break and afternoon sessions (1315-1525) show strong edge with 66.7% win rate and +1492.47 net PnL.",
+      "model": "gemini-3.1-flash-lite",
+      "diagnosis": "Forensics show 14 trades with 42.9% winRate and 1.0 PF. The primary leak is 'Range Mean Reversion' (7 trades, 28.6% winRate, -1382.05 PnL) and 'SFP Sweep' (4 trades, 50% winRate, -734.27 PnL). 15m ORB Break is the strongest performer (100% winRate, 5 PF), while morning session (0915-0930) is heavily negative (-2253.37 PnL).",
       "proposedIds": [
-        "AI_RESEARCH_NIFTY_CE_TRENDING_FIX_201_CE",
-        "AI_INVENTED_NIFTY_CE_TRENDING_INV_201_CE",
+        "AI_RESEARCH_ORB_TREND_V7",
+        "AI_INVENTED_AFTERNOON_TREND_V1",
         "FORENSIC_PRUNE_NIFTY_CE_TRENDING",
         "FORENSIC_EXIT_NIFTY_CE_TRENDING",
         "FORENSIC_PULL_ATM_NIFTY_CE_TRENDING"
       ]
     },
     "BANKNIFTY_CE|EXPIRY": {
-      "updatedAt": "21/12/2026, 11:47:30 pm",
+      "updatedAt": "22/12/2026, 1:09:03 am",
       "provider": "gemini-direct",
-      "model": "gemini-3.5-flash-lite",
-      "diagnosis": "Forensics for BANKNIFTY_CE on EXPIRY show 13 trades with 30.8% win rate and net loss of -11,918.23 INR, driven entirely by afternoon session executions (1315-1525) where high theta decay and choppy momentum traps (EMA VWAP Momentum PF 0.01, SFP Sweep PF 0.0) decimated CE buyers. All 13 trades occurred in the afternoon session with 7 exiting via EOD and 5 via SL, showing that buying naked CE during late-day range compression without stringent volume expansion or volatility filters results in heavy slippage.",
+      "model": "gemini-3.1-flash-lite",
+      "diagnosis": "Forensics reveal a catastrophic PF of 0.19 across 14 trades, primarily driven by EOD exits (8/14) and high-volatility loss averages (volRatio 1.29). The 1315-1525 session is a liquidity trap for CE buying, with a 35.7% win rate and net loss of -11620.57. Current setups like SFP Sweep and EMA VWAP Momentum are failing due to lack of volatility filtering and excessive holding times in mean-reverting regimes.",
       "proposedIds": [
-        "AI_RESEARCH_BANKNIFTY_EXPIRY_BOS_AFTERNO",
-        "AI_INVENTED_BANKNIFTY_EXPIRY_RANGE_FADE_",
+        "AI_RESEARCH_BOS_BREAK_VOL_FILTERED_CE",
+        "AI_INVENTED_ORB_PULLBACK_STRICT_CE",
         "FORENSIC_PRUNE_BANKNIFTY_CE_EXPIRY",
         "FORENSIC_PULL_ATM_BANKNIFTY_CE_EXPIRY"
       ]
     },
     "SENSEX_CE|EXPIRY": {
-      "updatedAt": "21/12/2026, 11:45:47 pm",
+      "updatedAt": "22/12/2026, 1:00:51 am",
       "provider": "gemini-direct",
-      "model": "gemini-3.5-flash-lite",
-      "diagnosis": "Forensics show 8 trades in the 1315-1525 session with a 50% win rate and a net PnL of -2391.92, driven by heavy losses on SFP Sweep (-4489.02) and 4 stop-outs. EMA VWAP Momentum and Range Mean Reversion showed positive isolated results, but overall option buyer edge is compromised by late-session theta decay without tight risk bounds.",
+      "model": "gemini-3.1-flash-lite",
+      "diagnosis": "Forensics reveal a high-frequency failure in SFP Sweep setups (4 trades, 0% win rate, -4489.02 PnL) driving the overall negative performance. CE-side trading is currently inefficient (PF 0.47) with excessive SL hits (4). The 1315-1525 session is a liquidity trap for SFP strategies, necessitating a shift toward momentum-based entries (EMA VWAP/ORB) during higher volatility windows.",
       "proposedIds": [
-        "AI_RESEARCH_SENSEX_EXPIRY_EMA_VWAP_MOMEN",
-        "AI_INVENTED_SENSEX_EXPIRY_RANGE_COMPRESS",
+        "SENSEX_CE_MOMENTUM_FILTER_V2",
+        "SENSEX_CE_RANGE_REVERSION_V1",
         "FORENSIC_PRUNE_SENSEX_CE_EXPIRY",
         "FORENSIC_EXIT_SENSEX_CE_EXPIRY",
         "FORENSIC_PULL_ATM_SENSEX_CE_EXPIRY"
@@ -766,13 +672,13 @@
       ]
     },
     "NIFTY_CE|EXPIRY": {
-      "updatedAt": "21/12/2026, 11:39:38 pm",
+      "updatedAt": "22/12/2026, 1:08:22 am",
       "provider": "gemini-direct",
-      "model": "gemini-3.5-flash-lite",
-      "diagnosis": "Forensics reveal 12 trades in the 1315-1525 session with a 50% win rate, 1.07 profit factor, and modest netPnl of 449.93. Range Mean Reversion performed best with 5 trades, 60% win rate, and 3083.47 netPnl, whereas Pre-Move Coil and Trend Pullback suffered severe drawdowns (-1384.65 and -1245.05). Afternoon theta decay compression calls for strict range-bound mean reversion rules during late-session hours.",
+      "model": "gemini-3.1-flash-lite",
+      "diagnosis": "Forensics show 12 trades with a 50% win rate and a marginal 1.07 PF. The 'Pre-Move Coil' and 'Trend Pullback' setups are leaking capital (-1384.65 and -1245.05 netPnl respectively), while 'Range Mean Reversion' is the only high-conviction performer (3083.47 netPnl, 2.84 PF). Afternoon session concentration (1315-1525) is currently over-exposed to EOD volatility without adequate trailing stops.",
       "proposedIds": [
-        "AI_RESEARCH_NIFTY_EXPIRY_RANGE_REV_AFTER",
-        "AI_INVENTED_NIFTY_EXPIRY_ORB_MOMENTUM_CO",
+        "AI_RESEARCH_001_FIX",
+        "AI_INVENTED_002_EXPIRY",
         "FORENSIC_PRUNE_NIFTY_CE_EXPIRY",
         "FORENSIC_PULL_ATM_NIFTY_CE_EXPIRY"
       ]
@@ -849,722 +755,7 @@
   },
   "experiments": [
     {
-      "ts": "12:31:44 am",
-      "cycle": 2,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:31:44 am",
-      "cycle": 2,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:30:34 am",
-      "cycle": 1,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:30:34 am",
-      "cycle": 1,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:30:29 am",
-      "cycle": 1,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:30:29 am",
-      "cycle": 1,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:24:48 am",
-      "cycle": 11,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:24:48 am",
-      "cycle": 11,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:24:42 am",
-      "cycle": 11,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:24:42 am",
-      "cycle": 11,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:24:04 am",
-      "cycle": 10,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:24:04 am",
-      "cycle": 10,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:24:02 am",
-      "cycle": 10,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:24:02 am",
-      "cycle": 10,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:23:23 am",
-      "cycle": 9,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:23:23 am",
-      "cycle": 9,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:22:47 am",
-      "cycle": 8,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:22:47 am",
-      "cycle": 8,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:22:05 am",
-      "cycle": 7,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:22:05 am",
-      "cycle": 7,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:22:02 am",
-      "cycle": 7,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:22:02 am",
-      "cycle": 7,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:21:00 am",
+      "ts": "1:09:38 am",
       "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -1596,7 +787,7 @@
       }
     },
     {
-      "ts": "12:21:00 am",
+      "ts": "1:09:38 am",
       "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -1629,7 +820,7 @@
       }
     },
     {
-      "ts": "12:20:57 am",
+      "ts": "1:09:36 am",
       "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1661,7 +852,7 @@
       }
     },
     {
-      "ts": "12:20:57 am",
+      "ts": "1:09:36 am",
       "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1694,7 +885,138 @@
       }
     },
     {
-      "ts": "12:20:11 am",
+      "ts": "1:09:04 am",
+      "cycle": 5,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_INVENTED_ORB_PULLBACK_STRICT_CE_CE",
+      "label": "15m ORB Pullback Strict CE",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Leveraging the 80% hit rate of 15m ORB in NIFTY to BANKNIFTY expiry by requiring a secondary pullback to VWAP, filtering out the EOD noise that caused 8/14 trades to result in EOD exits.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "MORNING_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:09:04 am",
+      "cycle": 5,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_BOS_BREAK_VOL_FILTERED_CE_CE",
+      "label": "BOS Break Volatility Filtered CE",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "BOS Break setups in BANKNIFTY expiry are failing due to high vol-ratio entries; restricting entries to volRatio < 1.1 and tightening SL to 1.2 ATR will mitigate the -44.7% draw observed in current forensics.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 0.37,
+      "vaultPnl": -839.88,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 58,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:08:58 am",
+      "cycle": 5,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_AFTERNOON_TREND_V1_CE",
+      "label": "Afternoon-Trend-Pullback",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Leverage the 1315-1525 session strength (66.7% winRate) by focusing exclusively on Trend Pullback setups during high-volume afternoon expansion.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:08:58 am",
+      "cycle": 5,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_TREND_V7_CE",
+      "label": "ORB-Momentum-Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate morning volatility noise by restricting ORB to 0930-1030 window and enforcing VWAP confirmation to prevent premature mean reversion traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 12.82,
+      "vaultPnl": 2198.95,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:08:58 am",
       "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1726,7 +1048,7 @@
       }
     },
     {
-      "ts": "12:20:11 am",
+      "ts": "1:08:58 am",
       "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1759,7 +1081,71 @@
       }
     },
     {
-      "ts": "12:19:35 am",
+      "ts": "1:08:24 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_INVENTED_002_EXPIRY_CE",
+      "label": "15m ORB + FVG Momentum Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine 15m ORB breakout with FVG/IFVG confirmation to filter out false breakouts, specifically targeting the 0930-1130 liquidity window to avoid EOD decay.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MORNING_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:08:24 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_001_FIX_CE",
+      "label": "Range Mean Reversion Refinement",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restrict Range Mean Reversion to the 1315-1525 window, enforcing a strict 1.2 ATR SL to eliminate the heavy losses observed in Trend Pullback setups.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Range Mean Reversion"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:08:24 am",
       "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -1791,7 +1177,7 @@
       }
     },
     {
-      "ts": "12:19:35 am",
+      "ts": "1:08:24 am",
       "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -1824,7 +1210,73 @@
       }
     },
     {
-      "ts": "12:19:32 am",
+      "ts": "1:08:16 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_TREND_PULLBACK_V4_CE",
+      "label": "Trend-Pullback-Dynamic-ATM",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine Trend Pullback with dynamic ATM strike selection to mitigate the low win rate of mean reversion setups, focusing on high-volume breakout confirmation.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:08:16 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_AFTERNOON_V6_CE",
+      "label": "ORB-Afternoon-Momentum-Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate morning volatility traps by restricting ORB to 1315-1525 and enforcing strict VWAP alignment to capitalize on high-win-rate afternoon trends.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 4.08,
+      "vaultPnl": 572.79,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 53,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:08:16 am",
       "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1856,7 +1308,7 @@
       }
     },
     {
-      "ts": "12:19:32 am",
+      "ts": "1:08:16 am",
       "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1889,7 +1341,7 @@
       }
     },
     {
-      "ts": "12:18:53 am",
+      "ts": "1:07:37 am",
       "cycle": 3,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1921,7 +1373,7 @@
       }
     },
     {
-      "ts": "12:18:53 am",
+      "ts": "1:07:37 am",
       "cycle": 3,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1954,7 +1406,7 @@
       }
     },
     {
-      "ts": "12:18:16 am",
+      "ts": "1:07:03 am",
       "cycle": 2,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -1986,7 +1438,7 @@
       }
     },
     {
-      "ts": "12:18:16 am",
+      "ts": "1:07:03 am",
       "cycle": 2,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -2019,7 +1471,7 @@
       }
     },
     {
-      "ts": "12:17:23 am",
+      "ts": "1:06:15 am",
       "cycle": 1,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -2051,7 +1503,7 @@
       }
     },
     {
-      "ts": "12:17:23 am",
+      "ts": "1:06:15 am",
       "cycle": 1,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
@@ -2084,7 +1536,73 @@
       }
     },
     {
-      "ts": "12:17:21 am",
+      "ts": "1:05:37 am",
+      "cycle": 1,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_TREND_PULLBACK_V3_CE_CE",
+      "label": "Trend Pullback VWAP Rebound",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Focus exclusively on Trend Pullback setups during the 1315-1525 window, leveraging the observed high PF in afternoon sessions while filtering for high buyer participation (>55%) to confirm institutional accumulation.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 56,
+        "rr": 3,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:05:37 am",
+      "cycle": 1,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_AFTERNOON_FILTERED_V5_CE",
+      "label": "ORB-Momentum Afternoon Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restrict 15m ORB to morning sessions and EMA VWAP Momentum to afternoon sessions to eliminate volatility traps and capture late-day trend persistence.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 18,
+      "vaultWinRate": 22.2,
+      "vaultPf": 0.19,
+      "vaultPnl": -10897.42,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "ALL",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:05:37 am",
       "cycle": 1,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -2116,7 +1634,7 @@
       }
     },
     {
-      "ts": "12:17:21 am",
+      "ts": "1:05:37 am",
       "cycle": 1,
       "symbol": "NIFTY",
       "regime": "TRENDING",
@@ -2149,8 +1667,203 @@
       }
     },
     {
-      "ts": "12:08:18 am",
-      "cycle": 231,
+      "ts": "1:02:45 am",
+      "cycle": 14,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_INVENTED_SFP_VOL_FILTERED_COMBO_CE",
+      "label": "SFP Sweep Volatility-Adjusted Entry",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combining SFP Sweep with a 1.3+ volume ratio filter isolates genuine liquidity grabs from noise, improving the current 33% win rate.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "SFP Sweep"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "1:02:45 am",
+      "cycle": 14,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_BOS_BREAK_EOD_FILTERED_CE",
+      "label": "BOS Break EOD Precision Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restricting BOS Break to high-volume bursts during the 1315-1525 window while enforcing a strict 12-bar exit prevents EOD decay bleed.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 1,
+      "vaultWinRate": 100,
+      "vaultPf": 0,
+      "vaultPnl": 483.01,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 58,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:02:38 am",
+      "cycle": 14,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_TREND_PULLBACK_V2_CE_CE",
+      "label": "Trend Pullback VWAP Confirmation",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine Trend Pullback with strict VWAP side requirements to capture momentum continuation while avoiding mean reversion traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "ALL",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:02:38 am",
+      "cycle": 14,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_MOMENTUM_V4_CE_CE",
+      "label": "ORB-Momentum Afternoon Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restrict 15m ORB to afternoon sessions and require EMA VWAP alignment to filter out early-morning chop and false breakouts.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 11.03,
+      "vaultPnl": 1867.2,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:02:38 am",
+      "cycle": 14,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_001_CE",
+      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 13,
+      "vaultWinRate": 53.8,
+      "vaultPf": 3.65,
+      "vaultPnl": 5471.76,
+      "model": "openai/gpt-oss-120b",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:02:38 am",
+      "cycle": 14,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
+      "label": "Expiry Gamma Blast Afternoon",
+      "origin": "AI_WEB_IDEA",
+      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
+      "trades": 1,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": -1203.48,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 19,
+      "vaultWinRate": 57.9,
+      "vaultPf": 1.49,
+      "vaultPnl": 4009.59,
+      "model": "gemini-flash-lite-latest",
+      "verdict": "PASSED_BACKUP",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "1:01:58 am",
+      "cycle": 13,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -2181,8 +1894,8 @@
       }
     },
     {
-      "ts": "12:08:18 am",
-      "cycle": 231,
+      "ts": "1:01:58 am",
+      "cycle": 13,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2214,8 +1927,8 @@
       }
     },
     {
-      "ts": "12:08:16 am",
-      "cycle": 231,
+      "ts": "1:01:53 am",
+      "cycle": 13,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2246,8 +1959,8 @@
       }
     },
     {
-      "ts": "12:08:16 am",
-      "cycle": 231,
+      "ts": "1:01:53 am",
+      "cycle": 13,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2279,73 +1992,8 @@
       }
     },
     {
-      "ts": "12:07:42 am",
-      "cycle": 230,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:07:42 am",
-      "cycle": 230,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:07:10 am",
-      "cycle": 229,
+      "ts": "1:01:26 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -2376,8 +2024,8 @@
       }
     },
     {
-      "ts": "12:07:10 am",
-      "cycle": 229,
+      "ts": "1:01:26 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2409,8 +2057,73 @@
       }
     },
     {
-      "ts": "12:07:09 am",
-      "cycle": 229,
+      "ts": "1:01:03 am",
+      "cycle": 11,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_VWAP_TREND_PULLBACK_V1_CE",
+      "label": "VWAP Trend Pullback Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combining EMA VWAP Momentum with Trend Pullback during mid-day (0930-1315) filters out weak mean-reversion attempts and focuses on high-volume trend continuation entries.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:01:03 am",
+      "cycle": 11,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_AFTERNOON_V3_CE",
+      "label": "ORB Momentum Afternoon Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restricting 15m ORB Break to the afternoon session (1315-1525) and increasing SL buffer to 1.6 ATR will eliminate morning volatility traps and improve PF by avoiding early-day whipsaws.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 4.08,
+      "vaultPnl": 572.79,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:01:03 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2441,8 +2154,8 @@
       }
     },
     {
-      "ts": "12:07:09 am",
-      "cycle": 229,
+      "ts": "1:01:03 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2474,8 +2187,140 @@
       }
     },
     {
-      "ts": "12:06:35 am",
-      "cycle": 228,
+      "ts": "1:00:53 am",
+      "cycle": 12,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "id": "SENSEX_CE_RANGE_REVERSION_V1_CE",
+      "label": "Range Mean Reversion Tight-Stop",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Leverage the 100% win rate of Range Mean Reversion setups by tightening SL and focusing on high-volume expansion periods to avoid the SFP sweep traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 9,
+      "vaultWinRate": 22.2,
+      "vaultPf": 0.02,
+      "vaultPnl": -4796.6,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Range Mean Reversion",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "ALL",
+        "minBuyer": 50,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "1:00:53 am",
+      "cycle": 12,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "id": "SENSEX_CE_MOMENTUM_FILTER_V2_CE",
+      "label": "EMA VWAP Momentum Filtered CE",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate SFP sweeps in late afternoon; restrict CE entries to EMA VWAP momentum setups with a minimum 55% buyer participation to filter out liquidity traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 4,
+      "vaultWinRate": 25,
+      "vaultPf": 0.39,
+      "vaultPnl": -2066.69,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 55,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:00:45 am",
+      "cycle": 12,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_AFTERNOON_TREND_V1_CE_CE",
+      "label": "Afternoon Trend Continuation (BOS + OTE)",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Exploit the 1315-1525 session strength by combining BOS Break with OTE Retrace, specifically targeting DYNAMIC_ATM_OTM strikes to capture late-day gamma expansion.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 12,
+      "vaultWinRate": 41.7,
+      "vaultPf": 1.82,
+      "vaultPnl": 2214.01,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break",
+          "OTE Retrace"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "1:00:45 am",
+      "cycle": 12,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_ORB_MOMENTUM_V2_CE_CE",
+      "label": "ORB-Momentum Hybrid (15m ORB + VWAP Filter)",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restrict 15m ORB entries to only those occurring above VWAP with a 1.4 volRatio filter to eliminate false breakouts, focusing on the 0930-1525 window to avoid the high-volatility morning trap.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 8.74,
+      "vaultPnl": 1440.08,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "1:00:45 am",
+      "cycle": 12,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2506,8 +2351,8 @@
       }
     },
     {
-      "ts": "12:06:35 am",
-      "cycle": 228,
+      "ts": "1:00:45 am",
+      "cycle": 12,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2539,73 +2384,8 @@
       }
     },
     {
-      "ts": "12:06:01 am",
-      "cycle": 227,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "12:06:01 am",
-      "cycle": 227,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "12:05:10 am",
-      "cycle": 226,
+      "ts": "1:00:17 am",
+      "cycle": 10,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -2636,8 +2416,8 @@
       }
     },
     {
-      "ts": "12:05:10 am",
-      "cycle": 226,
+      "ts": "1:00:17 am",
+      "cycle": 10,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2669,8 +2449,8 @@
       }
     },
     {
-      "ts": "12:05:08 am",
-      "cycle": 226,
+      "ts": "1:00:13 am",
+      "cycle": 10,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2701,8 +2481,8 @@
       }
     },
     {
-      "ts": "12:05:08 am",
-      "cycle": 226,
+      "ts": "1:00:13 am",
+      "cycle": 10,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2734,8 +2514,8 @@
       }
     },
     {
-      "ts": "12:04:33 am",
-      "cycle": 225,
+      "ts": "12:58:27 am",
+      "cycle": 9,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2766,8 +2546,8 @@
       }
     },
     {
-      "ts": "12:04:33 am",
-      "cycle": 225,
+      "ts": "12:58:27 am",
+      "cycle": 9,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2799,73 +2579,72 @@
       }
     },
     {
-      "ts": "12:03:34 am",
-      "cycle": 224,
+      "ts": "12:58:09 am",
+      "cycle": 11,
       "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "regime": "EXPIRY",
+      "id": "AI_INVENTED_002_EXPIRY_ORB_FILTER_CE",
+      "label": "15m ORB + Volatility Filtered Momentum",
       "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "hypothesis": "Leveraging the 80% hit rate of 15m ORB in NIFTY, this strategy applies a strict 1.2+ volume ratio filter to ensure momentum is genuine, avoiding the 'Pre-Move' traps that caused heavy losses.",
       "trades": 0,
       "winRate": 0,
       "profitFactor": 0,
       "fullPnl": 0,
       "isPnl": 0,
       "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
       "verdict": "REJECTED",
       "genes": {
         "setups": [
-          "BOS Break"
+          "15m ORB Break"
         ],
         "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
+        "session": "ALL",
+        "minBuyer": 58,
         "rr": 3,
         "strike": "DYNAMIC_ATM_OTM"
       }
     },
     {
-      "ts": "12:03:34 am",
-      "cycle": 224,
+      "ts": "12:58:09 am",
+      "cycle": 11,
       "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_001_RANGE_REVERSION_FIX_CE",
+      "label": "Range Mean Reversion Focused Expiry Strategy",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "By eliminating trend-following setups (Pre-Move/Pullback) and focusing exclusively on Range Mean Reversion during the 1315-1525 window, we capitalize on the high-win-rate mean reversion behavior observed in the forensics data.",
+      "trades": 0,
       "winRate": 0,
       "profitFactor": 0,
-      "fullPnl": -1203.48,
+      "fullPnl": 0,
       "isPnl": 0,
       "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
       "genes": {
         "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
+          "Range Mean Reversion"
         ],
         "dir": "BULLISH",
         "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
+        "minBuyer": 52,
+        "rr": 2.2,
+        "strike": "ATM"
       }
     },
     {
-      "ts": "12:02:59 am",
-      "cycle": 223,
+      "ts": "12:58:09 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -2896,8 +2675,8 @@
       }
     },
     {
-      "ts": "12:02:59 am",
-      "cycle": 223,
+      "ts": "12:58:09 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2929,8 +2708,73 @@
       }
     },
     {
-      "ts": "12:02:57 am",
-      "cycle": 223,
+      "ts": "12:57:58 am",
+      "cycle": 11,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_HYBRID_V2_CE",
+      "label": "Trend Momentum Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine EMA VWAP Momentum with 15m ORB breakout confirmation to filter out false BOS breaks, targeting high-volatility afternoon expansion.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 5.9,
+      "vaultPnl": 912.48,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 51,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:57:58 am",
+      "cycle": 11,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_ORB_V13_FIXED_CE",
+      "label": "15m ORB Breakout Refined",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Focus exclusively on 15m ORB breakouts during the 0930-1130 and 1315-1525 windows, eliminating early morning volatility noise and mean reversion traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 8.74,
+      "vaultPnl": 1440.08,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 53,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:57:58 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -2961,8 +2805,8 @@
       }
     },
     {
-      "ts": "12:02:57 am",
-      "cycle": 223,
+      "ts": "12:57:58 am",
+      "cycle": 11,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -2994,8 +2838,8 @@
       }
     },
     {
-      "ts": "12:02:17 am",
-      "cycle": 222,
+      "ts": "12:57:33 am",
+      "cycle": 8,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3026,8 +2870,8 @@
       }
     },
     {
-      "ts": "12:02:17 am",
-      "cycle": 222,
+      "ts": "12:57:33 am",
+      "cycle": 8,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3059,8 +2903,73 @@
       }
     },
     {
-      "ts": "12:01:24 am",
-      "cycle": 221,
+      "ts": "12:56:59 am",
+      "cycle": 8,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_INVENTED_ORB_PULLBACK_COMBO_CE_CE",
+      "label": "ORB Pullback Momentum Combo",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combining 15m ORB Break with Trend Pullback filters ensures entry only when momentum is confirmed, avoiding the false breakouts seen in the current BOS/Coil setups.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 0.12,
+      "vaultPnl": -979.66,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 58,
+        "rr": 2.5,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:56:59 am",
+      "cycle": 8,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_MEAN_REVERSION_TIGHT_BE_CE_C",
+      "label": "Mean Reversion Tightened BE",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restricting trades to Range Mean Reversion with a 0.9x BE trigger and 2.0x RR will mitigate the 1315-1525 session bleed by cutting losses faster.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Range Mean Reversion"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 56,
+        "rr": 2,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:56:14 am",
+      "cycle": 7,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -3091,8 +3000,8 @@
       }
     },
     {
-      "ts": "12:01:24 am",
-      "cycle": 221,
+      "ts": "12:56:14 am",
+      "cycle": 7,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3124,8 +3033,8 @@
       }
     },
     {
-      "ts": "12:01:21 am",
-      "cycle": 221,
+      "ts": "12:56:09 am",
+      "cycle": 7,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3156,8 +3065,8 @@
       }
     },
     {
-      "ts": "12:01:21 am",
-      "cycle": 221,
+      "ts": "12:56:09 am",
+      "cycle": 7,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3189,8 +3098,203 @@
       }
     },
     {
-      "ts": "12:00:46 am",
-      "cycle": 220,
+      "ts": "12:55:41 am",
+      "cycle": 9,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V13_HYBRID_CE",
+      "label": "Afternoon Trend Continuation Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine EMA VWAP Momentum with Trend Pullback logic specifically for the 1315-1525 window to capture late-day trend exhaustion or continuation.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:55:41 am",
+      "cycle": 9,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_ORB_V12_FIXED_CE",
+      "label": "15m ORB Momentum Expansion",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Focus exclusively on 15m ORB breakouts during trending regimes, filtering out early morning volatility traps by requiring a 1.2 volRatio and VWAP alignment.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 12.82,
+      "vaultPnl": 2198.95,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:55:41 am",
+      "cycle": 9,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_001_CE",
+      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 13,
+      "vaultWinRate": 53.8,
+      "vaultPf": 3.65,
+      "vaultPnl": 5471.76,
+      "model": "openai/gpt-oss-120b",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:55:41 am",
+      "cycle": 9,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
+      "label": "Expiry Gamma Blast Afternoon",
+      "origin": "AI_WEB_IDEA",
+      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
+      "trades": 1,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": -1203.48,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 19,
+      "vaultWinRate": 57.9,
+      "vaultPf": 1.49,
+      "vaultPnl": 4009.59,
+      "model": "gemini-flash-lite-latest",
+      "verdict": "PASSED_BACKUP",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "12:54:56 am",
+      "cycle": 8,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_001_CE",
+      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 13,
+      "vaultWinRate": 53.8,
+      "vaultPf": 3.65,
+      "vaultPnl": 5471.76,
+      "model": "openai/gpt-oss-120b",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:54:56 am",
+      "cycle": 8,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
+      "label": "Expiry Gamma Blast Afternoon",
+      "origin": "AI_WEB_IDEA",
+      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
+      "trades": 1,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": -1203.48,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 19,
+      "vaultWinRate": 57.9,
+      "vaultPf": 1.49,
+      "vaultPnl": 4009.59,
+      "model": "gemini-flash-lite-latest",
+      "verdict": "PASSED_BACKUP",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "12:54:45 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -3221,8 +3325,8 @@
       }
     },
     {
-      "ts": "12:00:46 am",
-      "cycle": 220,
+      "ts": "12:54:45 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3254,8 +3358,74 @@
       }
     },
     {
-      "ts": "12:00:43 am",
-      "cycle": 220,
+      "ts": "12:54:17 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V12_HYBRID_CE",
+      "label": "Trend-Pullback Multi-Filter Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Using a hybrid of Trend Pullback and EMA VWAP Momentum with a strict 54% buyer participation floor filters out low-conviction mean reversion setups that currently cause 57% of losses.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "ALL",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:54:17 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_ORB_V11_FIXED_CE",
+      "label": "ORB-Momentum Filtered Afternoon Bias",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restricting ORB to 0930+ and combining with EMA VWAP momentum filters eliminates morning volatility traps and improves win rate by focusing on high-volume afternoon trends.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 12.82,
+      "vaultPnl": 2198.95,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:54:17 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3286,8 +3456,8 @@
       }
     },
     {
-      "ts": "12:00:43 am",
-      "cycle": 220,
+      "ts": "12:54:17 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3319,8 +3489,8 @@
       }
     },
     {
-      "ts": "12:00:03 am",
-      "cycle": 219,
+      "ts": "12:53:26 am",
+      "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3351,8 +3521,8 @@
       }
     },
     {
-      "ts": "12:00:03 am",
-      "cycle": 219,
+      "ts": "12:53:26 am",
+      "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3384,73 +3554,8 @@
       }
     },
     {
-      "ts": "11:59:29 pm",
-      "cycle": 218,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:59:29 pm",
-      "cycle": 218,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:58:55 pm",
-      "cycle": 217,
+      "ts": "12:52:50 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -3481,8 +3586,8 @@
       }
     },
     {
-      "ts": "11:58:55 pm",
-      "cycle": 217,
+      "ts": "12:52:50 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3514,8 +3619,8 @@
       }
     },
     {
-      "ts": "11:58:53 pm",
-      "cycle": 217,
+      "ts": "12:52:44 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3546,8 +3651,8 @@
       }
     },
     {
-      "ts": "11:58:53 pm",
-      "cycle": 217,
+      "ts": "12:52:44 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3579,8 +3684,72 @@
       }
     },
     {
-      "ts": "11:57:58 pm",
-      "cycle": 216,
+      "ts": "12:52:43 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "id": "EXPIRY_RANGE_REVERSION_V3_CE",
+      "label": "Refined Range Mean Reversion",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Optimize the successful Range Mean Reversion setup by enforcing a strict volume ratio filter (>= 1.1) to avoid traps, while keeping the afternoon session focus where liquidity is sufficient for exit.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Range Mean Reversion"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 50,
+        "rr": 2.2,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:52:43 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "EXPIRY",
+      "id": "EXPIRY_ORB_MOMENTUM_V3_CE",
+      "label": "15m ORB Momentum Expansion",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Shift focus from afternoon mean reversion to 15m ORB breakouts during expiry, utilizing higher volume ratios to confirm breakout validity and filtering out low-conviction pre-move coils.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MORNING_ONLY",
+        "minBuyer": 55,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:52:43 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -3611,8 +3780,8 @@
       }
     },
     {
-      "ts": "11:57:58 pm",
-      "cycle": 216,
+      "ts": "12:52:43 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3644,8 +3813,74 @@
       }
     },
     {
-      "ts": "11:57:56 pm",
-      "cycle": 216,
+      "ts": "12:52:34 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V11_HYBRID_CE",
+      "label": "Trend-Pullback-Afternoon-Burst",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine Trend Pullback with afternoon session filtering to avoid early-day traps, using a tighter SL and higher RR target to improve the current 1.0 PF.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:52:34 am",
+      "cycle": 6,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_TREND_ORB_V10_FIXED_CE",
+      "label": "ORB-Afternoon-Momentum-Focus",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate morning noise and mean reversion setups; focus exclusively on 15m ORB and EMA VWAP Momentum during mid-to-afternoon sessions to capitalize on trend persistence.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 4,
+      "vaultWinRate": 75,
+      "vaultPf": 14.64,
+      "vaultPnl": 2538.64,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 52,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:52:34 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3676,8 +3911,8 @@
       }
     },
     {
-      "ts": "11:57:56 pm",
-      "cycle": 216,
+      "ts": "12:52:34 am",
+      "cycle": 6,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3709,8 +3944,8 @@
       }
     },
     {
-      "ts": "11:57:21 pm",
-      "cycle": 215,
+      "ts": "12:51:44 am",
+      "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -3741,8 +3976,8 @@
       }
     },
     {
-      "ts": "11:57:21 pm",
-      "cycle": 215,
+      "ts": "12:51:44 am",
+      "cycle": 5,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3774,8 +4009,206 @@
       }
     },
     {
-      "ts": "11:56:44 pm",
-      "cycle": 214,
+      "ts": "12:51:36 am",
+      "cycle": 3,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "id": "SENSEX_EXPIRY_CE_VOL_FILTER_CE",
+      "label": "High-Conviction Volatility Filter",
+      "origin": "AI_INVENTED",
+      "hypothesis": "By requiring a minimum volume ratio of 1.2 and restricting entries to 15m ORB Break or BOS Break only when index volatility is expanding, we filter out noise-induced SL hits.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 5,
+      "vaultWinRate": 20,
+      "vaultPf": 0.01,
+      "vaultPnl": -4238.23,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 60,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "12:51:36 am",
+      "cycle": 3,
+      "symbol": "SENSEX",
+      "regime": "EXPIRY",
+      "id": "SENSEX_EXPIRY_CE_PRUNE_SFP_CE",
+      "label": "SFP Sweep Exclusion and Momentum Focus",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminating SFP Sweep setups during expiry afternoon sessions and restricting entries to EMA VWAP Momentum and Range Mean Reversion will improve PF by avoiding high-frequency stop-outs.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 6,
+      "vaultWinRate": 33.3,
+      "vaultPf": 0.55,
+      "vaultPnl": -2093.42,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "Range Mean Reversion",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:51:32 am",
+      "cycle": 3,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V10_HYBRID_CE",
+      "label": "Trend Pullback & ORB Hybrid",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combine 15m ORB with Trend Pullback setups only when index is above VWAP, filtering out all mean-reversion noise to stabilize PF above 1.5.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 21,
+      "vaultWinRate": 33.3,
+      "vaultPf": 0.31,
+      "vaultPnl": -8603.44,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "ALL",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:51:32 am",
+      "cycle": 3,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_TREND_ORB_V9_FIXED_CE",
+      "label": "ORB-Afternoon Momentum Filter",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate morning mean reversion and SFP traps by restricting entries to 15m ORB breakouts and afternoon momentum, enforcing a strict 1.5 ATR SL to prevent premature stop-outs.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 11.03,
+      "vaultPnl": 1867.2,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break",
+          "EMA VWAP Momentum"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:51:32 am",
+      "cycle": 3,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_001_CE",
+      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 13,
+      "vaultWinRate": 53.8,
+      "vaultPf": 3.65,
+      "vaultPnl": 5471.76,
+      "model": "openai/gpt-oss-120b",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 52,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:51:32 am",
+      "cycle": 3,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
+      "label": "Expiry Gamma Blast Afternoon",
+      "origin": "AI_WEB_IDEA",
+      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
+      "trades": 1,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": -1203.48,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 19,
+      "vaultWinRate": 57.9,
+      "vaultPf": 1.49,
+      "vaultPnl": 4009.59,
+      "model": "gemini-flash-lite-latest",
+      "verdict": "PASSED_BACKUP",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "OTM1"
+      }
+    },
+    {
+      "ts": "12:51:07 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "AI_INVENTED_001_CE",
@@ -3806,8 +4239,8 @@
       }
     },
     {
-      "ts": "11:56:44 pm",
-      "cycle": 214,
+      "ts": "12:51:07 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "EXPIRY",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -3839,224 +4272,94 @@
       }
     },
     {
-      "ts": "11:56:42 pm",
-      "cycle": 214,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:56:42 pm",
-      "cycle": 214,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:56:08 pm",
-      "cycle": 213,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:56:08 pm",
-      "cycle": 213,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:55:35 pm",
-      "cycle": 212,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:55:35 pm",
-      "cycle": 212,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:54:48 pm",
-      "cycle": 211,
-      "symbol": "NIFTY",
+      "ts": "12:50:47 am",
+      "cycle": 2,
+      "symbol": "BANKNIFTY",
       "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "id": "AI_INVENTED_TREND_PULLBACK_COMBO_CE_CE",
+      "label": "Trend Pullback + FVG Confluence",
       "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "hypothesis": "Combining Trend Pullback with FVG/IFVG entry criteria to capture institutional re-entries, bypassing the failed mean reversion setups.",
       "trades": 0,
       "winRate": 0,
       "profitFactor": 0,
       "fullPnl": 0,
       "isPnl": 0,
       "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
+      "vaultTrades": 2,
+      "vaultWinRate": 50,
+      "vaultPf": 0.08,
+      "vaultPnl": -1022.99,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 55,
+        "rr": 3,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:50:47 am",
+      "cycle": 2,
+      "symbol": "BANKNIFTY",
+      "regime": "EXPIRY",
+      "id": "AI_RESEARCH_BOS_BREAK_STRICT_CE_CE",
+      "label": "BOS Break Momentum Filtered",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Restricting BOS Break to high-volume breakout candles only, with a strict 12-bar exit to avoid EOD theta bleed.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 1,
+      "vaultWinRate": 100,
+      "vaultPf": 0,
+      "vaultPnl": 483.01,
+      "model": "gemini-3.1-flash-lite",
       "verdict": "REJECTED",
       "genes": {
         "setups": [
           "BOS Break"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 58,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:50:40 am",
+      "cycle": 2,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V9_AFTERNOON_CE",
+      "label": "Afternoon_Trend_Pullback_Filter",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Leverage the 1315-1525 session success (PF 2.35) by combining Trend Pullbacks with strict volume ratio filters to avoid low-liquidity traps.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "Trend Pullback",
+          "EMA VWAP Momentum"
         ],
         "dir": "BULLISH",
         "session": "AFTERNOON_ONLY",
@@ -4066,41 +4369,41 @@
       }
     },
     {
-      "ts": "11:54:48 pm",
-      "cycle": 211,
+      "ts": "12:50:40 am",
+      "cycle": 2,
       "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_TREND_ORB_V8_CE",
+      "label": "ORB_Momentum_Filter_Strict",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminate mean reversion and SFP setups; restrict entries to 15m ORB Break only when price is above VWAP and EMA-20 to ensure trend alignment.",
       "trades": 0,
       "winRate": 0,
       "profitFactor": 0,
       "fullPnl": 0,
       "isPnl": 0,
       "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
+      "vaultTrades": 3,
+      "vaultWinRate": 66.7,
+      "vaultPf": 12.82,
+      "vaultPnl": 2198.95,
+      "model": "gemini-3.1-flash-lite",
       "verdict": "REJECTED",
       "genes": {
         "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
+          "15m ORB Break",
+          "EMA VWAP Momentum"
         ],
         "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
+        "session": "MID_AND_AFT",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
       }
     },
     {
-      "ts": "11:54:46 pm",
-      "cycle": 211,
+      "ts": "12:50:40 am",
+      "cycle": 2,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -4131,8 +4434,8 @@
       }
     },
     {
-      "ts": "11:54:46 pm",
-      "cycle": 211,
+      "ts": "12:50:40 am",
+      "cycle": 2,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -4164,8 +4467,73 @@
       }
     },
     {
-      "ts": "11:54:09 pm",
-      "cycle": 210,
+      "ts": "12:50:39 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_INVENTED_NIFTY_TREND_V9_HYBRID_CE",
+      "label": "EMA VWAP Momentum Trend Pullback",
+      "origin": "AI_INVENTED",
+      "hypothesis": "Combining EMA VWAP momentum with trend pullback entries to filter out false BOS breaks, focusing on mid-day volatility expansion while strictly avoiding early morning range chop.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 0,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": 0,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "EMA VWAP Momentum",
+          "Trend Pullback"
+        ],
+        "dir": "BULLISH",
+        "session": "MID_AND_AFT",
+        "minBuyer": 52,
+        "rr": 2.2,
+        "strike": "DYNAMIC_ATM_OTM"
+      }
+    },
+    {
+      "ts": "12:50:39 am",
+      "cycle": 4,
+      "symbol": "NIFTY",
+      "regime": "TRENDING",
+      "id": "AI_RESEARCH_NIFTY_ORB_V8_OPT_CE",
+      "label": "15m ORB Afternoon Momentum Focus",
+      "origin": "AI_RESEARCH",
+      "hypothesis": "Eliminating morning noise and range mean reversion trades to isolate high-conviction 15m ORB breakouts during the 1315-1525 window, leveraging higher buyer participation and volume ratios.",
+      "trades": 0,
+      "winRate": 0,
+      "profitFactor": 0,
+      "fullPnl": 0,
+      "isPnl": 0,
+      "oosPnl": 0,
+      "vaultTrades": 1,
+      "vaultWinRate": 0,
+      "vaultPf": 0,
+      "vaultPnl": -186.08,
+      "model": "gemini-3.1-flash-lite",
+      "verdict": "REJECTED",
+      "genes": {
+        "setups": [
+          "15m ORB Break"
+        ],
+        "dir": "BULLISH",
+        "session": "AFTERNOON_ONLY",
+        "minBuyer": 54,
+        "rr": 2.5,
+        "strike": "ATM"
+      }
+    },
+    {
+      "ts": "12:50:39 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -4196,8 +4564,8 @@
       }
     },
     {
-      "ts": "11:54:09 pm",
-      "cycle": 210,
+      "ts": "12:50:39 am",
+      "cycle": 4,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -4229,8 +4597,8 @@
       }
     },
     {
-      "ts": "11:53:36 pm",
-      "cycle": 209,
+      "ts": "12:49:48 am",
+      "cycle": 3,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "AI_INVENTED_001_CE",
@@ -4261,463 +4629,8 @@
       }
     },
     {
-      "ts": "11:53:36 pm",
-      "cycle": 209,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:53:02 pm",
-      "cycle": 208,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:53:02 pm",
-      "cycle": 208,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:53:00 pm",
-      "cycle": 208,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:53:00 pm",
-      "cycle": 208,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:52:22 pm",
-      "cycle": 207,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:52:22 pm",
-      "cycle": 207,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:51:37 pm",
-      "cycle": 206,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:51:37 pm",
-      "cycle": 206,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 1,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": -1203.48,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 19,
-      "vaultWinRate": 57.9,
-      "vaultPf": 1.49,
-      "vaultPnl": 4009.59,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "PASSED_BACKUP",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:51:34 pm",
-      "cycle": 206,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:51:34 pm",
-      "cycle": 206,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:50:59 pm",
-      "cycle": 205,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 22,
-      "vaultWinRate": 40.9,
-      "vaultPf": 1.19,
-      "vaultPnl": 1690.48,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:50:59 pm",
-      "cycle": 205,
-      "symbol": "NIFTY",
-      "regime": "EXPIRY",
-      "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
-      "label": "Expiry Gamma Blast Afternoon",
-      "origin": "AI_WEB_IDEA",
-      "hypothesis": "Captures exponential late-session gamma expansion and directional momentum on weekly expiry days, overcoming range-bound and pullback failures by buying cheap OTM options during the 2:30-3:15 PM window.",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 12,
-      "vaultWinRate": 41.7,
-      "vaultPf": 0.56,
-      "vaultPnl": -1463.05,
-      "model": "gemini-flash-lite-latest",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "EMA VWAP Momentum",
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 55,
-        "rr": 3,
-        "strike": "OTM1"
-      }
-    },
-    {
-      "ts": "11:50:57 pm",
-      "cycle": 205,
-      "symbol": "NIFTY",
-      "regime": "TRENDING",
-      "id": "AI_INVENTED_001_CE",
-      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
-      "origin": "AI_INVENTED",
-      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
-      "trades": 0,
-      "winRate": 0,
-      "profitFactor": 0,
-      "fullPnl": 0,
-      "isPnl": 0,
-      "oosPnl": 0,
-      "vaultTrades": 13,
-      "vaultWinRate": 53.8,
-      "vaultPf": 3.65,
-      "vaultPnl": 5471.76,
-      "model": "openai/gpt-oss-120b",
-      "verdict": "REJECTED",
-      "genes": {
-        "setups": [
-          "BOS Break"
-        ],
-        "dir": "BULLISH",
-        "session": "AFTERNOON_ONLY",
-        "minBuyer": 52,
-        "rr": 3,
-        "strike": "DYNAMIC_ATM_OTM"
-      }
-    },
-    {
-      "ts": "11:50:57 pm",
-      "cycle": 205,
+      "ts": "12:49:48 am",
+      "cycle": 3,
       "symbol": "NIFTY",
       "regime": "TRENDING",
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -8057,28 +7970,28 @@
     }
   ],
   "portfolioResearch": {
-    "updatedAt": "21/12/2026, 11:28:15 pm",
+    "updatedAt": "22/12/2026, 12:59:01 am",
     "provider": "gemini-direct",
-    "model": "gemini-3.5-flash-lite",
-    "summary": "BANKNIFTY delivered the strongest portfolio performance with a net PnL of ₹7,766.63 and a 66.7% win rate, while NIFTY and SENSEX lagged behind with net losses of ₹1,219.91 and ₹3,254.20 respectively. Overall, the portfolio recorded 19 trades with a 47.4% win rate and a net profit of ₹3,292.52.",
-    "marketRegimeNote": "India VIX trading benignly around 13.62 alongside a BEARISH FII/DII bias dictates prioritizing disciplined short-side setups and strict ATR stop-losses.",
-    "nextResearchPlan": "Investigate SENSEX under RANGE regime where win rate collapsed to 0% with a net loss of ₹3,254.20 to refine range-bound filtering.",
-    "customArchetypeCount": 21
+    "model": "gemini-3.1-flash-lite",
+    "summary": "The portfolio shows a net PnL of ₹2518.5 with a 47.4% win rate, heavily dragged down by BANKNIFTY's -₹7388.25 vault performance and SENSEX's 0% win rate in recent trades. NIFTY remains the most stable, while BANKNIFTY's high premium risk continues to erode capital during range-bound sessions.",
+    "marketRegimeNote": "With IndiaVIX at 13.62 and a BEARISH FII/DII bias, the system is correctly identifying bear breakdown patterns, but current SL multipliers are failing to account for high-premium volatility in BANKNIFTY.",
+    "nextResearchPlan": "Optimize the BANKNIFTY RANGE regime by implementing a dynamic premium-cap filter to prevent entry into high-cost, low-probability setups.",
+    "customArchetypeCount": 22
   },
   "dailyMarketBrief": {
     "date": "2026-12-22",
-    "updatedAt": "12:32:04 am",
-    "updatedAtMs": 1797879724133,
-    "provider": "live-macro-synthesizer",
-    "model": "dynamic-flow",
-    "isFallback": true,
+    "updatedAt": "1:01:02 am",
+    "updatedAtMs": 1797881462629,
+    "provider": "gemini-direct",
+    "model": "gemini-3.1-flash-lite",
+    "isFallback": false,
     "fiiDiiDate": "2026-12-21",
     "fiiDiiBias": "BEARISH",
-    "headline": "FII/DII BEARISH -₹1,775Cr · GIFT 25,615 (+0.12%) · VIX 13.62 (+1.7%) · MC BULLISH",
-    "bias": "SELECTIVE_RANGE",
-    "fiiDiiTakeaway": "2026-12-21 institutional combined net -₹1775Cr.",
-    "indexPreference": "Top edge: EMA VWAP Momentum",
-    "riskWarning": ""
+    "headline": "FIIs dump ₹9,429 Cr as PSU banks drag Nifty lower",
+    "bias": "BEARISH",
+    "fiiDiiTakeaway": "Massive FII selling of ₹9,429 Cr significantly outweighed DII support, confirming a strong bearish institutional sentiment.",
+    "indexPreference": "BANKNIFTY is the cleanest index for bearish setups given its decisive breakdown below the ORB low and heavy weightage pullers.",
+    "riskWarning": "With VIX at 13.62 and indices hovering near ORB lows, avoid aggressive shorting if price fails to sustain below the 25,500 Nifty support level."
   },
   "liveVerdicts": [
     {
@@ -8126,5 +8039,5 @@
       "updatedAt": "9:35:28 am"
     }
   ],
-  "pendingSearchQuery": null
+  "pendingSearchQuery": "BANKNIFTY expiry 5m option buying volatility filter backtest results"
 }

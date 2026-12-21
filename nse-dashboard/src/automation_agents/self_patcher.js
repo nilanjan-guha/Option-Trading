@@ -1,21 +1,26 @@
 /**
- * Safe Self-Patcher Sandbox (automation_agents/self_patcher.js)
+ * Safe Self-Patcher Sandbox & Authorized Mutation Service (automation_agents/self_patcher.js)
  *
- * Lets Agent-2 propose, syntax-check, audit-verify, apply, and roll back surgical code patches
- * inside nse-dashboard/src/ ONLY. Never touches .env, package.json, client/, or outside src/.
- *
- * Money-safety policy:
- *   - Core live trading/SL/risk files (`strategy.js`, `order_flow_footprint.js`, `gap_predictor.js`)
- *     ALWAYS require explicit user approval (`APPLY` button or chat confirm).
- *   - Every applied patch takes a timestamped backup first, runs `node --check` + `system_audit.mjs --no-vite`,
- *     and AUTO-ROLLS BACK instantly if ANY check fails.
+ * Centralizes authorization INSIDE the patch service itself:
+ *   - Deterministic default-deny path risk policy via policy_engine.classifyPathRisk() (never trusts LLM "LOW"!)
+ *   - Hash-bound human approval verification (`authorizePatchServiceCall`) for apply, rollback, and auto-toggle
+ *   - Isolated scope: nse-dashboard/src/*.js only for runtime sentinel patches (engineering tasks handle multi-file worktrees)
+ *   - Timestamped backup + `node --check` + `system_audit.mjs --no-vite` + instant AUTO-ROLLBACK on ANY failure
  */
 
 import { execSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../ai_router.js";
+import {
+  appendAuditLog,
+  authorizePatchServiceCall,
+  classifyPathRisk,
+  normalizeDashboardRelPath,
+  requestApproval,
+} from "../agent_platform/policy_engine.js";
 import { retrieveRelevantChunks } from "./rag_code_index.js";
 import { ensureDir, readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
 import { recordRuntimeEvent } from "./runtime_sentinel.js";
@@ -27,19 +32,29 @@ const AUTO_DIR = path.join(DASHBOARD_ROOT, "data", "automation");
 const BACKUP_DIR = path.join(AUTO_DIR, "backups");
 export const PATCH_HISTORY_FILE = path.join(AUTO_DIR, "patch_history.json");
 
+// Kept exported / visible for audit invariant parity alongside policy_engine's expanded PROTECTED_CRITICAL_PATHS
 const PROTECTED_CORE_FILES = new Set([
   "strategy.js",
   "order_flow_footprint.js",
   "gap_predictor.js",
   "learner.js",
+  "strategy_agent.js",
+  "strategy_library.js",
+  "ai_router.js",
+  "server.js",
   "automation_agents/self_patcher.js",
   "automation_agents/redactor.js",
+  "automation_agents/server_lifecycle.js",
+  "agent_platform/policy_engine.js",
+  "agent_platform/tool_registry.js",
+  "agent_platform/orchestrator.js",
 ]);
 
 let _patchState = {
-  version: 1,
-  autoApplySafeEnabled: false, // Default OFF for safety; user can toggle ON for non-core reliability files
+  version: 2,
+  autoApplySafeEnabled: false, // P0 Safe Default: disabled until explicit authorized operator opt-in
   updatedAt: null,
+  autoAppliedTimestamps: [],
   patches: [],
 };
 
@@ -47,9 +62,10 @@ export function loadPatchState() {
   const saved = readJsonSafe(PATCH_HISTORY_FILE, null);
   if (saved && typeof saved === "object") {
     _patchState = {
-      version: 1,
+      version: 2,
       autoApplySafeEnabled: Boolean(saved.autoApplySafeEnabled),
       updatedAt: saved.updatedAt || null,
+      autoAppliedTimestamps: Array.isArray(saved.autoAppliedTimestamps) ? saved.autoAppliedTimestamps : [],
       patches: Array.isArray(saved.patches) ? saved.patches.slice(0, 40) : [],
     };
   }
@@ -61,17 +77,27 @@ function savePatchState() {
   writeJsonAtomic(PATCH_HISTORY_FILE, _patchState);
 }
 
+function computeDiffHash(findExact = "", replaceWith = "") {
+  return crypto.createHash("sha256").update(`${findExact}->${replaceWith}`).digest("hex").slice(0, 16);
+}
+
 function resolveSafeSrcFile(relPath) {
   const cleanRel = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^nse-dashboard\/src\//, "").replace(/^src\//, "");
   if (!cleanRel || !cleanRel.endsWith(".js") || cleanRel.includes("..")) return null;
   const abs = path.resolve(SRC_ROOT, cleanRel);
   if (!abs.startsWith(SRC_ROOT + path.sep)) return null;
   if (!fs.existsSync(abs)) return null;
-  return { abs, rel: cleanRel, isProtected: PROTECTED_CORE_FILES.has(cleanRel) || PROTECTED_CORE_FILES.has(path.basename(cleanRel)) };
+  const policyRisk = classifyPathRisk(normalizeDashboardRelPath(`src/${cleanRel}`));
+  const isProtected = policyRisk.isProtected || PROTECTED_CORE_FILES.has(cleanRel) || PROTECTED_CORE_FILES.has(path.basename(cleanRel));
+  return { abs, rel: cleanRel, isProtected, policyRisk };
 }
 
-export function setAutoApplySafe(enabled) {
+export function setAutoApplySafe(enabled, { operatorToken = null } = {}) {
   loadPatchState();
+  const auth = authorizePatchServiceCall({ action: "auto_toggle", operatorToken, persistAudit: true });
+  if (!auth.allowed) {
+    return { ok: false, blocked: true, error: auth.reason, autoApplySafeEnabled: _patchState.autoApplySafeEnabled };
+  }
   _patchState.autoApplySafeEnabled = Boolean(enabled);
   savePatchState();
   recordRuntimeEvent({
@@ -79,15 +105,22 @@ export function setAutoApplySafe(enabled) {
     source: "self-patcher",
     status: "INFO",
     ok: true,
-    message: `Auto-apply safe patches turned ${_patchState.autoApplySafeEnabled ? "ON (non-core files only)" : "OFF (approval required)"}`,
+    message: `Auto-apply policy set to ${_patchState.autoApplySafeEnabled ? "ON (still requires policy approval)" : "OFF (approval required)"}`,
   });
-  return _patchState.autoApplySafeEnabled;
+  return { ok: true, autoApplySafeEnabled: _patchState.autoApplySafeEnabled };
 }
 
 /**
- * Ask the multi-provider free LLM + BM25 RAG to generate ONE surgical patch proposal for an issue or user instruction.
+ * Ask free LLM + BM25 RAG to stage ONE surgical patch proposal inside nse-dashboard/src/.
+ * Never applies unapproved code changes directly — creates a hash-bound approval request instead.
  */
-export async function proposePatchWithRag({ instruction = "", issue = null, knowledgeBase = [] } = {}) {
+export async function proposePatchWithRag({
+  instruction = "",
+  issue = null,
+  knowledgeBase = [],
+  webFindings = [],
+  dialogueContext = "",
+} = {}) {
   loadPatchState();
   const router = await getAiRouterStatus().catch(() => ({ ok: false }));
   if (!router.ok || isLlmInCooldown()) {
@@ -95,7 +128,7 @@ export async function proposePatchWithRag({ instruction = "", issue = null, know
   }
 
   const query = `${issue?.source || ""} ${issue?.message || ""} ${instruction}`;
-  const chunks = retrieveRelevantChunks(query, { topK: 4, knowledgeBase }).filter((c) => c.kind === "CODE");
+  const chunks = retrieveRelevantChunks(query, { topK: 5, knowledgeBase }).filter((c) => c.kind === "CODE");
   if (!chunks.length) {
     return { ok: false, error: "No matching source code chunk found by BM25 RAG." };
   }
@@ -106,17 +139,21 @@ export async function proposePatchWithRag({ instruction = "", issue = null, know
     maxTokens: 900,
     temperature: 0.1,
     systemPrompt: [
-      "You are a principal Node.js engineer generating ONE tiny, surgical, zero-risk bug fix patch.",
+      "You are generating ONE tiny, surgical, zero-risk bug fix proposal.",
       "Rules:",
       "1. ONLY pick targetFile from the exact file paths listed in codeChunks (relative to nse-dashboard/src/).",
-      "2. findExact MUST be copied verbatim from snippet (unique exact match, 2-12 lines, minimal).",
+      "2. findExact MUST be copied verbatim from snippet (unique exact match, 2-14 lines, minimal).",
       "3. replaceWith MUST be valid JavaScript drop-in replacement without removing risk guards, SL, or secret redaction.",
       "4. Never output markdown or placeholders. Return ONLY valid JSON:",
-      '   { "targetFile": "file.js", "findExact": "...", "replaceWith": "...", "explanation": "short Hinglish/English summary", "riskLevel": "LOW|MEDIUM|HIGH" }',
+      '   { "targetFile": "file.js", "findExact": "...", "replaceWith": "...", "explanation": "short Hinglish/English summary" }',
     ].join("\n"),
     userPrompt: JSON.stringify({
       request: instruction || `Fix this runtime issue safely: ${issue?.message || ""}`,
       issue: issue ? { source: issue.source, message: issue.message, rootCause: issue.rootCause } : null,
+      dialogueSummary: dialogueContext ? String(dialogueContext).slice(0, 600) : undefined,
+      webFindings: Array.isArray(webFindings) && webFindings.length
+        ? webFindings.slice(0, 4).map((w) => ({ title: w.title, snippet: String(w.snippet || "").slice(0, 220), url: w.url }))
+        : undefined,
       codeChunks: chunks.map((c) => ({ ref: c.label, file: c.label.split(":")[0], snippet: c.snippet })),
     }),
   });
@@ -126,8 +163,8 @@ export async function proposePatchWithRag({ instruction = "", issue = null, know
   }
 
   const target = resolveSafeSrcFile(res.data.targetFile);
-  if (!target) {
-    return { ok: false, error: `Patch blocked: targetFile '${res.data.targetFile}' is outside allowed src/*.js scope.` };
+  if (!target || !target.policyRisk.allowed) {
+    return { ok: false, error: `Patch blocked by path policy: targetFile '${res.data.targetFile}'` };
   }
 
   const findExact = String(res.data.findExact || "");
@@ -142,19 +179,32 @@ export async function proposePatchWithRag({ instruction = "", issue = null, know
     return { ok: false, error: `Patch rejected: findExact matched ${occurrences} times in ${target.rel} (must match exactly 1).` };
   }
 
-  const riskLevel = String(res.data.riskLevel || (target.isProtected ? "HIGH" : "MEDIUM")).toUpperCase();
+  // Deterministic risk level from policy_engine (never trust LLM-supplied risk!)
+  const riskLevel = target.policyRisk.riskLevel;
+  const diffHash = computeDiffHash(findExact, replaceWith);
+  const patchId = `PATCH_${Date.now().toString(36)}`;
+  const approvalRec = requestApproval(
+    "apply_verified_patch",
+    { patchId, targetFile: target.policyRisk.rel, diffHash },
+    `${patchId}: ${target.policyRisk.rel} [${riskLevel}] - ${redactSecrets(res.data.explanation || "").slice(0, 120)}`,
+    true
+  );
+
   const patch = {
-    id: `PATCH_${Date.now().toString(36)}`,
+    id: patchId,
     createdAt: new Date().toISOString(),
     targetFile: target.rel,
+    policyPath: target.policyRisk.rel,
     isProtected: target.isProtected,
     riskLevel,
+    diffHash,
+    approvalId: approvalRec.id,
     explanation: redactSecrets(res.data.explanation || instruction || issue?.message || "Targeted fix"),
     findExact,
     replaceWith,
     proposedBy: `${res.provider}/${res.model}`,
     issueId: issue?.id || null,
-    status: target.isProtected ? "NEEDS_APPROVAL" : "PROPOSED",
+    status: "NEEDS_APPROVAL",
     appliedAt: null,
     rolledBackAt: null,
     backupFile: null,
@@ -165,31 +215,51 @@ export async function proposePatchWithRag({ instruction = "", issue = null, know
   _patchState.patches = _patchState.patches.slice(0, 40);
   savePatchState();
 
+  appendAuditLog({
+    type: "PATCH_PROPOSED",
+    source: "self-patcher",
+    ok: true,
+    detail: `Staged ${patch.id} for ${patch.targetFile} [${riskLevel}] approval=${approvalRec.id}`,
+  });
   recordRuntimeEvent({
     category: "PATCH",
     source: "self-patcher",
     status: "PROPOSED",
     ok: true,
-    message: `Patch ${patch.id} ready for ${patch.targetFile} (${patch.riskLevel}) — ${patch.explanation.slice(0, 90)}`,
+    message: `Patch ${patch.id} staged for ${patch.targetFile} (${riskLevel} · awaits approval ${approvalRec.id})`,
   });
 
-  // Safe auto-apply ONLY when user explicitly opted in AND file is NOT a protected trading/risk file AND risk is LOW
-  if (_patchState.autoApplySafeEnabled && !target.isProtected && riskLevel === "LOW") {
-    const applied = applyPatchById(patch.id, { triggeredBy: "AUTO_SAFE" });
-    return { ok: applied.ok, patch: applied.patch, autoApplied: true, error: applied.error };
-  }
-
-  return { ok: true, patch, autoApplied: false };
+  return { ok: true, patch, autoApplied: false, needsRestart: false };
 }
 
 /**
- * Apply a proposed patch with backup + syntax check + `system_audit.mjs --no-vite` + auto-rollback on ANY failure.
+ * Apply a proposed patch ONLY after independent policy_engine approval verification.
+ * Runs backup + `node --check` + `system_audit.mjs --no-vite` + AUTO-ROLLBACK on ANY failure.
  */
-export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = false } = {}) {
+export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = false, approvalId = null } = {}) {
   loadPatchState();
   const patch = _patchState.patches.find((p) => p.id === patchId);
   if (!patch) return { ok: false, error: "Patch not found" };
   if (patch.status === "APPLIED_VERIFIED") return { ok: true, patch, alreadyApplied: true };
+
+  // P0 Security Gate INSIDE patch service: cannot be bypassed by calling applyPatchById directly!
+  const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
+  const auth = authorizePatchServiceCall({
+    action: "apply",
+    patch: { ...patch, diffHash },
+    approvalId: approvalId || patch.approvalId || null,
+    persistAudit: true,
+  });
+  if (!auth.allowed) {
+    recordRuntimeEvent({
+      category: "PATCH",
+      source: "self-patcher",
+      status: "BLOCKED",
+      ok: false,
+      message: `Blocked apply ${patch.id}: ${auth.reason}`,
+    });
+    return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), patch, error: auth.reason };
+  }
 
   const target = resolveSafeSrcFile(patch.targetFile);
   if (!target) return { ok: false, error: `Invalid target file: ${patch.targetFile}` };
@@ -225,6 +295,7 @@ export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = fals
     patch.backupFile = path.relative(DASHBOARD_ROOT, backupFile).replace(/\\/g, "/");
     patch.verifyResult = `PASS (${triggeredBy}: node --check${skipAudit ? "" : " + audit --no-vite"})`;
     savePatchState();
+    appendAuditLog({ type: "PATCH_APPLIED", source: "self-patcher", ok: true, detail: `Verified ${patch.id} (${patch.targetFile})` });
     recordRuntimeEvent({
       category: "PATCH",
       source: "self-patcher",
@@ -232,9 +303,8 @@ export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = fals
       ok: true,
       message: `Applied & verified ${patch.id} on ${patch.targetFile} (${triggeredBy})`,
     });
-    return { ok: true, patch };
+    return { ok: true, patch, needsRestart: !skipAudit };
   } catch (err) {
-    // Immediate automatic rollback!
     fs.writeFileSync(target.abs, original, "utf8");
     const errTxt = redactSecrets(err?.stderr?.toString() || err?.stdout?.toString() || err?.message || "Verification failed").slice(0, 260);
     patch.status = "ROLLED_BACK";
@@ -253,18 +323,33 @@ export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = fals
   }
 }
 
-export function rollbackPatchById(patchId) {
+export function rollbackPatchById(patchId, { approvalId = null, systemEmergencyRollback = false } = {}) {
   loadPatchState();
   const patch = _patchState.patches.find((p) => p.id === patchId);
   if (!patch || !patch.backupFile) return { ok: false, error: "Backup not found for patch" };
+
+  if (!systemEmergencyRollback) {
+    const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
+    const auth = authorizePatchServiceCall({
+      action: "rollback",
+      patch: { ...patch, diffHash },
+      approvalId: approvalId || patch.rollbackApprovalId || null,
+      persistAudit: true,
+    });
+    if (!auth.allowed) {
+      return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), error: auth.reason };
+    }
+  }
+
   const target = resolveSafeSrcFile(patch.targetFile);
   const absBak = path.resolve(DASHBOARD_ROOT, patch.backupFile);
   if (!target || !fs.existsSync(absBak)) return { ok: false, error: "Backup file missing on disk" };
   fs.writeFileSync(target.abs, fs.readFileSync(absBak, "utf8"), "utf8");
   patch.status = "ROLLED_BACK";
   patch.rolledBackAt = new Date().toISOString();
-  patch.verifyResult = "Manually rolled back from backup";
+  patch.verifyResult = systemEmergencyRollback ? "Auto-rolled back by boot crash-loop guard" : "Rolled back from backup (authorized)";
   savePatchState();
+  appendAuditLog({ type: "PATCH_ROLLED_BACK", source: "self-patcher", ok: true, detail: `Rolled back ${patch.id} (${patch.targetFile})` });
   recordRuntimeEvent({
     category: "PATCH",
     source: "self-patcher",
