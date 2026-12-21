@@ -2675,9 +2675,13 @@ export async function runDeepGapScan({ candlesBySymbol = {}, ocBySymbol = {}, fu
   }
 
   const niftyAnalysis = buildHistoricalGapAnalysis(niftyCandles);
-  const latestTradingDate = niftyAnalysis.days[niftyAnalysis.days.length - 1]?.date || win.date;
+  let latestTradingDate = niftyAnalysis.days[niftyAnalysis.days.length - 1]?.date || win.date;
 
   const prevActive = mem.activePrediction;
+  // Never let midnight / empty-intraday-feed rollbacks overwrite a newer locked prediction!
+  if (prevActive?.isLocked && prevActive.basedOnDate && latestTradingDate < prevActive.basedOnDate) {
+    latestTradingDate = prevActive.basedOnDate;
+  }
   const ageMs = prevActive?.generatedAtMs ? Date.now() - prevActive.generatedAtMs : Infinity;
   const maxFreshMs = win.mode === "LIVE_PRE_CLOSE_SCAN" ? 30_000 : 60_000;
   const isSameSession = Boolean(

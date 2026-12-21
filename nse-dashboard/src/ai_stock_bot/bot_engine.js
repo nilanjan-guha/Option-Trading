@@ -22,6 +22,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, sanitizeLlmText } from "../ai_router.js";
+import { extractAndSaveMemoriesFromMessage, retrieveRelevantMemories } from "../agent_platform/memory_engine.js";
+import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
 import { loadStrategyConfig } from "../strategy.js";
 import {
   toolCompareStocks,
@@ -470,6 +472,10 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
       : collectSourcesUsed({ researchData, fundamentalsData, macroFutures, webData, botBrain, budgetScan, comparisons });
     const dataQualityScore = isConcept ? 100 : Math.min(100, Math.round(sourcesUsed.length * 10 + (webData.headlines.length >= 6 ? 12 : 0)));
 
+    // Remember user preferences/budgets/rules persistently across chats & inject prompt-injection shield
+    extractAndSaveMemoriesFromMessage(cleanQ, "ai-stock-bot", true);
+    const userMemories = retrieveRelevantMemories(cleanQ, 5).map((m) => m.text);
+
     // Step 3: Deep Grounded Conversational Synthesis
     const tSynth = Date.now();
     aiBotState.phase = `Synthesizing across ${sourcesUsed.length} live sources...`;
@@ -477,6 +483,7 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
       q: cleanQ,
       intent: chosenIntent,
       understood: nlp.correctedQuestion,
+      userPreferencesAndMemory: userMemories,
       prev: history.slice(0, 4).map((h) => ({ q: String(h.question || "").slice(0, 90), sym: h.symbol, v: h.aiAnalysis?.headlineVerdict })),
       sourcesUsed,
       data: isConcept
@@ -529,8 +536,8 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
             budget: budgetScan ? { maxBudget1LotRs: budgetScan.maxBudgetRs, scanned: budgetScan.scannedFnoStocks, found: budgetScan.qualifyingCount, top: (budgetScan.topPicks || []).slice(0, 5).map((p) => ({ sym: p.symbol, strike: p.strike, side: p.side, exp: p.expiry, ltp: p.ltp, qtyPerLot: p.lotSize, oneLotCostRs: p.lotCost, delta: p.delta, sl: p.sl, tp1: p.tp1 })) } : undefined,
             macro: macroFutures ? { gift: macroFutures.giftNifty?.last, giftChg: macroFutures.giftNifty?.pChange, vix: macroFutures.indiaVix, fii: macroFutures.fiiDiiBias, fiiNetCr: macroFutures.fiiDiiTotalNet, crude: macroFutures.crudeImpact?.label || macroFutures.crudeImpact?.summary, partOi: macroFutures.participantOi, fut: macroFutures.futuresFlow, cues: (macroFutures.globalCues || []).slice(0, 8).map((c) => `${c.label} ${c.pChange >= 0 ? "+" : ""}${c.pChange}%`) } : undefined,
             brain: botBrain ? { pbVer: botBrain.playbook.version, holdout2Y: botBrain.playbook.holdout2Y, trapShield: botBrain.behaviorMemory.trapShieldAccuracyPct, preMoveAcc: botBrain.behaviorMemory.preMoveAccuracyPct, gap: botBrain.gapOutlook } : undefined,
-            webAnswers: (webData.webSearchAnswers || []).slice(0, 2).map((a) => a.answer.slice(0, 260)),
-            headlines: webData.headlines.slice(0, 5).map((h) => `[${h.source}] ${h.title}`),
+            webAnswers: (webData.webSearchAnswers || []).slice(0, 2).map((a) => sanitizeUntrustedContent(a.answer.slice(0, 260), "webSearch")),
+            headlines: webData.headlines.slice(0, 5).map((h) => sanitizeUntrustedContent(`[${h.source}] ${h.title}`, h.source)),
           },
     };
 

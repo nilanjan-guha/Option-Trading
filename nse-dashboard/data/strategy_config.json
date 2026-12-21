@@ -17,7 +17,7 @@
       "instrument_key": "NSE_INDEX|Nifty Bank",
       "yahoo_symbol": "^NSEBANK",
       "step": 100,
-      "lotSize": 35
+      "lotSize": 30
     },
     {
       "symbol": "SENSEX",
@@ -60,14 +60,17 @@
   "minBlockWinRate": 30,
   "cooldownBars": 6,
   "maxTradesPerDay": 5,
-  "maxRiskPerTradeRs": 3500,
+  "maxRiskPerTradeRs": 3000,
+  "maxStopPct": 0.15,
   "maxDailyLossRs": 4500,
+  "maxConsecLosses": 2,
+  "skipHour13": true,
   "minMindConviction": 54,
   "useKillzones": true,
   "useHtfConfluence": true,
-  "strikeMode": "DYNAMIC_ATM_OTM",
+  "strikeMode": "ATM",
   "minDelta": 0.22,
-  "slippagePct": 0.002,
+  "slippagePct": 0.0025,
   "brokeragePerTrade": 40,
   "allowedSetups": [
     "15m ORB Break",

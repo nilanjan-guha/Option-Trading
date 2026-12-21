@@ -12,7 +12,7 @@ export const DEFAULT_STRATEGY_CONFIG = {
   version: 1,
   pairs: [
     { symbol: "NIFTY", name: "NIFTY 50", exchange: "NSE", instrument_key: "NSE_INDEX|Nifty 50", yahoo_symbol: "^NSEI", step: 50, lotSize: 65 },
-    { symbol: "BANKNIFTY", name: "BANK NIFTY", exchange: "NSE", instrument_key: "NSE_INDEX|Nifty Bank", yahoo_symbol: "^NSEBANK", step: 100, lotSize: 35 },
+    { symbol: "BANKNIFTY", name: "BANK NIFTY", exchange: "NSE", instrument_key: "NSE_INDEX|Nifty Bank", yahoo_symbol: "^NSEBANK", step: 100, lotSize: 30 },
     { symbol: "SENSEX", name: "SENSEX", exchange: "BSE", instrument_key: "BSE_INDEX|SENSEX", yahoo_symbol: "^BSESN", step: 100, lotSize: 20 },
   ],
   minScore: 7,
@@ -48,8 +48,11 @@ export const DEFAULT_STRATEGY_CONFIG = {
   minBlockWinRate: 30,
   cooldownBars: 6,
   maxTradesPerDay: 5,
-  maxRiskPerTradeRs: 3500,
+  maxRiskPerTradeRs: 3000,
+  maxStopPct: 0.15,
   maxDailyLossRs: 4500,
+  maxConsecLosses: 2,
+  skipHour13: true,
   minMindConviction: 54,
   useKillzones: true,
   useHtfConfluence: true,
@@ -62,10 +65,12 @@ export const DEFAULT_STRATEGY_CONFIG = {
   minOptBuyerPct: 0,
   minOptVolRatio: 0,
   requireOptAboveVwap: false,
+  requireOptAboveEma20: false,
+  requireOptOrbBreak: false,
   requireOptGreenBar: false,
   useTier2Breakouts: true,
-  strikeMode: "DYNAMIC_ATM_OTM",
-  slippagePct: 0.002,
+  strikeMode: "ATM",
+  slippagePct: 0.0025,
   brokeragePerTrade: 40,
   allowedSetups: ALL_STRATEGY_SETUPS,
   updatedAt: null,
@@ -102,14 +107,15 @@ export function loadStrategyConfig() {
       // Enforce Parameter Sanity Constraints (prevent overfitting)
       merged.minScore = Math.max(5, Math.min(10, Math.round(Number(merged.minScore || 7))));
       merged.maxTradesPerDay = Math.max(3, Math.min(6, Math.round(Number(merged.maxTradesPerDay || 5))));
-      merged.maxRiskPerTradeRs = Math.max(1000, Math.min(15000, Number(merged.maxRiskPerTradeRs || 3500)));
+      merged.maxRiskPerTradeRs = Math.max(1000, Math.min(15000, Number(merged.maxRiskPerTradeRs || 3000)));
+      merged.maxStopPct = Math.max(0.06, Math.min(0.35, Number(merged.maxStopPct || 0.15)));
       merged.maxDailyLossRs = Math.max(2000, Math.min(25000, Number(merged.maxDailyLossRs || 4500)));
+      merged.maxConsecLosses = Math.max(1, Math.min(5, Math.round(Number(merged.maxConsecLosses || 2))));
       merged.minMindConviction = Math.max(40, Math.min(80, Math.round(Number(merged.minMindConviction || 54))));
       merged.slAtrMult = Math.max(1.0, Math.min(2.0, Number(merged.slAtrMult || 1.5)));
-      merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.3)));
-      merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 2.0)));
-      merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.5)));
-      if (merged.strikeMode === "ITM1") merged.strikeMode = "DYNAMIC_ATM_OTM";
+      merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.25)));
+      merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 1.9)));
+      merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.0)));
       _cfgCache = { mtimeMs: stat.mtimeMs, data: merged };
       return merged;
     }
@@ -156,6 +162,93 @@ function getLearnedStat(symbol, setupName, cfgHash) {
 
 export function roundTick(price) {
   return Number((Math.round(Number(price) * 20) / 20).toFixed(2));
+}
+
+/**
+ * Exact statutory NSE/BSE Option-Buying round-trip charges (Budget 2024+ rates) + realistic bid-ask slippage.
+ */
+export function calcRealNseOptionCharges(entry, exit, lotSize, slippagePerSide = 0.0025, brokerageRoundTrip = 40) {
+  const e = Math.max(0, Number(entry || 0));
+  const x = Math.max(0, Number(exit || 0));
+  const qty = Math.max(1, Number(lotSize || 1));
+  const buyVal = e * qty;
+  const sellVal = x * qty;
+  const turn = buyVal + sellVal;
+  const stt = sellVal * 0.001; // 0.1% sell-side STT on options
+  const exch = turn * 0.0003503; // NSE option txn charge
+  const sebi = turn * 0.000001;
+  const stamp = buyVal * 0.00003; // buy-side stamp duty
+  const gst = (brokerageRoundTrip + exch + sebi) * 0.18;
+  const slip = turn * slippagePerSide;
+  return Number((brokerageRoundTrip + stt + exch + sebi + stamp + gst + slip).toFixed(2));
+}
+
+/**
+ * Institutional Option Pricing & Hedge-First Edge Calculator:
+ * computes intrinsic vs extrinsic Time Value, implied underlying move to breakeven vs remaining day ATR move,
+ * Delta-Gamma-Theta target realism, real round-trip NSE charges, Net R:R, and Hedge-First Debit Spread hint.
+ */
+export function calcOptionEdgeMetrics({
+  entry = 0,
+  sl = 0,
+  tp1 = 0,
+  lotSize = 1,
+  optDelta = 0.5,
+  optTheta = 0,
+  atrSpot = 0,
+  spot = 0,
+  strike = 0,
+  step = 50,
+  optType = "CE",
+  slippagePct = 0.0025,
+  brokeragePerTrade = 40,
+  candleTs = "",
+}) {
+  const px = Math.max(0.05, Number(entry || 0));
+  const riskPts = Math.max(0.5, px - Number(sl || 0));
+  const rewardPts = Math.max(0, Number(tp1 || 0) - px);
+  const deltaAbs = Math.max(0.15, Math.abs(Number(optDelta || 0.5)));
+  const thetaAbs = Math.abs(Number(optTheta || 0));
+  const intrinsic = optType === "CE" ? Math.max(0, Number(spot || 0) - Number(strike || 0)) : Math.max(0, Number(strike || 0) - Number(spot || 0));
+  const timeValue = Math.max(0, px - intrinsic);
+  const tvRatio = px > 0 ? Number((timeValue / px).toFixed(2)) : 0;
+  const beMovePts = Number((timeValue / deltaAbs).toFixed(1));
+
+  // Estimate remaining intraday 5m bars until 15:20 IST
+  const hhmm = candleTs ? Number(String(candleTs).slice(11, 16).replace(":", "")) : 1100;
+  const curMins = Math.floor(hhmm / 100) * 60 + (hhmm % 100);
+  const barsLeft = Math.max(2, Math.min(48, Math.round((15 * 60 + 20 - curMins) / 5)));
+  const expMoveRemainingPts = Number((Math.max(1, Number(atrSpot || 1)) * Math.sqrt(Math.min(barsLeft, 24))).toFixed(1));
+  const beVsExpRatio = expMoveRemainingPts > 0 ? Number((beMovePts / expMoveRemainingPts).toFixed(2)) : 1;
+
+  // Real net-of-cost profit & risk for 1 lot (including ~1.5h avg theta decay estimate)
+  const chargesTp = calcRealNseOptionCharges(px, tp1, lotSize, slippagePct, brokeragePerTrade);
+  const chargesSl = calcRealNseOptionCharges(px, sl, lotSize, slippagePct, brokeragePerTrade);
+  const estThetaDecayPts = Number((thetaAbs * 0.22).toFixed(2));
+  const netRewardRs = Math.round(rewardPts * lotSize - estThetaDecayPts * lotSize - chargesTp);
+  const netRiskRs = Math.round(riskPts * lotSize + chargesSl);
+  const netRrRatio = netRiskRs > 0 ? Number((netRewardRs / netRiskRs).toFixed(2)) : 0;
+
+  const shortStrike = optType === "CE" ? Number(strike || 0) + Number(step || 50) * 2 : Number(strike || 0) - Number(step || 50) * 2;
+  const needsHedgeSpread = netRiskRs > 2800 || (riskPts / px) > 0.14 || (tvRatio >= 0.72 && beVsExpRatio >= 0.75);
+  const hedgeHint = needsHedgeSpread && shortStrike > 0 ? `Hedge: Sell ${shortStrike} ${optType} (Debit Spread)` : null;
+
+  return {
+    intrinsic: Number(intrinsic.toFixed(1)),
+    timeValue: Number(timeValue.toFixed(1)),
+    tvRatio,
+    beMovePts,
+    expMoveRemainingPts,
+    beVsExpRatio,
+    estThetaDecayPts,
+    chargesTpRs: Math.round(chargesTp),
+    chargesSlRs: Math.round(chargesSl),
+    netRewardRs,
+    netRiskRs,
+    netRrRatio,
+    needsHedgeSpread,
+    hedgeHint,
+  };
 }
 
 function toIstIsoString(unixSec) {
@@ -416,6 +509,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const avoidOpenMins = Number(cfg.avoidOpenMins || 0);
   const minStartHhmm = 915 + Math.floor(avoidOpenMins / 60) * 100 + (avoidOpenMins % 60);
   if (hhmm < Math.max(915, minStartHhmm) || hhmm >= 1515) return [];
+  if (cfg.skipHour13 && hhmm >= 1300 && hhmm < 1400) return [];
   const sessionFilter = String(cfg.sessionFilter || "ALL").toUpperCase();
   if (sessionFilter === "MORNING_ONLY" && hhmm > 1145) return [];
   if (sessionFilter === "MID_AND_AFT" && hhmm < 1130) return [];
@@ -1833,10 +1927,17 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   const oiWallNote = maxPeRow && maxCeRow ? ` · OI Sup ${maxPeRow.strike} / Res ${maxCeRow.strike}` : "";
 
   const plannedEntry = isPendingPlan ? optStruct.plannedEntry : entry;
-  const risk = Math.max(optAtr * (effCfg.slAtrMult || 1.5), plannedEntry * (effCfg.minRiskFloorPct ?? 0.02));
+  const pairObj = (cfg.pairs || []).find((p) => p.symbol === symbol);
+  const pairLotSize = pairObj?.lotSize || 1;
+  const pairStep = pairObj?.step || 50;
+  let risk = Math.max(optAtr * (sideEffCfg.slAtrMult || effCfg.slAtrMult || 1.5), plannedEntry * (effCfg.minRiskFloorPct ?? 0.02));
+  const maxRiskCapRs = Number(sideEffCfg.maxRiskPerTradeRs || effCfg.maxRiskPerTradeRs || 3000);
+  const maxStopCapPct = Number(sideEffCfg.maxStopPct || effCfg.maxStopPct || 0.15);
+  if (risk * pairLotSize > maxRiskCapRs) risk = maxRiskCapRs / pairLotSize;
+  if (risk / plannedEntry > maxStopCapPct) risk = plannedEntry * maxStopCapPct;
   const sl = roundTick(Math.max(0.5, plannedEntry - risk));
   const effRisk = Math.max(plannedEntry - sl, risk * 0.6);
-  const rr = chosen.tier === 2 ? Math.min(effCfg.rrTarget || 3.5, 3.0) : effCfg.rrTarget || 3.5;
+  const rr = chosen.tier === 2 ? Math.min(sideEffCfg.rrTarget || effCfg.rrTarget || 3.0, 3.0) : sideEffCfg.rrTarget || effCfg.rrTarget || 3.0;
 
   const entryWindowLow = isPendingPlan
     ? optStruct.entryZoneLow
@@ -1855,12 +1956,98 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     (playbook.leaderboard || []).find((r) => r.symbol === symbol && r.setup === chosen.name) ||
     null;
 
+  // Live L2 Depth + 5m/1m Footprint Institutional Order-Flow Gate & Pre-Move Confluence Boost
+  // (No-op during historical backtests where macroContext.orderFlowIntel is absent.)
+  const ofIntel = macroContext?.orderFlowIntel?.[symbol] || null;
+  let orderFlowConfirmed = false;
+  let orderFlowBoost = 0;
+  let orderFlowNote = "";
+  if (ofIntel) {
+    const isCE = optType === "CE";
+    const ofScore = Number(ofIntel.netScore ?? 0);
+    const futWall = ofIntel.futDepth?.wallEvent?.type || "";
+    const futFp5 = ofIntel.futFootprint5m || null;
+    const optFp5 = isCE ? (ofIntel.ceFootprint5m || ofIntel.optFootprint5m) : (ofIntel.peFootprint5m || ofIntel.optFootprint5m);
+    const optDp = isCE ? (ofIntel.ceDepth || ofIntel.optDepth) : (ofIntel.peDepth || ofIntel.optDepth);
+    const strongOppose = isCE
+      ? (ofScore <= -38 || futWall === "BID_WALL_EATEN_BREAKDOWN" || (futFp5?.signalBias === "BEARISH" && optDp?.bookBias === "HEAVY_SELLERS"))
+      : (ofScore >= 38 || futWall === "ASK_WALL_EATEN_BREAKOUT" || (futFp5?.signalBias === "BULLISH" && optDp?.bookBias === "HEAVY_SELLERS"));
+    if (strongOppose) {
+      const oppWhy = futWall && ((isCE && futWall.includes("BID_WALL")) || (!isCE && futWall.includes("ASK_WALL")))
+        ? futWall
+        : `${ofIntel.verdict} (${ofScore >= 0 ? "+" : ""}${ofScore}) · ${futFp5?.pattern || optDp?.bookBias || "OPPOSING_FLOW"}`;
+      return {
+        has_trade: false,
+        symbol,
+        trend,
+        regime,
+        score: adjScore,
+        confidence: "WAIT (ORDERFLOW OPPOSES)",
+        setup: chosen.name,
+        action: `BLOCKED BY L2/5m FLOW: ${symbol} ${strike} ${optType} (${oppWhy})`,
+        strike,
+        option_type: optType,
+        option_instrument_key: optionInstrumentKey,
+        liveLtp: entry,
+        candleTime: curr.ts,
+        hwBreakdown,
+        fakeMoveRisk: Math.max(trap.trapScore, 65),
+        orderFlowIntel: ofIntel,
+        entry: null,
+        sl: null,
+        tp1: null,
+        tp2: null,
+        tp3: null,
+        pcr: pcrVal,
+        stages: {
+          stage1: stage1Text,
+          stage2: stage2Text,
+          stage3: `Blocked by Institutional L2/5m Flow: ${oppWhy}`,
+          stage4: "Avoiding fake breakout against smart-money order flow",
+        },
+        reason: `L2/5m Order Flow opposes ${optType}: ${oppWhy}`,
+      };
+    }
+
+    const alignsFut = isCE
+      ? (ofScore >= 24 || futWall === "ASK_WALL_EATEN_BREAKOUT" || futFp5?.signalBias === "BULLISH")
+      : (ofScore <= -24 || futWall === "BID_WALL_EATEN_BREAKDOWN" || futFp5?.signalBias === "BEARISH");
+    if (alignsFut) {
+      orderFlowConfirmed = true;
+      orderFlowBoost += 2;
+      if (optFp5?.signalBias === "BULLISH") orderFlowBoost += 1;
+      orderFlowNote = ` · OF✓ ${ofIntel.verdict} (${ofScore >= 0 ? "+" : ""}${ofScore})`;
+    }
+  }
+  const finalScore = Math.max(0, Math.min(19, adjScore + orderFlowBoost));
+  const finalConfidence = finalScore !== adjScore
+    ? confidence.replace(`SCORE ${adjScore}/19`, `SCORE ${finalScore}/19`)
+    : confidence;
+  const finalBaseReason = finalScore !== adjScore
+    ? reason.replace(`Score ${adjScore}/19`, `Score ${finalScore}/19`)
+    : reason;
+
   const entryTag = isPendingPlan
     ? `WAIT PULLBACK ₹${entryWindowLow}–₹${entryWindowHigh} (Plan ₹${plannedEntry})`
     : `CMP WINDOW ₹${entryWindowLow}–₹${entryWindowHigh} @ ₹${entry}`;
-  const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · Buyers ${optStruct.buyerPct}% · ${optStruct.volRatio}xVol · ${entryTag}`;
+  const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · Buyers ${optStruct.buyerPct}% · ${optStruct.volRatio}xVol · ${entryTag}${orderFlowNote}`;
   const tp1Price = roundTick(plannedEntry + effRisk * rr);
-  const pairLotSize = (cfg.pairs || []).find((p) => p.symbol === symbol)?.lotSize || 1;
+  const optionPricingEdge = calcOptionEdgeMetrics({
+    entry: plannedEntry,
+    sl,
+    tp1: tp1Price,
+    lotSize: pairLotSize,
+    optDelta,
+    optTheta,
+    atrSpot: ind.atr14[idx] || 1,
+    spot: curr.c,
+    strike,
+    step: pairStep,
+    optType,
+    slippagePct: cfg.slippagePct ?? 0.0025,
+    brokeragePerTrade: cfg.brokeragePerTrade ?? 40,
+    candleTs: curr.ts,
+  });
   const mindDecision = evaluateHumanBrainDecision({
     symbol,
     setup: chosen.name,
@@ -1884,7 +2071,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     constIntel,
     macroContext,
     cfg: sideEffCfg,
-    score: adjScore,
+    score: finalScore,
     candleTs: curr.ts,
     isPreMove: Boolean(chosen.isPreMove || chosen.name === "Pre-Move Coil"),
   });
@@ -1936,7 +2123,11 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     trend,
     regime,
     tier: chosen.tier,
-    score: adjScore,
+    score: finalScore,
+    orderFlowConfirmed,
+    orderFlowVerdict: ofIntel?.verdict || null,
+    orderFlowScore: ofIntel?.netScore ?? null,
+    orderFlowClues: ofIntel?.clues || [],
     candleTime: curr.ts,
     playbookRank: pbRank
       ? {
@@ -1953,7 +2144,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     mindDecision,
     entryType: isPendingPlan ? optStruct.entryMode : "CMP",
     entryMode: optStruct.entryMode,
-    confidence: `${confidence} · MIND ${mindDecision.conviction}%${optVolOk ? " · VOL✓" : ""}`,
+    confidence: `${finalConfidence} · MIND ${mindDecision.conviction}%${optVolOk ? " · VOL✓" : ""}${orderFlowConfirmed ? " · L2/5m✓" : ""}`,
     setup: chosen.name,
     action: isPendingPlan
       ? `PLAN ${symbol} ${strike} ${optType} (${optStruct.structureTag} · Target ₹${plannedEntry} in ₹${entryWindowLow}–₹${entryWindowHigh})`
@@ -1973,6 +2164,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     volRatio: optStruct.volRatio,
     structureNote: optStruct.structureNote,
     greeks: { delta: Number(optDelta.toFixed(2)), theta: Number(optTheta.toFixed(1)), iv: Number(optIv.toFixed(1)), bid: optBid, ask: optAsk, spreadPct: Number((spreadPct * 100).toFixed(2)) },
+    optionPricingEdge,
     hwBreakdown,
     optAtr: Number(optAtr.toFixed(2)),
     optEma20: Number(optEma20.toFixed(2)),
@@ -1990,7 +2182,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
         ? `Agent watching live ticks for ₹${optStruct.entryZoneLow}–₹${optStruct.entryZoneHigh} trigger`
         : `Ready · Invalidation: ${mindDecision.invalidation}`,
     },
-    reason: `${reason} · Mind ${mindDecision.conviction}/100 (${mindDecision.thesis}) · ${optVwapNote} · ${optStruct.structureNote}${oiWallNote}`,
+    reason: `${finalBaseReason}${orderFlowNote} · Net R:R ${optionPricingEdge.netRrRatio} (Fees ₹${optionPricingEdge.chargesTpRs}${optionPricingEdge.hedgeHint ? ` · ${optionPricingEdge.hedgeHint}` : ""}) · Mind ${mindDecision.conviction}/100 · ${optVwapNote}`,
   };
 }
 
@@ -2030,6 +2222,12 @@ export function checkOptionFlowGenes(optBar, optStruct, effCfg = {}, setupName =
     }
     if (effCfg.requireOptAboveVwap && !optStruct.aboveVwap) {
       return { ok: false, reason: "Option below VWAP" };
+    }
+    if (effCfg.requireOptAboveEma20 && optStruct.optEma20 > 0 && (optStruct.signalClose ?? 0) < optStruct.optEma20) {
+      return { ok: false, reason: `Opt ₹${optStruct.signalClose} < EMA20 ₹${optStruct.optEma20}` };
+    }
+    if (effCfg.requireOptOrbBreak && !(optStruct.optOrbBreak && optStruct.aboveOptEma8)) {
+      return { ok: false, reason: `Opt not above ORB ₹${optStruct.optOrbHigh} + EMA8` };
     }
   }
   return { ok: true, reason: "" };

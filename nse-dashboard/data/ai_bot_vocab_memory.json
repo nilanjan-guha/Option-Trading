@@ -130,8 +130,8 @@
     "donw": {
       "canonical": "down",
       "kind": "KEYWORD",
-      "hits": 2,
-      "lastSeen": "10:59:55 am"
+      "hits": 3,
+      "lastSeen": "8:25:48 pm"
     },
     "nfty": {
       "canonical": "NIFTY",
@@ -195,7 +195,7 @@
     "SEKURITIND": 1,
     "FEL": 1,
     "PFOCUS": 1,
-    "NIFTY": 3,
+    "NIFTY": 4,
     "HDFCBANK": 1,
     "ICICIBANK": 1,
     "SHALPAINTS": 3

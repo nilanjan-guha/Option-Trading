@@ -367,6 +367,42 @@ export default function LiveHudView({
                 )}
               </div>
 
+              {/* Option B: Situational PRE-MOVE WATCH (inside forming 5m bar — watch only, Option A still executes!) */}
+              {!isOpen && !isPlan && !isSig && (() => {
+                const pm = (signal?.orderFlowIntel || scanner?.orderFlowIntel?.[activeSymbol] || macro?.orderFlowIntel?.[activeSymbol])?.preMoveWatch;
+                if (!pm?.active) return null;
+                const pc = pm.side === "CE" ? "#00D68F" : "#FF6B6B";
+                return (
+                  <div
+                    style={{
+                      background: `${pc}14`,
+                      border: `1px solid ${pc}66`,
+                      borderRadius: 8,
+                      padding: "8px 10px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <strong style={{ color: pc, fontSize: "0.86rem" }}>
+                        ⚡ {pm.actionTag} · {pm.contract || `${activeSymbol} ${pm.side}`}
+                      </strong>
+                      <span style={{ fontSize: "0.7rem", fontWeight: 900, color: "#FECA57" }}>
+                        WATCH ONLY · AWAIT 5m/PULLBACK
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: "0.74rem", fontWeight: 800, color: "#e2e8f0" }}>
+                      {pm.triggerLevel != null && <span>TRIG {pm.triggerLevel}</span>}
+                      {pm.quant?.ofiNorm != null && <span>OFI {pm.quant.ofiNorm >= 0 ? "+" : ""}{pm.quant.ofiNorm}</span>}
+                      {pm.quant?.microEdgeTicks != null && <span>μPx {pm.quant.microEdgeTicks >= 0 ? "+" : ""}{pm.quant.microEdgeTicks}t</span>}
+                      {pm.quant?.vpin != null && <span>VPIN {pm.quant.vpin}</span>}
+                      {pm.reasons?.length > 0 && <span style={{ color: "#94a3b8" }}>{pm.reasons.slice(0, 3).join(" · ")}</span>}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* 2×2 High-Contrast Execution Grid: ENTRY | SL | EXIT / T1 | TARGET */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
                 <div style={{ background: "rgba(72,219,251,0.08)", border: "1px solid rgba(72,219,251,0.32)", borderRadius: 8, padding: "9px 11px" }}>

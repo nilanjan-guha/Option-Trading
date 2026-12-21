@@ -1,5 +1,2687 @@
 [
   {
+    "id": "bot_mxxedudo",
+    "askedAt": "21/12/2026, 8:26:11 pm",
+    "question": "tomorrow nifty gap up or donw",
+    "nlp": {
+      "rawQuestion": "tomorrow nifty gap up or donw",
+      "correctedQuestion": "NIFTY gap up or down outlook for tomorrow",
+      "corrections": [
+        {
+          "from": "donw",
+          "to": "down",
+          "kind": "KEYWORD",
+          "learned": false
+        }
+      ],
+      "detectedSymbols": [
+        "NIFTY"
+      ],
+      "primarySymbol": "NIFTY",
+      "unresolvedNouns": [],
+      "budgetParams": null,
+      "strikeHint": null,
+      "intentType": "GENERAL_MARKET_QA",
+      "exactNeed": "GAP_OUTLOOK",
+      "isFollowUp": false,
+      "totalKnownStocks": 3653,
+      "learnedVocabCount": 31
+    },
+    "symbol": "NIFTY",
+    "agentSteps": [
+      {
+        "tool": "planner",
+        "label": "Understood: GAP_OUTLOOK",
+        "summary": "\"NIFTY gap up or down outlook for tomorrow\" · NIFTY (gemini-flash-lite-latest)",
+        "status": "DONE",
+        "ms": 2275,
+        "at": "20:25:48"
+      },
+      {
+        "tool": "bot_live_brain",
+        "label": "Trading Brain",
+        "summary": "PB v98 · Trap 88% · Gap FLAT",
+        "status": "DONE",
+        "ms": 25,
+        "at": "20:25:48"
+      },
+      {
+        "tool": "macro_futures",
+        "label": "Macro, Futures & Participant OI",
+        "summary": "14 cues · FII BEARISH · GIFT 25554.5",
+        "status": "DONE",
+        "ms": 3182,
+        "at": "20:25:51"
+      },
+      {
+        "tool": "stock_snapshot",
+        "label": "NIFTY Quote, Charts & OI",
+        "summary": "₹25562.55 (-0.65%) · OC 2026-12-22 PCR 0.56",
+        "status": "DONE",
+        "ms": 3927,
+        "at": "20:25:52"
+      },
+      {
+        "tool": "live_news_web",
+        "label": "Multi-Source Internet Research",
+        "summary": "18 headlines · 5 RSS feeds · webSearch=OK",
+        "status": "DONE",
+        "ms": 1797,
+        "at": "20:25:54"
+      },
+      {
+        "tool": "llm_synth",
+        "label": "Synthesized (@cf/openai/gpt-oss-120b)",
+        "summary": "15 sources · 9501 tokens",
+        "status": "DONE",
+        "ms": 17007,
+        "at": "20:26:11"
+      }
+    ],
+    "sourcesUsed": [
+      "Upstox Live",
+      "Yahoo 5m/15m/1D",
+      "Upstox Option Chain",
+      "Upstox Futures Flow",
+      "FII/DII Participant OI",
+      "Global Cues (14)",
+      "GIFT Nifty",
+      "Economic Times",
+      "Livemint Markets",
+      "Business Standard",
+      "Moneycontrol",
+      "Google News",
+      "Live Web Search",
+      "Trading Brain v98",
+      "Groww API"
+    ],
+    "dataQualityScore": 100,
+    "requestedContract": null,
+    "fundamentalsData": null,
+    "macroFutures": {
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25554.5,
+        "prevClose": 25584,
+        "pChange": -0.12,
+        "changePts": -29.5,
+        "open": 25869.5,
+        "high": 25869.5,
+        "low": 25542.5,
+        "weekChange": 0,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "08:15 pm"
+      },
+      "indiaVix": 13.62,
+      "fiiDiiBias": "BEARISH",
+      "fiiDiiTotalNet": -1775.03,
+      "crudeImpact": {
+        "brentLast": 88.63,
+        "brentChg": 0.95,
+        "wtiLast": 81.65,
+        "wtiChg": 1.19,
+        "weekChg": 2.84,
+        "levelRegime": "HIGH STRESS (>$88)",
+        "indiaBias": "BEARISH HEADWIND",
+        "oilScore": -10,
+        "note": "Brent $88.63 (+0.95% 1D, +2.84% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25554.5,
+          "pChange": -0.12
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 7405.25,
+          "pChange": 0.45
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 28144.5,
+          "pChange": 0.09
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 50132,
+          "pChange": 0.26
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 49751.58,
+          "pChange": 0.36
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 7332.14,
+          "pChange": 0.42
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 24961.99,
+          "pChange": 0.3
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.49,
+          "pChange": -0.8
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10685.65,
+          "pChange": 0.01
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 25719.12,
+          "pChange": 1
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 61438.76,
+          "pChange": 1.58
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 22214.8,
+          "pChange": 0.95
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 88.63,
+          "pChange": 0.95
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 81.65,
+          "pChange": 1.19
+        }
+      ],
+      "participantOi": {
+        "date": "2026-12-21",
+        "fiiIdxFutNet": null,
+        "fiiCallPutBias": null,
+        "proBias": null,
+        "clientBias": null,
+        "diiNet": null
+      },
+      "futuresFlow": {
+        "SENSEX": {
+          "basis": null,
+          "oiChgPct": null,
+          "buildup": null,
+          "ltp": null
+        },
+        "BANKNIFTY": {
+          "basis": null,
+          "oiChgPct": null,
+          "buildup": null,
+          "ltp": null
+        },
+        "NIFTY": {
+          "basis": null,
+          "oiChgPct": null,
+          "buildup": null,
+          "ltp": null
+        }
+      },
+      "moneycontrolBias": {
+        "bias": "BULLISH",
+        "score": 7.4
+      }
+    },
+    "budgetScan": null,
+    "comparisons": [],
+    "botBrain": {
+      "liveScanner": {
+        "activeTrade": null,
+        "pendingPlan": null,
+        "topSignal": {
+          "action": "SCANNING NIFTY:RANGE · BANKNIFTY:TRENDING · SENSEX:RANGE",
+          "reason": "NIFTY:RANGE · BANKNIFTY:TRENDING · SENSEX:RANGE | BANKNIFTY 62800 PE 70%B/1.44xV | DUAL PB v98 VERIFIED (2Y +₹24906.51 · +4% ROI)"
+        },
+        "byIndex": {
+          "NIFTY": {
+            "regime": "RANGE",
+            "action": "NO TRADE (AWAITING SETUP)",
+            "hasTrade": false
+          },
+          "BANKNIFTY": {
+            "regime": "TRENDING",
+            "action": "NO TRADE (AWAITING SETUP)",
+            "hasTrade": false
+          },
+          "SENSEX": {
+            "regime": "RANGE",
+            "action": "NO TRADE (AWAITING SETUP)",
+            "hasTrade": false
+          }
+        }
+      },
+      "playbook": {
+        "version": 98,
+        "updatedAt": "21/12/2026, 8:25:21 pm",
+        "recentTotals": {
+          "totalCandles": 4335,
+          "totalTrades": 19,
+          "totalWins": 9,
+          "totalLosses": 10,
+          "winRate": 47.4,
+          "profitFactor": 1.23,
+          "totalProfit": 17858.6,
+          "totalLoss": -14566.08,
+          "netPnl": 3292.52,
+          "capitalUsed": 82252.25,
+          "roiPct": 4,
+          "liveMemoryCount": 9
+        },
+        "holdout2Y": {
+          "mode": "HOLDOUT_ODD",
+          "filesCount": 76,
+          "totalCandles": 33288,
+          "capitalUsed": 57961.25,
+          "roiPct": 43,
+          "trades": 158,
+          "wins": 80,
+          "losses": 78,
+          "winRate": 50.6,
+          "pf": 1.37,
+          "netPnl": 24906.51,
+          "ce": {
+            "trades": 28,
+            "wins": 10,
+            "losses": 18,
+            "winRate": 35.7,
+            "pf": 0.97,
+            "netPnl": -723.99
+          },
+          "pe": {
+            "trades": 130,
+            "wins": 70,
+            "losses": 60,
+            "winRate": 53.8,
+            "pf": 1.54,
+            "netPnl": 25630.5
+          },
+          "bySymbol": {
+            "NIFTY": {
+              "trades": 41,
+              "wins": 19,
+              "losses": 22,
+              "winRate": 46.3,
+              "pf": 1.28,
+              "netPnl": 6092.87
+            },
+            "SENSEX": {
+              "trades": 90,
+              "wins": 49,
+              "losses": 41,
+              "winRate": 54.4,
+              "pf": 1.87,
+              "netPnl": 26201.89
+            },
+            "BANKNIFTY": {
+              "trades": 27,
+              "wins": 12,
+              "losses": 15,
+              "winRate": 44.4,
+              "pf": 0.54,
+              "netPnl": -7388.25
+            }
+          }
+        },
+        "topLeaderboard": [
+          {
+            "rank": 1,
+            "grade": "A+",
+            "symbol": "SENSEX",
+            "regime": "RANGE",
+            "setup": "BOS Break",
+            "trades": 85,
+            "winRate": 61.2,
+            "pf": 2.9,
+            "netPnl": 45867.53
+          },
+          {
+            "rank": 2,
+            "grade": "A+",
+            "symbol": "NIFTY",
+            "regime": "RANGE",
+            "setup": "EMA VWAP Momentum",
+            "trades": 52,
+            "winRate": 57.7,
+            "pf": 2.91,
+            "netPnl": 48669.1
+          },
+          {
+            "rank": 3,
+            "grade": "A+",
+            "symbol": "SENSEX",
+            "regime": "RANGE",
+            "setup": "Pre-Move Coil",
+            "trades": 17,
+            "winRate": 58.8,
+            "pf": 3.71,
+            "netPnl": 9912
+          },
+          {
+            "rank": 4,
+            "grade": "A+",
+            "symbol": "NIFTY",
+            "regime": "TRENDING",
+            "setup": "BOS Break",
+            "trades": 93,
+            "winRate": 62.4,
+            "pf": 1.89,
+            "netPnl": 35141.8
+          },
+          {
+            "rank": 5,
+            "grade": "A+",
+            "symbol": "NIFTY",
+            "regime": "TRENDING",
+            "setup": "15m ORB Break",
+            "trades": 10,
+            "winRate": 80,
+            "pf": 6.91,
+            "netPnl": 10108.04
+          },
+          {
+            "rank": 6,
+            "grade": "A+",
+            "symbol": "SENSEX",
+            "regime": "RANGE",
+            "setup": "EMA VWAP Momentum",
+            "trades": 55,
+            "winRate": 58.2,
+            "pf": 2.03,
+            "netPnl": 20443.03
+          }
+        ],
+        "riskCaps": {
+          "maxRiskPerTradeRs": 3000,
+          "maxDailyLossRs": 4500,
+          "minMindConviction": 54
+        }
+      },
+      "growwConnected": true,
+      "behaviorMemory": {
+        "trapShieldAccuracyPct": 88,
+        "trapsBlockedCorrectly": 95,
+        "trapsBlockedMissedWinner": 13,
+        "preMoveAccuracyPct": 27.7,
+        "preMovesTested": 65,
+        "recentLessons": [
+          "[2026-12-21 14:31] SENSEX 83100 PE (BLOCKED_RULE/BOS Break): ref ₹365.7, peak +6%, low -2.9% -> GOOD_SHIELD",
+          "[2026-12-21 14:30] SENSEX 83100 PE (FIRED/BOS Break): ref ₹385, peak +0.7%, low -7.8% -> STALLED",
+          "[2026-12-21 14:30] NIFTY 25550 PE (FIRED/BOS Break): ref ₹70.8, peak +2%, low -13.9% -> STALLED",
+          "[2026-12-21 14:30] SENSEX 83000 PE (BLOCKED_RULE/BOS Break): ref ₹344.35, peak +0%, low -8.8% -> GOOD_SHIELD",
+          "[2026-12-21 14:26] BANKNIFTY 62900 PE (BLOCKED_RULE/BOS Break): ref ₹515.15, peak +6.7%, low -7.7% -> GOOD_SHIELD"
+        ]
+      },
+      "recentLiveTrades": [
+        {
+          "id": "BANKNIFTY_1797843070677",
+          "ts": "2026-12-21T09:50:00.135Z",
+          "symbol": "BANKNIFTY",
+          "setup": "BOS Break",
+          "regime": "RANGE",
+          "contract": "BANKNIFTY 63000 PE",
+          "entry": 547,
+          "exitPrice": 549.8,
+          "pnl": 98,
+          "outcomeR": 0.03,
+          "status": "CLOSED_EOD"
+        },
+        {
+          "id": "BANKNIFTY_1797831969571",
+          "ts": "2026-12-21T06:16:11.997Z",
+          "symbol": "BANKNIFTY",
+          "setup": "BOS Break",
+          "regime": "TRENDING",
+          "contract": "BANKNIFTY 63100 PE",
+          "entry": 520,
+          "exitPrice": 488.2,
+          "pnl": -1113,
+          "outcomeR": -0.43,
+          "status": "CLOSED_MANUAL"
+        },
+        {
+          "id": "SENSEX_1797577265295",
+          "ts": "2026-12-18T07:24:00.542Z",
+          "symbol": "SENSEX",
+          "setup": "Pre-Move Coil",
+          "regime": "RANGE",
+          "contract": "SENSEX 83800 CE",
+          "entry": 620,
+          "exitPrice": 572.6,
+          "pnl": -948,
+          "outcomeR": -0.57,
+          "status": "CLOSED_MANUAL"
+        },
+        {
+          "id": "NIFTY_1797572079023",
+          "ts": "2026-12-18T06:25:44.466Z",
+          "symbol": "NIFTY",
+          "setup": "Pre-Move Coil",
+          "regime": "TRENDING",
+          "contract": "NIFTY 25750 CE",
+          "entry": 140,
+          "exitPrice": 113,
+          "pnl": -1755,
+          "outcomeR": -0.7,
+          "status": "CLOSED_SIDEWAYS"
+        },
+        {
+          "id": "NIFTY_1797497170000",
+          "ts": "2026-12-17T09:12:23.245Z",
+          "symbol": "NIFTY",
+          "setup": "BOS Break",
+          "regime": "EXPIRY",
+          "contract": "NIFTY 25650 CE",
+          "entry": 170,
+          "exitPrice": 162.7,
+          "pnl": -474.5,
+          "outcomeR": -0.19,
+          "status": "CLOSED_MANUAL"
+        },
+        {
+          "id": "NIFTY_1797409805381",
+          "ts": "2026-12-16T09:50:01.323Z",
+          "symbol": "NIFTY",
+          "setup": "Pre-Move Coil",
+          "regime": "RANGE",
+          "contract": "NIFTY 25650 PE",
+          "entry": 140,
+          "exitPrice": 151.4,
+          "pnl": 741,
+          "outcomeR": 0.58,
+          "status": "CLOSED_EOD"
+        },
+        {
+          "id": "SENSEX_1797399034850",
+          "ts": "2026-12-16T07:31:07.892Z",
+          "symbol": "SENSEX",
+          "setup": "EMA VWAP Momentum",
+          "regime": "RANGE",
+          "contract": "SENSEX 83900 PE",
+          "entry": 293,
+          "exitPrice": 405.95,
+          "pnl": 2259,
+          "outcomeR": 1.46,
+          "status": "CLOSED_MANUAL"
+        }
+      ],
+      "timingEdge": {
+        "totalVerified": 139,
+        "totalHits": 67,
+        "accuracyPct": 48.2,
+        "bigPlayerVerified": 94,
+        "bigPlayerHits": 50,
+        "bigPlayerAccPct": 53.2,
+        "quietVerified": 36,
+        "quietHits": 15,
+        "quietAccPct": 41.7,
+        "slotStats": {
+          "SENSEX_13:55": {
+            "symbol": "SENSEX",
+            "slotTime": "13:55",
+            "total": 6,
+            "hits": 4,
+            "bigTotal": 4,
+            "bigHits": 3,
+            "accPct": 66.7,
+            "bigAccPct": 75
+          },
+          "NIFTY_13:55": {
+            "symbol": "NIFTY",
+            "slotTime": "13:55",
+            "total": 6,
+            "hits": 3,
+            "bigTotal": 3,
+            "bigHits": 1,
+            "accPct": 50,
+            "bigAccPct": 33.3
+          },
+          "NIFTY_13:30": {
+            "symbol": "NIFTY",
+            "slotTime": "13:30",
+            "total": 6,
+            "hits": 3,
+            "bigTotal": 5,
+            "bigHits": 2,
+            "accPct": 50,
+            "bigAccPct": 40
+          },
+          "SENSEX_13:00": {
+            "symbol": "SENSEX",
+            "slotTime": "13:00",
+            "total": 6,
+            "hits": 1,
+            "bigTotal": 3,
+            "bigHits": 0,
+            "accPct": 16.7,
+            "bigAccPct": 0
+          },
+          "BANKNIFTY_12:50": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "12:50",
+            "total": 6,
+            "hits": 2,
+            "bigTotal": 4,
+            "bigHits": 2,
+            "accPct": 33.3,
+            "bigAccPct": 50
+          },
+          "NIFTY_12:45": {
+            "symbol": "NIFTY",
+            "slotTime": "12:45",
+            "total": 4,
+            "hits": 2,
+            "bigTotal": 2,
+            "bigHits": 1,
+            "accPct": 50,
+            "bigAccPct": 50
+          },
+          "SENSEX_12:35": {
+            "symbol": "SENSEX",
+            "slotTime": "12:35",
+            "total": 6,
+            "hits": 3,
+            "bigTotal": 4,
+            "bigHits": 2,
+            "accPct": 50,
+            "bigAccPct": 50
+          },
+          "NIFTY_12:35": {
+            "symbol": "NIFTY",
+            "slotTime": "12:35",
+            "total": 6,
+            "hits": 3,
+            "bigTotal": 5,
+            "bigHits": 2,
+            "accPct": 50,
+            "bigAccPct": 40
+          },
+          "NIFTY_12:25": {
+            "symbol": "NIFTY",
+            "slotTime": "12:25",
+            "total": 4,
+            "hits": 1,
+            "bigTotal": 2,
+            "bigHits": 0,
+            "accPct": 25,
+            "bigAccPct": 0
+          },
+          "NIFTY_12:20": {
+            "symbol": "NIFTY",
+            "slotTime": "12:20",
+            "total": 6,
+            "hits": 4,
+            "bigTotal": 5,
+            "bigHits": 3,
+            "accPct": 66.7,
+            "bigAccPct": 60
+          },
+          "BANKNIFTY_12:05": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "12:05",
+            "total": 6,
+            "hits": 2,
+            "bigTotal": 4,
+            "bigHits": 2,
+            "accPct": 33.3,
+            "bigAccPct": 50
+          },
+          "SENSEX_11:15": {
+            "symbol": "SENSEX",
+            "slotTime": "11:15",
+            "total": 6,
+            "hits": 2,
+            "bigTotal": 3,
+            "bigHits": 1,
+            "accPct": 33.3,
+            "bigAccPct": 33.3
+          },
+          "BANKNIFTY_10:20": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "10:20",
+            "total": 6,
+            "hits": 1,
+            "bigTotal": 2,
+            "bigHits": 1,
+            "accPct": 16.7,
+            "bigAccPct": 50
+          },
+          "SENSEX_09:30": {
+            "symbol": "SENSEX",
+            "slotTime": "09:30",
+            "total": 6,
+            "hits": 4,
+            "bigTotal": 6,
+            "bigHits": 4,
+            "accPct": 66.7,
+            "bigAccPct": 66.7
+          },
+          "BANKNIFTY_09:25": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "09:25",
+            "total": 6,
+            "hits": 2,
+            "bigTotal": 6,
+            "bigHits": 2,
+            "accPct": 33.3,
+            "bigAccPct": 33.3
+          },
+          "SENSEX_15:20": {
+            "symbol": "SENSEX",
+            "slotTime": "15:20",
+            "total": 5,
+            "hits": 3,
+            "bigTotal": 3,
+            "bigHits": 2,
+            "accPct": 60,
+            "bigAccPct": 66.7
+          },
+          "BANKNIFTY_15:20": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "15:20",
+            "total": 5,
+            "hits": 3,
+            "bigTotal": 4,
+            "bigHits": 3,
+            "accPct": 60,
+            "bigAccPct": 75
+          },
+          "NIFTY_15:20": {
+            "symbol": "NIFTY",
+            "slotTime": "15:20",
+            "total": 5,
+            "hits": 4,
+            "bigTotal": 4,
+            "bigHits": 3,
+            "accPct": 80,
+            "bigAccPct": 75
+          },
+          "SENSEX_15:15": {
+            "symbol": "SENSEX",
+            "slotTime": "15:15",
+            "total": 5,
+            "hits": 2,
+            "bigTotal": 3,
+            "bigHits": 1,
+            "accPct": 40,
+            "bigAccPct": 33.3
+          },
+          "BANKNIFTY_15:15": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "15:15",
+            "total": 5,
+            "hits": 3,
+            "bigTotal": 4,
+            "bigHits": 3,
+            "accPct": 60,
+            "bigAccPct": 75
+          },
+          "NIFTY_15:15": {
+            "symbol": "NIFTY",
+            "slotTime": "15:15",
+            "total": 5,
+            "hits": 4,
+            "bigTotal": 2,
+            "bigHits": 2,
+            "accPct": 80,
+            "bigAccPct": 100
+          },
+          "BANKNIFTY_14:40": {
+            "symbol": "BANKNIFTY",
+            "slotTime": "14:40",
+            "total": 5,
+            "hits": 3,
+            "bigTotal": 5,
+            "bigHits": 3,
+            "accPct": 60,
+            "bigAccPct": 60
+          },
+          "SENSEX_14:35": {
+            "symbol": "SENSEX",
+            "slotTime": "14:35",
+            "total": 5,
+            "hits": 4,
+            "bigTotal": 4,
+            "bigHits": 3,
+            "accPct": 80,
+            "bigAccPct": 75
+          },
+          "SENSEX_14:30": {
+            "symbol": "SENSEX",
+            "slotTime": "14:30",
+            "total": 5,
+            "hits": 1,
+            "bigTotal": 3,
+            "bigHits": 1,
+            "accPct": 20,
+            "bigAccPct": 33.3
+          },
+          "NIFTY_12:50": {
+            "symbol": "NIFTY",
+            "slotTime": "12:50",
+            "total": 4,
+            "hits": 2,
+            "bigTotal": 3,
+            "bigHits": 2,
+            "accPct": 50,
+            "bigAccPct": 66.7
+          },
+          "NIFTY_10:20": {
+            "symbol": "NIFTY",
+            "slotTime": "10:20",
+            "total": 4,
+            "hits": 1,
+            "bigTotal": 1,
+            "bigHits": 1,
+            "accPct": 25,
+            "bigAccPct": 100
+          }
+        }
+      },
+      "gapOutlook": {
+        "basedOnDate": "2026-12-21",
+        "targetSession": "2026-12-22",
+        "isLocked": true,
+        "mode": "LOCKED_ACTIVE",
+        "nifty": {
+          "symbol": "NIFTY",
+          "closeSpot": 25562.55,
+          "estOpenSpot": 25571,
+          "closePosPct": 13,
+          "after3SpotPct": 0.04,
+          "weekRetPct": -1.25,
+          "ridgeGapPct": -0.02,
+          "pcr": 0.56,
+          "volPcr": 0.99,
+          "ivSkew": -0.43,
+          "maxPeStrike": 25500,
+          "maxCeStrike": 26000,
+          "direction": "FLAT",
+          "totalScore": -24,
+          "rawScoreBeforeConsensus": -37,
+          "probabilityPct": 61,
+          "estGapPct": 0.03,
+          "estGapPts": 8,
+          "consensus": {
+            "bullPillars": 2,
+            "bearPillars": 5,
+            "neutralPillars": 0,
+            "dominantCount": 5,
+            "opposingCount": 2,
+            "isSplitConflict": true,
+            "isSingleFactorOnly": false,
+            "tag": "SPLIT (2↑/5↓/0—)",
+            "pillars": [
+              {
+                "id": "GLB",
+                "label": "Global+GIFT+VIX",
+                "rawScore": 6,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": 6
+              },
+              {
+                "id": "INST",
+                "label": "FII/DII/Pro/Retail",
+                "rawScore": -15,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 66.7,
+                "score": -16
+              },
+              {
+                "id": "OI",
+                "label": "Option PCR+Walls",
+                "rawScore": -7,
+                "weight": 1,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": -7
+              },
+              {
+                "id": "FUT",
+                "label": "Futures+3PM Flow",
+                "rawScore": -11,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -11
+              },
+              {
+                "id": "STR",
+                "label": "Close+Const+Rev",
+                "rawScore": -11,
+                "weight": 1.15,
+                "status": "BOOSTED",
+                "liveAccPct": 100,
+                "score": -13
+              },
+              {
+                "id": "CDL",
+                "label": "5m Candle Timings",
+                "rawScore": -2,
+                "weight": 1.07,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -2
+              },
+              {
+                "id": "NEWS",
+                "label": "Moneycontrol News+Macro",
+                "rawScore": 6,
+                "weight": 0.97,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": 6
+              }
+            ]
+          },
+          "oilImpact": {
+            "brentLast": 88.23,
+            "brentChg": 0.49,
+            "wtiLast": 81.18,
+            "wtiChg": 0.61,
+            "weekChg": 2.38,
+            "levelRegime": "HIGH STRESS (>$88)",
+            "indiaBias": "BEARISH HEADWIND",
+            "oilScore": -8,
+            "note": "Brent $88.23 (+0.49% 1D, +2.38% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          },
+          "giftNifty": {
+            "last": 25554.5,
+            "pChange": -0.12,
+            "changePts": -29.5,
+            "baselineFutClose": 25605,
+            "spreadVsFutPts": -50.5,
+            "spreadVsNiftyPts": -8,
+            "spreadVsNiftyPct": -0.2,
+            "mktTimeIst": "08:15 pm"
+          },
+          "futures": {
+            "symbol": "NIFTY",
+            "tradingSymbol": "NIFTY FUT 29 DEC 26",
+            "expiry": "2026-12-29",
+            "futLtp": 25605,
+            "futPrevClose": 25821.1,
+            "futChgPct": -0.84,
+            "futIntradayPct": -0.76,
+            "futBasis": 42.5,
+            "basisDelta3pm": -1.1,
+            "futOi": 12052300,
+            "futOiDayChgPct": 1.07,
+            "futOiAfter3Pct": 0.28,
+            "futBuyPct": 36,
+            "volSurge3pm": 1.38,
+            "buildupType": "SHORT_BUILDUP",
+            "after3WriterBias": "BALANCED",
+            "deltaPeAfter3": 0,
+            "deltaCeAfter3": 0,
+            "futScore": -11,
+            "summary": "SHORT_BUILDUP · Basis +42.5 (Δ3PM -1.1) · OI 1D +1.07% / @3PM +0.28%",
+            "postCloseSettled": true
+          },
+          "candlePatternAnalysis": {
+            "candleScore": -2,
+            "clues": [
+              {
+                "time": "12:20",
+                "role": "↑",
+                "status": "RED",
+                "hitProbPct": 38.4,
+                "edgeVsBasePct": -0.2,
+                "oosPct": 55.1,
+                "effect": "BEARISH",
+                "note": "RED (38.4% vs 38.6% base · OOS 55.1%)"
+              },
+              {
+                "time": "12:25",
+                "role": "↓",
+                "status": "GREEN",
+                "hitProbPct": 52.6,
+                "edgeVsBasePct": 5.1,
+                "oosPct": 49.1,
+                "effect": "BULLISH",
+                "note": "GREEN (52.6% vs 47.5% base · OOS 49.1%)"
+              },
+              {
+                "time": "12:35",
+                "role": "★",
+                "status": "STRONG_RED",
+                "hitProbPct": 46.1,
+                "edgeVsBasePct": 7.5,
+                "oosPct": 57.1,
+                "effect": "BEARISH",
+                "note": "STRONG_RED (46.1% vs 38.6% base · OOS 57.1%)"
+              },
+              {
+                "time": "12:45",
+                "role": "★",
+                "status": "GREEN",
+                "hitProbPct": 52.3,
+                "edgeVsBasePct": 4.8,
+                "oosPct": 53.1,
+                "effect": "BULLISH",
+                "note": "GREEN (52.3% vs 47.5% base · OOS 53.1%)"
+              },
+              {
+                "time": "13:30",
+                "role": "↓",
+                "status": "STRONG_RED",
+                "hitProbPct": 50.6,
+                "edgeVsBasePct": 12,
+                "oosPct": 50,
+                "effect": "BEARISH",
+                "note": "STRONG_RED (50.6% vs 38.6% base · OOS 50%)"
+              },
+              {
+                "time": "13:55",
+                "role": "↑",
+                "status": "GREEN",
+                "hitProbPct": 53.6,
+                "edgeVsBasePct": 6.1,
+                "oosPct": 54,
+                "effect": "BULLISH",
+                "note": "GREEN (53.6% vs 47.5% base · OOS 54%)"
+              },
+              {
+                "time": "15:15",
+                "role": null,
+                "status": "RED",
+                "hitProbPct": 41.2,
+                "edgeVsBasePct": 2.6,
+                "oosPct": null,
+                "effect": "BEARISH",
+                "note": "RED (41.2% vs 38.6% base)"
+              }
+            ],
+            "orderFlowBoost": {
+              "orderFlowBoost": 0,
+              "flowEvents": 8,
+              "accCount": 4,
+              "distCount": 4,
+              "quietCount": 0,
+              "throttledSlots": [
+                "12:25(25%)"
+              ],
+              "bigPlayerAccPct": 53.2,
+              "note": "15:20 INSTITUTIONAL_ACCUMULATION · Throttled:12:25(25%) (OptVol 0.69x (-5.57x vs avg) · FutBuy 41% (-167.4%) · OI Δ +1020.45L · SHORT_BUILDUP)"
+            },
+            "trapGuard": "15:00 Green reverses (only 42.2% Up)",
+            "sessionsTested": 547,
+            "topBullTimings": [
+              {
+                "time": "12:35",
+                "hitProbPct": 53.4,
+                "oosPct": 57.1,
+                "sampleN": 262
+              },
+              {
+                "time": "13:55",
+                "hitProbPct": 53.6,
+                "oosPct": 54,
+                "sampleN": 263
+              },
+              {
+                "time": "12:20",
+                "hitProbPct": 51.7,
+                "oosPct": 55.1,
+                "sampleN": 271
+              }
+            ],
+            "topBearTimings": [
+              {
+                "time": "12:35",
+                "hitProbPct": 44.2,
+                "oosPct": 53.2,
+                "sampleN": 285
+              },
+              {
+                "time": "13:30",
+                "hitProbPct": 42.2,
+                "oosPct": 50,
+                "sampleN": 256
+              },
+              {
+                "time": "12:45",
+                "hitProbPct": 42,
+                "oosPct": 50,
+                "sampleN": 288
+              }
+            ],
+            "confluence": {
+              "dir": "NEUTRAL",
+              "bullAligned": 2,
+              "bullTotal": 4,
+              "bearAligned": 2,
+              "bearTotal": 4,
+              "historicalHitPct": null,
+              "sampleN": 0,
+              "avgGapPts": null,
+              "weekday": "Mon",
+              "weekdayUpPct": 50.9,
+              "weekdayDnPct": 34.8
+            },
+            "matchedDates": [
+              {
+                "d0": "2026-12-10",
+                "d1": "2026-12-11",
+                "wd": "Thu",
+                "gapPts": -129.1,
+                "gapPct": -0.5,
+                "slot": "12:35"
+              },
+              {
+                "d0": "2026-12-01",
+                "d1": "2026-12-02",
+                "wd": "Tue",
+                "gapPts": -92.5,
+                "gapPct": -0.36,
+                "slot": "12:35"
+              },
+              {
+                "d0": "2026-11-26",
+                "d1": "2026-11-27",
+                "wd": "Thu",
+                "gapPts": -45.3,
+                "gapPct": -0.17,
+                "slot": "12:35"
+              },
+              {
+                "d0": "2026-11-18",
+                "d1": "2026-11-19",
+                "wd": "Wed",
+                "gapPts": -41.2,
+                "gapPct": -0.16,
+                "slot": "12:35"
+              },
+              {
+                "d0": "2026-12-14",
+                "d1": "2026-12-15",
+                "wd": "Mon",
+                "gapPts": 131.4,
+                "gapPct": 0.51,
+                "slot": "12:45"
+              }
+            ]
+          },
+          "factors": {
+            "closeScore": -5,
+            "trendScore": -1,
+            "fiiScore": -7,
+            "partScore": -8,
+            "oiScore": -7,
+            "constScore": -5,
+            "futScore": -11,
+            "cdlScore": -2,
+            "newsScore": 6,
+            "giftScore": -2,
+            "oilScore": -8,
+            "globalScore": 6,
+            "vixScore": 0,
+            "usVixScore": 0
+          }
+        },
+        "banknifty": {
+          "symbol": "BANKNIFTY",
+          "closeSpot": 62906.95,
+          "estOpenSpot": 62951,
+          "closePosPct": 3,
+          "after3SpotPct": -0.05,
+          "weekRetPct": -2.07,
+          "ridgeGapPct": 0.13,
+          "pcr": 0.74,
+          "volPcr": 0.83,
+          "ivSkew": 0.54,
+          "maxPeStrike": 63000,
+          "maxCeStrike": 66000,
+          "direction": "FLAT",
+          "totalScore": -27,
+          "rawScoreBeforeConsensus": -42,
+          "probabilityPct": 61,
+          "estGapPct": 0.07,
+          "estGapPts": 44,
+          "consensus": {
+            "bullPillars": 2,
+            "bearPillars": 5,
+            "neutralPillars": 0,
+            "dominantCount": 5,
+            "opposingCount": 2,
+            "isSplitConflict": true,
+            "isSingleFactorOnly": false,
+            "tag": "SPLIT (2↑/5↓/0—)",
+            "pillars": [
+              {
+                "id": "GLB",
+                "label": "Global+GIFT+VIX",
+                "rawScore": 6,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": 6
+              },
+              {
+                "id": "INST",
+                "label": "FII/DII/Pro/Retail",
+                "rawScore": -15,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 66.7,
+                "score": -16
+              },
+              {
+                "id": "OI",
+                "label": "Option PCR+Walls",
+                "rawScore": -7,
+                "weight": 1,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": -7
+              },
+              {
+                "id": "FUT",
+                "label": "Futures+3PM Flow",
+                "rawScore": -10,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -10
+              },
+              {
+                "id": "STR",
+                "label": "Close+Const+Rev",
+                "rawScore": -12,
+                "weight": 1.15,
+                "status": "BOOSTED",
+                "liveAccPct": 100,
+                "score": -14
+              },
+              {
+                "id": "CDL",
+                "label": "5m Candle Timings",
+                "rawScore": -7,
+                "weight": 1.07,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -7
+              },
+              {
+                "id": "NEWS",
+                "label": "Moneycontrol News+Macro",
+                "rawScore": 6,
+                "weight": 0.97,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": 6
+              }
+            ]
+          },
+          "oilImpact": {
+            "brentLast": 88.23,
+            "brentChg": 0.49,
+            "wtiLast": 81.18,
+            "wtiChg": 0.61,
+            "weekChg": 2.38,
+            "levelRegime": "HIGH STRESS (>$88)",
+            "indiaBias": "BEARISH HEADWIND",
+            "oilScore": -9,
+            "note": "Brent $88.23 (+0.49% 1D, +2.38% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          },
+          "giftNifty": {
+            "last": 25554.5,
+            "pChange": -0.12,
+            "changePts": -29.5,
+            "baselineFutClose": 25605,
+            "spreadVsFutPts": -50.5,
+            "spreadVsNiftyPts": -8,
+            "spreadVsNiftyPct": -0.2,
+            "mktTimeIst": "08:15 pm"
+          },
+          "futures": {
+            "symbol": "BANKNIFTY",
+            "tradingSymbol": "BANKNIFTY FUT 29 DEC 26",
+            "expiry": "2026-12-29",
+            "futLtp": 63005.6,
+            "futPrevClose": 64111.6,
+            "futChgPct": -1.73,
+            "futIntradayPct": -1.63,
+            "futBasis": 98.7,
+            "basisDelta3pm": -63.4,
+            "futOi": 1646580,
+            "futOiDayChgPct": 5.94,
+            "futOiAfter3Pct": 0.06,
+            "futBuyPct": 40,
+            "volSurge3pm": 1.05,
+            "buildupType": "SHORT_BUILDUP",
+            "after3WriterBias": "BALANCED",
+            "deltaPeAfter3": 0,
+            "deltaCeAfter3": 0,
+            "futScore": -10,
+            "summary": "SHORT_BUILDUP · Basis +98.7 (Δ3PM -63.4) · OI 1D +5.94% / @3PM +0.06%",
+            "postCloseSettled": true
+          },
+          "candlePatternAnalysis": {
+            "candleScore": -7,
+            "clues": [
+              {
+                "time": "09:25",
+                "role": "↑",
+                "status": "RED",
+                "hitProbPct": 46.2,
+                "edgeVsBasePct": 5.5,
+                "oosPct": 48.1,
+                "effect": "BEARISH",
+                "note": "RED (46.2% vs 40.7% base · OOS 48.1%)"
+              },
+              {
+                "time": "10:20",
+                "role": "★",
+                "status": "GREEN",
+                "hitProbPct": 60.8,
+                "edgeVsBasePct": 15.5,
+                "oosPct": 54.5,
+                "effect": "BULLISH",
+                "note": "GREEN (60.8% vs 45.3% base · OOS 54.5%)"
+              },
+              {
+                "time": "12:05",
+                "role": "↓",
+                "status": "STRONG_RED",
+                "hitProbPct": 50,
+                "edgeVsBasePct": 9.3,
+                "oosPct": 50,
+                "effect": "BEARISH",
+                "note": "STRONG_RED (50% vs 40.7% base · OOS 50%)"
+              },
+              {
+                "time": "12:50",
+                "role": "↓",
+                "status": "RED",
+                "hitProbPct": 47.3,
+                "edgeVsBasePct": 6.6,
+                "oosPct": 63.6,
+                "effect": "BEARISH",
+                "note": "RED (47.3% vs 40.7% base · OOS 63.6%)"
+              },
+              {
+                "time": "14:40",
+                "role": "★",
+                "status": "STRONG_RED",
+                "hitProbPct": 51.1,
+                "edgeVsBasePct": 10.4,
+                "oosPct": 46.7,
+                "effect": "BEARISH",
+                "note": "STRONG_RED (51.1% vs 40.7% base · OOS 46.7%)"
+              },
+              {
+                "time": "15:15",
+                "role": "↑",
+                "status": "RED",
+                "hitProbPct": 43.4,
+                "edgeVsBasePct": 2.7,
+                "oosPct": 62.5,
+                "effect": "BEARISH",
+                "note": "RED (43.4% vs 40.7% base · OOS 62.5%)"
+              },
+              {
+                "time": "15:20",
+                "role": null,
+                "status": "GREEN",
+                "hitProbPct": 47.9,
+                "edgeVsBasePct": 2.6,
+                "oosPct": null,
+                "effect": "BULLISH",
+                "note": "GREEN (47.9% vs 45.3% base)"
+              }
+            ],
+            "orderFlowBoost": {
+              "orderFlowBoost": -1,
+              "flowEvents": 7,
+              "accCount": 1,
+              "distCount": 5,
+              "quietCount": 1,
+              "throttledSlots": [
+                "12:50(33.3%)",
+                "12:05(33.3%)",
+                "10:20(16.7%)",
+                "09:25(33.3%)"
+              ],
+              "bigPlayerAccPct": 53.2,
+              "note": "15:20 INSTITUTIONAL_ACCUMULATION · Throttled:12:50(33.3%),12:05(33.3%),10:20(16.7%),09:25(33.3%) (OptVol 0.77x (-6.43x vs avg) · FutBuy 33% (-180.6%) · OI Δ +14.83L · SHORT_BUILDUP)"
+            },
+            "trapGuard": "15:00 Red bounces (only 36.7% Dn)",
+            "sessionsTested": 172,
+            "topBullTimings": [
+              {
+                "time": "15:15",
+                "hitProbPct": 54.1,
+                "oosPct": 62.5,
+                "sampleN": 74
+              },
+              {
+                "time": "10:20",
+                "hitProbPct": 60.8,
+                "oosPct": 54.5,
+                "sampleN": 79
+              },
+              {
+                "time": "09:25",
+                "hitProbPct": 53.2,
+                "oosPct": 48.1,
+                "sampleN": 79
+              }
+            ],
+            "topBearTimings": [
+              {
+                "time": "12:50",
+                "hitProbPct": 47.3,
+                "oosPct": 63.6,
+                "sampleN": 74
+              },
+              {
+                "time": "14:40",
+                "hitProbPct": 51.1,
+                "oosPct": 58.1,
+                "sampleN": 88
+              },
+              {
+                "time": "10:20",
+                "hitProbPct": 50.5,
+                "oosPct": 51.3,
+                "sampleN": 93
+              }
+            ],
+            "confluence": {
+              "dir": "BEARISH",
+              "bullAligned": 1,
+              "bullTotal": 4,
+              "bearAligned": 3,
+              "bearTotal": 4,
+              "historicalHitPct": 63.8,
+              "sampleN": 58,
+              "avgGapPts": -79.6,
+              "weekday": "Mon",
+              "weekdayUpPct": 47.8,
+              "weekdayDnPct": 37
+            },
+            "matchedDates": [
+              {
+                "d0": "2026-11-19",
+                "d1": "2026-11-20",
+                "wd": "Thu",
+                "gapPts": -406.3,
+                "gapPct": -0.64,
+                "slot": "ALIGN 3x"
+              },
+              {
+                "d0": "2026-11-17",
+                "d1": "2026-11-18",
+                "wd": "Tue",
+                "gapPts": -69.2,
+                "gapPct": -0.11,
+                "slot": "ALIGN 3x"
+              },
+              {
+                "d0": "2026-09-25",
+                "d1": "2026-09-28",
+                "wd": "Fri",
+                "gapPts": -232.6,
+                "gapPct": -0.42,
+                "slot": "ALIGN 3x"
+              },
+              {
+                "d0": "2026-09-24",
+                "d1": "2026-09-25",
+                "wd": "Thu",
+                "gapPts": -64.8,
+                "gapPct": -0.12,
+                "slot": "ALIGN 3x"
+              },
+              {
+                "d0": "2026-09-23",
+                "d1": "2026-09-24",
+                "wd": "Wed",
+                "gapPts": -838.3,
+                "gapPct": -1.48,
+                "slot": "ALIGN 3x"
+              }
+            ]
+          },
+          "factors": {
+            "closeScore": -7,
+            "trendScore": -2,
+            "fiiScore": -7,
+            "partScore": -8,
+            "oiScore": -7,
+            "constScore": -5,
+            "futScore": -10,
+            "cdlScore": -7,
+            "newsScore": 6,
+            "giftScore": -2,
+            "oilScore": -9,
+            "globalScore": 6,
+            "vixScore": 0,
+            "usVixScore": 0
+          }
+        },
+        "sensex": {
+          "symbol": "SENSEX",
+          "closeSpot": 83277.82,
+          "estOpenSpot": 83311,
+          "closePosPct": 24,
+          "after3SpotPct": 0.12,
+          "weekRetPct": -1.56,
+          "ridgeGapPct": -0.04,
+          "pcr": 0.88,
+          "volPcr": 1.13,
+          "ivSkew": 1.65,
+          "maxPeStrike": 80000,
+          "maxCeStrike": 83500,
+          "direction": "FLAT",
+          "totalScore": -17,
+          "rawScoreBeforeConsensus": -26,
+          "probabilityPct": 61,
+          "estGapPct": 0.04,
+          "estGapPts": 33,
+          "consensus": {
+            "bullPillars": 2,
+            "bearPillars": 5,
+            "neutralPillars": 0,
+            "dominantCount": 5,
+            "opposingCount": 2,
+            "isSplitConflict": true,
+            "isSingleFactorOnly": false,
+            "tag": "SPLIT (2↑/5↓/0—)",
+            "pillars": [
+              {
+                "id": "GLB",
+                "label": "Global+GIFT+VIX",
+                "rawScore": 6,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": 6
+              },
+              {
+                "id": "INST",
+                "label": "FII/DII/Pro/Retail",
+                "rawScore": -15,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 66.7,
+                "score": -16
+              },
+              {
+                "id": "OI",
+                "label": "Option PCR+Walls",
+                "rawScore": -4,
+                "weight": 1,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": -4
+              },
+              {
+                "id": "FUT",
+                "label": "Futures+3PM Flow",
+                "rawScore": -10,
+                "weight": 1.04,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -10
+              },
+              {
+                "id": "STR",
+                "label": "Close+Const+Rev",
+                "rawScore": -5,
+                "weight": 1.15,
+                "status": "BOOSTED",
+                "liveAccPct": 100,
+                "score": -6
+              },
+              {
+                "id": "CDL",
+                "label": "5m Candle Timings",
+                "rawScore": -2,
+                "weight": 1.07,
+                "status": "NORMAL",
+                "liveAccPct": 75,
+                "score": -2
+              },
+              {
+                "id": "NEWS",
+                "label": "Moneycontrol News+Macro",
+                "rawScore": 6,
+                "weight": 0.97,
+                "status": "NORMAL",
+                "liveAccPct": 50,
+                "score": 6
+              }
+            ]
+          },
+          "oilImpact": {
+            "brentLast": 88.23,
+            "brentChg": 0.49,
+            "wtiLast": 81.18,
+            "wtiChg": 0.61,
+            "weekChg": 2.38,
+            "levelRegime": "HIGH STRESS (>$88)",
+            "indiaBias": "BEARISH HEADWIND",
+            "oilScore": -8,
+            "note": "Brent $88.23 (+0.49% 1D, +2.38% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          },
+          "giftNifty": {
+            "last": 25554.5,
+            "pChange": -0.12,
+            "changePts": -29.5,
+            "baselineFutClose": 25605,
+            "spreadVsFutPts": -50.5,
+            "spreadVsNiftyPts": -8,
+            "spreadVsNiftyPct": -0.2,
+            "mktTimeIst": "08:15 pm"
+          },
+          "futures": {
+            "symbol": "SENSEX",
+            "tradingSymbol": "SENSEX FUT 31 DEC 26",
+            "expiry": "2026-12-31",
+            "futLtp": 83393.8,
+            "futPrevClose": 84097.5,
+            "futChgPct": -0.84,
+            "futIntradayPct": -0.72,
+            "futBasis": 116,
+            "basisDelta3pm": -182.2,
+            "futOi": 38220,
+            "futOiDayChgPct": 0.47,
+            "futOiAfter3Pct": -0.57,
+            "futBuyPct": 42,
+            "volSurge3pm": 1,
+            "buildupType": "SHORT_BUILDUP",
+            "after3WriterBias": "BALANCED",
+            "deltaPeAfter3": 0,
+            "deltaCeAfter3": 0,
+            "futScore": -10,
+            "summary": "SHORT_BUILDUP · Basis +116 (Δ3PM -182.2) · OI 1D +0.47% / @3PM -0.57%",
+            "postCloseSettled": true
+          },
+          "candlePatternAnalysis": {
+            "candleScore": -2,
+            "clues": [
+              {
+                "time": "09:30",
+                "role": "↓",
+                "status": "GREEN",
+                "hitProbPct": 52.3,
+                "edgeVsBasePct": 2.6,
+                "oosPct": 44,
+                "effect": "BULLISH",
+                "note": "GREEN (52.3% vs 49.7% base · OOS 44%)"
+              },
+              {
+                "time": "12:35",
+                "role": "★",
+                "status": "STRONG_RED",
+                "hitProbPct": 42.5,
+                "edgeVsBasePct": 5.1,
+                "oosPct": 56.2,
+                "effect": "BEARISH",
+                "note": "STRONG_RED (42.5% vs 37.4% base · OOS 56.2%)"
+              },
+              {
+                "time": "13:00",
+                "role": "↓",
+                "status": "STRONG_GREEN",
+                "hitProbPct": 51.5,
+                "edgeVsBasePct": 1.8,
+                "oosPct": 44.3,
+                "effect": "BULLISH",
+                "note": "STRONG_GREEN (51.5% vs 49.7% base · OOS 44.3%)"
+              },
+              {
+                "time": "13:55",
+                "role": "↑",
+                "status": "RED",
+                "hitProbPct": 40.9,
+                "edgeVsBasePct": 3.5,
+                "oosPct": 59.1,
+                "effect": "BEARISH",
+                "note": "RED (40.9% vs 37.4% base · OOS 59.1%)"
+              },
+              {
+                "time": "14:30",
+                "role": "↑",
+                "status": "GREEN",
+                "hitProbPct": 53,
+                "edgeVsBasePct": 3.3,
+                "oosPct": 56.4,
+                "effect": "BULLISH",
+                "note": "GREEN (53% vs 49.7% base · OOS 56.4%)"
+              },
+              {
+                "time": "14:35",
+                "role": "★",
+                "status": "RED",
+                "hitProbPct": 40.4,
+                "edgeVsBasePct": 3,
+                "oosPct": 60,
+                "effect": "BEARISH",
+                "note": "RED (40.4% vs 37.4% base · OOS 60%)"
+              },
+              {
+                "time": "15:15",
+                "role": null,
+                "status": "GREEN",
+                "hitProbPct": 50.9,
+                "edgeVsBasePct": 1.2,
+                "oosPct": null,
+                "effect": "BULLISH",
+                "note": "GREEN (50.9% vs 49.7% base)"
+              }
+            ],
+            "orderFlowBoost": {
+              "orderFlowBoost": -1,
+              "flowEvents": 9,
+              "accCount": 4,
+              "distCount": 5,
+              "quietCount": 0,
+              "throttledSlots": [
+                "15:15(40%)",
+                "14:30(20%)",
+                "13:00(16.7%)",
+                "11:15(33.3%)"
+              ],
+              "bigPlayerAccPct": 53.2,
+              "note": "15:20 INSTITUTIONAL_DISTRIBUTION · Throttled:15:15(40%),14:30(20%),13:00(16.7%),11:15(33.3%) (OptVol 0.78x (-5.6x vs avg) · FutBuy 43% (-171.3%) · OI Δ +39.16L · SHORT_BUILDUP)"
+            },
+            "trapGuard": "15:25 Green trap (43.6% Up)",
+            "sessionsTested": 545,
+            "topBullTimings": [
+              {
+                "time": "13:55",
+                "hitProbPct": 55,
+                "oosPct": 59.1,
+                "sampleN": 271
+              },
+              {
+                "time": "14:35",
+                "hitProbPct": 53.5,
+                "oosPct": 60,
+                "sampleN": 273
+              },
+              {
+                "time": "14:30",
+                "hitProbPct": 53,
+                "oosPct": 56.4,
+                "sampleN": 285
+              }
+            ],
+            "topBearTimings": [
+              {
+                "time": "12:35",
+                "hitProbPct": 41.4,
+                "oosPct": 45.3,
+                "sampleN": 266
+              },
+              {
+                "time": "09:30",
+                "hitProbPct": 42.1,
+                "oosPct": 44,
+                "sampleN": 285
+              },
+              {
+                "time": "13:00",
+                "hitProbPct": 40.7,
+                "oosPct": 44.3,
+                "sampleN": 273
+              }
+            ],
+            "confluence": {
+              "dir": "BEARISH",
+              "bullAligned": 1,
+              "bullTotal": 4,
+              "bearAligned": 2,
+              "bearTotal": 4,
+              "historicalHitPct": 41.3,
+              "sampleN": 383,
+              "avgGapPts": 13.7,
+              "weekday": "Mon",
+              "weekdayUpPct": 52.3,
+              "weekdayDnPct": 31.5
+            },
+            "matchedDates": [
+              {
+                "d0": "2026-12-16",
+                "d1": "2026-12-17",
+                "wd": "Wed",
+                "gapPts": -128.9,
+                "gapPct": -0.15,
+                "slot": "ALIGN 2x"
+              },
+              {
+                "d0": "2026-12-15",
+                "d1": "2026-12-16",
+                "wd": "Tue",
+                "gapPts": -338.5,
+                "gapPct": -0.4,
+                "slot": "ALIGN 2x"
+              },
+              {
+                "d0": "2026-12-10",
+                "d1": "2026-12-11",
+                "wd": "Thu",
+                "gapPts": -292.4,
+                "gapPct": -0.35,
+                "slot": "ALIGN 2x"
+              },
+              {
+                "d0": "2026-12-01",
+                "d1": "2026-12-02",
+                "wd": "Tue",
+                "gapPts": -407.1,
+                "gapPct": -0.48,
+                "slot": "ALIGN 2x"
+              },
+              {
+                "d0": "2026-11-26",
+                "d1": "2026-11-27",
+                "wd": "Thu",
+                "gapPts": -235.3,
+                "gapPct": -0.28,
+                "slot": "ALIGN 2x"
+              }
+            ]
+          },
+          "factors": {
+            "closeScore": -3,
+            "trendScore": -2,
+            "fiiScore": -7,
+            "partScore": -8,
+            "oiScore": -4,
+            "constScore": -1,
+            "futScore": -10,
+            "cdlScore": -2,
+            "newsScore": 6,
+            "giftScore": -2,
+            "oilScore": -8,
+            "globalScore": 6,
+            "vixScore": 0,
+            "usVixScore": 0
+          }
+        },
+        "giftNifty": {
+          "last": 25554.5,
+          "pChange": -0.12,
+          "changePts": -29.5,
+          "baselineFutClose": 25605,
+          "spreadVsFutPts": -50.5,
+          "spreadVsNiftyPts": -8,
+          "spreadVsNiftyPct": -0.2,
+          "mktTimeIst": "08:15 pm"
+        },
+        "crude": null,
+        "trackRecord": null,
+        "recentHistory": [
+          {
+            "from": "2026-12-17",
+            "to": "2026-12-18",
+            "actualPts": 49.35
+          },
+          {
+            "from": "2026-12-16",
+            "to": "2026-12-17",
+            "actualPts": -70.5
+          },
+          {
+            "from": "2026-12-15",
+            "to": "2026-12-16",
+            "actualPts": -109.45
+          },
+          {
+            "from": "2026-12-14",
+            "to": "2026-12-15",
+            "actualPts": 131.35
+          },
+          {
+            "from": "2026-12-11",
+            "to": "2026-12-14",
+            "actualPts": 67.35
+          }
+        ]
+      },
+      "moneycontrolSentiment": {
+        "bias": "BULLISH",
+        "score": 7.4,
+        "count": 0
+      }
+    },
+    "instrument": {
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
+      "yahooSymbol": "^NSEI",
+      "instrumentKey": "NSE_INDEX|Nifty 50",
+      "step": 50,
+      "lotSize": 65,
+      "isIndex": true,
+      "hasOptions": true,
+      "sector": "INDEX",
+      "spotPrice": 25562.55,
+      "prevClose": 25728.55,
+      "dayChg": -166,
+      "dayChgPct": -0.65,
+      "relativeStrength1D": 0,
+      "relativeStrength5D": 0
+    },
+    "timeframes": {
+      "m5": {
+        "label": "5m",
+        "available": true,
+        "barsCount": 376,
+        "lastTs": "2026-12-21T15:30:00+05:30",
+        "lastClose": 25562.55,
+        "open": 25562.55,
+        "high": 25562.55,
+        "low": 25562.55,
+        "ema8": 25551.78,
+        "ema20": 25555.02,
+        "ema50": 25573.57,
+        "ema200": 25644.74,
+        "vwap": 25580.24,
+        "atr": 16.85,
+        "rsi": 56.6,
+        "volRatio": 1,
+        "support20": 25532.95,
+        "resistance20": 25589.7,
+        "closePosPct": 52,
+        "ret1Pct": 0.03,
+        "ret5Pct": 0.03,
+        "trend": "MILD_BULL"
+      },
+      "m15": {
+        "label": "15m",
+        "available": true,
+        "barsCount": 501,
+        "lastTs": "2026-12-21T15:30:00+05:30",
+        "lastClose": 25562.55,
+        "open": 25562.55,
+        "high": 25562.55,
+        "low": 25562.55,
+        "ema8": 25556.97,
+        "ema20": 25577.98,
+        "ema50": 25621.7,
+        "ema200": 25719.44,
+        "vwap": 25580.54,
+        "atr": 32.44,
+        "rsi": 46.7,
+        "volRatio": 1,
+        "support20": 25532.95,
+        "resistance20": 25637.35,
+        "closePosPct": 28,
+        "ret1Pct": 0.03,
+        "ret5Pct": 0.08,
+        "trend": "BEARISH"
+      },
+      "d1": {
+        "label": "1D",
+        "available": true,
+        "barsCount": 125,
+        "lastTs": "2026-12-21T09:15:00+05:30",
+        "lastClose": 25562.55,
+        "open": 25730.15,
+        "high": 25761.15,
+        "low": 25532.85,
+        "ema8": 25725.3,
+        "ema20": 25608.04,
+        "ema50": 24960.17,
+        "ema200": 24256.64,
+        "vwap": 25618.85,
+        "atr": 305.09,
+        "rsi": 39.1,
+        "volRatio": 1,
+        "support20": 25343.85,
+        "resistance20": 26150.55,
+        "closePosPct": 27,
+        "ret1Pct": -0.65,
+        "ret5Pct": -1.42,
+        "trend": "MILD_BEAR"
+      },
+      "nifty1D": null
+    },
+    "recentDailyBars": [
+      {
+        "date": "2026-12-21",
+        "o": 25730.15,
+        "h": 25761.15,
+        "l": 25532.85,
+        "c": 25562.55,
+        "v": 0,
+        "pct": -0.65
+      },
+      {
+        "date": "2026-12-18",
+        "o": 25709.6,
+        "h": 25819.6,
+        "l": 25543.3,
+        "c": 25728.55,
+        "v": 409300,
+        "pct": 0.07
+      },
+      {
+        "date": "2026-12-17",
+        "o": 25596.2,
+        "h": 25679.65,
+        "l": 25455.9,
+        "c": 25660.25,
+        "v": 261800,
+        "pct": 0.25
+      },
+      {
+        "date": "2026-12-16",
+        "o": 25791.15,
+        "h": 25880.4,
+        "l": 25637,
+        "c": 25666.7,
+        "v": 262900,
+        "pct": -0.48
+      },
+      {
+        "date": "2026-12-15",
+        "o": 26017.2,
+        "h": 26050.2,
+        "l": 25815.25,
+        "c": 25900.6,
+        "v": 267900,
+        "pct": -0.45
+      },
+      {
+        "date": "2026-12-14",
+        "o": 25989.15,
+        "h": 26046.4,
+        "l": 25798.1,
+        "c": 25931.5,
+        "v": 236100,
+        "pct": -0.22
+      },
+      {
+        "date": "2026-12-11",
+        "o": 25590.35,
+        "h": 25953.9,
+        "l": 25549.9,
+        "c": 25921.8,
+        "v": 295600,
+        "pct": 1.3
+      },
+      {
+        "date": "2026-12-10",
+        "o": 25891.15,
+        "h": 26008.25,
+        "l": 25704.4,
+        "c": 25719.45,
+        "v": 306400,
+        "pct": -0.66
+      }
+    ],
+    "orderFlow": {
+      "ltp": 25562.55,
+      "netChange": -166,
+      "prevClose": 25728.55,
+      "open": 25730.15,
+      "high": 25761.15,
+      "low": 25532.85,
+      "volume": 0,
+      "avgPrice": 0,
+      "oi": 0,
+      "buyQty": 0,
+      "sellQty": 0,
+      "buyerPct": 50
+    },
+    "optionChain": {
+      "expiry": "2026-12-22",
+      "atmStrike": 25550,
+      "pcr": 0.56,
+      "atmStraddleRs": 151.7,
+      "impliedMovePct": 0.59,
+      "ivSkew": -0.43,
+      "totalCeOiL": 2479.07,
+      "totalPeOiL": 1389.85,
+      "peMinusCeChgL": -951.11,
+      "resistanceWall": 26000,
+      "supportWall": 25500,
+      "rows": [
+        {
+          "strike": 25350,
+          "isAtm": false,
+          "pcr": 26.81,
+          "ce_ltp": 234.5,
+          "ce_oi": 165815,
+          "ce_chg_oi": 71370,
+          "ce_vol": 6255535,
+          "ce_iv": 15.53,
+          "ce_delta": 0.8562,
+          "ce_theta": -23.6868,
+          "ce_spread_pct": 1.39,
+          "pe_ltp": 12.75,
+          "pe_oi": 4446325,
+          "pe_chg_oi": 943605,
+          "pe_vol": 178089145,
+          "pe_iv": 14.62,
+          "pe_delta": -0.128,
+          "pe_theta": -20.5788,
+          "pe_spread_pct": 1.98
+        },
+        {
+          "strike": 25400,
+          "isAtm": false,
+          "pcr": 9.65,
+          "ce_ltp": 189.4,
+          "ce_oi": 771615,
+          "ce_chg_oi": 460200,
+          "ce_vol": 38709515,
+          "ce_iv": 14.5,
+          "ce_delta": 0.8118,
+          "ce_theta": -26.311,
+          "ce_spread_pct": 0.5,
+          "pe_ltp": 19.4,
+          "pe_oi": 7448220,
+          "pe_chg_oi": 886080,
+          "pe_vol": 323367590,
+          "pe_iv": 14.31,
+          "pe_delta": -0.1852,
+          "pe_theta": -25.7206,
+          "pe_spread_pct": 2.84
+        },
+        {
+          "strike": 25450,
+          "isAtm": false,
+          "pcr": 7.97,
+          "ce_ltp": 149.95,
+          "ce_oi": 709670,
+          "ce_chg_oi": 393510,
+          "ce_vol": 46480980,
+          "ce_iv": 14.92,
+          "ce_delta": 0.7278,
+          "ce_theta": -33.3268,
+          "ce_spread_pct": 1.48,
+          "pe_ltp": 30.6,
+          "pe_oi": 5658640,
+          "pe_chg_oi": 875420,
+          "pe_vol": 276654950,
+          "pe_iv": 14.16,
+          "pe_delta": -0.2616,
+          "pe_theta": -30.9946,
+          "pe_spread_pct": 2.78
+        },
+        {
+          "strike": 25500,
+          "isAtm": false,
+          "pcr": 2.54,
+          "ce_ltp": 116,
+          "ce_oi": 4217135,
+          "ce_chg_oi": 1795365,
+          "ce_vol": 205233080,
+          "ce_iv": 14.34,
+          "ce_delta": 0.6434,
+          "ce_theta": -35.9779,
+          "ce_spread_pct": 0.91,
+          "pe_ltp": 44.85,
+          "pe_oi": 10702315,
+          "pe_chg_oi": 1391065,
+          "pe_vol": 602553835,
+          "pe_iv": 14.19,
+          "pe_delta": -0.3552,
+          "pe_theta": -35.5443,
+          "pe_spread_pct": 0.66
+        },
+        {
+          "strike": 25550,
+          "isAtm": true,
+          "pcr": 1.22,
+          "ce_ltp": 85.45,
+          "ce_oi": 5798520,
+          "ce_chg_oi": 5189210,
+          "ce_vol": 296113415,
+          "ce_iv": 14.56,
+          "ce_delta": 0.5387,
+          "ce_theta": -38.879,
+          "ce_spread_pct": 1.38,
+          "pe_ltp": 66.25,
+          "pe_oi": 7101120,
+          "pe_chg_oi": 2386670,
+          "pe_vol": 559767845,
+          "pe_iv": 14.13,
+          "pe_delta": -0.4602,
+          "pe_theta": -37.7278,
+          "pe_spread_pct": 1.43
+        },
+        {
+          "strike": 25600,
+          "isAtm": false,
+          "pcr": 0.5,
+          "ce_ltp": 63.15,
+          "ce_oi": 16126565,
+          "ce_chg_oi": 12233585,
+          "ce_vol": 684619650,
+          "ce_iv": 14.4,
+          "ce_delta": 0.4381,
+          "ce_theta": -38.19,
+          "ce_spread_pct": 1.27,
+          "pe_ltp": 91.55,
+          "pe_oi": 8125325,
+          "pe_chg_oi": -1080430,
+          "pe_vol": 767214175,
+          "pe_iv": 14.18,
+          "pe_delta": -0.5629,
+          "pe_theta": -37.5676,
+          "pe_spread_pct": 1.19
+        },
+        {
+          "strike": 25650,
+          "isAtm": false,
+          "pcr": 0.25,
+          "ce_ltp": 45.3,
+          "ce_oi": 9473880,
+          "ce_chg_oi": 8137025,
+          "ce_vol": 397266870,
+          "ce_iv": 14.74,
+          "ce_delta": 0.3423,
+          "ce_theta": -36.4233,
+          "ce_spread_pct": 1.43,
+          "pe_ltp": 124.55,
+          "pe_oi": 2347085,
+          "pe_chg_oi": -1476800,
+          "pe_vol": 308062105,
+          "pe_iv": 14.59,
+          "pe_delta": -0.6593,
+          "pe_theta": -35.9825,
+          "pe_spread_pct": 1.12
+        },
+        {
+          "strike": 25700,
+          "isAtm": false,
+          "pcr": 0.23,
+          "ce_ltp": 31.4,
+          "ce_oi": 13175695,
+          "ce_chg_oi": 8604245,
+          "ce_vol": 446577235,
+          "ce_iv": 15.2,
+          "ce_delta": 0.2611,
+          "ce_theta": -33.2343,
+          "ce_spread_pct": 1.26,
+          "pe_ltp": 161.85,
+          "pe_oi": 3070925,
+          "pe_chg_oi": -6140680,
+          "pe_vol": 266462625,
+          "pe_iv": 15.05,
+          "pe_delta": -0.741,
+          "pe_theta": -32.7619,
+          "pe_spread_pct": 1.24
+        },
+        {
+          "strike": 25750,
+          "isAtm": false,
+          "pcr": 0.15,
+          "ce_ltp": 22.3,
+          "ce_oi": 7569120,
+          "ce_chg_oi": 4569500,
+          "ce_vol": 226393375,
+          "ce_iv": 15.5,
+          "ce_delta": 0.1927,
+          "ce_theta": -28.5469,
+          "ce_spread_pct": 2.27,
+          "pe_ltp": 202.4,
+          "pe_oi": 1125150,
+          "pe_chg_oi": -2865070,
+          "pe_vol": 73654945,
+          "pe_iv": 15.63,
+          "pe_delta": -0.8054,
+          "pe_theta": -28.9424,
+          "pe_spread_pct": 1.19
+        }
+      ]
+    },
+    "macroContext": {
+      "indiaVix": 13.62,
+      "vixChangePct": 1.72,
+      "fiiDiiBias": "BEARISH",
+      "fiiDiiNetCr": -1775.03,
+      "mcNewsBias": "BULLISH",
+      "mcNewsScore": 7.4,
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25554.5,
+        "prevClose": 25584,
+        "pChange": -0.12,
+        "changePts": -29.5,
+        "open": 25869.5,
+        "high": 25869.5,
+        "low": 25542.5,
+        "weekChange": 0,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "08:15 pm"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25554.5,
+          "pChange": -0.12
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 7405.25,
+          "pChange": 0.45
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 28144.5,
+          "pChange": 0.09
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 50132,
+          "pChange": 0.26
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 49751.58,
+          "pChange": 0.36
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 7332.14,
+          "pChange": 0.42
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 24961.99,
+          "pChange": 0.3
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.49,
+          "pChange": -0.8
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10685.65,
+          "pChange": 0.01
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 25719.12,
+          "pChange": 1
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 61438.76,
+          "pChange": 1.58
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 22214.8,
+          "pChange": 0.95
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 88.63,
+          "pChange": 0.95
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 81.65,
+          "pChange": 1.19
+        },
+        {
+          "key": "USDINR",
+          "label": "USD/INR",
+          "last": 92.36,
+          "pChange": 0.07
+        },
+        {
+          "key": "DXY",
+          "label": "Dollar Index",
+          "last": 106.13,
+          "pChange": -0.16
+        },
+        {
+          "key": "USVIX",
+          "label": "CBOE VIX",
+          "last": 17.56,
+          "pChange": 0.98
+        },
+        {
+          "key": "US10Y",
+          "label": "US 10Y Yield",
+          "last": 5.02,
+          "pChange": 0.82
+        },
+        {
+          "key": "GOLD",
+          "label": "Gold Futures",
+          "last": 3644.8,
+          "pChange": -0.9
+        }
+      ]
+    },
+    "webData": {
+      "websitesScanned": [
+        {
+          "label": "Moneycontrol Markets & Business",
+          "url": "https://www.moneycontrol.com/news/business/markets/",
+          "ok": true,
+          "status": 200,
+          "title": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com",
+          "snippet": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com --> --> Starts --> Start --> Start --> You are using an outdated browser. Please upgrade your browser to improve your experience and security. Start --> Start --> Start --> New --> Select language English Hindi Gujarati Specials Start --> Search Quotes, News, Mutual Fund NAVs Start --> Quotes Mutual Funds ETFs Commodities Futures & Options Unlisted Shares Currency News Topic Cryptocurrency Forum Notices Videos Glossary All My Alerts Go Ad-Free Hello, Login Hello, Login Log-in or Sign-Up My Account My Profile My Portfolio My Watchlist My Alerts My Messages Price Alerts My Profile My PRO My Portfolio My Watchlist My Alerts My Messages Price Alerts Logout Loans up to 50 LAKHS Fixed Deposits Credit Cards Lifetime Free Credit Score Loan against MFs Chat with Us Download App Follow us on: ->->Moneycontrol/MC_News/MC_News_Internal_Category_Native_5|~|Moneycontrol/MC_News/MC_News_Internal_Health_300x600|~|Moneycontrol/MC_News/MC_News_Internal_Category_300x250_Networth|~|Moneycontrol/MC_News/MC_News_Internal_Health_728x90|~|MC_ENG_PWA/MC_ENG_PWA_ROS/MC_ENG_PWA_ROS_AL/MC_ENG_PWA_ROS_AL_PG_slider_1x1|~|Moneycontrol/MC_ROS/MC_ROS_Slider_2x2|~|Moneycontrol_Mobile_WAP/MC_WAP_News/MC_WAP_News_Internal_300x250_Middle_5|~|Moneycontrol_Mobile_WAP/MC_WAP_ROS/MC_WAP_ROS_Audio_1x1|~|Moneycontrol_Mobile_WAP"
+        },
+        {
+          "label": "Screener Fundamentals",
+          "url": "https://www.screener.in/company/NIFTY/",
+          "ok": true,
+          "status": 200,
+          "title": "Nifty 50 Companies List, PE Ratio & Market Cap - Screener",
+          "snippet": "Nifty 50 Companies List, PE Ratio & Market Cap - Screener Home Screens Tools Login Home Screens Tools Create a stock screen Run queries on 10 years of financial data Premium features Screener AI Extract valuable insights from hundreds of company documents. Commodity Prices Analyze price trends for 10,000+ commodities over the past 10 years. Search shareholders Find all companies where a person owns more than 1% of shares. Company Announcements Stay updated. Search, filter and set alerts for the newest disclosures and developments. Upgrade to premium Login Get free account Nifty 50 Notebook Nifty 50 Summary Chart Constituents Notebook Nifty 50 ₹ 25,563 -0.65% 21 Dec - close price Follow F&O About The NIFTY 50 is a benchmark Indian stock market index that represents the weighted average of 50 of the largest Indian companies listed on the National Stock Exchange. Nifty 50 is owned and managed by NSE Indices, which is a wholly owned subsidiary of the NSE Strategic Investment Corporation Limited. [ edit about ] [ add key points ] F&O Market Cap ₹ 2,04,31,274 Cr. Current Price ₹ 25,563 High / Low ₹ 26,373 / 22,180 P/E 21.0 Price to Book value 3.16 Dividend Yield 1.33 % CAGR 1Yr -1.55 % CAGR 5Yr 8.79 % CAGR 10Yr 12.3 % Add ratio to table Edit ratios 1M 6M 1Yr 3Yr 5Yr 10Yr Max Price PE Ratio Hidden More Price to Book Dividend Yield Companies in Nifty 50 50 results found: Showing page 1"
+        },
+        {
+          "label": "Yahoo Finance News API",
+          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=NIFTY.NS&newsCount=8",
+          "ok": true,
+          "status": 200,
+          "snippet": ""
+        },
+        {
+          "label": "Google News India Stocks RSS",
+          "url": "https://news.google.com/rss/search?q=NIFTY+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+          "ok": true,
+          "status": 200,
+          "snippet": "NSE - National Stock Exchange of India Ltd: Live Share/Stock Market News &amp; Updates, Quotes- Nseindia.com - NSE India (NSE India) | Top stocks to watch today: Patanjali Foods, NSE, Kotak Mahindra shares in focus on Monday, Dec 21 | Full list here - Livemint (Livemint) | Nifty, Sensex open lower as crude surges above USD 90 per barrel - ANI News (ANI News) | Why Stock Market is Down Today? Key Reasons Behind the Fall of Benchmarks in Today’s Trade - Kotak Neo (Kotak Neo) | Stock markets decline amid elevated crude oil prices, selling in PSU banks - OrissaPOST (OrissaPOST) | NSE shares fall after 9-day rally as IPO shareholder lock-in expiry frees 19 million shares - The Economic Times (The Economic Times)"
+        }
+      ],
+      "rssSourcesOk": [
+        "Economic Times",
+        "Livemint Markets",
+        "Business Standard",
+        "Moneycontrol",
+        "Google News"
+      ],
+      "webSearchOk": true,
+      "webSearchAnswers": [],
+      "webSearchAnswer": "",
+      "headlines": [
+        {
+          "title": "PSU bank stocks crash up to 6.5% amid concerns over delay in FII limit hike; SBI among top Nifty losers",
+          "source": "Moneycontrol Markets",
+          "publishedAt": "8:25:13 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/psu-bank-stocks-crash-up-to-6-5-amid-concerns-over-delay-in-fii-limit-hike-sbi-among-top-nifty-losers-14108468.html",
+          "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "NSE - National Stock Exchange of India Ltd: Live Share/Stock Market News &amp; Updates, Quotes- Nseindia.com - NSE India",
+          "source": "NSE India",
+          "publishedAt": "Fri, 18 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiPkFVX3lxTE15aFBDQy1lOHpHNnVLU3dRM1lsWmNDMVRQNWJPcXBDSklxT1VIUnVxVDMwRHJsRTJtdmNLcEd3?oc=5"
+        },
+        {
+          "title": "Top stocks to watch today: Patanjali Foods, NSE, Kotak Mahindra shares in focus on Monday, Dec 21 | Full list here - Livemint",
+          "source": "Livemint",
+          "publishedAt": "Mon, 21 Dec 2026 02:00:13 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiigJBVV95cUxQcjI2ejVKMlBMNVgyXzdVTVJuakxfRjNlUW8yU1o4OEZNYUZEbmFjZkJadG9fZ0VDWW1TekUya083RnEyV0hWQm9RV0pscTlaczVXQ09WX3lDZExzSmdIZ0dsZGRvTzJzbU82X2diSXhwS1NjeGFjeVJmS0UwMkNoR2NPS2xmdWlIVmZTNFJ3NHJrSHNEWlR4Z2l2R1hRR2ctWUFiYXU4RGJkWlI4WGt4WDhSUmEtRnRxSUlmMlBxUkpUNHZXY1RTbHB4di1UYng1Q3VJZG5naWxfUXJmR3JSX09DWGRzOHJ4VXRabXFXQXhaOU1XOXl3aGxpVzJ3eG53ZnhrOGRMZGJ1d9IBjwJBVV95cUxNZ25mWGlzY0JiRHVRNVBHZVEya2NUWHo0aFl2djltT1hJU1RpSmhRSGQzV3NrVUVOQklUMG5wQjRNMF9FYlR0QlktR2ViNkZjMHVMYlJjTWhDcDRnTmdJak1QNUMwaktsXzVPMnVSN1VWdkZGbjhrOE4tWERMQ3lfR3YxQTh1Mm54d0l0Y3JFT2FvTkYzMnVoR0x0dmluSjNIWldVTkhwYmtJQW5DanVxc09Vc3VyN3ZuQUZsUTZhRDdJeTlUSVNfdFZNVFhPdDViMlVzamJvSDZISW1kLWFpa0FuUjBZYmozTmYxQnBXWXFsY1N1aDFPUk9LVDRpTjZIRGJObko3T3ZwcF8zcjA0?oc=5"
+        },
+        {
+          "title": "Nifty, Sensex open lower as crude surges above USD 90 per barrel - ANI News",
+          "source": "ANI News",
+          "publishedAt": "Mon, 21 Dec 2026 04:04:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMitgFBVV95cUxPWkF4c2JVWk51OEdxRGd6cld2dXJ2akQtSXBkTG5vVkl3a2dmVVM3VzEwSTgyRXJBb1RSeGhrWklsYVRXcHAtcVFlMnVrVTVsWlJhb2FKYmk2SUxTRFQ2d0ZtYVl4aFdiRnJZdGJudUp3eVNhWXlEQ1VUWXNyYWVqOHg2OFRHSlQzYTNtd0laLTBwRWNPY3lvSHRFaXkyQWtDb1BLMFpQS3B1WHJTamU3QXZpRHd4QQ?oc=5"
+        },
+        {
+          "title": "Why Stock Market is Down Today? Key Reasons Behind the Fall of Benchmarks in Today’s Trade - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Thu, 17 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMifkFVX3lxTFByWE04WVJrYm56SnV5ZjhHRjU5ZnE1SmNmVXpnenQ4V0FPODFLR3ZyNEJOVXdFdVVPVUs0V3pVT3ROdVhkRFNlRUVNeFVvYjEzZVhkbVBnTm1XNGRpRDhUNFhJejRoQWllQmVDWTFtQjA2WlMzLS1xTDA5ZHg5UQ?oc=5"
+        },
+        {
+          "title": "Stock markets decline amid elevated crude oil prices, selling in PSU banks - OrissaPOST",
+          "source": "OrissaPOST",
+          "publishedAt": "Mon, 21 Dec 2026 10:53:03 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiowFBVV95cUxNM0FZWlBuemJqNG1KZHFjdlNaY2liZTR2R1JuU0ZRSm5kQVZjN1ZjblJkb3BtcTE5M29aaEpNVG5SVGVDZkZFTm5HR1JmWlNTNlFBSVJ3SFgyYWdrLWdZU3hfVVJZeUNWeW9UbGM2YW54Ymp3VjFoS1VGSnItZXV5NlRtMW4tMW83T05DSUkweGxac1Vpb3FoanhfTjdqWGoyMkQw0gGjAUFVX3lxTE0zQVlaUG56Ymo0bUpkcWN2U1pjaWJlNHZHUm5TRlFKbmRBVmM3VmNuUmRvcG1xMTkzb1poSk1UblJUZUNmRkVObkdHUmZaU1M2UUFJUndIWDJhZ2stZ1lTeF9VUll5Q1Z5b1RsYzZhbnhiandWMWhLVUZKci1ldXk2VG0xbi0xbzdPTkNJSTB4bFpzVWlvcWhqeF9ON2pYajIyRDA?oc=5"
+        },
+        {
+          "title": "NSE shares fall after 9-day rally as IPO shareholder lock-in expiry frees 19 million shares - The Economic Times",
+          "source": "The Economic Times",
+          "publishedAt": "Mon, 21 Dec 2026 05:38:26 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi-AFBVV95cUxOVzZKSVlUdWNkM0owTFU2Y2VMRnBtNG0xQmxPS3pIb0hBQkt1bTVGdXBTYnk3Y3pqdjM1N0FKMUJRQ3E0QThjU2t1NWJwSUs2SXY3X3VRWWRYb1hBekxCUzdUV3Q5VWIwYW9jUVJwNjRQRU9PY01WOThaUHVlSDMydlVGLUM3NURldjVqQjNFTEpzSkVsRUxSd2ZHQW5raGlMdW9PRjRrUkhjR2ZOX2QtUUpUaGhvb29pQlBIWUpsYnV5S3BVcHkwbmlkZjdQMXVfMW1MeUhhVDlyY0hudVU2T3A0UDhTMkNsZ3VrRkFGVS1vT2VqWXFsM9IB_gFBVV95cUxPOU93LVMwbzFZdnBCMkZIVXAtd3FHS041YWlIcWFBcWlwMXg1WWUxUGFFbF9mTENLZDI5cnJ0Y2E5X180ZmhycXc4eU9MOWpJTm5LeE9raklLT25fWFBfWTZXc0Mxbk4xNDZmbER3TFhkR2tsY1RheDQwYkxCSHZUOTVIVWhHZlRZYWpINTJIOTdYdUtPTV9QUVNuellDa2xIMWFtc1BjdnpXeWZMSEdlU0g4aTF2MnZGUFZ2c0NqOGNFXy1vNDJSQmdldFo0WEZIR0pEbHdzUHdFWHN3dkFpdm5YZDdZQWdJQVk3a3FzN1R3dE5uT0NYQTU1cnk4Zw?oc=5"
+        },
+        {
+          "title": "Nifty prediction for tomorrow: Can index crash to 25,000? Experts warn of deeper correction if this level breaks | Stock Market News",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://www.livemint.com/market/stock-market-news/nifty-prediction-for-tomorrow-can-index-crash-to-25000-experts-warn-of-deeper-correction-if-this-level-breaks-11797851122523.html",
+          "snippet": "Published 21 Dec 2026, 05:05 PM IST\n\n[Prefer LM Prefer Livemint on Google](https://google.com/preferences/source?q=livemint.com)\n\nThe Nifty PSU Bank index was the biggest sectoral "
+        },
+        {
+          "title": "Nifty 50 Prediction for Tomorrow: 25,500 Test, 22 Dec 2026",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://univest.in/blogs/nifty-50-prediction-for-tomorrow-22-december-2026",
+          "snippet": "ad\n\n# Nifty 50 Prediction for Tomorrow, 22 December 2026: Expiry Day Puts 25,500 to the Test\n\nUpdated: 21 Dec 2026 • 4:45 pm\n\nPosted by: Ankit Jaiswal\n\nNifty 50 Prediction for Tomo"
+        },
+        {
+          "title": "Stock Market Prediction for Tomorrow: Expiry Day, 22 Dec 2026",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://univest.in/blogs/stock-market-prediction-for-tomorrow-22-december-2026",
+          "snippet": "ad\n\n# Stock Market Prediction for Tomorrow, 22 December 2026: Nifty Expiry Day After a PSU Bank Rout\n\nUpdated: 21 Dec 2026 • 4:45 pm\n\nPosted by: Ankit Jaiswal\n\nStock Market Predict"
+        },
+        {
+          "title": "Technical View: Nifty's 25,450 support at risk if selling persists; Bank Nifty may face further downside below 62,500",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "http://www.moneycontrol.com/news/business/markets/technical-view-nifty-s-25-450-support-at-risk-if-selling-persists-bank-nifty-may-face-further-downside-below-62-500-14108553.html",
+          "snippet": "If the index sustains below the 20-day EMA, a breakdown below the lower end of the consolidation range at 25,450 cannot be ruled out in the upcoming sessions, with the next support"
+        },
+        {
+          "title": "Stock market outlook today, Dec 21: Sensex, Nifty prediction-DJIA, S&P, NASDAQ, GIFT Nifty, Kospi, Nikkei, Taiwan cues | Stock Market News",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://www.livemint.com/market/stock-market-news/stock-market-outlook-today-dec-21-sensex-nifty-prediction-djia-s-p-nasdaq-gift-nifty-kospi-nikkei-taiwan-11797813901060.html",
+          "snippet": "# Stock market outlook today, Dec 21: Sensex, Nifty prediction-DJIA, S&P, NASDAQ, GIFT Nifty, Kospi, Nikkei, Taiwan cues\n\n## Stock market prediction for Monday, 21 December, 2026: "
+        },
+        {
+          "title": "D-Street braces for gap-down opening on negative GIFT Nifty cues - The Economic Times",
+          "source": "The Economic Times",
+          "publishedAt": "Fri, 06 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxPY0NXS2NZSlZRWUY5VVpUZ1VqNVh1M0VzOTIwb01wajhXc0pXRy1NN3NfUEJLOWF5ektYSlpmdXR5MEplN3pFU21Ub3ZsU0ZiWUxMUHJHQVp3VkY0Y2ltRENxVnpIOWVCTzBzUmtJYndwLTZHbHF1ZmdPMHROdTJCS0Q3VmwtcFE1ZEJ1RF80YncxRGhHY21mRzhzaTIxMDdxdG1ad0ZGb3MteWtBdW40TkZTQjcxanM4dEdpaDM0Um5rTWxSX3QzczAzVEbSAdIBQVVfeXFMTVZQaW9TMThVSGY4NFJVV19FRDlUdTFkRmM1akdabjAzZG9Yei1qV1NtbGN6T01oU1l1S3dEVXNoTHJKZk9ZelFFWHR1Y1JSM08tbnhEcVhTSTJvWWFsNE9xaXFiZVF2WFRfR1hHQkxMM3JnSDJNbDNYYkJMVHdqeWNtQ2xCXy1QM01LV0lNTDVDdXI3NzJacEZqN1J6NkFUeURXZXA1T3ZueGRYNUpyS0NTZHVMdzItbFVDRmVBSFdwd0E1ZUJXeXN3YkNGdmg2WmtB?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMizAFBVV95cUxPY0NXS2NZSlZRWUY5VVpUZ1VqNVh1M0VzOTIwb01wajhXc0pXRy1NN3NfUEJLOWF5ektYSlpmdXR5MEplN3pFU21Ub3ZsU0ZiWUxMUHJHQVp3VkY0Y2l",
+          "relevance": 15
+        },
+        {
+          "title": "GIFT Nifty slides over 300 pts, signals gap-down start; here's today’s trading setup - The Economic Times",
+          "source": "The Economic Times",
+          "publishedAt": "Mon, 13 Apr 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi6gFBVV95cUxPLVUwV1hpSnRWS0xYYnFndWRZdlFVWC0xSGpNaVFnMlBiQThVekNEVGVrWmhZN3BDRC14RFJ0Wm9BYkFxUThqeFFvc19WSkQySkUwNGxvd0g2NDd6T0wyVkFCcE0wdFEtVDFCRjBWQURhOEZraVhkU2ZqZWZ3aVpKZTZaaTFOY1JKUVVyWHA3V3pCSmRHaEQxQWNJLXc4azBNdnFpOG9PT0JIdGhBdzIteTNIOXlLSWJtU2NYYURDbklmTWE2aWV0ZkNhMk1Cb2NtaEhEWU9hdFplVC0yVnJXMFlwYzJGZ0t4V0HSAe8BQVVfeXFMTVFzRFdybnlQUDBkaVBpRUhvUmZZNmVHaTJOUHA5U2gxUmNxdjNMc1JzMW1CUmdxMUtVUUF2WkE1N1FHUWtSbS1tOTFxLXg2cFFVdGg4NkdVb2QwQmptNXpPV0FGR25RR0RtV1BjUEVzeHpCN2J0YUoxVGRqR2dtRnNiVmtkRUVuY196SEpmT0RERmthZTBDakVGLTkzSXNZVHFLNVVaaUdYOFRuTm1fc0JVSlJwSk4yT1FXbE5jQ2ZOTnBjLVhqbW9qWjNUUEJTWmJpTnFJbEJieVNVckEyNVV5aUdoM2ZtTjJKU1hnc2s?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMi6gFBVV95cUxPLVUwV1hpSnRWS0xYYnFndWRZdlFVWC0xSGpNaVFnMlBiQThVekNEVGVrWmhZN3BDRC14RFJ0Wm9BYkFxUThqeFFvc19WSkQySkUwNGxvd0g2NDd6T0w",
+          "relevance": 13
+        },
+        {
+          "title": "GIFT Nifty Live Today: SGX Nifty Index & Market Open Signal - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Sat, 17 Jan 2026 15:24:07 GMT",
+          "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE5SYzE2UDd1eENUYmE4dUl0dWRJRjJBcnZXUmc0dHlDd2VlSlFubHJ0S1NNS24xWUw3OXdNd09uazlhSXJKQ3p2TU5pWWQycDhPcTNDNlhpdmRFT2ZwQnAyLWxoaWhfVGJoR0U0?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMia0FVX3lxTE5SYzE2UDd1eENUYmE4dUl0dWRJRjJBcnZXUmc0dHlDd2VlSlFubHJ0S1NNS24xWUw3OXdNd09uazlhSXJKQ3p2TU5pWWQycDhPcTNDNlhpdmRFT2ZwQnA",
+          "relevance": 11
+        },
+        {
+          "title": "GIFT Nifty Live Today (SGX Nifty) - Price, Chart & Market Updates - Equitypandit",
+          "source": "Equitypandit",
+          "publishedAt": "Mon, 03 Jul 2023 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTE96bXdRMDNLMUdCUGlDX1Exd0JTQnczaXRYa3B4RXZ6blU2TktHWnY1YTRtTmoteXdraUREVUdxSFBHbnAtSjhJbFZTUk9YOVhQ?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMiUEFVX3lxTE96bXdRMDNLMUdCUGlDX1Exd0JTQnczaXRYa3B4RXZ6blU2TktHWnY1YTRtTmoteXdraUREVUdxSFBHbnAtSjhJbFZTUk9YOVhQ?oc=5\" target=\"_bla",
+          "relevance": 11
+        },
+        {
+          "title": "D-Street poised for a gap-up start as GIFT Nifty trades firmly higher - The Economic Times",
+          "source": "The Economic Times",
+          "publishedAt": "Mon, 23 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMizAFBVV95cUxQM3lweHZMMVNoYVNnRkxubFd1U0xfbTNHRkJqUTZfMWoyZGNRYzVrbXRGMkwwX1ROU29KcFlacS1DNUVYei14RG5OeU5OM2pybFpUYS00OHRGaEJGbDMwOW5TOUNvVklMNW1nWWEzTTRyc01WOTZYQUp5YzdndC1XeDZucHJZdnVuQXppdUF1NmRSR2t4VEF6cWNkRF9WcVRPLTctZ0tnRzZzc3dxR3BqUU5YdElBTGJZMVNUamVyMmlweC02S0k5am9XaVfSAdIBQVVfeXFMTmNZeGpwa2xRbnY0RWhfRVBOZ3VsRVB2VHhsQU1YR2hDVk1xYi1yQmFqcUgwVXpUcUpYMkFYLTNDQ184cGFpODNzclR0Q1ZZVEstWVZMWTZBRlZxZDN2VTBXUUs0TWF4NGhGU1RNOGk0QlhYb3JQSkRqWGpWcHpxR3dsd0I3bWFMaVRDU0RMbTRUQVJXbVU2VWE0dlJHWG14VzBXM2ZnUXBEX2o5SnpXeXFuaWF0U0Q1b0NPYUdBTHE2MFExaDFoWmdmdkcwOURZZk1R?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMizAFBVV95cUxQM3lweHZMMVNoYVNnRkxubFd1U0xfbTNHRkJqUTZfMWoyZGNRYzVrbXRGMkwwX1ROU29KcFlacS1DNUVYei14RG5OeU5OM2pybFpUYS00OHRGaEJGbDM",
+          "relevance": 11
+        },
+        {
+          "title": "GIFT Nifty Prediction for Tomorrow: 16 June Outlook - Univest",
+          "source": "Univest",
+          "publishedAt": "Tue, 16 Jun 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTE5lbmJzVHlMVldqYXVmREtqMDR6UkhibEd2ZW1help5YnZEOUNweDAxM29jLUNqdk9YUlBXWklqS0ROTENzXzFtZTljLTN5V3RWUjdfUmRjRkt2bUxVUXBHYXM1ZGNac2tHYTBzcTctSTMtSnU3SzdhRHdsc1I?oc=5",
+          "snippet": "&lt;a href=\"https://news.google.com/rss/articles/CBMifEFVX3lxTE5lbmJzVHlMVldqYXVmREtqMDR6UkhibEd2ZW1help5YnZEOUNweDAxM29jLUNqdk9YUlBXWklqS0ROTENzXzFtZTljLTN5V3RWUjdfUmRjRkt2bUxVUXB",
+          "relevance": 9
+        }
+      ],
+      "moneycontrolCauseSummary": "Net bearish bias for NIFTY open driven by a sharp 6.5% crash in PSU bank stocks due to FII limit hike delays, partially offset by bullish crude oil price declines."
+    },
+    "quant": {
+      "intent": {
+        "wantsPut": true,
+        "wantsCall": true,
+        "directionAsked": "BOTH",
+        "horizon": "NEXT_DAY"
+      },
+      "netScore": -30,
+      "directionVerdict": "BEARISH",
+      "confidence": "MEDIUM",
+      "tradeVerdict": "BEARISH BIAS — FAVOR PE / SHORTS BELOW SUPPORT",
+      "nextDayUpProbPct": 40,
+      "nextDayDownProbPct": 60,
+      "relativeStrength1D": 0,
+      "relativeStrength5D": 0,
+      "impliedMovePct": 0.59,
+      "impliedMoveRs": 151.7,
+      "ivSkew": -0.43,
+      "setupPatterns": [
+        "OI Call Writing Pressure",
+        "ATM Straddle ±0.59% (±₹151.7)"
+      ],
+      "exactTriggerLevels": {
+        "vwap5m": 25580.24,
+        "ema20_1d": 25608.04,
+        "ema50_1d": 24960.17,
+        "support20_1d": 25343.85,
+        "resistance20_1d": 26150.55,
+        "oiSupportWall": 25500,
+        "oiResistanceWall": 26000,
+        "bearishBreakdownSpot": 25343.85,
+        "bullishBreakoutSpot": 26150.55
+      },
+      "factorScores": {
+        "dailyScore": 2,
+        "intraScore": -12,
+        "flowScore": 0,
+        "oiScore": -16,
+        "macroScore": 0,
+        "newsCatalystScore": -4
+      },
+      "bullSignals": [
+        "S&P 500 Futures +0.45%"
+      ],
+      "bearSignals": [
+        "Daily Close ₹25562.55 < EMA20 ₹25608.04",
+        "5m Price below VWAP ₹25580.24",
+        "Option Chain PCR heavy Call writing (0.56)",
+        "Call writers aggressive (-951.11L PE-CE chg)",
+        "FII/DII flow bearish (-1775.03 Cr)",
+        "Negative news headline pressure (-4)"
+      ],
+      "riskWarnings": [
+        "Spot near Max PE OI Support Wall ₹25500 (0.24% away) — PE puts face bounce risk",
+        "Overnight Theta decay high (-41%/day on 25600 PE)"
+      ],
+      "recommendedOption": {
+        "strike": 25600,
+        "side": "PE",
+        "ltp": 91.55,
+        "delta": -0.56,
+        "theta": -37.57,
+        "iv": 14.2,
+        "oi": 8125325,
+        "chgOi": -1080430,
+        "vol": 767214175,
+        "spreadPct": 1.19,
+        "fitScore": 14.142000000000001,
+        "expiry": "2026-12-22",
+        "lotSize": 65,
+        "lotCapitalApprox": 5951,
+        "sl": 28.55,
+        "tp1": 204.95,
+        "tp2": 267.9,
+        "thetaPctPerDay": 41
+      }
+    },
+    "aiAnalysis": {
+      "usedLlm": true,
+      "provider": "cloudflare-direct",
+      "model": "@cf/openai/gpt-oss-120b",
+      "tokensUsed": 9501,
+      "headlineVerdict": "Slight Upward Gap Expected, Bearish Bias",
+      "answerMarkdown": "**Gap Outlook for 2026‑12‑22**\n- **Estimated open:** 25,571 pts (≈+8 pts / +0.03%) vs yesterday’s close 25,562.55 pts【gap】\n- **Probability of the estimate:** 61%【gap】\n- **Consensus:** 5 bearish pillars vs 2 bullish – overall split, bearish tilt【gap】\n- **Quant bias:** BEARISH – favor PE/shorts below support【quant】\n- **Key drivers:**\n  - **FII sentiment:** bearish, net sell of ₹1.78 bn【macro】\n  - **Global cues:** mixed – US indices modestly up, but oil at $88.23 (high‑stress) adds head‑wind【macro】\n  - **GIFT Nifty:** down 0.12% indicating weak pre‑market momentum【macro】\n- **Technical context:** EMA‑20 (25,608) above spot, RSI 39 (1‑D) – still in mild bear zone; 20‑day support at 25,344 pts, resistance 26,150 pts【d1】\n\n**Bottom line:** A modest upward gap (+8 pts) is possible, but the prevailing bearish bias and weak fundamentals suggest the move may be short‑lived.\n\n**Action:** Consider PE options or short positions near support if price stalls below 25,350 pts.",
+      "directAnswer": "Gap Outlook for 2026‑12‑22\n- Estimated open: 25,571 pts (≈+8 pts / +0.03%) vs yesterday’s close 25,562.55 pts【gap】\n- Probability of the estimate: 61%【gap】\n- Consensus: 5 bearish pillars vs 2 bullish – overall split, bearish tilt【gap】\n- Quant bias: BEARISH – favor PE/shorts below support【quant】\n- Key drivers:\n  - FII sentiment: bearish, net sell of ₹1.78 bn【macro】\n  - Global cues: mixed – US indices modestly up, but oil at $88.23 (high‑stress) adds head‑wind【macro】\n  - GIFT Nifty: down 0.12% indicating weak pre‑market momentum【macro】\n- Technical context: EMA‑20 (25,608) above spot, RSI 39 (1‑D)",
+      "chartOrderFlowSummary": "15:20 institutional accumulation, short‑build‑up, futures OI +1.07%, basis +42.5 pts.",
+      "newsAndGlobalImpact": "FII net sell, oil high‑stress bearish head‑wind, US equity futures modestly up.",
+      "optionActionPlan": "Enter PE 25,600 strike (OTM) at ₹91.55, SL ₹28.55, TP1 ₹204.95 (quant recommendation).",
+      "keyRisks": [
+        "Unexpected bullish global rally lifts Nifty.",
+        "GIFT/Nifty positive gap reversal beats estimate.",
+        "FII net buying flips to support price."
+      ],
+      "followUpSuggestions": [
+        "Watch 5‑min candle at 12:35 for strong red signal.",
+        "Monitor PCR shift above 0.6 as bearish pressure builds.",
+        "Track Brent crude breaking $90 for added head‑wind."
+      ]
+    }
+  },
+  {
     "id": "bot_mxwv4zuf",
     "askedAt": "21/12/2026, 11:27:26 am",
     "question": "What is an optimal pull‑back entry level for a long position?",
@@ -32952,370 +35634,6 @@
       "model": "deterministic-fallback",
       "tokensUsed": 0,
       "headlineVerdict": "NEUTRAL / WAIT CONFIRMATION",
-      "directAnswer": "TATAMOTORS is at ₹0 (+0%). Quant model gives 45% next-day downside / 55% upside probability (LOW confidence, score 13).",
-      "chartOrderFlowSummary": "1D Close ₹-- vs EMA20 ₹-- (RSI --). 5m VWAP ₹--. Order Book Buyer% 50%. PCR -- (Sup ₹-- / Res ₹--).",
-      "newsAndGlobalImpact": "Auto stocks outperform; Eicher Motors hits new high; TaMo PV, M&amp;M gain 2% - Business Standard | Tata Motors shares jump 2% as Italian market regulator clears co's Iveco tender offer; key details to know - Upstox | Tata Motors Passenger Vehicles Ltd (TMPV) Share Price Today, Live Chart and News - TechGraph",
-      "optionActionPlan": "No active F&O option chain available for this symbol; analyze spot/cash levels only.",
-      "keyRisks": [],
-      "llmError": "2 keys are paused by provider free limits, and the first comes back in under a minute. Add keys from more providers in Keys."
-    }
-  },
-  {
-    "id": "bot_mxmzbw4t",
-    "askedAt": "14/12/2026, 1:27:04 pm",
-    "question": "if i bu tatamotr tmro pue wil it donw chrt nws?",
-    "nlp": {
-      "rawQuestion": "if i bu tatamotr tmro pue wil it donw chrt nws?",
-      "correctedQuestion": "if i buy TATAMOTORS tomorrow put will it down chart news",
-      "corrections": [
-        {
-          "from": "bu",
-          "to": "buy",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "tatamotr",
-          "to": "TATAMOTORS",
-          "kind": "STOCK",
-          "learned": false
-        },
-        {
-          "from": "tmro",
-          "to": "tomorrow",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "pue",
-          "to": "put",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "wil",
-          "to": "will",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "donw",
-          "to": "down",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "chrt",
-          "to": "chart",
-          "kind": "KEYWORD",
-          "learned": false
-        },
-        {
-          "from": "nws",
-          "to": "news",
-          "kind": "KEYWORD",
-          "learned": false
-        }
-      ],
-      "detectedSymbols": [
-        "TATAMOTORS"
-      ],
-      "primarySymbol": "TATAMOTORS",
-      "intentType": "SINGLE_STOCK_OPTION",
-      "isFollowUp": false,
-      "totalKnownStocks": 3534,
-      "learnedVocabCount": 0
-    },
-    "symbol": "TATAMOTORS",
-    "comparisons": [],
-    "instrument": {
-      "symbol": "TATAMOTORS",
-      "name": "TATAMOTORS",
-      "yahooSymbol": "TATAMOTORS.NS",
-      "instrumentKey": null,
-      "lotSize": 1,
-      "isIndex": false,
-      "hasOptions": false,
-      "spotPrice": 0,
-      "prevClose": 0,
-      "dayChg": 0,
-      "dayChgPct": 0
-    },
-    "timeframes": {
-      "m5": {
-        "label": "5m",
-        "available": false
-      },
-      "m15": {
-        "label": "15m",
-        "available": false
-      },
-      "d1": {
-        "label": "1D",
-        "available": false
-      },
-      "nifty1D": {
-        "label": "NIFTY_1D",
-        "available": true,
-        "barsCount": 20,
-        "lastTs": "2026-12-14T09:15:00+05:30",
-        "lastClose": 25849.05,
-        "open": 25989.15,
-        "high": 26046.4,
-        "low": 25798.1,
-        "ema8": 25837.92,
-        "ema20": 25722.28,
-        "ema50": 25542.59,
-        "ema200": 25369.19,
-        "vwap": 25897.85,
-        "atr": 340.44,
-        "rsi": 59.3,
-        "volRatio": 1,
-        "support20": 25104.8,
-        "resistance20": 26150.55,
-        "closePosPct": 71,
-        "ret1Pct": -0.28,
-        "ret5Pct": -0.28,
-        "trend": "BULLISH"
-      }
-    },
-    "recentDailyBars": [],
-    "orderFlow": {
-      "ltp": 0,
-      "prevClose": 0,
-      "buyQty": 0,
-      "sellQty": 0,
-      "buyerPct": 50,
-      "volume": 0,
-      "avgPrice": 0,
-      "source": "YAHOO_INTRADAY"
-    },
-    "optionChain": null,
-    "macroContext": {
-      "indiaVix": null,
-      "vixChangePct": 0,
-      "fiiDiiBias": "BULLISH",
-      "fiiDiiNetCr": 827.87,
-      "globalCues": [
-        {
-          "key": "SP500_FUT",
-          "label": "S&P 500 Fut",
-          "last": 7122.5,
-          "pChange": 0.76
-        },
-        {
-          "key": "NASDAQ_FUT",
-          "label": "Nasdaq Fut",
-          "last": 26504.75,
-          "pChange": 0.69
-        },
-        {
-          "key": "DOW",
-          "label": "Dow Jones",
-          "last": 48993.88,
-          "pChange": -0.31
-        },
-        {
-          "key": "SP500",
-          "label": "S&P 500",
-          "last": 7066.17,
-          "pChange": 0.28
-        },
-        {
-          "key": "NASDAQ",
-          "label": "Nasdaq",
-          "last": 23587.96,
-          "pChange": 1.09
-        },
-        {
-          "key": "FTSE",
-          "label": "FTSE 100",
-          "last": 10790.92,
-          "pChange": -0.79
-        },
-        {
-          "key": "NIKKEI",
-          "label": "Nikkei 225",
-          "last": 58683.56,
-          "pChange": 1.94
-        },
-        {
-          "key": "HANGSENG",
-          "label": "Hang Seng",
-          "last": 22321.21,
-          "pChange": 0.42
-        },
-        {
-          "key": "BRENT",
-          "label": "Brent Crude",
-          "last": 83.64,
-          "pChange": -1.33
-        },
-        {
-          "key": "WTI",
-          "label": "WTI Crude",
-          "last": 77.7,
-          "pChange": 0.65
-        },
-        {
-          "key": "USDINR",
-          "label": "USD/INR",
-          "last": 92.08,
-          "pChange": -0.72
-        },
-        {
-          "key": "USVIX",
-          "label": "CBOE VIX",
-          "last": 23.25,
-          "pChange": -11.36
-        },
-        {
-          "key": "US10Y",
-          "label": "US 10Y Yield",
-          "last": 4.88,
-          "pChange": -0.93
-        },
-        {
-          "key": "GOLD",
-          "label": "Gold Futures",
-          "last": 3728,
-          "pChange": -0.42
-        }
-      ]
-    },
-    "webData": {
-      "websitesScanned": [
-        {
-          "label": "Screener Fundamentals",
-          "url": "https://www.screener.in/company/TATAMOTORS/",
-          "ok": false,
-          "status": 404,
-          "snippet": "HTTP 404"
-        },
-        {
-          "label": "Yahoo Finance News API",
-          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=TATAMOTORS.NS&newsCount=8",
-          "ok": true,
-          "status": 200,
-          "snippet": ""
-        },
-        {
-          "label": "Google News India Stocks RSS",
-          "url": "https://news.google.com/rss/search?q=TATAMOTORS+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
-          "ok": true,
-          "status": 200,
-          "snippet": "Auto stocks outperform; Eicher Motors hits new high; TaMo PV, M&amp;M gain 2% - Business Standard (Business Standard) | Tata Motors shares jump 2% as Italian market regulator clears co's Iveco tender offer; key details to know - Upstox (Upstox) | Tata Motors Passenger Vehicles Ltd (TMPV) Share Price Today, Live Chart and News - TechGraph (TechGraph) | Stock Picks Today: SBI, BEL, NSE, Tata Motors PV, Paytm, And More On Brokerages' Radar - NDTV Profit (NDTV Profit) | Tata Motors Passenger Vehicles Shares Fall 2.17%; Stock Part of Nifty 50 - Moneycontrol.com (Moneycontrol.com) | Tata Motors CV Q1: 26% Volume Surge, ₹19,329 Cr Core Revenue — Margin Squeeze - NiftyTrader (NiftyTrader)"
-        }
-      ],
-      "headlines": [
-        {
-          "title": "Auto stocks outperform; Eicher Motors hits new high; TaMo PV, M&amp;M gain 2% - Business Standard",
-          "source": "Business Standard",
-          "publishedAt": "Fri, 11 Dec 2026 05:40:26 GMT",
-          "link": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxPZXNRT0VRaGZ0UXFVZjlJc1VNT0p2VWJBNTV4TU15b2ZhQXowcXAxYjI3STc5S0JnMG9ULTdYTVdCQUk5eXVYQ2JPWW5RSUFnV1M4MzhkUlR3aHV5T2FqYWNBWktTQjREdll6Vl9GbmU2X0lzQWloZ0RxN3JuWXZobkltMi1FQXVMaVlPY1dXdEJWUjlacGlTaXdhUXAxLTVsXzVPQ056WnFkWThQMHB2OVVuYy10eXRZX0kxbnZ2azZXdEVUazRFVExJNWoxUUFKLXNvVtIB2gFBVV95cUxNTF9IRE5rZ1J3UFNPanY2VVREd0t6WmFCSllvcm9fNnY1MzNiLXpLQVRCN3RhYUdBV0J2a3JfeklDaWZwMFRqV2pvQzE5OE5SQnFjcFVpcktETS1JOXc1N2tYLXdLVWhXME9qNThQc3czZVlmNkltRktLbjlLeDB2RmpqUFZiemNRcUFLeGZQYndNRFcwc3VFR3E1NnNYWU5Mb3VvSkZqeW53bFhvNHRxQVRrMzh4a3M5MkN1alpya3I0S0FObXVmMUd1clNpQndHZnR1RldfU3VSQQ?oc=5"
-        },
-        {
-          "title": "Tata Motors shares jump 2% as Italian market regulator clears co's Iveco tender offer; key details to know - Upstox",
-          "source": "Upstox",
-          "publishedAt": "Thu, 03 Sep 2026 07:00:00 GMT",
-          "link": "https://news.google.com/rss/articles/CBMi9gFBVV95cUxQbTFfMjRYUnBfV2lKLXdTOFlTNDZhYnJpcnRvb1dHcWV4WWNIeUlPQW1YcEt4OVhfdC1GbEhDUDlJV2RfOWRVaTB0Vk1fS1RqbW5Pc2V2Q3VTMDZTWnpBTUZ4WW9SaUd5aUFjbzFzZC1GRE15Q0NSRU5Mdm8wX1lfbFRHYVVCcWVaNlI5VGZxV2d0WlRPUVc1eUUyM2ZpUHQtdDE0NHBvRHNLcVowNkVOd28zWFUyOFl1Uk9nZC0wdmV5OE5KQmJSSEVXTGlRcHoyTWtYSTAzaWVwYkFERVF0YUk4YS05V01fU290T3NzdXpUV1ZqM1E?oc=5"
-        },
-        {
-          "title": "Tata Motors Passenger Vehicles Ltd (TMPV) Share Price Today, Live Chart and News - TechGraph",
-          "source": "TechGraph",
-          "publishedAt": "Thu, 24 Sep 2026 10:47:31 GMT",
-          "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTFB2NHVobGNkZ05JMjB5bTlxeVN3bk9zNzcwU09RTC1SQnpjTlNSOGh1cm9CNGxfNXJnbVBna0RndTl2aVFQcWNHR2xNVExYY1E5V2lXTWd2UTJNS1NV?oc=5"
-        },
-        {
-          "title": "Stock Picks Today: SBI, BEL, NSE, Tata Motors PV, Paytm, And More On Brokerages' Radar - NDTV Profit",
-          "source": "NDTV Profit",
-          "publishedAt": "Wed, 04 Nov 2026 08:00:00 GMT",
-          "link": "https://news.google.com/rss/articles/CBMinwJBVV95cUxOWi1IVzN4eEdvd253c09MSElJb2RTV29EUjhrelUzdGdkQmx4SHVvS0tBaXB6UVJSNVNSdDlJTTJJM3dSUFVPVjFTMjQxaTJVcUVwODIyS1p0NVY2Vk50UWthSjNkcHp2ZmxFeHl3UWlOM2wyWEZJYWVzUlpwNlVpRlJqZVlTTGRsVU0tQjcxc2xIZy1aTWt5X19zS0RWNFU2SzNDVUx2VmtoaG5WMXJjYTVFd1Z3VTFoUmxXcHh3Z1RlbkNsV05zbVVDbVhlR3V0VGV2bGthRTl2aFlnOVFDWTcyQkxSbUVhYTAyVm5Bamk4blZpc3JqNnpDX1lMQVhkVzBYZi1YdVhtOHhNdUdVQ2N4ODJibVBNU0dwQVdBWdIBpwJBVV95cUxNNVdkbnZUWnROZEJ3LVlWYzVhMEwtdXdjQWQxa2FjYkNDLVJQYjdtZDZDbFZ2V3V5NG5Rc195dVFBSzNhdVp5S3lBc3h2TXNSbEVSVnpUQnFDbWVRdW4zV0ZuU3VJd1pGN2tncnRzR2NqaVJJd0ZNTWkxM0JoSC05cmxKbDNKMEU3aTdEekFJUm5BbGs4SFVPTHp6Y2Z5MVJRajJycFBSNV94c0tfa3NRMDNZY2NrdXlJWUJBSENEa2diRGNlamprMTEtdFB6VE9wOWFjaExpeWVhNHJDQ3NHTzByY0NZQmZhTFNxNUtGTmlKRU5hRGFZZ2hYNXJZQ3J1dWlsWXdoMG9Wc2JGdldCSWlzT1M5bFNJQkRBdzU5bFAwRzdHV2NN?oc=5"
-        },
-        {
-          "title": "Tata Motors Passenger Vehicles Shares Fall 2.17%; Stock Part of Nifty 50 - Moneycontrol.com",
-          "source": "Moneycontrol.com",
-          "publishedAt": "Wed, 12 Aug 2026 07:00:00 GMT",
-          "link": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxQNnlLS1NOazZKTFR1cVVmWFZiQlhKYWpia0h3VUswNEVna18xUlQ4dTFwdkN0TU12ZG1pNWUyN0l0djdYXzZuWkdfcWluLTdDT1RPQ0REZ0UwMGh5cDdfR2d2VXpDMWxzSlBhalBhOWhESDRUdVpTTks2RjFfMF81X0NRWlB6eFNfMERqeGV5eE5xbWdxdmt6aGI4MHVCOFJmVzNCVm5fQVdzLV9aelZGY1dUbzQ3bGh3bVJJc2g2SS16V194d1E4Ymoyb3ZISVVVRTVwc2c0ZS1STkdHM0pDME5R0gHnAUFVX3lxTFBqZGpWLTM2NlRwbTVjT1lZbHNSeFFTMFZoUmtacGFINDR5eHNLd0cwNTFvUl8xeVpPdUpyUmU4djBlbkFrb25TUjhrUXBNZW0ydFVGbXNGcDRFUXVuTEhJdGRXZ1dvX0dXcEgzNHF0M1ZtclBZdjNmZEkwSWZNeVRnemppZnoxTTRlR3ZTSldnWkstOExDUTZuX2JnY3dmdW1zREIxVVFYZlBPWmVaN2poV3NUOHA1WmxxbVFTaXA1b0FMREdMSGZYekZkY0drYzFwYXhJT2VCWmRHWFBTb00zWFZURmh2Yw?oc=5"
-        },
-        {
-          "title": "Tata Motors CV Q1: 26% Volume Surge, ₹19,329 Cr Core Revenue — Margin Squeeze - NiftyTrader",
-          "source": "NiftyTrader",
-          "publishedAt": "Thu, 13 Aug 2026 07:00:00 GMT",
-          "link": "https://news.google.com/rss/articles/CBMigAFBVV95cUxQTk9tZ2twbEJIWC1MWFdmd1NiQUFQbjR6ZVh0bTFfTmNESHFxai1VVDU5dzFWQ2lSMlZraThtVVNGWmxRM3pDQmJWdGJ5VzhGakJwbjVvTjZpbHBZVzJUTHdfb0pkVEEtbXJpQUJOdWZTMHpjM05tLWdYc2tqZ29Gag?oc=5"
-        },
-        {
-          "title": "Tata Motors Passenger Vehicles Share Price Target & Forecast | TAMO - Investing.com IN",
-          "source": "FreeLLM Search",
-          "publishedAt": "",
-          "link": "https://in.investing.com/equities/tata-motors-ltd-consensus-estimates",
-          "snippet": "[TMPV Pro Research](https://in.investing.com/pro/pricing/research?entry=equity_research_top&ticker=TAMO)\n\nAdd to Watchlist\n\n266\\.65\n\n\\+8.65 (+3.35%)\n\nClosed · 11/12\n\nFair Value\n\nAn"
-        },
-        {
-          "title": "Tata trucks to get 2 per cent costlier from January 1, 2027 - The Economic Times",
-          "source": "FreeLLM Search",
-          "publishedAt": "",
-          "link": "https://economictimes.indiatimes.com/industry/auto/lcv-hcv/tata-trucks-to-get-2-costlier-from-january-1-2027/articleshow/136644111.cms",
-          "snippet": "Comment\n\n### Synopsis\n\nTata Motors has announced a price hike of up to 2% for all its commercial vehicles. This increase will take effect from January 1, 2027, according to a regul"
-        },
-        {
-          "title": "Tata Motors Limited Press Release — December 11, 2026",
-          "source": "FreeLLM Search",
-          "publishedAt": "",
-          "link": "https://d162horukp7uyq.cloudfront.net/cb14f11b5fa6735625cd4db2a2ec6f4facda124a22f2684b67672d219d0af529.pdf",
-          "snippet": "BSE Limited Phiroze Jeejeebhoy Towers, Dalal Street, Fort, Mumbai 400 001\n\nNational Stock Exchange of India Ltd. Exchange Plaza, C-1, Block G, Bandra-Kurla Complex, Bandra (East), "
-        },
-        {
-          "title": "Tata Motors to hike commercial vehicle prices by up to 2% from January 1 - The HinduBusinessLine",
-          "source": "FreeLLM Search",
-          "publishedAt": "",
-          "link": "https://www.thehindubusinessline.com/companies/tata-motors-to-hike-commercial-vehicle-prices-by-up-to-2-from-january-1/article71803257.ece",
-          "snippet": "# Tata Motors to hike commercial vehicle prices by up to 2% from January 1\n\n## This marks the fourth price increase by Tata Motors in its commercial vehicle segment in the current "
-        },
-        {
-          "title": "BSE Limited National Stock Exchange of India Ltd. Phiroze Jeejeebhoy Towers, Exchange Plaza, C-1, Block G, Dalal Street, Fort, Bandra-Kurla",
-          "source": "FreeLLM Search",
-          "publishedAt": "",
-          "link": "https://nsearchives.nseindia.com/corporate/TML2_01122026120155_NSEBSE_TMCV_Monthly_Sale_November_2026.pdf",
-          "snippet": "### **Tata Motors registered 18% growth YoY with total sales of 42,028 commercial vehicle units in**\n\n### **November 2026**\n\n**Mumbai, 1 December 2026:** Tata Motors Limited sales "
-        }
-      ],
-      "webSearchOk": true
-    },
-    "quant": {
-      "intent": {
-        "wantsPut": true,
-        "wantsCall": false,
-        "directionAsked": "PE",
-        "horizon": "NEXT_DAY"
-      },
-      "netScore": 13,
-      "directionVerdict": "NEUTRAL",
-      "confidence": "LOW",
-      "tradeVerdict": "AVOID BUYING PE — CHART / FLOW IS NOT BEARISH ENOUGH",
-      "nextDayUpProbPct": 55,
-      "nextDayDownProbPct": 45,
-      "factorScores": {
-        "dailyScore": 0,
-        "intraScore": 0,
-        "flowScore": 0,
-        "oiScore": 0,
-        "macroScore": 13
-      },
-      "bullSignals": [
-        "S&P 500 Futures +0.76%",
-        "FII/DII flow bullish (827.87 Cr)"
-      ],
-      "bearSignals": [],
-      "riskWarnings": [],
-      "recommendedOption": null
-    },
-    "aiAnalysis": {
-      "usedLlm": false,
-      "provider": "quant-engine",
-      "model": "deterministic-fallback",
-      "tokensUsed": 0,
-      "headlineVerdict": "AVOID BUYING PE — CHART / FLOW IS NOT BEARISH ENOUGH",
       "directAnswer": "TATAMOTORS is at ₹0 (+0%). Quant model gives 45% next-day downside / 55% upside probability (LOW confidence, score 13).",
       "chartOrderFlowSummary": "1D Close ₹-- vs EMA20 ₹-- (RSI --). 5m VWAP ₹--. Order Book Buyer% 50%. PCR -- (Sup ₹-- / Res ₹--).",
       "newsAndGlobalImpact": "Auto stocks outperform; Eicher Motors hits new high; TaMo PV, M&amp;M gain 2% - Business Standard | Tata Motors shares jump 2% as Italian market regulator clears co's Iveco tender offer; key details to know - Upstox | Tata Motors Passenger Vehicles Ltd (TMPV) Share Price Today, Live Chart and News - TechGraph",

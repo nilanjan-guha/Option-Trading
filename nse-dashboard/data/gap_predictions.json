@@ -1,125 +1,128 @@
 {
   "activePrediction": {
-    "modelVersion": 7,
-    "basedOnDate": "2026-12-21",
-    "targetSession": "2026-12-22",
+    "modelVersion": 8,
+    "basedOnDate": "2026-12-18",
+    "targetSession": "2026-12-21",
     "mode": "POST_CLOSE_PREDICTOR",
-    "scannedAt": "6:58:41 pm",
-    "generatedAtMs": 1797859711743,
+    "scannedAt": "12:30:34 am",
+    "generatedAtMs": 1797877817243,
     "isLocked": true,
-    "lockedAtIst": "6:58:31 pm",
+    "lockedAtIst": "12:00:17 am",
     "lockedReason": "POST-CLOSE FIXED DECISION",
     "niftyPrediction": {
       "symbol": "NIFTY",
       "closeSpot": 25562.55,
-      "estOpenSpot": 25494,
-      "closePosPct": 13,
-      "after3SpotPct": 0.04,
-      "weekRetPct": -1.25,
+      "estOpenSpot": 25543,
+      "closePosPct": 10,
+      "after3SpotPct": -0.79,
+      "weekRetPct": -1.39,
+      "ridgeGapPct": -0.01,
       "pcr": 0.56,
       "volPcr": 0.99,
       "ivSkew": -0.43,
       "maxPeStrike": 25500,
       "maxCeStrike": 26000,
-      "direction": "GAP_DOWN",
-      "totalScore": -35,
-      "rawScoreBeforeConsensus": -54,
-      "probabilityPct": 61,
-      "estGapPct": -0.27,
-      "estGapPts": -69,
+      "direction": "FLAT_DOWN",
+      "totalScore": -16,
+      "rawScoreBeforeConsensus": -25,
+      "probabilityPct": 59,
+      "estGapPct": -0.08,
+      "estGapPts": -20,
       "consensus": {
         "bullPillars": 2,
-        "bearPillars": 5,
-        "neutralPillars": 0,
-        "dominantCount": 5,
+        "bearPillars": 3,
+        "neutralPillars": 2,
+        "dominantCount": 3,
         "opposingCount": 2,
         "isSplitConflict": true,
         "isSingleFactorOnly": false,
-        "tag": "SPLIT (2↑/5↓/0—)",
+        "tag": "SPLIT (2↑/3↓/2—)",
         "pillars": [
           {
             "id": "GLB",
-            "label": "Global+Oil+VIX",
-            "rawScore": 2,
-            "weight": 1.1,
-            "status": "BOOSTED",
+            "label": "Global+GIFT+VIX",
+            "rawScore": 6,
+            "weight": 1.04,
+            "status": "NORMAL",
             "liveAccPct": 75,
-            "score": 2
+            "score": 6
           },
           {
             "id": "INST",
             "label": "FII/DII/Pro/Retail",
             "rawScore": -15,
-            "weight": 1.13,
-            "status": "BOOSTED",
+            "weight": 1.04,
+            "status": "NORMAL",
             "liveAccPct": 66.7,
-            "score": -17
+            "score": -16
           },
           {
             "id": "OI",
             "label": "Option PCR+Walls",
             "rawScore": -7,
-            "weight": 1.16,
-            "status": "BOOSTED",
-            "liveAccPct": 70,
-            "score": -8
+            "weight": 1,
+            "status": "NORMAL",
+            "liveAccPct": 50,
+            "score": -7
           },
           {
             "id": "FUT",
             "label": "Futures+3PM Flow",
-            "rawScore": -9,
-            "weight": 1.19,
-            "status": "BOOSTED",
-            "liveAccPct": 81.8,
-            "score": -11
+            "rawScore": -1,
+            "weight": 1.04,
+            "status": "NORMAL",
+            "liveAccPct": 75,
+            "score": -1
           },
           {
             "id": "STR",
-            "label": "Close+Const+3PM",
-            "rawScore": -20,
-            "weight": 1.25,
+            "label": "Close+Const+Rev",
+            "rawScore": -12,
+            "weight": 1.15,
             "status": "BOOSTED",
             "liveAccPct": 100,
-            "score": -25
+            "score": -14
           },
           {
             "id": "CDL",
             "label": "5m Candle Timings",
-            "rawScore": -2,
-            "weight": 1,
+            "rawScore": 1,
+            "weight": 1.07,
             "status": "NORMAL",
-            "liveAccPct": 60,
-            "score": -2
+            "liveAccPct": 75,
+            "score": 1
           },
           {
             "id": "NEWS",
             "label": "Moneycontrol News+Macro",
-            "rawScore": 8,
-            "weight": 0.88,
+            "rawScore": 6,
+            "weight": 0.97,
             "status": "NORMAL",
             "liveAccPct": 50,
-            "score": 7
+            "score": 6
           }
         ]
       },
       "oilImpact": {
-        "brentLast": 88.29,
-        "brentChg": 0.56,
-        "wtiLast": 81.16,
-        "wtiChg": 0.58,
-        "weekChg": 2.45,
+        "brentLast": 88.09,
+        "brentChg": 0.33,
+        "wtiLast": 81.22,
+        "wtiChg": 0.66,
+        "weekChg": 2.22,
         "levelRegime": "HIGH STRESS (>$88)",
         "indiaBias": "BEARISH HEADWIND",
-        "oilScore": -9,
-        "note": "Brent $88.29 (+0.56% 1D, +2.45% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+        "oilScore": -4,
+        "note": "Brent $88.09 (+0.33% 1D, +2.22% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
       },
       "giftNifty": {
-        "last": 25605,
-        "pChange": 0.08,
-        "changePts": 21,
-        "spreadVsNiftyPts": 42.5,
-        "spreadVsNiftyPct": 0.17,
-        "mktTimeIst": "06:43 pm"
+        "last": 25615,
+        "pChange": 0.12,
+        "changePts": 31,
+        "baselineFutClose": 25605,
+        "spreadVsFutPts": 10,
+        "spreadVsNiftyPts": 52.5,
+        "spreadVsNiftyPct": 0.04,
+        "mktTimeIst": "12:23 am"
       },
       "futures": {
         "symbol": "NIFTY",
@@ -128,33 +131,34 @@
         "futLtp": 25605,
         "futPrevClose": 25821.1,
         "futChgPct": -0.84,
-        "futIntradayPct": -0.76,
+        "futIntradayPct": -0.56,
         "futBasis": 42.5,
-        "basisDelta3pm": -1.1,
+        "basisDelta3pm": -0.9,
         "futOi": 12052300,
-        "futOiDayChgPct": 1.07,
-        "futOiAfter3Pct": 0.28,
+        "futOiDayChgPct": -0.04,
+        "futOiAfter3Pct": 0.05,
         "futBuyPct": 36,
-        "volSurge3pm": 1.38,
-        "buildupType": "SHORT_BUILDUP",
-        "after3WriterBias": "PUT_WRITERS_ACTIVE",
-        "deltaPeAfter3": -32048770,
-        "deltaCeAfter3": -43430075,
-        "futScore": -9,
-        "summary": "SHORT_BUILDUP · Basis +42.5 (Δ3PM -1.1) · OI 1D +1.07% / @3PM +0.28%"
+        "volSurge3pm": 2.23,
+        "buildupType": "NEUTRAL_CARRY",
+        "after3WriterBias": "BALANCED",
+        "deltaPeAfter3": 0,
+        "deltaCeAfter3": 0,
+        "futScore": -1,
+        "summary": "NEUTRAL_CARRY · Basis +42.5 (Δ3PM -0.9) · OI 1D -0.04% / @3PM +0.05%",
+        "postCloseSettled": true
       },
       "candlePatternAnalysis": {
-        "candleScore": -2,
+        "candleScore": 1,
         "clues": [
           {
             "time": "12:20",
             "role": "↑",
-            "status": "RED",
-            "hitProbPct": 38.4,
-            "edgeVsBasePct": -0.2,
+            "status": "STRONG_GREEN",
+            "hitProbPct": 63.7,
+            "edgeVsBasePct": 16.2,
             "oosPct": 55.1,
-            "effect": "BEARISH",
-            "note": "RED (38.4% vs 38.6% base · OOS 55.1%)"
+            "effect": "BULLISH",
+            "note": "STRONG_GREEN (63.7% vs 47.5% base · OOS 55.1%)"
           },
           {
             "time": "12:25",
@@ -169,42 +173,42 @@
           {
             "time": "12:35",
             "role": "★",
-            "status": "STRONG_RED",
-            "hitProbPct": 46.1,
-            "edgeVsBasePct": 7.5,
+            "status": "GREEN",
+            "hitProbPct": 53.4,
+            "edgeVsBasePct": 5.9,
             "oosPct": 57.1,
-            "effect": "BEARISH",
-            "note": "STRONG_RED (46.1% vs 38.6% base · OOS 57.1%)"
+            "effect": "BULLISH",
+            "note": "GREEN (53.4% vs 47.5% base · OOS 57.1%)"
           },
           {
             "time": "12:45",
             "role": "★",
-            "status": "GREEN",
-            "hitProbPct": 52.3,
-            "edgeVsBasePct": 4.8,
+            "status": "RED",
+            "hitProbPct": 42,
+            "edgeVsBasePct": 3.4,
             "oosPct": 53.1,
-            "effect": "BULLISH",
-            "note": "GREEN (52.3% vs 47.5% base · OOS 53.1%)"
+            "effect": "BEARISH",
+            "note": "RED (42% vs 38.6% base · OOS 53.1%)"
           },
           {
             "time": "13:30",
             "role": "↓",
-            "status": "STRONG_RED",
-            "hitProbPct": 50.6,
-            "edgeVsBasePct": 12,
+            "status": "GREEN",
+            "hitProbPct": 51.5,
+            "edgeVsBasePct": 4,
             "oosPct": 50,
-            "effect": "BEARISH",
-            "note": "STRONG_RED (50.6% vs 38.6% base · OOS 50%)"
+            "effect": "BULLISH",
+            "note": "GREEN (51.5% vs 47.5% base · OOS 50%)"
           },
           {
             "time": "13:55",
             "role": "↑",
-            "status": "GREEN",
-            "hitProbPct": 53.6,
-            "edgeVsBasePct": 6.1,
+            "status": "RED",
+            "hitProbPct": 39.2,
+            "edgeVsBasePct": 0.6,
             "oosPct": 54,
-            "effect": "BULLISH",
-            "note": "GREEN (53.6% vs 47.5% base · OOS 54%)"
+            "effect": "BEARISH",
+            "note": "RED (39.2% vs 38.6% base · OOS 54%)"
           },
           {
             "time": "15:15",
@@ -221,13 +225,13 @@
           "orderFlowBoost": 0,
           "flowEvents": 8,
           "accCount": 4,
-          "distCount": 4,
-          "quietCount": 0,
+          "distCount": 2,
+          "quietCount": 2,
           "throttledSlots": [
             "12:25(25%)"
           ],
           "bigPlayerAccPct": 53.2,
-          "note": "15:20 INSTITUTIONAL_ACCUMULATION · Throttled:12:25(25%) (OptVol 0.69x (-5.57x vs avg) · FutBuy 41% (-167.4%) · OI Δ +1020.45L · SHORT_BUILDUP)"
+          "note": "15:20 QUIET_MOVE · Throttled:12:25(25%) (Backfilled OptVol 0.31x (-0.98x vs 68 normal bars))"
         },
         "trapGuard": "15:00 Green reverses (only 42.2% Up)",
         "sessionsTested": 547,
@@ -272,74 +276,74 @@
           }
         ],
         "confluence": {
-          "dir": "NEUTRAL",
+          "dir": "BULLISH",
           "bullAligned": 2,
           "bullTotal": 4,
-          "bearAligned": 2,
+          "bearAligned": 1,
           "bearTotal": 4,
-          "historicalHitPct": null,
-          "sampleN": 0,
-          "avgGapPts": null,
-          "weekday": "Mon",
-          "weekdayUpPct": 50.9,
-          "weekdayDnPct": 34.8
+          "historicalHitPct": 53,
+          "sampleN": 355,
+          "avgGapPts": 17.2,
+          "weekday": "Fri",
+          "weekdayUpPct": 50.5,
+          "weekdayDnPct": 39.3
         },
         "matchedDates": [
-          {
-            "d0": "2026-12-10",
-            "d1": "2026-12-11",
-            "wd": "Thu",
-            "gapPts": -129.1,
-            "gapPct": -0.5,
-            "slot": "12:35"
-          },
-          {
-            "d0": "2026-12-01",
-            "d1": "2026-12-02",
-            "wd": "Tue",
-            "gapPts": -92.5,
-            "gapPct": -0.36,
-            "slot": "12:35"
-          },
-          {
-            "d0": "2026-11-26",
-            "d1": "2026-11-27",
-            "wd": "Thu",
-            "gapPts": -45.3,
-            "gapPct": -0.17,
-            "slot": "12:35"
-          },
-          {
-            "d0": "2026-11-18",
-            "d1": "2026-11-19",
-            "wd": "Wed",
-            "gapPts": -41.2,
-            "gapPct": -0.16,
-            "slot": "12:35"
-          },
           {
             "d0": "2026-12-14",
             "d1": "2026-12-15",
             "wd": "Mon",
             "gapPts": 131.4,
             "gapPct": 0.51,
-            "slot": "12:45"
+            "slot": "ALIGN 2x"
+          },
+          {
+            "d0": "2026-12-11",
+            "d1": "2026-12-14",
+            "wd": "Fri",
+            "gapPts": 67.4,
+            "gapPct": 0.26,
+            "slot": "ALIGN 2x"
+          },
+          {
+            "d0": "2026-12-04",
+            "d1": "2026-12-07",
+            "wd": "Fri",
+            "gapPts": 28,
+            "gapPct": 0.11,
+            "slot": "ALIGN 2x"
+          },
+          {
+            "d0": "2026-12-03",
+            "d1": "2026-12-04",
+            "wd": "Thu",
+            "gapPts": 64,
+            "gapPct": 0.25,
+            "slot": "ALIGN 2x"
+          },
+          {
+            "d0": "2026-12-02",
+            "d1": "2026-12-03",
+            "wd": "Wed",
+            "gapPts": 109.8,
+            "gapPct": 0.43,
+            "slot": "ALIGN 2x"
           }
         ]
       },
       "factors": {
-        "closeScore": -8,
-        "trendScore": -3,
+        "closeScore": -9,
+        "trendScore": -2,
         "fiiScore": -7,
         "partScore": -8,
         "oiScore": -7,
-        "constScore": -9,
-        "futScore": -9,
-        "cdlScore": -2,
-        "newsScore": 8,
-        "giftScore": 4,
-        "oilScore": -9,
-        "globalScore": 2,
+        "constScore": -5,
+        "futScore": -1,
+        "cdlScore": 1,
+        "newsScore": 6,
+        "giftScore": -1,
+        "oilScore": -4,
+        "globalScore": 6,
         "vixScore": 0,
         "usVixScore": 1
       }
@@ -348,114 +352,117 @@
       "NIFTY": {
         "symbol": "NIFTY",
         "closeSpot": 25562.55,
-        "estOpenSpot": 25494,
-        "closePosPct": 13,
-        "after3SpotPct": 0.04,
-        "weekRetPct": -1.25,
+        "estOpenSpot": 25543,
+        "closePosPct": 10,
+        "after3SpotPct": -0.79,
+        "weekRetPct": -1.39,
+        "ridgeGapPct": -0.01,
         "pcr": 0.56,
         "volPcr": 0.99,
         "ivSkew": -0.43,
         "maxPeStrike": 25500,
         "maxCeStrike": 26000,
-        "direction": "GAP_DOWN",
-        "totalScore": -35,
-        "rawScoreBeforeConsensus": -54,
-        "probabilityPct": 61,
-        "estGapPct": -0.27,
-        "estGapPts": -69,
+        "direction": "FLAT_DOWN",
+        "totalScore": -16,
+        "rawScoreBeforeConsensus": -25,
+        "probabilityPct": 59,
+        "estGapPct": -0.08,
+        "estGapPts": -20,
         "consensus": {
           "bullPillars": 2,
-          "bearPillars": 5,
-          "neutralPillars": 0,
-          "dominantCount": 5,
+          "bearPillars": 3,
+          "neutralPillars": 2,
+          "dominantCount": 3,
           "opposingCount": 2,
           "isSplitConflict": true,
           "isSingleFactorOnly": false,
-          "tag": "SPLIT (2↑/5↓/0—)",
+          "tag": "SPLIT (2↑/3↓/2—)",
           "pillars": [
             {
               "id": "GLB",
-              "label": "Global+Oil+VIX",
-              "rawScore": 2,
-              "weight": 1.1,
-              "status": "BOOSTED",
+              "label": "Global+GIFT+VIX",
+              "rawScore": 6,
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 75,
-              "score": 2
+              "score": 6
             },
             {
               "id": "INST",
               "label": "FII/DII/Pro/Retail",
               "rawScore": -15,
-              "weight": 1.13,
-              "status": "BOOSTED",
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 66.7,
-              "score": -17
+              "score": -16
             },
             {
               "id": "OI",
               "label": "Option PCR+Walls",
               "rawScore": -7,
-              "weight": 1.16,
-              "status": "BOOSTED",
-              "liveAccPct": 70,
-              "score": -8
+              "weight": 1,
+              "status": "NORMAL",
+              "liveAccPct": 50,
+              "score": -7
             },
             {
               "id": "FUT",
               "label": "Futures+3PM Flow",
-              "rawScore": -9,
-              "weight": 1.19,
-              "status": "BOOSTED",
-              "liveAccPct": 81.8,
-              "score": -11
+              "rawScore": -1,
+              "weight": 1.04,
+              "status": "NORMAL",
+              "liveAccPct": 75,
+              "score": -1
             },
             {
               "id": "STR",
-              "label": "Close+Const+3PM",
-              "rawScore": -20,
-              "weight": 1.25,
+              "label": "Close+Const+Rev",
+              "rawScore": -12,
+              "weight": 1.15,
               "status": "BOOSTED",
               "liveAccPct": 100,
-              "score": -25
+              "score": -14
             },
             {
               "id": "CDL",
               "label": "5m Candle Timings",
-              "rawScore": -2,
-              "weight": 1,
+              "rawScore": 1,
+              "weight": 1.07,
               "status": "NORMAL",
-              "liveAccPct": 60,
-              "score": -2
+              "liveAccPct": 75,
+              "score": 1
             },
             {
               "id": "NEWS",
               "label": "Moneycontrol News+Macro",
-              "rawScore": 8,
-              "weight": 0.88,
+              "rawScore": 6,
+              "weight": 0.97,
               "status": "NORMAL",
               "liveAccPct": 50,
-              "score": 7
+              "score": 6
             }
           ]
         },
         "oilImpact": {
-          "brentLast": 88.29,
-          "brentChg": 0.56,
-          "wtiLast": 81.16,
-          "wtiChg": 0.58,
-          "weekChg": 2.45,
+          "brentLast": 88.09,
+          "brentChg": 0.33,
+          "wtiLast": 81.22,
+          "wtiChg": 0.66,
+          "weekChg": 2.22,
           "levelRegime": "HIGH STRESS (>$88)",
           "indiaBias": "BEARISH HEADWIND",
-          "oilScore": -9,
-          "note": "Brent $88.29 (+0.56% 1D, +2.45% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          "oilScore": -4,
+          "note": "Brent $88.09 (+0.33% 1D, +2.22% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
         },
         "giftNifty": {
-          "last": 25605,
-          "pChange": 0.08,
-          "changePts": 21,
-          "spreadVsNiftyPts": 42.5,
-          "spreadVsNiftyPct": 0.17,
-          "mktTimeIst": "06:43 pm"
+          "last": 25615,
+          "pChange": 0.12,
+          "changePts": 31,
+          "baselineFutClose": 25605,
+          "spreadVsFutPts": 10,
+          "spreadVsNiftyPts": 52.5,
+          "spreadVsNiftyPct": 0.04,
+          "mktTimeIst": "12:23 am"
         },
         "futures": {
           "symbol": "NIFTY",
@@ -464,33 +471,34 @@
           "futLtp": 25605,
           "futPrevClose": 25821.1,
           "futChgPct": -0.84,
-          "futIntradayPct": -0.76,
+          "futIntradayPct": -0.56,
           "futBasis": 42.5,
-          "basisDelta3pm": -1.1,
+          "basisDelta3pm": -0.9,
           "futOi": 12052300,
-          "futOiDayChgPct": 1.07,
-          "futOiAfter3Pct": 0.28,
+          "futOiDayChgPct": -0.04,
+          "futOiAfter3Pct": 0.05,
           "futBuyPct": 36,
-          "volSurge3pm": 1.38,
-          "buildupType": "SHORT_BUILDUP",
-          "after3WriterBias": "PUT_WRITERS_ACTIVE",
-          "deltaPeAfter3": -32048770,
-          "deltaCeAfter3": -43430075,
-          "futScore": -9,
-          "summary": "SHORT_BUILDUP · Basis +42.5 (Δ3PM -1.1) · OI 1D +1.07% / @3PM +0.28%"
+          "volSurge3pm": 2.23,
+          "buildupType": "NEUTRAL_CARRY",
+          "after3WriterBias": "BALANCED",
+          "deltaPeAfter3": 0,
+          "deltaCeAfter3": 0,
+          "futScore": -1,
+          "summary": "NEUTRAL_CARRY · Basis +42.5 (Δ3PM -0.9) · OI 1D -0.04% / @3PM +0.05%",
+          "postCloseSettled": true
         },
         "candlePatternAnalysis": {
-          "candleScore": -2,
+          "candleScore": 1,
           "clues": [
             {
               "time": "12:20",
               "role": "↑",
-              "status": "RED",
-              "hitProbPct": 38.4,
-              "edgeVsBasePct": -0.2,
+              "status": "STRONG_GREEN",
+              "hitProbPct": 63.7,
+              "edgeVsBasePct": 16.2,
               "oosPct": 55.1,
-              "effect": "BEARISH",
-              "note": "RED (38.4% vs 38.6% base · OOS 55.1%)"
+              "effect": "BULLISH",
+              "note": "STRONG_GREEN (63.7% vs 47.5% base · OOS 55.1%)"
             },
             {
               "time": "12:25",
@@ -505,42 +513,42 @@
             {
               "time": "12:35",
               "role": "★",
-              "status": "STRONG_RED",
-              "hitProbPct": 46.1,
-              "edgeVsBasePct": 7.5,
+              "status": "GREEN",
+              "hitProbPct": 53.4,
+              "edgeVsBasePct": 5.9,
               "oosPct": 57.1,
-              "effect": "BEARISH",
-              "note": "STRONG_RED (46.1% vs 38.6% base · OOS 57.1%)"
+              "effect": "BULLISH",
+              "note": "GREEN (53.4% vs 47.5% base · OOS 57.1%)"
             },
             {
               "time": "12:45",
               "role": "★",
-              "status": "GREEN",
-              "hitProbPct": 52.3,
-              "edgeVsBasePct": 4.8,
+              "status": "RED",
+              "hitProbPct": 42,
+              "edgeVsBasePct": 3.4,
               "oosPct": 53.1,
-              "effect": "BULLISH",
-              "note": "GREEN (52.3% vs 47.5% base · OOS 53.1%)"
+              "effect": "BEARISH",
+              "note": "RED (42% vs 38.6% base · OOS 53.1%)"
             },
             {
               "time": "13:30",
               "role": "↓",
-              "status": "STRONG_RED",
-              "hitProbPct": 50.6,
-              "edgeVsBasePct": 12,
+              "status": "GREEN",
+              "hitProbPct": 51.5,
+              "edgeVsBasePct": 4,
               "oosPct": 50,
-              "effect": "BEARISH",
-              "note": "STRONG_RED (50.6% vs 38.6% base · OOS 50%)"
+              "effect": "BULLISH",
+              "note": "GREEN (51.5% vs 47.5% base · OOS 50%)"
             },
             {
               "time": "13:55",
               "role": "↑",
-              "status": "GREEN",
-              "hitProbPct": 53.6,
-              "edgeVsBasePct": 6.1,
+              "status": "RED",
+              "hitProbPct": 39.2,
+              "edgeVsBasePct": 0.6,
               "oosPct": 54,
-              "effect": "BULLISH",
-              "note": "GREEN (53.6% vs 47.5% base · OOS 54%)"
+              "effect": "BEARISH",
+              "note": "RED (39.2% vs 38.6% base · OOS 54%)"
             },
             {
               "time": "15:15",
@@ -557,13 +565,13 @@
             "orderFlowBoost": 0,
             "flowEvents": 8,
             "accCount": 4,
-            "distCount": 4,
-            "quietCount": 0,
+            "distCount": 2,
+            "quietCount": 2,
             "throttledSlots": [
               "12:25(25%)"
             ],
             "bigPlayerAccPct": 53.2,
-            "note": "15:20 INSTITUTIONAL_ACCUMULATION · Throttled:12:25(25%) (OptVol 0.69x (-5.57x vs avg) · FutBuy 41% (-167.4%) · OI Δ +1020.45L · SHORT_BUILDUP)"
+            "note": "15:20 QUIET_MOVE · Throttled:12:25(25%) (Backfilled OptVol 0.31x (-0.98x vs 68 normal bars))"
           },
           "trapGuard": "15:00 Green reverses (only 42.2% Up)",
           "sessionsTested": 547,
@@ -608,74 +616,74 @@
             }
           ],
           "confluence": {
-            "dir": "NEUTRAL",
+            "dir": "BULLISH",
             "bullAligned": 2,
             "bullTotal": 4,
-            "bearAligned": 2,
+            "bearAligned": 1,
             "bearTotal": 4,
-            "historicalHitPct": null,
-            "sampleN": 0,
-            "avgGapPts": null,
-            "weekday": "Mon",
-            "weekdayUpPct": 50.9,
-            "weekdayDnPct": 34.8
+            "historicalHitPct": 53,
+            "sampleN": 355,
+            "avgGapPts": 17.2,
+            "weekday": "Fri",
+            "weekdayUpPct": 50.5,
+            "weekdayDnPct": 39.3
           },
           "matchedDates": [
-            {
-              "d0": "2026-12-10",
-              "d1": "2026-12-11",
-              "wd": "Thu",
-              "gapPts": -129.1,
-              "gapPct": -0.5,
-              "slot": "12:35"
-            },
-            {
-              "d0": "2026-12-01",
-              "d1": "2026-12-02",
-              "wd": "Tue",
-              "gapPts": -92.5,
-              "gapPct": -0.36,
-              "slot": "12:35"
-            },
-            {
-              "d0": "2026-11-26",
-              "d1": "2026-11-27",
-              "wd": "Thu",
-              "gapPts": -45.3,
-              "gapPct": -0.17,
-              "slot": "12:35"
-            },
-            {
-              "d0": "2026-11-18",
-              "d1": "2026-11-19",
-              "wd": "Wed",
-              "gapPts": -41.2,
-              "gapPct": -0.16,
-              "slot": "12:35"
-            },
             {
               "d0": "2026-12-14",
               "d1": "2026-12-15",
               "wd": "Mon",
               "gapPts": 131.4,
               "gapPct": 0.51,
-              "slot": "12:45"
+              "slot": "ALIGN 2x"
+            },
+            {
+              "d0": "2026-12-11",
+              "d1": "2026-12-14",
+              "wd": "Fri",
+              "gapPts": 67.4,
+              "gapPct": 0.26,
+              "slot": "ALIGN 2x"
+            },
+            {
+              "d0": "2026-12-04",
+              "d1": "2026-12-07",
+              "wd": "Fri",
+              "gapPts": 28,
+              "gapPct": 0.11,
+              "slot": "ALIGN 2x"
+            },
+            {
+              "d0": "2026-12-03",
+              "d1": "2026-12-04",
+              "wd": "Thu",
+              "gapPts": 64,
+              "gapPct": 0.25,
+              "slot": "ALIGN 2x"
+            },
+            {
+              "d0": "2026-12-02",
+              "d1": "2026-12-03",
+              "wd": "Wed",
+              "gapPts": 109.8,
+              "gapPct": 0.43,
+              "slot": "ALIGN 2x"
             }
           ]
         },
         "factors": {
-          "closeScore": -8,
-          "trendScore": -3,
+          "closeScore": -9,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -7,
-          "constScore": -9,
-          "futScore": -9,
-          "cdlScore": -2,
-          "newsScore": 8,
-          "giftScore": 4,
-          "oilScore": -9,
-          "globalScore": 2,
+          "constScore": -5,
+          "futScore": -1,
+          "cdlScore": 1,
+          "newsScore": 6,
+          "giftScore": -1,
+          "oilScore": -4,
+          "globalScore": 6,
           "vixScore": 0,
           "usVixScore": 1
         }
@@ -683,114 +691,117 @@
       "BANKNIFTY": {
         "symbol": "BANKNIFTY",
         "closeSpot": 62906.95,
-        "estOpenSpot": 62687,
+        "estOpenSpot": 62901,
         "closePosPct": 3,
-        "after3SpotPct": -0.05,
+        "after3SpotPct": -1.6,
         "weekRetPct": -2.07,
+        "ridgeGapPct": 0.2,
         "pcr": 0.74,
         "volPcr": 0.83,
         "ivSkew": 0.54,
         "maxPeStrike": 63000,
         "maxCeStrike": 66000,
         "direction": "GAP_DOWN",
-        "totalScore": -44,
-        "rawScoreBeforeConsensus": -68,
+        "totalScore": -22,
+        "rawScoreBeforeConsensus": -34,
         "probabilityPct": 61,
-        "estGapPct": -0.35,
-        "estGapPts": -220,
+        "estGapPct": -0.01,
+        "estGapPts": -6,
         "consensus": {
-          "bullPillars": 2,
-          "bearPillars": 5,
+          "bullPillars": 3,
+          "bearPillars": 4,
           "neutralPillars": 0,
-          "dominantCount": 5,
-          "opposingCount": 2,
+          "dominantCount": 4,
+          "opposingCount": 3,
           "isSplitConflict": true,
           "isSingleFactorOnly": false,
-          "tag": "SPLIT (2↑/5↓/0—)",
+          "tag": "SPLIT (3↑/4↓/0—)",
           "pillars": [
             {
               "id": "GLB",
-              "label": "Global+Oil+VIX",
-              "rawScore": 2,
-              "weight": 1.1,
-              "status": "BOOSTED",
+              "label": "Global+GIFT+VIX",
+              "rawScore": 6,
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 75,
-              "score": 2
+              "score": 6
             },
             {
               "id": "INST",
               "label": "FII/DII/Pro/Retail",
               "rawScore": -15,
-              "weight": 1.13,
-              "status": "BOOSTED",
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 66.7,
-              "score": -17
+              "score": -16
             },
             {
               "id": "OI",
               "label": "Option PCR+Walls",
               "rawScore": -7,
-              "weight": 1.16,
-              "status": "BOOSTED",
-              "liveAccPct": 70,
-              "score": -8
+              "weight": 1,
+              "status": "NORMAL",
+              "liveAccPct": 50,
+              "score": -7
             },
             {
               "id": "FUT",
               "label": "Futures+3PM Flow",
               "rawScore": -12,
-              "weight": 1.19,
-              "status": "BOOSTED",
-              "liveAccPct": 81.8,
-              "score": -14
+              "weight": 1.04,
+              "status": "NORMAL",
+              "liveAccPct": 75,
+              "score": -12
             },
             {
               "id": "STR",
-              "label": "Close+Const+3PM",
-              "rawScore": -25,
-              "weight": 1.25,
+              "label": "Close+Const+Rev",
+              "rawScore": -12,
+              "weight": 1.15,
               "status": "BOOSTED",
               "liveAccPct": 100,
-              "score": -31
+              "score": -14
             },
             {
               "id": "CDL",
               "label": "5m Candle Timings",
-              "rawScore": -7,
-              "weight": 1,
+              "rawScore": 3,
+              "weight": 1.07,
               "status": "NORMAL",
-              "liveAccPct": 60,
-              "score": -7
+              "liveAccPct": 75,
+              "score": 3
             },
             {
               "id": "NEWS",
               "label": "Moneycontrol News+Macro",
-              "rawScore": 8,
-              "weight": 0.88,
+              "rawScore": 6,
+              "weight": 0.97,
               "status": "NORMAL",
               "liveAccPct": 50,
-              "score": 7
+              "score": 6
             }
           ]
         },
         "oilImpact": {
-          "brentLast": 88.29,
-          "brentChg": 0.56,
-          "wtiLast": 81.16,
-          "wtiChg": 0.58,
-          "weekChg": 2.45,
+          "brentLast": 88.09,
+          "brentChg": 0.33,
+          "wtiLast": 81.22,
+          "wtiChg": 0.66,
+          "weekChg": 2.22,
           "levelRegime": "HIGH STRESS (>$88)",
           "indiaBias": "BEARISH HEADWIND",
-          "oilScore": -9,
-          "note": "Brent $88.29 (+0.56% 1D, +2.45% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          "oilScore": -4,
+          "note": "Brent $88.09 (+0.33% 1D, +2.22% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
         },
         "giftNifty": {
-          "last": 25605,
-          "pChange": 0.08,
-          "changePts": 21,
-          "spreadVsNiftyPts": 42.5,
-          "spreadVsNiftyPct": 0.17,
-          "mktTimeIst": "06:43 pm"
+          "last": 25615,
+          "pChange": 0.12,
+          "changePts": 31,
+          "baselineFutClose": 25605,
+          "spreadVsFutPts": 10,
+          "spreadVsNiftyPts": 52.5,
+          "spreadVsNiftyPct": 0.04,
+          "mktTimeIst": "12:23 am"
         },
         "futures": {
           "symbol": "BANKNIFTY",
@@ -799,23 +810,24 @@
           "futLtp": 63005.6,
           "futPrevClose": 64111.6,
           "futChgPct": -1.73,
-          "futIntradayPct": -1.63,
+          "futIntradayPct": -1.32,
           "futBasis": 98.7,
-          "basisDelta3pm": -63.4,
+          "basisDelta3pm": -63,
           "futOi": 1646580,
-          "futOiDayChgPct": 5.94,
-          "futOiAfter3Pct": 0.06,
+          "futOiDayChgPct": 0.91,
+          "futOiAfter3Pct": 1.79,
           "futBuyPct": 40,
-          "volSurge3pm": 1.05,
+          "volSurge3pm": 1.29,
           "buildupType": "SHORT_BUILDUP",
-          "after3WriterBias": "CALL_WRITERS_ACTIVE",
-          "deltaPeAfter3": -12930,
-          "deltaCeAfter3": 390180,
-          "futScore": -12,
-          "summary": "SHORT_BUILDUP · Basis +98.7 (Δ3PM -63.4) · OI 1D +5.94% / @3PM +0.06%"
+          "after3WriterBias": "BALANCED",
+          "deltaPeAfter3": 0,
+          "deltaCeAfter3": 0,
+          "futScore": -14,
+          "summary": "SHORT_BUILDUP · Basis +98.7 (Δ3PM -63) · OI 1D +0.91% / @3PM +1.79%",
+          "postCloseSettled": true
         },
         "candlePatternAnalysis": {
-          "candleScore": -7,
+          "candleScore": 3,
           "clues": [
             {
               "time": "09:25",
@@ -840,22 +852,22 @@
             {
               "time": "12:05",
               "role": "↓",
-              "status": "STRONG_RED",
-              "hitProbPct": 50,
-              "edgeVsBasePct": 9.3,
+              "status": "GREEN",
+              "hitProbPct": 53.2,
+              "edgeVsBasePct": 7.9,
               "oosPct": 50,
-              "effect": "BEARISH",
-              "note": "STRONG_RED (50% vs 40.7% base · OOS 50%)"
+              "effect": "BULLISH",
+              "note": "GREEN (53.2% vs 45.3% base · OOS 50%)"
             },
             {
               "time": "12:50",
               "role": "↓",
-              "status": "RED",
-              "hitProbPct": 47.3,
-              "edgeVsBasePct": 6.6,
+              "status": "GREEN",
+              "hitProbPct": 47.4,
+              "edgeVsBasePct": 2.1,
               "oosPct": 63.6,
-              "effect": "BEARISH",
-              "note": "RED (47.3% vs 40.7% base · OOS 63.6%)"
+              "effect": "BULLISH",
+              "note": "GREEN (47.4% vs 45.3% base · OOS 63.6%)"
             },
             {
               "time": "14:40",
@@ -870,30 +882,30 @@
             {
               "time": "15:15",
               "role": "↑",
-              "status": "RED",
-              "hitProbPct": 43.4,
-              "edgeVsBasePct": 2.7,
+              "status": "GREEN",
+              "hitProbPct": 54.1,
+              "edgeVsBasePct": 8.8,
               "oosPct": 62.5,
-              "effect": "BEARISH",
-              "note": "RED (43.4% vs 40.7% base · OOS 62.5%)"
+              "effect": "BULLISH",
+              "note": "GREEN (54.1% vs 45.3% base · OOS 62.5%)"
             },
             {
               "time": "15:20",
               "role": null,
-              "status": "GREEN",
-              "hitProbPct": 47.9,
-              "edgeVsBasePct": 2.6,
+              "status": "RED",
+              "hitProbPct": 39,
+              "edgeVsBasePct": -1.7,
               "oosPct": null,
-              "effect": "BULLISH",
-              "note": "GREEN (47.9% vs 45.3% base)"
+              "effect": "BEARISH",
+              "note": "RED (39% vs 40.7% base)"
             }
           ],
           "orderFlowBoost": {
-            "orderFlowBoost": -1,
-            "flowEvents": 7,
+            "orderFlowBoost": 0,
+            "flowEvents": 4,
             "accCount": 1,
-            "distCount": 5,
-            "quietCount": 1,
+            "distCount": 1,
+            "quietCount": 2,
             "throttledSlots": [
               "12:50(33.3%)",
               "12:05(33.3%)",
@@ -901,9 +913,9 @@
               "09:25(33.3%)"
             ],
             "bigPlayerAccPct": 53.2,
-            "note": "15:20 INSTITUTIONAL_ACCUMULATION · Throttled:12:50(33.3%),12:05(33.3%),10:20(16.7%),09:25(33.3%) (OptVol 0.77x (-6.43x vs avg) · FutBuy 33% (-180.6%) · OI Δ +14.83L · SHORT_BUILDUP)"
+            "note": "12:50 QUIET_MOVE · Throttled:12:50(33.3%),12:05(33.3%),10:20(16.7%),09:25(33.3%) (OptVol 0.44x (-12.32x vs avg) · FutBuy 50% (-159.9%) · OI Δ +3.6L · SHORT_COVERING)"
           },
-          "trapGuard": "15:00 Red bounces (only 36.7% Dn)",
+          "trapGuard": "15:00 Green reverses (only 40.5% Up)",
           "sessionsTested": 172,
           "topBullTimings": [
             {
@@ -946,74 +958,74 @@
             }
           ],
           "confluence": {
-            "dir": "BEARISH",
-            "bullAligned": 1,
+            "dir": "BULLISH",
+            "bullAligned": 2,
             "bullTotal": 4,
-            "bearAligned": 3,
+            "bearAligned": 1,
             "bearTotal": 4,
-            "historicalHitPct": 63.8,
-            "sampleN": 58,
-            "avgGapPts": -79.6,
-            "weekday": "Mon",
-            "weekdayUpPct": 47.8,
-            "weekdayDnPct": 37
+            "historicalHitPct": 55.3,
+            "sampleN": 103,
+            "avgGapPts": 29.8,
+            "weekday": "Fri",
+            "weekdayUpPct": 55.2,
+            "weekdayDnPct": 31
           },
           "matchedDates": [
             {
-              "d0": "2026-11-19",
-              "d1": "2026-11-20",
+              "d0": "2026-10-22",
+              "d1": "2026-10-23",
               "wd": "Thu",
-              "gapPts": -406.3,
-              "gapPct": -0.64,
-              "slot": "ALIGN 3x"
+              "gapPts": 40.1,
+              "gapPct": 0.07,
+              "slot": "ALIGN 2x"
             },
             {
-              "d0": "2026-11-17",
-              "d1": "2026-11-18",
-              "wd": "Tue",
-              "gapPts": -69.2,
-              "gapPct": -0.11,
-              "slot": "ALIGN 3x"
+              "d0": "2026-10-19",
+              "d1": "2026-10-21",
+              "wd": "Mon",
+              "gapPts": 219.8,
+              "gapPct": 0.4,
+              "slot": "ALIGN 2x"
             },
             {
-              "d0": "2026-09-25",
-              "d1": "2026-09-28",
+              "d0": "2026-08-21",
+              "d1": "2026-08-24",
               "wd": "Fri",
-              "gapPts": -232.6,
-              "gapPct": -0.42,
-              "slot": "ALIGN 3x"
+              "gapPts": 66.2,
+              "gapPct": 0.11,
+              "slot": "ALIGN 2x"
             },
             {
-              "d0": "2026-09-24",
-              "d1": "2026-09-25",
+              "d0": "2026-08-20",
+              "d1": "2026-08-21",
               "wd": "Thu",
-              "gapPts": -64.8,
-              "gapPct": -0.12,
-              "slot": "ALIGN 3x"
+              "gapPts": 117.3,
+              "gapPct": 0.2,
+              "slot": "ALIGN 2x"
             },
             {
-              "d0": "2026-09-23",
-              "d1": "2026-09-24",
-              "wd": "Wed",
-              "gapPts": -838.3,
-              "gapPct": -1.48,
-              "slot": "ALIGN 3x"
+              "d0": "2026-07-24",
+              "d1": "2026-07-27",
+              "wd": "Fri",
+              "gapPts": 361.4,
+              "gapPct": 0.64,
+              "slot": "ALIGN 2x"
             }
           ]
         },
         "factors": {
-          "closeScore": -12,
-          "trendScore": -5,
+          "closeScore": -10,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -7,
-          "constScore": -9,
+          "constScore": -5,
           "futScore": -12,
-          "cdlScore": -7,
-          "newsScore": 8,
-          "giftScore": 4,
-          "oilScore": -9,
-          "globalScore": 2,
+          "cdlScore": 3,
+          "newsScore": 6,
+          "giftScore": -1,
+          "oilScore": -4,
+          "globalScore": 6,
           "vixScore": 0,
           "usVixScore": 1
         }
@@ -1021,114 +1033,117 @@
       "SENSEX": {
         "symbol": "SENSEX",
         "closeSpot": 83277.82,
-        "estOpenSpot": 83128,
+        "estOpenSpot": 83211,
         "closePosPct": 24,
-        "after3SpotPct": 0.12,
-        "weekRetPct": -1.56,
+        "after3SpotPct": -0.63,
+        "weekRetPct": -1.55,
+        "ridgeGapPct": 0.03,
         "pcr": 0.88,
         "volPcr": 1.13,
         "ivSkew": 1.65,
         "maxPeStrike": 80000,
         "maxCeStrike": 83500,
         "direction": "GAP_DOWN",
-        "totalScore": -24,
-        "rawScoreBeforeConsensus": -37,
-        "probabilityPct": 61,
-        "estGapPct": -0.18,
-        "estGapPts": -150,
+        "totalScore": -18,
+        "rawScoreBeforeConsensus": -28,
+        "probabilityPct": 60,
+        "estGapPct": -0.08,
+        "estGapPts": -67,
         "consensus": {
-          "bullPillars": 2,
-          "bearPillars": 5,
+          "bullPillars": 3,
+          "bearPillars": 4,
           "neutralPillars": 0,
-          "dominantCount": 5,
-          "opposingCount": 2,
+          "dominantCount": 4,
+          "opposingCount": 3,
           "isSplitConflict": true,
           "isSingleFactorOnly": false,
-          "tag": "SPLIT (2↑/5↓/0—)",
+          "tag": "SPLIT (3↑/4↓/0—)",
           "pillars": [
             {
               "id": "GLB",
-              "label": "Global+Oil+VIX",
-              "rawScore": 2,
-              "weight": 1.1,
-              "status": "BOOSTED",
+              "label": "Global+GIFT+VIX",
+              "rawScore": 6,
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 75,
-              "score": 2
+              "score": 6
             },
             {
               "id": "INST",
               "label": "FII/DII/Pro/Retail",
               "rawScore": -15,
-              "weight": 1.13,
-              "status": "BOOSTED",
+              "weight": 1.04,
+              "status": "NORMAL",
               "liveAccPct": 66.7,
-              "score": -17
+              "score": -16
             },
             {
               "id": "OI",
               "label": "Option PCR+Walls",
               "rawScore": -4,
-              "weight": 1.16,
-              "status": "BOOSTED",
-              "liveAccPct": 70,
-              "score": -5
+              "weight": 1,
+              "status": "NORMAL",
+              "liveAccPct": 50,
+              "score": -4
             },
             {
               "id": "FUT",
               "label": "Futures+3PM Flow",
-              "rawScore": -8,
-              "weight": 1.19,
-              "status": "BOOSTED",
-              "liveAccPct": 81.8,
-              "score": -10
+              "rawScore": -12,
+              "weight": 1.04,
+              "status": "NORMAL",
+              "liveAccPct": 75,
+              "score": -12
             },
             {
               "id": "STR",
-              "label": "Close+Const+3PM",
+              "label": "Close+Const+Rev",
               "rawScore": -10,
-              "weight": 1.25,
+              "weight": 1.15,
               "status": "BOOSTED",
               "liveAccPct": 100,
-              "score": -12
+              "score": -11
             },
             {
               "id": "CDL",
               "label": "5m Candle Timings",
-              "rawScore": -2,
-              "weight": 1,
+              "rawScore": 3,
+              "weight": 1.07,
               "status": "NORMAL",
-              "liveAccPct": 60,
-              "score": -2
+              "liveAccPct": 75,
+              "score": 3
             },
             {
               "id": "NEWS",
               "label": "Moneycontrol News+Macro",
-              "rawScore": 8,
-              "weight": 0.88,
+              "rawScore": 6,
+              "weight": 0.97,
               "status": "NORMAL",
               "liveAccPct": 50,
-              "score": 7
+              "score": 6
             }
           ]
         },
         "oilImpact": {
-          "brentLast": 88.29,
-          "brentChg": 0.56,
-          "wtiLast": 81.16,
-          "wtiChg": 0.58,
-          "weekChg": 2.45,
+          "brentLast": 88.09,
+          "brentChg": 0.33,
+          "wtiLast": 81.22,
+          "wtiChg": 0.66,
+          "weekChg": 2.22,
           "levelRegime": "HIGH STRESS (>$88)",
           "indiaBias": "BEARISH HEADWIND",
-          "oilScore": -9,
-          "note": "Brent $88.29 (+0.56% 1D, +2.45% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
+          "oilScore": -4,
+          "note": "Brent $88.09 (+0.33% 1D, +2.22% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND"
         },
         "giftNifty": {
-          "last": 25605,
-          "pChange": 0.08,
-          "changePts": 21,
-          "spreadVsNiftyPts": 42.5,
-          "spreadVsNiftyPct": 0.17,
-          "mktTimeIst": "06:43 pm"
+          "last": 25615,
+          "pChange": 0.12,
+          "changePts": 31,
+          "baselineFutClose": 25605,
+          "spreadVsFutPts": 10,
+          "spreadVsNiftyPts": 52.5,
+          "spreadVsNiftyPct": 0.04,
+          "mktTimeIst": "12:23 am"
         },
         "futures": {
           "symbol": "SENSEX",
@@ -1139,61 +1154,62 @@
           "futChgPct": -0.84,
           "futIntradayPct": -0.72,
           "futBasis": 116,
-          "basisDelta3pm": -182.2,
+          "basisDelta3pm": -131.3,
           "futOi": 38220,
-          "futOiDayChgPct": 0.47,
-          "futOiAfter3Pct": -0.57,
+          "futOiDayChgPct": 1.06,
+          "futOiAfter3Pct": 1.11,
           "futBuyPct": 42,
-          "volSurge3pm": 1,
+          "volSurge3pm": 1.47,
           "buildupType": "SHORT_BUILDUP",
-          "after3WriterBias": "PUT_WRITERS_ACTIVE",
-          "deltaPeAfter3": -721700,
-          "deltaCeAfter3": -865720,
-          "futScore": -8,
-          "summary": "SHORT_BUILDUP · Basis +116 (Δ3PM -182.2) · OI 1D +0.47% / @3PM -0.57%"
+          "after3WriterBias": "BALANCED",
+          "deltaPeAfter3": 0,
+          "deltaCeAfter3": 0,
+          "futScore": -14,
+          "summary": "SHORT_BUILDUP · Basis +116 (Δ3PM -131.3) · OI 1D +1.06% / @3PM +1.11%",
+          "postCloseSettled": true
         },
         "candlePatternAnalysis": {
-          "candleScore": -2,
+          "candleScore": 3,
           "clues": [
             {
               "time": "09:30",
               "role": "↓",
-              "status": "GREEN",
-              "hitProbPct": 52.3,
-              "edgeVsBasePct": 2.6,
+              "status": "STRONG_RED",
+              "hitProbPct": 42.1,
+              "edgeVsBasePct": 4.7,
               "oosPct": 44,
-              "effect": "BULLISH",
-              "note": "GREEN (52.3% vs 49.7% base · OOS 44%)"
+              "effect": "BEARISH",
+              "note": "STRONG_RED (42.1% vs 37.4% base · OOS 44%)"
             },
             {
               "time": "12:35",
               "role": "★",
-              "status": "STRONG_RED",
-              "hitProbPct": 42.5,
-              "edgeVsBasePct": 5.1,
+              "status": "GREEN",
+              "hitProbPct": 52.7,
+              "edgeVsBasePct": 3,
               "oosPct": 56.2,
-              "effect": "BEARISH",
-              "note": "STRONG_RED (42.5% vs 37.4% base · OOS 56.2%)"
+              "effect": "BULLISH",
+              "note": "GREEN (52.7% vs 49.7% base · OOS 56.2%)"
             },
             {
               "time": "13:00",
               "role": "↓",
-              "status": "STRONG_GREEN",
+              "status": "GREEN",
               "hitProbPct": 51.5,
               "edgeVsBasePct": 1.8,
               "oosPct": 44.3,
               "effect": "BULLISH",
-              "note": "STRONG_GREEN (51.5% vs 49.7% base · OOS 44.3%)"
+              "note": "GREEN (51.5% vs 49.7% base · OOS 44.3%)"
             },
             {
               "time": "13:55",
               "role": "↑",
-              "status": "RED",
-              "hitProbPct": 40.9,
-              "edgeVsBasePct": 3.5,
+              "status": "STRONG_RED",
+              "hitProbPct": 46.3,
+              "edgeVsBasePct": 8.9,
               "oosPct": 59.1,
               "effect": "BEARISH",
-              "note": "RED (40.9% vs 37.4% base · OOS 59.1%)"
+              "note": "STRONG_RED (46.3% vs 37.4% base · OOS 59.1%)"
             },
             {
               "time": "14:30",
@@ -1224,14 +1240,23 @@
               "oosPct": null,
               "effect": "BULLISH",
               "note": "GREEN (50.9% vs 49.7% base)"
+            },
+            {
+              "time": "15:15-25",
+              "role": "★",
+              "status": "3X_GREEN",
+              "hitProbPct": 56.9,
+              "edgeVsBasePct": 7.2,
+              "effect": "BULLISH",
+              "note": "3-Bar Green Streak (56.9% Gap Up)"
             }
           ],
           "orderFlowBoost": {
-            "orderFlowBoost": -1,
+            "orderFlowBoost": 0,
             "flowEvents": 9,
-            "accCount": 4,
-            "distCount": 5,
-            "quietCount": 0,
+            "accCount": 3,
+            "distCount": 2,
+            "quietCount": 2,
             "throttledSlots": [
               "15:15(40%)",
               "14:30(20%)",
@@ -1239,9 +1264,9 @@
               "11:15(33.3%)"
             ],
             "bigPlayerAccPct": 53.2,
-            "note": "15:20 INSTITUTIONAL_DISTRIBUTION · Throttled:15:15(40%),14:30(20%),13:00(16.7%),11:15(33.3%) (OptVol 0.78x (-5.6x vs avg) · FutBuy 43% (-171.3%) · OI Δ +39.16L · SHORT_BUILDUP)"
+            "note": "15:20 MIXED_FLOW · Throttled:15:15(40%),14:30(20%),13:00(16.7%),11:15(33.3%) (Backfilled OptVol 1.14x (-0.55x vs 68 normal bars))"
           },
-          "trapGuard": "15:25 Green trap (43.6% Up)",
+          "trapGuard": "15:00 Green reverses (only 46.9% Up) · 15:25 Green trap (43.6% Up)",
           "sessionsTested": 545,
           "topBullTimings": [
             {
@@ -1284,74 +1309,74 @@
             }
           ],
           "confluence": {
-            "dir": "BEARISH",
-            "bullAligned": 1,
+            "dir": "NEUTRAL",
+            "bullAligned": 2,
             "bullTotal": 4,
             "bearAligned": 2,
             "bearTotal": 4,
-            "historicalHitPct": 41.3,
-            "sampleN": 383,
-            "avgGapPts": 13.7,
-            "weekday": "Mon",
-            "weekdayUpPct": 52.3,
-            "weekdayDnPct": 31.5
+            "historicalHitPct": null,
+            "sampleN": 0,
+            "avgGapPts": null,
+            "weekday": "Fri",
+            "weekdayUpPct": 51.9,
+            "weekdayDnPct": 41.5
           },
           "matchedDates": [
+            {
+              "d0": "2026-07-24",
+              "d1": "2026-07-27",
+              "wd": "Fri",
+              "gapPts": 467.7,
+              "gapPct": 0.61,
+              "slot": "3X_G"
+            },
+            {
+              "d0": "2026-07-09",
+              "d1": "2026-07-10",
+              "wd": "Thu",
+              "gapPts": 568.4,
+              "gapPct": 0.74,
+              "slot": "3X_G"
+            },
+            {
+              "d0": "2026-06-29",
+              "d1": "2026-06-30",
+              "wd": "Mon",
+              "gapPts": 215.9,
+              "gapPct": 0.28,
+              "slot": "3X_G"
+            },
+            {
+              "d0": "2026-06-19",
+              "d1": "2026-06-22",
+              "wd": "Fri",
+              "gapPts": 288.7,
+              "gapPct": 0.38,
+              "slot": "3X_G"
+            },
             {
               "d0": "2026-12-16",
               "d1": "2026-12-17",
               "wd": "Wed",
               "gapPts": -128.9,
               "gapPct": -0.15,
-              "slot": "ALIGN 2x"
-            },
-            {
-              "d0": "2026-12-15",
-              "d1": "2026-12-16",
-              "wd": "Tue",
-              "gapPts": -338.5,
-              "gapPct": -0.4,
-              "slot": "ALIGN 2x"
-            },
-            {
-              "d0": "2026-12-10",
-              "d1": "2026-12-11",
-              "wd": "Thu",
-              "gapPts": -292.4,
-              "gapPct": -0.35,
-              "slot": "ALIGN 2x"
-            },
-            {
-              "d0": "2026-12-01",
-              "d1": "2026-12-02",
-              "wd": "Tue",
-              "gapPts": -407.1,
-              "gapPct": -0.48,
-              "slot": "ALIGN 2x"
-            },
-            {
-              "d0": "2026-11-26",
-              "d1": "2026-11-27",
-              "wd": "Thu",
-              "gapPts": -235.3,
-              "gapPct": -0.28,
-              "slot": "ALIGN 2x"
+              "slot": "09:30"
             }
           ]
         },
         "factors": {
-          "closeScore": -5,
-          "trendScore": -3,
+          "closeScore": -7,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -4,
-          "constScore": -2,
-          "futScore": -8,
-          "cdlScore": -2,
-          "newsScore": 8,
-          "giftScore": 4,
-          "oilScore": -9,
-          "globalScore": 2,
+          "constScore": -1,
+          "futScore": -12,
+          "cdlScore": 3,
+          "newsScore": 6,
+          "giftScore": -1,
+          "oilScore": -4,
+          "globalScore": 6,
           "vixScore": 0,
           "usVixScore": 1
         }
@@ -1362,11 +1387,11 @@
         "key": "GIFT_NIFTY",
         "label": "GIFT Nifty",
         "group": "INDIA_FUT",
-        "last": 25605,
-        "pChange": 0.08,
+        "last": 25615,
+        "pChange": 0.12,
         "weekChange": 0,
-        "mktDate": "2026-12-21",
-        "mktTimeIst": "06:43 pm",
+        "mktDate": "2026-12-22",
+        "mktTimeIst": "12:23 am",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "NEUTRAL",
@@ -1376,11 +1401,11 @@
         "key": "SP500_FUT",
         "label": "S&P 500 Fut",
         "group": "US_FUT",
-        "last": 7411,
-        "pChange": 0.53,
-        "weekChange": 6.29,
+        "last": 7408,
+        "pChange": 0.49,
+        "weekChange": 6.25,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "BULLISH INDIA",
@@ -1390,25 +1415,25 @@
         "key": "NASDAQ_FUT",
         "label": "Nasdaq Fut",
         "group": "US_FUT",
-        "last": 28233.5,
-        "pChange": 0.41,
-        "weekChange": 7.56,
+        "last": 28120.5,
+        "pChange": 0.01,
+        "weekChange": 7.13,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": false,
         "activeInScore": true,
-        "indiaEffect": "BULLISH INDIA",
+        "indiaEffect": "NEUTRAL",
         "rGap": 0.35
       },
       {
         "key": "DOW_FUT",
         "label": "Dow Fut",
         "group": "US_FUT",
-        "last": 50218,
-        "pChange": 0.43,
-        "weekChange": 4.76,
+        "last": 50160,
+        "pChange": 0.31,
+        "weekChange": 4.64,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "BULLISH INDIA",
@@ -1418,67 +1443,67 @@
         "key": "DOW",
         "label": "Dow Jones",
         "group": "US_CASH",
-        "last": 49574.63,
-        "pChange": 1.23,
-        "weekChange": 1.19,
-        "mktDate": "2026-12-18",
-        "mktTimeIst": "03:10 am",
+        "last": 49730.57,
+        "pChange": 0.31,
+        "weekChange": 2.54,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "12:30 am",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "OPENS 20:00 IST",
-        "rGap": 0.434
+        "activeInScore": true,
+        "indiaEffect": "BULLISH INDIA",
+        "rGap": 0.419
       },
       {
         "key": "SP500",
         "label": "S&P 500",
         "group": "US_CASH",
-        "last": 7301.33,
-        "pChange": 1.46,
-        "weekChange": 3.33,
-        "mktDate": "2026-12-18",
-        "mktTimeIst": "03:10 am",
+        "last": 7335.95,
+        "pChange": 0.47,
+        "weekChange": 5.03,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "12:30 am",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "OPENS 20:00 IST",
-        "rGap": 0.343
+        "activeInScore": true,
+        "indiaEffect": "BULLISH INDIA",
+        "rGap": 0.363
       },
       {
         "key": "NASDAQ",
         "label": "Nasdaq",
         "group": "US_CASH",
-        "last": 24888.18,
-        "pChange": 1.92,
-        "weekChange": 5.51,
-        "mktDate": "2026-12-18",
-        "mktTimeIst": "03:45 am",
+        "last": 24953.29,
+        "pChange": 0.26,
+        "weekChange": 7.06,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "12:30 am",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "OPENS 20:00 IST",
-        "rGap": 0.287
+        "activeInScore": true,
+        "indiaEffect": "BULLISH INDIA",
+        "rGap": 0.304
       },
       {
         "key": "INDIA_ETF",
         "label": "India ETF (US)",
         "group": "INDIA_ADR",
-        "last": 52.92,
-        "pChange": -0.17,
-        "weekChange": -0.73,
-        "mktDate": "2026-12-18",
-        "mktTimeIst": "02:30 am",
+        "last": 52.59,
+        "pChange": -0.61,
+        "weekChange": -1.32,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "12:30 am",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "OPENS 20:00 IST",
+        "activeInScore": true,
+        "indiaEffect": "BEARISH INDIA",
         "rGap": 0.55
       },
       {
         "key": "FTSE",
         "label": "FTSE 100",
         "group": "EUROPE",
-        "last": 10717.69,
-        "pChange": 0.31,
-        "weekChange": -0.37,
+        "last": 10753.45,
+        "pChange": 0.64,
+        "weekChange": -0.04,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:43 pm",
+        "mktTimeIst": "10:05 pm",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "BULLISH INDIA",
@@ -1488,11 +1513,11 @@
         "key": "DAX",
         "label": "DAX Germany",
         "group": "EUROPE",
-        "last": 25788.23,
-        "pChange": 1.27,
-        "weekChange": 1.7,
+        "last": 25786.97,
+        "pChange": 1.26,
+        "weekChange": 1.69,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:43 pm",
+        "mktTimeIst": "10:30 pm",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "BULLISH INDIA",
@@ -1508,9 +1533,9 @@
         "mktDate": "2026-12-21",
         "mktTimeIst": "12:15 pm",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "PRICED IN CLOSE",
-        "rGap": 0.496
+        "activeInScore": true,
+        "indiaEffect": "BULLISH INDIA",
+        "rGap": 0.474
       },
       {
         "key": "HANGSENG",
@@ -1522,9 +1547,9 @@
         "mktDate": "2026-12-21",
         "mktTimeIst": "01:38 pm",
         "inverse": false,
-        "activeInScore": false,
-        "indiaEffect": "PRICED IN CLOSE",
-        "rGap": 0.425
+        "activeInScore": true,
+        "indiaEffect": "BULLISH INDIA",
+        "rGap": 0.477
       },
       {
         "key": "BRENT",
@@ -1534,21 +1559,21 @@
         "pChange": 0.56,
         "weekChange": 2.45,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:45 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": true,
         "activeInScore": true,
         "indiaEffect": "BEARISH INDIA",
-        "rGap": -0.271
+        "rGap": -0.177
       },
       {
         "key": "WTI",
         "label": "WTI Crude",
         "group": "OIL",
-        "last": 81.16,
-        "pChange": 0.58,
-        "weekChange": 3.6,
+        "last": 81.38,
+        "pChange": 0.86,
+        "weekChange": 3.88,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": true,
         "activeInScore": true,
         "indiaEffect": "BEARISH INDIA",
@@ -1562,21 +1587,21 @@
         "pChange": 0.07,
         "weekChange": 0.19,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "03:31 pm",
+        "mktTimeIst": "11:20 pm",
         "inverse": true,
         "activeInScore": true,
         "indiaEffect": "NEUTRAL",
-        "rGap": -0.122
+        "rGap": -0.151
       },
       {
         "key": "DXY",
         "label": "Dollar Index",
         "group": "FX",
-        "last": 106.15,
+        "last": 106.16,
         "pChange": -0.13,
         "weekChange": -0.44,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": true,
         "activeInScore": true,
         "indiaEffect": "NEUTRAL",
@@ -1586,39 +1611,39 @@
         "key": "USVIX",
         "label": "CBOE VIX",
         "group": "VOL",
-        "last": 17.32,
-        "pChange": -0.4,
-        "weekChange": -31.81,
+        "last": 17.06,
+        "pChange": -1.9,
+        "weekChange": -32.83,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:43 pm",
+        "mktTimeIst": "12:15 am",
         "inverse": true,
         "activeInScore": true,
         "indiaEffect": "BULLISH INDIA",
-        "rGap": -0.339
+        "rGap": -0.383
       },
       {
         "key": "US10Y",
         "label": "US 10Y Yield",
         "group": "RATES",
-        "last": 4.98,
-        "pChange": 0.16,
-        "weekChange": 2.89,
-        "mktDate": "2026-12-18",
-        "mktTimeIst": "01:29 am",
+        "last": 5.02,
+        "pChange": 0.74,
+        "weekChange": 3.66,
+        "mktDate": "2026-12-21",
+        "mktTimeIst": "12:15 am",
         "inverse": true,
-        "activeInScore": false,
-        "indiaEffect": "OPENS 20:00 IST",
+        "activeInScore": true,
+        "indiaEffect": "BEARISH INDIA",
         "rGap": -0.12
       },
       {
         "key": "GOLD",
         "label": "Gold Futures",
         "group": "COMMODITY",
-        "last": 3660.7,
-        "pChange": -0.47,
-        "weekChange": 0.6,
+        "last": 3639.7,
+        "pChange": -1.04,
+        "weekChange": 0.02,
         "mktDate": "2026-12-21",
-        "mktTimeIst": "06:48 pm",
+        "mktTimeIst": "12:20 am",
         "inverse": false,
         "activeInScore": true,
         "indiaEffect": "BEARISH INDIA",
@@ -1628,8 +1653,8 @@
     "crudeOilAnalysis": {
       "brentLast": 88.29,
       "brentChg": 0.56,
-      "wtiLast": 81.16,
-      "wtiChg": 0.58,
+      "wtiLast": 81.38,
+      "wtiChg": 0.86,
       "weekChg": 2.45,
       "levelRegime": "HIGH STRESS (>$88)",
       "indiaBias": "BEARISH HEADWIND",
@@ -1638,16 +1663,16 @@
       "bankNiftyOilScore": -9,
       "empirical": {
         "NIFTY": {
-          "spikeCount": 79,
-          "spikeAvgGapPct": -0.246,
-          "dropCount": 58,
-          "dropAvgGapPct": 0.255
+          "spikeCount": 117,
+          "spikeAvgGapPct": -0.15,
+          "dropCount": 97,
+          "dropAvgGapPct": 0.15
         },
         "BANKNIFTY": {
-          "spikeCount": 79,
-          "spikeAvgGapPct": -0.312,
-          "dropCount": 58,
-          "dropAvgGapPct": 0.251
+          "spikeCount": 117,
+          "spikeAvgGapPct": -0.19,
+          "dropCount": 97,
+          "dropAvgGapPct": 0.141
         }
       }
     },
@@ -1656,7 +1681,7 @@
       "prevDate": "2026-12-18",
       "targetDate": "2026-12-21",
       "isToday": true,
-      "syncedAtIst": "6:57:57 pm",
+      "syncedAtIst": "12:30:24 am",
       "smartScore": -7.8,
       "smartBias": "SMART_MONEY_BEAR",
       "FII": {
@@ -1713,30 +1738,31 @@
       }
     },
     "giftNifty": {
-      "last": 25605,
-      "pChange": 0.08,
-      "changePts": 21,
-      "spreadVsNiftyPts": 42.5,
-      "spreadVsNiftyPct": 0.17,
-      "mktTimeIst": "06:43 pm"
+      "last": 25615,
+      "pChange": 0.12,
+      "changePts": 31,
+      "baselineFutClose": 25605,
+      "spreadVsFutPts": 10,
+      "spreadVsNiftyPts": 52.5,
+      "spreadVsNiftyPct": 0.04,
+      "mktTimeIst": "12:23 am"
     },
     "moneycontrolNews": {
       "source": "moneycontrol.com/news",
-      "fetchedDate": "2026-12-21",
-      "syncedAtIst": "6:58:00 pm",
+      "fetchedDate": "2026-12-22",
+      "syncedAtIst": "12:30:28 am",
       "sectionsOk": [
         "LATEST",
         "MARKETS",
         "STOCKS",
         "ECONOMY",
         "COMMODITIES",
-        "WORLD",
-        "MC_PY_API"
+        "WORLD"
       ],
-      "totalScanned": 115,
-      "newsScore": 8,
+      "totalScanned": 112,
+      "newsScore": 7.4,
       "sentimentBias": "BULLISH",
-      "bullCount": 11,
+      "bullCount": 10,
       "bearCount": 3,
       "hotCauses": [
         {
@@ -1744,7 +1770,7 @@
           "bias": "BULLISH",
           "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
           "headline": "Buy Hyundai Motor India; target of Rs 2400: ICICI Securities",
-          "count": 6
+          "count": 5
         },
         {
           "theme": "Macro/Flow Headwind",
@@ -1877,56 +1903,67 @@
           "url": "https://www.moneycontrol.com/news/business/stocks/buy-azad-engineering-target-of-rs-3600-motilal-oswal-14108218.html"
         }
       ],
-      "aiSynthesis": null,
+      "aiSynthesis": {
+        "marketImpactSummary": "Net bearish bias for NIFTY open driven by a sharp 6.5% crash in PSU bank stocks due to FII limit hike delays, partially offset by bullish crude oil price declines.",
+        "causeAndEffectChain": [
+          "Delay in raising FII limit in PSU banks from 20% to 49% -> Immediate sell-off in SBI and PSU bank peers, dragging down BANKNIFTY and NIFTY financials index.",
+          "Brent crude drop to $85.28 (5.4% fall) on US-Iran tensions easing and US-China trade worries -> Positive for INR stability and input costs for OMCs/Aviation, but signals potential global demand weakness.",
+          "Hawkish Fed outlook and upcoming BoJ/ECB decisions -> Pressure on INR and potential FII outflows from Indian equities, capping upside for NIFTY."
+        ],
+        "keyLevelsFromNews": "",
+        "newsGapBias": "BEARISH",
+        "model": "qwen/qwen3.8-27b",
+        "updatedAtIst": "06:58 pm"
+      },
       "intradayTimeline": [
         {
-          "timeIst": "06:23 pm",
-          "section": "COMMODITIES",
-          "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
-          "impactBias": "BULLISH",
-          "impactScore": 2.2,
-          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-          "url": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html"
-        },
-        {
-          "timeIst": "06:21 pm",
-          "section": "COMMODITIES",
-          "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
-          "impactBias": "BULLISH",
-          "impactScore": 2.2,
-          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-          "url": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html"
-        },
-        {
-          "timeIst": "06:20 pm",
-          "section": "COMMODITIES",
-          "title": "Hawkish Fed clouds commodity recovery as BoJ decision and Iran risks loom next week",
-          "impactBias": "BEARISH",
-          "impactScore": -2,
-          "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-          "url": "https://www.moneycontrol.com/news/opinion/hawkish-fed-clouds-commodity-recovery-as-boj-decision-and-iran-risks-loom-next-week-14102489.html"
-        },
-        {
-          "timeIst": "06:18 pm",
-          "section": "ECONOMY",
-          "title": "Ujjwala LPG connections cross 10.57 crore, refill consumption rises 58% in four years",
-          "impactBias": "BULLISH",
-          "impactScore": 2.2,
-          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-          "url": "https://www.moneycontrol.com/news/business/economy/ujjwala-lpg-connections-cross-10-57-crore-refill-consumption-rises-58-in-four-years-14108618.html"
-        },
-        {
-          "timeIst": "06:16 pm",
-          "section": "MARKETS",
-          "title": "Live: Broad-based selloff in markets, defence stocks outperform | Closing Bell",
-          "impactBias": "BEARISH",
-          "impactScore": -2,
-          "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-          "url": "https://www.moneycontrol.com/news/videos/business/markets/live-broad-based-selloff-in-markets-defence-stocks-outperform-closing-bell-14108456.html"
-        },
-        {
-          "timeIst": "03:05 pm",
+          "timeIst": "12:00 am",
           "section": "STOCKS",
+          "title": "Buy Hyundai Motor India; target of Rs 2400: ICICI Securities",
+          "impactBias": "BULLISH",
+          "impactScore": 1.2,
+          "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+          "url": "https://www.moneycontrol.com/news/business/stocks/buy-hyundai-motor-india-target-of-rs-2400-icici-securities-14108261.html"
+        },
+        {
+          "timeIst": "12:00 am",
+          "section": "STOCKS",
+          "title": "Neutral Tata Capital; target of Rs 380: Motilal Oswal",
+          "impactBias": "BULLISH",
+          "impactScore": 1.2,
+          "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+          "url": "https://www.moneycontrol.com/news/business/stocks/neutral-tata-capital-target-of-rs-380-motilal-oswal-2-14108241.html"
+        },
+        {
+          "timeIst": "12:00 am",
+          "section": "STOCKS",
+          "title": "Buy Azad Engineering; target of Rs 3600: Motilal Oswal",
+          "impactBias": "BULLISH",
+          "impactScore": 1.2,
+          "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+          "url": "https://www.moneycontrol.com/news/business/stocks/buy-azad-engineering-target-of-rs-3600-motilal-oswal-14108218.html"
+        },
+        {
+          "timeIst": "12:00 am",
+          "section": "STOCKS",
+          "title": "Buy Hindustan Aeronautics; target of Rs 6700: Emkay Global Financial",
+          "impactBias": "BULLISH",
+          "impactScore": 1.2,
+          "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+          "url": "https://www.moneycontrol.com/news/business/stocks/buy-hindustan-aeronautics-target-of-rs-6700-emkay-global-financial-14108184.html"
+        },
+        {
+          "timeIst": "12:00 am",
+          "section": "STOCKS",
+          "title": "Buy Karur Vysya Bank; target of Rs 420: Emkay Global Financial",
+          "impactBias": "BULLISH",
+          "impactScore": 1.2,
+          "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
+          "url": "https://www.moneycontrol.com/news/business/stocks/buy-karur-vysya-bank-target-of-rs-420-emkay-global-financial-14108179.html"
+        },
+        {
+          "timeIst": "12:00 am",
+          "section": "MARKETS",
           "title": "PSU bank stocks crash up to 6.5% amid concerns over delay in FII limit hike; SBI among top Nifty losers",
           "impactBias": "BEARISH",
           "impactScore": -2,
@@ -1936,93 +1973,90 @@
       ]
     },
     "factorLearning": {
-      "sampleChecks": 15,
+      "sampleChecks": 5,
+      "uniqueSessions": 5,
       "weights": {
         "GLB": {
           "id": "GLB",
           "label": "Global+Oil+VIX",
-          "total": 12,
-          "hits": 9,
-          "misses": 3,
-          "strongFails": 3,
+          "total": 4,
+          "hits": 3,
+          "misses": 1,
+          "strongFails": 1,
           "accPct": 75,
-          "multiplier": 1.1,
-          "status": "BOOSTED"
+          "multiplier": 1.04,
+          "status": "NORMAL"
         },
         "INST": {
           "id": "INST",
           "label": "FII/DII/Pro/Retail",
-          "total": 9,
-          "hits": 6,
-          "misses": 3,
+          "total": 3,
+          "hits": 2,
+          "misses": 1,
           "strongFails": 0,
           "accPct": 66.7,
-          "multiplier": 1.13,
-          "status": "BOOSTED"
+          "multiplier": 1.04,
+          "status": "NORMAL"
         },
         "OI": {
           "id": "OI",
           "label": "Option PCR+Walls",
-          "total": 10,
-          "hits": 7,
-          "misses": 3,
+          "total": 4,
+          "hits": 2,
+          "misses": 2,
           "strongFails": 0,
-          "accPct": 70,
-          "multiplier": 1.16,
-          "status": "BOOSTED"
+          "accPct": 50,
+          "multiplier": 1,
+          "status": "NORMAL"
         },
         "FUT": {
           "id": "FUT",
           "label": "Futures+3PM Flow",
-          "total": 11,
-          "hits": 9,
-          "misses": 2,
-          "strongFails": 2,
-          "accPct": 81.8,
-          "multiplier": 1.19,
-          "status": "BOOSTED"
+          "total": 4,
+          "hits": 3,
+          "misses": 1,
+          "strongFails": 1,
+          "accPct": 75,
+          "multiplier": 1.04,
+          "status": "NORMAL"
         },
         "STR": {
           "id": "STR",
           "label": "Close+Const+3PM",
-          "total": 10,
-          "hits": 10,
+          "total": 4,
+          "hits": 4,
           "misses": 0,
           "strongFails": 0,
           "accPct": 100,
-          "multiplier": 1.25,
+          "multiplier": 1.15,
           "status": "BOOSTED"
         },
         "CDL": {
           "id": "CDL",
           "label": "5m Candle Timings",
-          "total": 10,
-          "hits": 6,
-          "misses": 4,
-          "strongFails": 2,
-          "accPct": 60,
-          "multiplier": 1,
+          "total": 4,
+          "hits": 3,
+          "misses": 1,
+          "strongFails": 0,
+          "accPct": 75,
+          "multiplier": 1.07,
           "status": "NORMAL"
         },
         "NEWS": {
           "id": "NEWS",
           "label": "Moneycontrol News+Macro",
-          "total": 12,
-          "hits": 6,
-          "misses": 6,
-          "strongFails": 3,
+          "total": 4,
+          "hits": 2,
+          "misses": 2,
+          "strongFails": 1,
           "accPct": 50,
-          "multiplier": 0.88,
+          "multiplier": 0.97,
           "status": "NORMAL"
         }
       },
       "throttledPillars": [],
       "boostedPillars": [
-        "GLB(1.1x, 75%)",
-        "INST(1.13x, 66.7%)",
-        "OI(1.16x, 70%)",
-        "FUT(1.19x, 81.8%)",
-        "STR(1.25x, 100%)"
+        "STR(1.15x, 100%)"
       ],
       "latestAutopsy": "Worked: GLB(+18), STR(+15), NEWS(+8), FUT(+2), OI(+2) · Ignore noise: CDL(-8), OI(-3), INST(-2)"
     },
@@ -2044,85 +2078,89 @@
     "economicNews": [
       "MC Index Leader Accumulation: Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
       "MC Macro/Flow Headwind: Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "Brent $88.29 (+0.56% 1D, +2.45% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND",
+      "Brent $88.09 (+0.33% 1D, +2.22% 5D) · HIGH STRESS (>$88) → BEARISH HEADWIND",
       "NSE Derivatives (2026-12-21): FII 23.7% Long (Net -100089) · Retailer 72% Long → SMART_MONEY_BEAR",
-      "S&P 500 Fut +0.53% (BULLISH INDIA)",
-      "Nasdaq Fut +0.41% (BULLISH INDIA)"
+      "S&P 500 Fut +0.43% (BULLISH INDIA)",
+      "S&P 500 +0.45% (BULLISH INDIA)"
     ],
-    "aiOutlook": "GAP_DOWN (61%) [SPLIT (2↑/5↓/0—)]: Close 13% · Global +2 · SHORT_BUILDUP (-9) · MC News BULLISH (+8)",
+    "aiOutlook": "FLAT_DOWN (59%) [SPLIT (2↑/3↓/2—)]: Close 10% · Global +6 · NEUTRAL_CARRY (-1) · MC News BULLISH (+6)",
     "liveMonitor": {
-      "updatedAtMs": 1797859721186,
-      "syncedAtIst": "6:58:41 pm",
-      "overnightDir": "GAP_DOWN",
-      "overnightProbPct": 61,
-      "overnightPts": -69,
+      "updatedAtMs": 1797879634388,
+      "syncedAtIst": "12:30:34 am",
+      "overnightDir": "FLAT_DOWN",
+      "overnightProbPct": 58,
+      "overnightPts": -8,
       "alignedWithLocked": true,
-      "statusText": "CONFIRMS FIXED CALL (GAP_DOWN 61%)",
+      "statusText": "CONFIRMS FIXED CALL (FLAT_DOWN 58%)",
+      "preOpenFinalCheck": null,
       "newsBias": "BULLISH",
-      "newsScore": 8,
+      "newsScore": 7.4,
       "oilScore": -9,
-      "giftScore": 4,
-      "globalScore": 2,
+      "giftScore": 1,
+      "globalScore": 9,
       "factorsBySymbol": {
         "NIFTY": {
-          "closeScore": -8,
-          "trendScore": -3,
+          "closeScore": -9,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -7,
-          "constScore": -9,
-          "futScore": -9,
-          "cdlScore": -2,
-          "newsScore": 8,
-          "giftScore": 4,
+          "constScore": -5,
+          "futScore": -1,
+          "cdlScore": 1,
+          "newsScore": 6,
+          "giftScore": 1,
           "oilScore": -9,
-          "globalScore": 2,
+          "globalScore": 9,
           "vixScore": 0,
-          "usVixScore": 1,
-          "liveDir": "GAP_DOWN",
-          "liveProbPct": 61,
-          "liveEstGapPts": -69,
-          "liveEstOpenSpot": 25494
+          "usVixScore": 3,
+          "liveDir": "FLAT_DOWN",
+          "liveProbPct": 58,
+          "liveEstGapPts": -8,
+          "liveEstOpenSpot": 25555,
+          "liveRidgeGapPct": -0.01
         },
         "BANKNIFTY": {
-          "closeScore": -12,
-          "trendScore": -5,
+          "closeScore": -10,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -7,
-          "constScore": -9,
+          "constScore": -5,
           "futScore": -12,
-          "cdlScore": -7,
-          "newsScore": 8,
-          "giftScore": 4,
+          "cdlScore": 3,
+          "newsScore": 6,
+          "giftScore": 1,
           "oilScore": -9,
-          "globalScore": 2,
+          "globalScore": 9,
           "vixScore": 0,
-          "usVixScore": 1,
-          "liveDir": "GAP_DOWN",
+          "usVixScore": 3,
+          "liveDir": "FLAT",
           "liveProbPct": 61,
-          "liveEstGapPts": -220,
-          "liveEstOpenSpot": 62687
+          "liveEstGapPts": 25,
+          "liveEstOpenSpot": 62932,
+          "liveRidgeGapPct": 0.2
         },
         "SENSEX": {
-          "closeScore": -5,
-          "trendScore": -3,
+          "closeScore": -7,
+          "trendScore": -2,
           "fiiScore": -7,
           "partScore": -8,
           "oiScore": -4,
-          "constScore": -2,
-          "futScore": -8,
-          "cdlScore": -2,
-          "newsScore": 8,
-          "giftScore": 4,
+          "constScore": -1,
+          "futScore": -12,
+          "cdlScore": 3,
+          "newsScore": 6,
+          "giftScore": 1,
           "oilScore": -9,
-          "globalScore": 2,
+          "globalScore": 9,
           "vixScore": 0,
-          "usVixScore": 1,
-          "liveDir": "GAP_DOWN",
-          "liveProbPct": 61,
-          "liveEstGapPts": -150,
-          "liveEstOpenSpot": 83128
+          "usVixScore": 3,
+          "liveDir": "FLAT_DOWN",
+          "liveProbPct": 59,
+          "liveEstGapPts": -17,
+          "liveEstOpenSpot": 83261,
+          "liveRidgeGapPct": 0.03
         }
       }
     }
@@ -3917,224 +3955,14 @@
     }
   ],
   "historicalStats": {
-    "totalDays": 19,
+    "totalDays": 18,
     "gapUpDays": 7,
     "gapDownDays": 5,
-    "flatDays": 7,
+    "flatDays": 6,
     "strongCloseGapUpProb": 75,
     "weakCloseGapDownProb": 60
   },
-  "empiricalRelation": {
-    "daysAnalyzed": 245,
-    "updatedAt": "3:00:05 pm",
-    "correlations": {
-      "NIKKEI_MORNING": {
-        "n": 224,
-        "r": 0.496
-      },
-      "HANGSENG_MORNING": {
-        "n": 231,
-        "r": 0.425
-      },
-      "DOW_OVERNIGHT": {
-        "n": 243,
-        "r": 0.434
-      },
-      "SP500_OVERNIGHT": {
-        "n": 243,
-        "r": 0.343
-      },
-      "NASDAQ_OVERNIGHT": {
-        "n": 243,
-        "r": 0.287
-      },
-      "USVIX_OVERNIGHT": {
-        "n": 243,
-        "r": -0.339
-      },
-      "BRENT_OIL": {
-        "n": 243,
-        "r": -0.271
-      },
-      "USDINR": {
-        "n": 243,
-        "r": -0.122
-      }
-    },
-    "crudeImpact": {
-      "NIFTY": {
-        "spikeCount": 79,
-        "spikeAvgGapPct": -0.246,
-        "dropCount": 58,
-        "dropAvgGapPct": 0.255
-      },
-      "BANKNIFTY": {
-        "spikeCount": 79,
-        "spikeAvgGapPct": -0.312,
-        "dropCount": 58,
-        "dropAvgGapPct": 0.251
-      }
-    },
-    "modelAccuracy": {
-      "daysTested": 239,
-      "overallHitPct": 70.3,
-      "highConvDays": 151,
-      "highConvHitPct": 72.2,
-      "recentChecks": [
-        {
-          "date": "2026-12-21",
-          "predicted": "GAP_UP",
-          "actualGapPct": 0.01,
-          "verdict": "HIT"
-        },
-        {
-          "date": "2026-12-18",
-          "predicted": "GAP_UP",
-          "actualGapPct": 0.19,
-          "verdict": "HIT"
-        },
-        {
-          "date": "2026-12-17",
-          "predicted": "FLAT_UP",
-          "actualGapPct": -0.27,
-          "verdict": "MISS"
-        },
-        {
-          "date": "2026-12-16",
-          "predicted": "GAP_DOWN",
-          "actualGapPct": -0.42,
-          "verdict": "HIT"
-        },
-        {
-          "date": "2026-12-15",
-          "predicted": "GAP_DOWN",
-          "actualGapPct": 0.33,
-          "verdict": "MISS"
-        },
-        {
-          "date": "2026-12-14",
-          "predicted": "GAP_UP",
-          "actualGapPct": 0.26,
-          "verdict": "HIT"
-        },
-        {
-          "date": "2026-12-11",
-          "predicted": "GAP_DOWN",
-          "actualGapPct": -0.5,
-          "verdict": "HIT"
-        },
-        {
-          "date": "2026-12-10",
-          "predicted": "GAP_UP",
-          "actualGapPct": -0.28,
-          "verdict": "MISS"
-        }
-      ]
-    }
-  },
-  "factorCalibration": {
-    "sampleChecks": 15,
-    "weights": {
-      "GLB": {
-        "id": "GLB",
-        "label": "Global+Oil+VIX",
-        "total": 12,
-        "hits": 9,
-        "misses": 3,
-        "strongFails": 3,
-        "accPct": 75,
-        "multiplier": 1.1,
-        "status": "BOOSTED"
-      },
-      "INST": {
-        "id": "INST",
-        "label": "FII/DII/Pro/Retail",
-        "total": 9,
-        "hits": 6,
-        "misses": 3,
-        "strongFails": 0,
-        "accPct": 66.7,
-        "multiplier": 1.13,
-        "status": "BOOSTED"
-      },
-      "OI": {
-        "id": "OI",
-        "label": "Option PCR+Walls",
-        "total": 10,
-        "hits": 7,
-        "misses": 3,
-        "strongFails": 0,
-        "accPct": 70,
-        "multiplier": 1.16,
-        "status": "BOOSTED"
-      },
-      "FUT": {
-        "id": "FUT",
-        "label": "Futures+3PM Flow",
-        "total": 11,
-        "hits": 9,
-        "misses": 2,
-        "strongFails": 2,
-        "accPct": 81.8,
-        "multiplier": 1.19,
-        "status": "BOOSTED"
-      },
-      "STR": {
-        "id": "STR",
-        "label": "Close+Const+3PM",
-        "total": 10,
-        "hits": 10,
-        "misses": 0,
-        "strongFails": 0,
-        "accPct": 100,
-        "multiplier": 1.25,
-        "status": "BOOSTED"
-      },
-      "CDL": {
-        "id": "CDL",
-        "label": "5m Candle Timings",
-        "total": 10,
-        "hits": 6,
-        "misses": 4,
-        "strongFails": 2,
-        "accPct": 60,
-        "multiplier": 1,
-        "status": "NORMAL"
-      },
-      "NEWS": {
-        "id": "NEWS",
-        "label": "Moneycontrol News+Macro",
-        "total": 12,
-        "hits": 6,
-        "misses": 6,
-        "strongFails": 3,
-        "accPct": 50,
-        "multiplier": 0.88,
-        "status": "NORMAL"
-      }
-    },
-    "throttledPillars": [],
-    "boostedPillars": [
-      "GLB(1.1x, 75%)",
-      "INST(1.13x, 66.7%)",
-      "OI(1.16x, 70%)",
-      "FUT(1.19x, 81.8%)",
-      "STR(1.25x, 100%)"
-    ],
-    "latestAutopsy": "Worked: GLB(+18), STR(+15), NEWS(+8), FUT(+2), OI(+2) · Ignore noise: CDL(-8), OI(-3), INST(-2)"
-  },
   "recentGapDays": [
-    {
-      "date": "2026-12-21",
-      "open": 25730.15,
-      "close": 25562.55,
-      "prevClose": 25728.55,
-      "gapPts": 1.6,
-      "gapPct": 0.01,
-      "gapType": "FLAT",
-      "closeStrength": 0.13,
-      "dayReturnPct": -0.65
-    },
     {
       "date": "2026-12-18",
       "open": 25709.6,
@@ -4255,7 +4083,295 @@
       "gapType": "GAP_UP",
       "closeStrength": 0.7,
       "dayReturnPct": 0.33
+    },
+    {
+      "date": "2026-12-03",
+      "open": 25779.85,
+      "close": 25613.65,
+      "prevClose": 25670,
+      "gapPts": 109.85,
+      "gapPct": 0.43,
+      "gapType": "GAP_UP",
+      "closeStrength": 0.39,
+      "dayReturnPct": -0.22
     }
   ],
-  "updatedAt": "21/12/2026, 6:58:41 pm"
+  "empiricalRelation": {
+    "daysAnalyzed": 493,
+    "updatedAt": "8:34:15 pm",
+    "correlations": {
+      "INDA_OVERNIGHT": {
+        "n": 491,
+        "r": 0.458
+      },
+      "NIKKEI_MORNING": {
+        "n": 452,
+        "r": 0.474
+      },
+      "HANGSENG_MORNING": {
+        "n": 466,
+        "r": 0.476
+      },
+      "DOW_OVERNIGHT": {
+        "n": 491,
+        "r": 0.418
+      },
+      "SP500_OVERNIGHT": {
+        "n": 491,
+        "r": 0.362
+      },
+      "NASDAQ_OVERNIGHT": {
+        "n": 491,
+        "r": 0.303
+      },
+      "DAX_OVERNIGHT": {
+        "n": 486,
+        "r": 0.263
+      },
+      "USVIX_OVERNIGHT": {
+        "n": 491,
+        "r": -0.381
+      },
+      "BRENT_OIL": {
+        "n": 491,
+        "r": -0.177
+      },
+      "USDINR": {
+        "n": 490,
+        "r": -0.151
+      }
+    },
+    "crudeImpact": {
+      "NIFTY": {
+        "spikeCount": 117,
+        "spikeAvgGapPct": -0.15,
+        "dropCount": 97,
+        "dropAvgGapPct": 0.15
+      },
+      "BANKNIFTY": {
+        "spikeCount": 117,
+        "spikeAvgGapPct": -0.19,
+        "dropCount": 97,
+        "dropAvgGapPct": 0.141
+      }
+    },
+    "ridgeModel": {
+      "fCols": [
+        "INDA",
+        "SP500",
+        "DOW",
+        "NASDAQ",
+        "DAX",
+        "USVIX",
+        "BRENT",
+        "USDINR",
+        "DXY",
+        "CLOSE_POS",
+        "PREV_RET",
+        "WK_RET"
+      ],
+      "means": {
+        "INDA": 0.011174247610582251,
+        "SP500": 0.014335933638346912,
+        "DOW": 0.005011356852106779,
+        "NASDAQ": 0.02138799650478814,
+        "DAX": 0.06362852234992601,
+        "USVIX": 0.5673766011684358,
+        "BRENT": 0.10575689238305969,
+        "USDINR": 0.019819604698027203,
+        "DXY": -0.0016419837160440978,
+        "CLOSE_POS": 0.013668813805572255,
+        "PREV_RET": 0.01794027076848713,
+        "WK_RET": 0.09978511416944766
+      },
+      "stds": {
+        "INDA": 0.9453331291844627,
+        "SP500": 0.9821509132611028,
+        "DOW": 0.9150938173513754,
+        "NASDAQ": 1.3321143142744523,
+        "DAX": 1.0796345034297146,
+        "USVIX": 8.970151827990886,
+        "BRENT": 2.8264533364544357,
+        "USDINR": 0.39957772723779406,
+        "DXY": 0.40873393445779826,
+        "CLOSE_POS": 0.3048609730048022,
+        "PREV_RET": 0.8466847666286912,
+        "WK_RET": 1.9628165123124912
+      },
+      "yMean": 0.02205,
+      "weights": {
+        "INDA": 0.23277,
+        "SP500": -0.01449,
+        "DOW": 0.10649,
+        "NASDAQ": -0.07935,
+        "DAX": 0.05211,
+        "USVIX": -0.12641,
+        "BRENT": 0.00746,
+        "USDINR": -0.01283,
+        "DXY": -0.06403,
+        "CLOSE_POS": 0.05917,
+        "PREV_RET": -0.16276,
+        "WK_RET": 0.0084
+      },
+      "lambda": 25,
+      "sampleN": 483
+    },
+    "modelAccuracy": {
+      "mode": "BLIND_40PCT_HOLDOUT_STRICT",
+      "daysTested": 194,
+      "overallHitPct": 68.6,
+      "bigGapDays": 110,
+      "bigGapHitPct": 75.5,
+      "highConvDays": 145,
+      "highConvHitPct": 73.8,
+      "maePct": 0.393,
+      "recentChecks": [
+        {
+          "date": "2026-12-21",
+          "predicted": "GAP_UP",
+          "predPct": 0.27,
+          "actualGapPct": 0.01,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-18",
+          "predicted": "GAP_UP",
+          "predPct": 0.54,
+          "actualGapPct": 0.19,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-17",
+          "predicted": "GAP_DOWN",
+          "predPct": -0.29,
+          "actualGapPct": -0.27,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-16",
+          "predicted": "FLAT_DOWN",
+          "predPct": -0.13,
+          "actualGapPct": -0.42,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-15",
+          "predicted": "FLAT_DOWN",
+          "predPct": -0.1,
+          "actualGapPct": 0.33,
+          "verdict": "MISS"
+        },
+        {
+          "date": "2026-12-14",
+          "predicted": "GAP_UP",
+          "predPct": 0.57,
+          "actualGapPct": 0.26,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-11",
+          "predicted": "GAP_DOWN",
+          "predPct": -1.03,
+          "actualGapPct": -0.5,
+          "verdict": "HIT"
+        },
+        {
+          "date": "2026-12-10",
+          "predicted": "FLAT_UP",
+          "predPct": 0.16,
+          "actualGapPct": -0.28,
+          "verdict": "MISS"
+        }
+      ]
+    }
+  },
+  "factorCalibration": {
+    "sampleChecks": 5,
+    "uniqueSessions": 5,
+    "weights": {
+      "GLB": {
+        "id": "GLB",
+        "label": "Global+Oil+VIX",
+        "total": 4,
+        "hits": 3,
+        "misses": 1,
+        "strongFails": 1,
+        "accPct": 75,
+        "multiplier": 1.04,
+        "status": "NORMAL"
+      },
+      "INST": {
+        "id": "INST",
+        "label": "FII/DII/Pro/Retail",
+        "total": 3,
+        "hits": 2,
+        "misses": 1,
+        "strongFails": 0,
+        "accPct": 66.7,
+        "multiplier": 1.04,
+        "status": "NORMAL"
+      },
+      "OI": {
+        "id": "OI",
+        "label": "Option PCR+Walls",
+        "total": 4,
+        "hits": 2,
+        "misses": 2,
+        "strongFails": 0,
+        "accPct": 50,
+        "multiplier": 1,
+        "status": "NORMAL"
+      },
+      "FUT": {
+        "id": "FUT",
+        "label": "Futures+3PM Flow",
+        "total": 4,
+        "hits": 3,
+        "misses": 1,
+        "strongFails": 1,
+        "accPct": 75,
+        "multiplier": 1.04,
+        "status": "NORMAL"
+      },
+      "STR": {
+        "id": "STR",
+        "label": "Close+Const+3PM",
+        "total": 4,
+        "hits": 4,
+        "misses": 0,
+        "strongFails": 0,
+        "accPct": 100,
+        "multiplier": 1.15,
+        "status": "BOOSTED"
+      },
+      "CDL": {
+        "id": "CDL",
+        "label": "5m Candle Timings",
+        "total": 4,
+        "hits": 3,
+        "misses": 1,
+        "strongFails": 0,
+        "accPct": 75,
+        "multiplier": 1.07,
+        "status": "NORMAL"
+      },
+      "NEWS": {
+        "id": "NEWS",
+        "label": "Moneycontrol News+Macro",
+        "total": 4,
+        "hits": 2,
+        "misses": 2,
+        "strongFails": 1,
+        "accPct": 50,
+        "multiplier": 0.97,
+        "status": "NORMAL"
+      }
+    },
+    "throttledPillars": [],
+    "boostedPillars": [
+      "STR(1.15x, 100%)"
+    ],
+    "latestAutopsy": "Worked: GLB(+18), STR(+15), NEWS(+8), FUT(+2), OI(+2) · Ignore noise: CDL(-8), OI(-3), INST(-2)"
+  },
+  "updatedAt": "22/12/2026, 12:30:34 am"
 }

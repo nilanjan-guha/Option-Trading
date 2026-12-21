@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import {
   analyzeOptionChartStructure,
   assessFakeMoveTrap,
+  calcRealNseOptionCharges,
   checkOptionFlowGenes,
   classifyOptionSellingPressure,
   classifyRegime,
@@ -567,9 +568,9 @@ function getLatestOptionMetric(map, idxCandles, i, fallback) {
   return fallback;
 }
 
-function findNearestAvailableStrike(desired, optType, barAtm, availableList) {
+function findNearestAvailableStrike(desired, optType, barAtm, availableList, allowItm = false) {
   const isCe = optType === "CE";
-  const sameSide = availableList.filter((st) => (isCe ? st >= barAtm : st <= barAtm));
+  const sameSide = allowItm ? availableList : availableList.filter((st) => (isCe ? st >= barAtm : st <= barAtm));
   const pool = sameSide.length ? sameSide : availableList;
   let best = pool[0];
   let bestDist = Math.abs(best - desired);
@@ -599,6 +600,7 @@ function pickStrikeForBar(
   const dirSign = optType === "CE" ? 1 : -1;
   const mode = String(strikeMode || "DYNAMIC_ATM_OTM").toUpperCase();
 
+  if (mode === "ITM1") return findNearestAvailableStrike(barAtm - dirSign * step, optType, barAtm, availableList, true);
   if (mode === "ATM") return findNearestAvailableStrike(barAtm, optType, barAtm, availableList);
   if (mode === "OTM1") return findNearestAvailableStrike(barAtm + dirSign * step, optType, barAtm, availableList);
   if (mode === "OTM2") return findNearestAvailableStrike(barAtm + dirSign * 2 * step, optType, barAtm, availableList);
@@ -746,7 +748,12 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         if (!filled) continue;
       }
 
-      const rawRisk = Math.max(optAtr * (tradeCfg.slAtrMult || 1.5), entry * (tradeCfg.minRiskFloorPct ?? 0.02));
+      const lotSize = defLot || optBundle.lotSize || 1;
+      let rawRisk = Math.max(optAtr * (tradeCfg.slAtrMult || 1.5), entry * (tradeCfg.minRiskFloorPct ?? 0.02));
+      const maxRiskRs = Number(tradeCfg.maxRiskPerTradeRs || cfg.maxRiskPerTradeRs || 3000);
+      const maxStopPct = Number(tradeCfg.maxStopPct || cfg.maxStopPct || 0.15);
+      if (rawRisk * lotSize > maxRiskRs) rawRisk = maxRiskRs / lotSize;
+      if (rawRisk / entry > maxStopPct) rawRisk = entry * maxStopPct;
       let sl = roundTick(Math.max(0.5, entry - rawRisk));
       const risk = Math.max(entry - sl, rawRisk * 0.6);
       const beTrigger = roundTick(entry + risk * (tradeCfg.beTriggerR || 1.4));
@@ -893,9 +900,14 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         exitReason = "MTM";
       }
 
-      const lotSize = defLot || optBundle.lotSize || 1;
       const grossPnl = (exitPrice - entry) * lotSize;
-      const slippageAndFees = (entry + exitPrice) * (cfg.slippagePct ?? 0.002) * lotSize + (cfg.brokeragePerTrade ?? 40);
+      const slippageAndFees = calcRealNseOptionCharges(
+        entry,
+        exitPrice,
+        lotSize,
+        cfg.slippagePct ?? 0.0025,
+        cfg.brokeragePerTrade ?? 40
+      );
       const pnl = Number((grossPnl - slippageAndFees).toFixed(2));
       const pnlPct = Number((((exitPrice - entry) / entry) * 100).toFixed(1));
       const capitalUsed = Number((entry * lotSize).toFixed(2));
@@ -961,14 +973,22 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
     }
   }
 
-  // Enforce max 5 trades total per day chronologically (causal — no future-score lookahead bias!)
+  // Enforce max 5 trades/day, daily loss breaker & consecutive loss cooldown causally
   allCandidateTrades.sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (b.score || 0) - (a.score || 0));
   const globalDailyCount = {};
+  const globalDailyPnl = {};
+  const globalConsecLoss = {};
+  const maxDailyLossRs = Number(cfg.maxDailyLossRs || 4500);
+  const maxConsecLosses = Number(cfg.maxConsecLosses || 2);
   const recentTrades = [];
   for (const t of allCandidateTrades) {
     const day = String(t.ts).slice(0, 10);
     if ((globalDailyCount[day] || 0) >= 5) continue;
+    if ((globalDailyPnl[day] || 0) <= -maxDailyLossRs) continue;
+    if ((globalConsecLoss[day] || 0) >= maxConsecLosses) continue;
     globalDailyCount[day] = (globalDailyCount[day] || 0) + 1;
+    globalDailyPnl[day] = (globalDailyPnl[day] || 0) + Number(t.pnl || 0);
+    globalConsecLoss[day] = Number(t.pnl || 0) < 0 ? (globalConsecLoss[day] || 0) + 1 : 0;
     recentTrades.push(t);
   }
 

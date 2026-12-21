@@ -3,6 +3,9 @@ node_modules/
 nse-dashboard/node_modules/
 nse-dashboard/client/node_modules/
 nse-dashboard/dataset_cache.json
+nse-dashboard/data/automation/
 nse-mcp/node_modules/
 __pycache__/
 *.pyc
+*.tmp
+*.bak

@@ -84,6 +84,10 @@ function candSignature(c) {
     c.minOptBuyerPct ?? 0,
     c.minOptVolRatio ?? 0,
     Boolean(c.requireOptAboveVwap),
+    Boolean(c.requireOptAboveEma20),
+    Boolean(c.requireOptOrbBreak),
+    Boolean(c.skipHour13),
+    c.maxStopPct ?? 0.15,
     Boolean(c.preferOptPullback),
     Boolean(c.requireOptEma8),
     Boolean(c.requireVwapSide),
@@ -162,6 +166,8 @@ function buildSideMicroHypotheses(symbol, regime, dir, iteration = 1) {
 }
 
 const STRUCTURAL_CORE_ARCH_IDS = new Set([
+  "OPTLEAD_CE_INST_ATM",
+  "OPTLEAD_PE_INST_ATM",
   "BOS_FP_CE_VOL1_OTM1",
   "BOS_FP_PE_VOL1_ATM",
   "SFP_ABSORB_INSTITUTIONAL",
@@ -180,7 +186,10 @@ const STRUCTURAL_CORE_SETUPS = new Set([
   "EMA VWAP Momentum",
   "BOS Break",
   "15m ORB Break",
-  "Pre-Move Coil",
+  "SFP Sweep",
+  "Judas Swing",
+  "Trend Pullback",
+  "Range Mean Reversion",
   "OTE Retrace",
 ]);
 
@@ -487,8 +496,8 @@ function buildPausedSideRule(dir, bestAny, symbol, regime, aiDiag = null) {
 }
 
 const UNIVERSAL_CORE_ID_BY_DIR = {
-  BULLISH: "BOS_FP_CE_VOL1_OTM1",
-  BEARISH: "BOS_FP_PE_VOL1_ATM",
+  BULLISH: "OPTLEAD_CE_INST_ATM",
+  BEARISH: "OPTLEAD_PE_INST_ATM",
 };
 
 function getUniversalCoreRule(dir) {
@@ -558,7 +567,13 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
     bestPassing = { ...coreRes, cand: universalCore, passing: true };
   }
 
-  const needsHelp = !bestPassing || !hadActive || (bestPassing.vaultPf || bestPassing.pf) < 1.5;
+  // Demand-driven AI trigger: ONLY spend LLM calls when a bucket actually fails or underperforms!
+  const needsHelp =
+    !bestPassing ||
+    !hadActive ||
+    (bestPassing.vaultPnl ?? 0) <= 0 ||
+    (bestPassing.vaultPf ?? 0) < 1.25 ||
+    ((bestPassing.trades ?? 0) >= 6 && (bestPassing.fullPnl ?? 0) < 0);
   let aiDiagnosis = null;
   if (needsHelp && (allowLlmCall || !bestPassing)) {
     const mem = loadAiResearchMemory();
@@ -592,7 +607,7 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
     if (resList.candidates?.length) {
       aiDiagnosis = resList.diagnosis || null;
       if (resList.usedLlm) {
-        addLog(`[AI BRAIN] ${symbol} ${regime} ${sideTag}: Testing ${resList.candidates.length} Vault+Recent hypotheses (${resList.model || "auto"})...`);
+        addLog(`[AI BRAIN] ${symbol} ${regime} ${sideTag}: Testing ${resList.candidates.length} Vault+Recent hypotheses (${resList.provider || "auto"}/${resList.model || "auto"})...`);
       }
       for (const aiCand of resList.candidates) {
         if (aiCand.origin === "FORENSIC_AUTO" || String(aiCand.id || "").startsWith("FORENSIC_")) continue;
@@ -842,23 +857,33 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
       .map((r) => r.setup)
       .slice(0, 3);
 
-    await runWebStrategyResearch(
-      primaryWeak
-        ? {
-            symbol: primaryWeak.sym,
-            regime: primaryWeak.reg,
-            issue: bottleneckDiag?.dominantIssue || (primaryWeak.prevRule?.reason || "negative OOS/Vault expectancy"),
-            losingSetups: bottleneckLosingSetups,
-          }
-        : null,
-      Boolean(options.forceDeepAi)
-    ).catch(() => null);
+    // Demand-driven Web Research: search the internet ONLY when a real bottleneck exists
+    // (disabled / missing dual CE+PE / negative 2Y Vault PnL) or LLM queued a targeted query.
+    const aiMemPre = loadAiResearchMemory();
+    const shouldWebSearch =
+      Boolean(options.forceDeepAi) ||
+      Boolean(aiMemPre.pendingSearchQuery) ||
+      (primaryWeak && primaryWeak.urgency >= 85);
+    if (shouldWebSearch) {
+      await runWebStrategyResearch(
+        primaryWeak
+          ? {
+              symbol: primaryWeak.sym,
+              regime: primaryWeak.reg,
+              issue: bottleneckDiag?.dominantIssue || (primaryWeak.prevRule?.reason || "negative OOS/Vault expectancy"),
+              losingSetups: bottleneckLosingSetups,
+            }
+          : null,
+        Boolean(options.forceDeepAi)
+      ).catch(() => null);
+    }
 
     learnerState.phase = "EVOLVING DUAL CE+PE PLAYBOOK (2Y VAULT + RECENT)";
     const newPlaybook = {};
     const diagnoses = {};
     let mutatedCount = 0;
-    const maxLlmBucketsThisCycle = Boolean(options.forceDeepAi) ? 3 : 2;
+    // Dual independent free providers (Gemini + Cloudflare Workers AI) rotate strategy research load
+    const maxLlmBucketsThisCycle = Boolean(options.forceDeepAi) ? 6 : 4;
     let llmBucketsUsed = 0;
 
     for (const pair of pairs) {
@@ -966,8 +991,14 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
     };
     saveStrategyPlaybook(playbookPayload);
 
-    // Step E: Portfolio Meta-Researcher
-    if (Boolean(options.forceDeepAi) || iteration % 2 === 1) {
+    // Step E: Demand-driven Portfolio Meta-Researcher (only when playbook changed, Vault negative, forced, or every 8 cycles)
+    const shouldMeta =
+      Boolean(options.forceDeepAi) ||
+      mutatedCount > 0 ||
+      !loadAiResearchMemory().portfolioResearch ||
+      (vaultPortfolioSummary?.netPnl ?? 0) <= 0 ||
+      iteration % 8 === 1;
+    if (shouldMeta) {
       const meta = await runPortfolioResearchSynthesis(playbookPayload, bestCfg, options.macroContext || {}).catch(() => null);
       if (meta?.candConfig) {
         const testedRecent = evaluateStrategyOnDataset(cached, { ...bestCfg, ...meta.candConfig, playbook: newPlaybook });

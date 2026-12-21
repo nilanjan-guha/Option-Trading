@@ -31,6 +31,7 @@ export default function OrderFlowFootprint3D({
 }) {
   const [data, setData] = useState(fallbackData);
   const [mode, setMode] = useState("FUT"); // FUT | CE | PE
+  const [tf, setTf] = useState("5m"); // 5m (matches entry candles!) | 1m (intra-bar X-ray)
   const [swapKey, setSwapKey] = useState(0);
   const [ltpFlash, setLtpFlash] = useState("");
   const [levelFlashes, setLevelFlashes] = useState({});
@@ -76,33 +77,42 @@ export default function OrderFlowFootprint3D({
   }, [activeSymbol]);
 
   const active = (() => {
-    if (!data) return { depth: null, fp: null, label: `${activeSymbol} ${mode}`, isOpt: mode !== "FUT" };
+    if (!data) return { depth: null, fp: null, tfUsed: tf, label: `${activeSymbol} ${mode}`, isOpt: mode !== "FUT" };
     if (mode === "CE") {
+      const fp5 = data.ceFootprint5m || data.optFootprint5m || null;
+      const fp1 = data.ceFootprint || data.optFootprint || null;
       return {
         depth: data.ceDepth || data.optDepth || null,
-        fp: data.ceFootprint || data.optFootprint || null,
+        fp: tf === "5m" ? (fp5 || fp1) : (fp1 || fp5),
+        tfUsed: tf === "5m" ? (fp5 ? "5m" : "1m") : (fp1 ? "1m" : "5m"),
         label: data.ceContract || data.optContract || `${activeSymbol} ATM CE`,
         isOpt: true,
       };
     }
     if (mode === "PE") {
+      const fp5 = data.peFootprint5m || null;
+      const fp1 = data.peFootprint || null;
       return {
         depth: data.peDepth || null,
-        fp: data.peFootprint || null,
+        fp: tf === "5m" ? (fp5 || fp1) : (fp1 || fp5),
+        tfUsed: tf === "5m" ? (fp5 ? "5m" : "1m") : (fp1 ? "1m" : "5m"),
         label: data.peContract || `${activeSymbol} ATM PE`,
         isOpt: true,
       };
     }
+    const fp5 = data.futFootprint5m || null;
+    const fp1 = data.futFootprint || null;
     return {
       depth: data.futDepth || null,
-      fp: data.futFootprint || null,
+      fp: tf === "5m" ? (fp5 || fp1) : (fp1 || fp5),
+      tfUsed: tf === "5m" ? (fp5 ? "5m" : "1m") : (fp1 ? "1m" : "5m"),
       label: data.futContract || `${activeSymbol} FUT`,
       isOpt: false,
     };
   })();
 
   useEffect(() => {
-    const k = `${activeSymbol}:${mode}`;
+    const k = `${activeSymbol}:${mode}:${active.tfUsed}`;
     const curLtp = active.depth?.ltp ?? active.fp?.lastClose ?? null;
     const prev = prevSnapRef.current;
     const nextBins = {};
@@ -181,8 +191,29 @@ export default function OrderFlowFootprint3D({
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
           <span className="led-pulse" style={{ width: 9, height: 9, borderRadius: "50%", background: data ? vCol : "#FECA57", flexShrink: 0 }} />
           <span style={{ fontSize: "0.96rem", fontWeight: 900, color: "#f8fafc", letterSpacing: 0.4 }}>
-            1m / L2 FOOTPRINT
+            {active.tfUsed} / L2 FOOTPRINT
           </span>
+          <div style={{ display: "inline-flex", borderRadius: 6, overflow: "hidden", border: "1px solid rgba(255,255,255,0.16)" }}>
+            {["5m", "1m"].map((t) => (
+              <button
+                key={t}
+                onClick={() => { setTf(t); setSwapKey((x) => x + 1); }}
+                title={t === "5m" ? "5-minute entry candles (exact sub-bar delta)" : "1-minute X-ray inside the current 5m bar"}
+                style={{
+                  padding: "2px 8px",
+                  border: "none",
+                  background: tf === t ? "rgba(254,202,87,0.25)" : "rgba(6,10,22,0.9)",
+                  color: tf === t ? "#FECA57" : "#94a3b8",
+                  fontSize: "0.74rem",
+                  fontWeight: 900,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
           <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.78rem", fontWeight: 900, background: `${vCol}22`, border: `1px solid ${vCol}66`, color: vCol }}>
             {verdict} {data?.netScore != null ? `${data.netScore >= 0 ? "+" : ""}${data.netScore}` : ""}
           </span>
@@ -269,6 +300,21 @@ export default function OrderFlowFootprint3D({
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: "0.84rem", fontWeight: 900 }}>
           {fp && <span style={{ color: "#FECA57" }}>POC {fmtPx(fp.pocPrice, active.isOpt)}</span>}
+          {depth?.ofiNorm != null && (
+            <span title="Cont-Kukanov-Stoikov Order Flow Imbalance" style={{ color: depth.ofiNorm >= 0.15 ? "#00D68F" : depth.ofiNorm <= -0.15 ? "#FF6B6B" : "#cbd5e1" }}>
+              OFI {depth.ofiNorm >= 0 ? "+" : ""}{depth.ofiNorm}
+            </span>
+          )}
+          {depth?.microPrice != null && (
+            <span title="Stoikov Micro-Price (volume-weighted fair value)" style={{ color: (depth.microEdgeTicks ?? 0) >= 0.12 ? "#00D68F" : (depth.microEdgeTicks ?? 0) <= -0.12 ? "#FF6B6B" : "#7dd3fc" }}>
+              μPx {fmtPx(depth.microPrice, active.isOpt)}
+            </span>
+          )}
+          {fp?.vpin?.vpin != null && (
+            <span title="BVC VPIN Toxicity Proxy [0..1]" style={{ color: fp.vpin.vpin >= 0.6 ? "#FECA57" : "#cbd5e1" }}>
+              VPIN {fp.vpin.vpin}
+            </span>
+          )}
           {fp && <span style={{ color: fp.volBurstX >= 1.4 ? "#00D68F" : "#e2e8f0" }}>VOL {fp.volBurstX}x</span>}
           {fp && <span style={{ color: fp.oiDelta >= 0 ? "#34d399" : "#fca5a5" }}>OI Δ {fp.oiDelta >= 0 ? "+" : ""}{fmtVol(fp.oiDelta)}</span>}
           <span style={{ color: "#94a3b8", fontSize: "0.78rem" }}>{errNote || (data?.updatedAt ? `${data.updatedAt} · #${liveCount}` : "WAIT")}</span>
@@ -279,7 +325,7 @@ export default function OrderFlowFootprint3D({
       <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingRight: 2 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "0.82rem", fontWeight: 900, flexWrap: "wrap" }}>
           <span style={{ color: "#00D68F" }}>
-            BUY {totalBuyPct.toFixed(1)}% {depth ? `(${fmtVol(depth.tbq)})` : fp ? `(1m ${fp.footprintBuyerPct}%B)` : ""}
+            BUY {totalBuyPct.toFixed(1)}% {depth ? `(${fmtVol(depth.tbq)})` : fp ? `(${active.tfUsed} ${fp.footprintBuyerPct}%B)` : ""}
           </span>
           <span style={{ color: "#cbd5e1", fontSize: "0.78rem" }}>
             {depth ? `TOP5 ${depth.top5BuyPct}% BUY · SPREAD ${depth.spreadPct}% · ${depth.bookBias}` : ""}
@@ -341,7 +387,7 @@ export default function OrderFlowFootprint3D({
         <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr auto", gap: 8, alignItems: "center", fontSize: "0.76rem", fontWeight: 900, color: "#94a3b8", padding: "0 6px 2px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
             <span style={{ textAlign: "right", color: "#fca5a5" }}>SELL VOL</span>
-            <span style={{ color: "#FECA57", textAlign: "center", minWidth: 72 }}>1m POC</span>
+            <span style={{ color: "#FECA57", textAlign: "center", minWidth: 72 }}>{active.tfUsed} POC</span>
             <span style={{ color: "#6ee7b7" }}>BUY VOL</span>
             <span style={{ textAlign: "right", minWidth: 52 }}>Δ</span>
           </div>
@@ -395,7 +441,7 @@ export default function OrderFlowFootprint3D({
             })
           ) : (
             <div style={{ color: "#94a3b8", fontSize: "0.86rem", textAlign: "center", padding: "36px 0" }}>
-              Loading live 1m footprint bars...
+              Loading live {active.tfUsed} footprint bars...
             </div>
           )}
         </div>
@@ -491,7 +537,7 @@ export default function OrderFlowFootprint3D({
             return (
               <div
                 key={b.ts}
-                title={`${b.ts} IST | O:${b.o} H:${b.h} L:${b.l} C:${b.c} | Vol:${b.v} (${b.volX}x) | Buy:${b.buyPct}% | Δ:${b.delta}`}
+                title={`${b.ts} IST (${active.tfUsed}${b.subBars ? ` · ${b.subBars}×1m` : ""}) | O:${b.o} H:${b.h} L:${b.l} C:${b.c} | Vol:${b.v} (${b.volX}x) | Buy:${b.buyPct}% | Δ:${b.delta}`}
                 style={{
                   background: "rgba(6,11,24,0.96)",
                   border: `1px solid ${b.absorb ? "#FECA57" : `${col}55`}`,

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "21/12/2026, 6:59:55 pm",
+  "updatedAt": "22/12/2026, 12:32:04 am",
   "sessions": {
     "2026-12-11": {
       "date": "2026-12-11",
@@ -497,81 +497,79 @@
     },
     "2026-12-18": {
       "date": "2026-12-18",
-      "fiiDiiBias": "BULLISH",
+      "fiiDiiBias": "BEARISH",
       "vixOpen": 14.32,
-      "vixLatest": 13.6,
+      "vixLatest": 13.62,
       "indices": {
         "NIFTY": {
           "openType": "FLAT_OPEN",
           "gapPct": 0.19,
           "orbHigh": 25716.7,
           "orbLow": 25559,
-          "lastSpot": 25771.9,
-          "dayMovePct": 0.44,
+          "lastSpot": 25728.55,
+          "dayMovePct": 0.27,
           "lastRegime": "EXPIRY",
-          "lastBehavior": "BULL_BREAKOUT_LOADING",
+          "lastBehavior": "BEAR_BREAKDOWN_LOADING",
           "aboveOrb": true,
           "belowOrb": false,
           "topPushers": [
-            "BSE(+8.32%)",
-            "SUNPHARMA(+4.31%)",
-            "CIPLA(+3.91%)"
+            "TITAN(+1.7%)",
+            "BEL(+1.66%)",
+            "INFY(+1.47%)"
           ],
           "topPullers": [
-            "BHARTIARTL(-1.56%)",
-            "INDIGO(-1.87%)",
-            "AXISBANK(-0.76%)"
+            "ADANIENT(-5.03%)",
+            "DRREDDY(-4.24%)",
+            "SBIN(-2.61%)"
           ],
           "updatedTime": "14:18",
-          "hhmm": 1418
+          "hhmm": 1535
         },
         "BANKNIFTY": {
           "openType": "FLAT_OPEN",
           "gapPct": 0.18,
           "orbHigh": 63713.65,
           "orbLow": 63229,
-          "lastSpot": 63916.05,
-          "dayMovePct": 0.53,
+          "lastSpot": 63909.6,
+          "dayMovePct": 0.52,
           "lastRegime": "EXPIRY",
-          "lastBehavior": "BULLISH_THRUST",
+          "lastBehavior": "BEAR_BREAKDOWN_LOADING",
           "aboveOrb": true,
           "belowOrb": false,
           "topPushers": [
-            "YESBANK(+4.91%)",
-            "UNIONBANK(+2.88%)",
-            "SBIN(+1.11%)"
+            "KOTAKBANK(+0.22%)"
           ],
           "topPullers": [
-            "AXISBANK(-0.76%)",
-            "ICICIBANK(-0.66%)",
-            "FEDERALBNK(-1.24%)"
+            "SBIN(-2.61%)",
+            "PNB(-5.03%)",
+            "CANBK(-4.15%)"
           ],
           "updatedTime": "14:18",
-          "hhmm": 1418
+          "hhmm": 1535
         },
         "SENSEX": {
           "openType": "FLAT_OPEN",
           "gapPct": 0.11,
           "orbHigh": 83758.87,
           "orbLow": 83202.81,
-          "lastSpot": 83832.92,
-          "dayMovePct": 0.28,
+          "lastSpot": 83654.4,
+          "dayMovePct": 0.06,
           "lastRegime": "EXPIRY",
-          "lastBehavior": "BULLISH_THRUST",
-          "aboveOrb": true,
+          "lastBehavior": "BEAR_BREAKDOWN_LOADING",
+          "aboveOrb": false,
           "belowOrb": false,
           "topPushers": [
-            "SUNPHARMA(+4.16%)",
-            "SBIN(+1.08%)",
-            "RELIANCE(+0.96%)"
+            "INFY(+1.55%)",
+            "BEL(+1.67%)",
+            "BHARTIARTL(+0.87%)"
           ],
           "topPullers": [
-            "INDIGO(-1.9%)",
-            "BHARTIARTL(-1.43%)",
-            "AXISBANK(-0.74%)"
+            "SBIN(-2.34%)",
+            "HDFCBANK(-0.84%)",
+            "ETERNAL(-2.06%)"
           ],
           "updatedTime": "14:18",
-          "hhmm": 1418
+          "hhmm": 1535
         }
       },
       "events": [
@@ -628,8 +626,8 @@
             "DRREDDY(-4.24%)",
             "SBIN(-2.61%)"
           ],
-          "updatedTime": "18:59",
-          "hhmm": 1859
+          "updatedTime": "23:59",
+          "hhmm": 2359
         },
         "BANKNIFTY": {
           "openType": "FLAT_OPEN",
@@ -650,8 +648,8 @@
             "PNB(-5.03%)",
             "CANBK(-4.15%)"
           ],
-          "updatedTime": "18:59",
-          "hhmm": 1859
+          "updatedTime": "23:59",
+          "hhmm": 2359
         },
         "SENSEX": {
           "openType": "FLAT_OPEN",
@@ -674,8 +672,8 @@
             "HDFCBANK(-0.84%)",
             "ETERNAL(-2.06%)"
           ],
-          "updatedTime": "18:59",
-          "hhmm": 1859
+          "updatedTime": "23:59",
+          "hhmm": 2359
         }
       },
       "events": [

@@ -249,6 +249,33 @@ export function recordCounterfactualEvent(trade) {
 }
 
 /**
+ * Option B situational learning: track live intra-bar L2/OFI/Micro-Price/VPIN PRE-MOVE WATCH alerts
+ * (never auto-executes) and grade 18m later so the bot learns true pre-move hit rates.
+ */
+export function recordPreMoveWatchEvent(ofIntel, ocRows = []) {
+  const pm = ofIntel?.preMoveWatch;
+  if (!pm?.active || !ofIntel?.symbol || !pm.side) return;
+  const atm = (ocRows || []).find((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM") || (ocRows || [])[Math.floor((ocRows || []).length / 2)];
+  const strike = atm?.strike || null;
+  const optLtp = pm.side === "CE" ? Number(atm?.ce_ltp || 0) : Number(atm?.pe_ltp || 0);
+  const optKey = pm.side === "CE" ? atm?.ce_instrument_key : atm?.pe_instrument_key;
+  if (!strike || !optLtp || optLtp <= 0) return;
+
+  recordCounterfactualEvent({
+    symbol: ofIntel.symbol,
+    strike,
+    option_type: pm.side,
+    option_instrument_key: optKey || null,
+    isPreMove: true,
+    has_trade: false,
+    setup: "L2_PRE_MOVE_WATCH",
+    regime: "INTRA_BAR",
+    liveLtp: optLtp,
+    reason: `OFI ${pm.quant?.ofiNorm ?? "--"} · μPx ${pm.quant?.microEdgeTicks ?? "--"}t · VPIN ${pm.quant?.vpin ?? "--"} · ${(pm.reasons || []).join(", ")}`,
+  });
+}
+
+/**
  * Track live option prices for pending counterfactual checks and grade outcomes after 18 minutes.
  */
 export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes = {}) {

@@ -9,6 +9,7 @@ import {
   fetchIntradayCandles,
   getMarketTrendBias,
   analyzeIntradaySignal,
+  calcRealNseOptionCharges,
   enrichOptionChainWithFlow,
   classifyOptionSellingPressure,
   loadStrategyConfig,
@@ -18,6 +19,7 @@ import {
 import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
 import { resolveIndexFuturesContracts } from "./futures_flow.js";
 import {
+  analyze5mFootprint,
   analyzeOrderBookDepth,
   analyzeSubBarFootprint,
   buildUnifiedOrderFlowIntel,
@@ -25,7 +27,31 @@ import {
 import { loadStrategyPlaybook } from "./strategy_library.js";
 import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
 import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
-import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry } from "./ai_router.js";
+import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./ai_router.js";
+import {
+  applyPatchById,
+  askAutomationAgent,
+  clearAgentChatHistory,
+  deleteMemoryItem,
+  getAgentChatHistory,
+  getApprovalsSnapshot,
+  getAutomationSnapshot,
+  getLastEvalReport,
+  getPatchSnapshot,
+  listMemoryItems,
+  listRegisteredTools,
+  markJobEnd,
+  markJobStart,
+  proposePatchWithRag,
+  recordRuntimeEvent,
+  resolveApproval,
+  rollbackPatchById,
+  runAgentEvaluationSuite,
+  runRagDiagnosisCycle,
+  setAutoApplySafe,
+  startAutomationAgents,
+  upsertMemoryItem,
+} from "./automation_agents/index.js";
 import {
   generateDailyMarketBriefWithLLM,
   getAiResearchSnapshot,
@@ -41,6 +67,7 @@ import {
   getBehaviorLearningContext,
   observeLiveMarketSnapshot,
   recordCounterfactualEvent,
+  recordPreMoveWatchEvent,
 } from "./market_behavior_learner.js";
 import {
   fetchGlobalMacroCues,
@@ -978,6 +1005,37 @@ function getTodayTradesList() {
   return _todayTrades;
 }
 
+// Live parity with learner.js: enforce maxDailyLossRs, maxConsecLosses, and max 5 trades/day
+function getTodayRiskState(cfg = loadStrategyConfig()) {
+  const list = getTodayTradesList(); // newest first
+  const maxDailyLossRs = Number(cfg.maxDailyLossRs || 4500);
+  const maxConsecLosses = Number(cfg.maxConsecLosses || 2);
+  const maxTrades = 5;
+  const realizedNetPnl = Number(
+    list.reduce((s, t) => s + Number(t.netLotPnl ?? (Number(t.lotPnl || 0) - Number(t.charges || 0))), 0).toFixed(2)
+  );
+  let consecLosses = 0;
+  for (const t of list) {
+    const net = Number(t.netLotPnl ?? t.lotPnl ?? 0);
+    if (net < 0) consecLosses += 1;
+    else break;
+  }
+  let blockedReason = null;
+  if (list.length >= maxTrades) blockedReason = `DAILY LIMIT REACHED (${list.length}/${maxTrades} TRADES)`;
+  else if (realizedNetPnl <= -maxDailyLossRs) blockedReason = `DAILY LOSS GUARD (${realizedNetPnl.toFixed(0)} ≤ -₹${maxDailyLossRs})`;
+  else if (consecLosses >= maxConsecLosses) blockedReason = `CONSEC LOSS GUARD (${consecLosses}/${maxConsecLosses} LOSSES)`;
+  return {
+    trades: list.length,
+    maxTrades,
+    realizedNetPnl,
+    consecLosses,
+    maxDailyLossRs,
+    maxConsecLosses,
+    blocked: Boolean(blockedReason),
+    blockedReason,
+  };
+}
+
 function createActiveTradeFromSignal(symbol, lotSize, entryPrice, meta, cfg) {
   const entry = roundTick(entryPrice);
   const rawRisk = meta.risk || Math.max(roundTick(entry * 0.04), 1);
@@ -1093,17 +1151,24 @@ function evaluatePendingPlanTick(plan, currLtp, optCandlesByKey = {}) {
 }
 
 function closeActiveTrade(existing, exitPrice, status, alertMsg) {
+  const cfg = loadStrategyConfig();
   const lotSize = existing.lotSize || 1;
   const unitPnl = Number((exitPrice - existing.entry).toFixed(2));
   const lotPnl = Number((unitPnl * lotSize).toFixed(2));
+  const charges = Number(
+    calcRealNseOptionCharges(existing.entry, exitPrice, lotSize, cfg.slippagePct ?? 0.0025, cfg.brokeragePerTrade ?? 40).toFixed(2)
+  );
+  const netLotPnl = Number((lotPnl - charges).toFixed(2));
   const pnlPct = Number(((unitPnl / existing.entry) * 100).toFixed(1));
   existing.status = status;
   existing.exitPrice = exitPrice;
   existing.currentLtp = exitPrice;
   existing.pnl = unitPnl;
   existing.lotPnl = lotPnl;
+  existing.charges = charges;
+  existing.netLotPnl = netLotPnl;
   existing.pnlPct = pnlPct;
-  existing.alert = alertMsg;
+  existing.alert = `${alertMsg} (Net ${netLotPnl >= 0 ? "+" : ""}₹${netLotPnl})`;
   existing.exitTime = new Date().toLocaleTimeString("en-IN");
   _lastTradeClosedAt = Date.now();
 
@@ -1265,9 +1330,10 @@ function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
     return existing;
   }
 
-  // Max 5 trades per day across all indices, AND strictly ONE open global trade at a time (+ 3 min cooldown)
+  // Max 5 trades/day, maxDailyLossRs, maxConsecLosses, and strictly ONE open global trade (+ 3 min cooldown)
+  const riskState = getTodayRiskState(cfg);
   const anyOtherOpen = Object.values(_activeTrades).some((t) => t && t.status === "OPEN" && t.symbol !== symbol);
-  if (todayList.length >= 5 || anyOtherOpen || Date.now() - _lastTradeClosedAt < 180_000) {
+  if (riskState.blocked || anyOtherOpen || Date.now() - _lastTradeClosedAt < 180_000) {
     delete _pendingPlans[symbol];
     return existing || null;
   }
@@ -1645,24 +1711,32 @@ async function fetchOrderFlowIntelForSymbol(pair, ocRows, specialStrike, trendBi
     const futFootprint = f1mRaw.length >= 8 ? analyzeSubBarFootprint(f1mRaw, 6) : null;
     const ceFootprint = ce1mRaw.length >= 8 ? analyzeSubBarFootprint(ce1mRaw, 6) : null;
     const peFootprint = pe1mRaw.length >= 8 ? analyzeSubBarFootprint(pe1mRaw, 6) : null;
+    const futFootprint5m = f1mRaw.length >= 8 ? analyze5mFootprint(f1mRaw, 6) : null;
+    const ceFootprint5m = ce1mRaw.length >= 8 ? analyze5mFootprint(ce1mRaw, 6) : null;
+    const peFootprint5m = pe1mRaw.length >= 8 ? analyze5mFootprint(pe1mRaw, 6) : null;
 
     const optDepth = isBear ? peDepth || ceDepth : ceDepth || peDepth;
     const optFootprint = isBear ? peFootprint || ceFootprint : ceFootprint || peFootprint;
+    const optFootprint5m = isBear ? peFootprint5m || ceFootprint5m : ceFootprint5m || peFootprint5m;
 
     const intel = buildUnifiedOrderFlowIntel({
       symbol: sym,
       futContract: fut?.tradingSymbol || `${sym} FUT`,
       futDepth,
       futFootprint,
+      futFootprint5m,
       optDepth,
       optFootprint,
+      optFootprint5m,
       optContract,
       ceContract,
       ceDepth,
       ceFootprint,
+      ceFootprint5m,
       peContract,
       peDepth,
       peFootprint,
+      peFootprint5m,
     });
     _orderFlowIntelBySymbol[sym] = intel;
     _orderFlowCacheTs[sym] = Date.now();
@@ -1675,12 +1749,18 @@ async function fetchOrderFlowIntelForSymbol(pair, ocRows, specialStrike, trendBi
 async function runScanner() {
   if (_scannerRunning) return;
   _scannerRunning = true;
+  const _scanStart = Date.now();
+  markJobStart("scanner", `Scanning ${getPairs().length} indices`);
+  let _scanOkCount = 0;
+  let _scanErrCount = 0;
+  let _scanSigNotes = [];
   try {
     const token = getUpstoxToken();
     const scanSnapshots = [];
 
     // Pass 1: Fetch & analyze ALL configured indices, invalidate flipped plans, manage existing OPEN/pending positions
     for (const pair of getPairs()) {
+      const _pStart = Date.now();
       try {
         const [candles, htfCandles, ocRes] = await Promise.all([
           fetchLiveCandles(pair, "5"),
@@ -1688,6 +1768,16 @@ async function runScanner() {
           fetchOptionChainData(pair, token),
         ]);
         const rows = ocRes?.rows || [];
+        if (!candles.length || !rows.length) {
+          recordRuntimeEvent({
+            category: "API",
+            source: `upstox-${pair.symbol}`,
+            status: "WARN",
+            ok: true,
+            ms: Date.now() - _pStart,
+            message: `${pair.symbol} returned ${candles.length} candles / ${rows.length} OC rows`,
+          });
+        }
         const macro = {
           ...getMacroContext(),
           todayTrades: getTodayTradesList(),
@@ -1721,7 +1811,10 @@ async function runScanner() {
         const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias);
         _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
         const orderFlowIntel = await fetchOrderFlowIntelForSymbol(pair, rows, specialStrike, trendBias, token);
-        if (orderFlowIntel) macro.orderFlowIntel = { ...(macro.orderFlowIntel || {}), [pair.symbol]: orderFlowIntel };
+        if (orderFlowIntel) {
+          macro.orderFlowIntel = { ...(macro.orderFlowIntel || {}), [pair.symbol]: orderFlowIntel };
+          recordPreMoveWatchEvent(orderFlowIntel, rows);
+        }
         const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
         const rawTrade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, macro);
         if (orderFlowIntel) rawTrade.orderFlowIntel = orderFlowIntel;
@@ -1737,8 +1830,19 @@ async function runScanner() {
 
         _scannerState.results[pair.symbol] = { ...trade, trendBias, activeTrade };
         scanSnapshots.push({ symbol: pair.symbol, candles, trade, rows: enrichedOc.rows, optCandlesByKey, trendBias });
-      } catch {
-        // ignore transient errors
+        _scanOkCount += 1;
+        _scanSigNotes.push(`${pair.symbol}:${trade.has_trade ? `${trade.option_type}(${trade.score})` : trade.confidence === "WAIT (STALE FEED)" ? "STALE" : "WAIT"}`);
+      } catch (scanErr) {
+        _scanErrCount += 1;
+        recordRuntimeEvent({
+          category: "API",
+          source: `scanner-${pair.symbol}`,
+          status: "ERR",
+          ok: false,
+          ms: Date.now() - _pStart,
+          message: scanErr?.message || `Scan error on ${pair.symbol}`,
+          detail: String(scanErr?.stack || "").slice(0, 600),
+        });
       }
     }
 
@@ -1755,11 +1859,14 @@ async function runScanner() {
     for (const s of scanSnapshots) ocRowsBySym[s.symbol] = s.rows;
     evaluateCounterfactualOutcomes(ocRowsBySym, {});
 
-    // Pass 2: Cross-Index Arbiter — if no global OPEN trade, pick the #1 highest-ranked setup across ALL indices
+    // Pass 2: Cross-Index Arbiter — enforces daily trade/loss/streak limits and prefers L2/5m confirmed flow
     const anyOpenGlobal = Object.values(_activeTrades).some((t) => t && t.status === "OPEN");
-    const todayCount = getTodayTradesList().length;
-    if (!anyOpenGlobal && todayCount < 5 && Date.now() - _lastTradeClosedAt >= 180_000) {
-      const rankScoreFn = (item) => Number(item?.trade?.playbookRank?.rankScore ?? -50) + Number(item?.trade?.score || 0) * 3;
+    const riskState = getTodayRiskState(loadStrategyConfig());
+    if (!anyOpenGlobal && !riskState.blocked && Date.now() - _lastTradeClosedAt >= 180_000) {
+      const rankScoreFn = (item) =>
+        Number(item?.trade?.playbookRank?.rankScore ?? -50) +
+        Number(item?.trade?.score || 0) * 3 +
+        (item?.trade?.orderFlowConfirmed ? 6 : 0);
       const valid = scanSnapshots
         .filter((s) => s.trade?.has_trade && s.trade.entry > 0 && !isSignalDismissed(s.trade))
         .sort((a, b) => rankScoreFn(b) - rankScoreFn(a));
@@ -1772,8 +1879,18 @@ async function runScanner() {
     }
 
     _scannerState.lastScan = new Date().toLocaleTimeString("en-IN");
+    const _scanMs = Date.now() - _scanStart;
+    markJobEnd(
+      "scanner",
+      _scanErrCount === 0,
+      `Scan ${_scanMs}ms · ${_scanOkCount}/${getPairs().length} OK · ${_scanSigNotes.join(" · ")}`,
+      true,
+      "SCAN"
+    );
     generateDailyMarketBriefWithLLM(getMacroContext(), loadStrategyPlaybook(), false).catch(() => { });
     refreshGapOutlookFromCache(false).catch(() => { });
+  } catch (fatalScanErr) {
+    markJobEnd("scanner", false, fatalScanErr?.message || "Scanner fatal error", true, "SCAN");
   } finally {
     _scannerRunning = false;
   }
@@ -1787,7 +1904,8 @@ function getGlobalBuyerRadar() {
 
 function buildBestSignalPayload() {
   const todayTrades = getTodayTradesList();
-  const maxReached = todayTrades.length >= 5;
+  const riskState = getTodayRiskState(loadStrategyConfig());
+  const maxReached = riskState.blocked;
   const buyerRadar = getGlobalBuyerRadar();
   const rawMacro = getMacroContext();
   const hwSource = Array.isArray(rawMacro.heavyweights)
@@ -1818,7 +1936,7 @@ function buildBestSignalPayload() {
   const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
   const timingRadar = getTimingRadarForUi(vaultStats);
   const groww = getGrowwSnapshotForUi();
-  const sharedMeta = { buyerRadar, todayTrades, macro, aiBrief, aiStatus, behaviorSummary, gapOutlook, timingRadar, groww, orderFlowIntel: _orderFlowIntelBySymbol };
+  const sharedMeta = { buyerRadar, todayTrades, riskState, macro, aiBrief, aiStatus, behaviorSummary, gapOutlook, timingRadar, groww, orderFlowIntel: _orderFlowIntelBySymbol };
 
   const openList = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
   if (openList.length > 0) {
@@ -1841,11 +1959,12 @@ function buildBestSignalPayload() {
   if (maxReached) {
     return {
       success: true,
-      trade: { has_trade: false, action: "DAILY LIMIT REACHED (5 / 5 TRADES TODAY)" },
+      trade: { has_trade: false, action: riskState.blockedReason || "DAILY LIMIT REACHED" },
       activeTrade: todayTrades[0] || null,
       pendingPlan: null,
       maxReached: true,
-      agentThought: "5 / 5 daily trades completed. Protecting profits — done for today.",
+      riskState,
+      agentThought: `${riskState.blockedReason} · Net ₹${riskState.realizedNetPnl} · Protecting capital for tomorrow.`,
       ...sharedMeta,
     };
   }
@@ -1864,7 +1983,10 @@ function buildBestSignalPayload() {
     };
   }
 
-  const scorePriority = (item) => Number(item?.playbookRank?.rankScore ?? -50) + Number(item?.score || 0) * 3;
+  const scorePriority = (item) =>
+    Number(item?.playbookRank?.rankScore ?? -50) +
+    Number(item?.score || 0) * 3 +
+    (item?.orderFlowConfirmed ? 6 : 0);
 
   const pendingList = Object.values(_pendingPlans).filter(Boolean).sort((a, b) => scorePriority(b) - scorePriority(a));
   if (pendingList.length > 0) {
@@ -2306,6 +2428,88 @@ app.get("/api/ai/research", async (_req, res) => {
   res.json({ success: true, ...snapshot });
 });
 
+app.get("/api/sentinel/status", (req, res) => {
+  const limit = Math.min(200, Math.max(20, Number(req.query.limit || 80)));
+  res.json(getAutomationSnapshot(limit));
+});
+
+app.post("/api/sentinel/analyze", async (_req, res) => {
+  const result = await runRagDiagnosisCycle({ force: true, maxDiagnose: 2 });
+  res.json({ success: true, result, snapshot: getAutomationSnapshot(100) });
+});
+
+app.get("/api/sentinel/chat", (_req, res) => {
+  res.json({ success: true, history: getAgentChatHistory() });
+});
+
+app.post("/api/sentinel/chat", async (req, res) => {
+  const message = String(req.body?.message || "").trim();
+  const out = await askAutomationAgent(message);
+  res.json({ success: Boolean(out.ok), ...out, snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/chat/clear", (_req, res) => {
+  res.json({ success: true, history: clearAgentChatHistory() });
+});
+
+app.post("/api/sentinel/patch/propose", async (req, res) => {
+  const { instruction, issueId } = req.body || {};
+  const issue = issueId ? (getAutomationSnapshot(20).rag?.openIssues || []).find((i) => i.id === issueId) || null : null;
+  const out = await proposePatchWithRag({ instruction: String(instruction || ""), issue });
+  res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/patch/apply", (req, res) => {
+  const { patchId } = req.body || {};
+  const out = applyPatchById(String(patchId || ""), { triggeredBy: "USER_UI" });
+  res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/patch/rollback", (req, res) => {
+  const { patchId } = req.body || {};
+  const out = rollbackPatchById(String(patchId || ""));
+  res.json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
+});
+
+app.post("/api/sentinel/patch/auto-toggle", (req, res) => {
+  const enabled = setAutoApplySafe(Boolean(req.body?.enabled));
+  res.json({ success: true, autoApplySafeEnabled: enabled, patches: getPatchSnapshot() });
+});
+
+app.get("/api/agent/memory", (_req, res) => {
+  res.json({ success: true, items: listMemoryItems() });
+});
+
+app.post("/api/agent/memory", (req, res) => {
+  const { category = "INSTRUCTION", text = "" } = req.body || {};
+  const item = upsertMemoryItem({ category, text, source: "user-ui" }, true);
+  res.json({ success: Boolean(item), item, items: listMemoryItems() });
+});
+
+app.delete("/api/agent/memory/:id", (req, res) => {
+  const ok = deleteMemoryItem(String(req.params.id || ""), true);
+  res.json({ success: ok, items: listMemoryItems() });
+});
+
+app.get("/api/agent/tools", (_req, res) => {
+  res.json({ success: true, tools: listRegisteredTools(), approvals: getApprovalsSnapshot() });
+});
+
+app.post("/api/agent/approvals/resolve", (req, res) => {
+  const { approvalId, approve = true } = req.body || {};
+  const rec = resolveApproval(String(approvalId || ""), Boolean(approve), true);
+  res.json({ success: Boolean(rec), rec, approvals: getApprovalsSnapshot() });
+});
+
+app.get("/api/agent/eval", (_req, res) => {
+  res.json({ success: true, report: getLastEvalReport() });
+});
+
+app.post("/api/agent/eval/run", async (_req, res) => {
+  const report = await runAgentEvaluationSuite({ persistReport: true });
+  res.json({ success: true, report, snapshot: getAutomationSnapshot(100) });
+});
+
 app.post("/api/ai/research/run", async (_req, res) => {
   if (researchState.isResearching) {
     return res.json({ success: true, alreadyRunning: true, message: "AI Strategy Research cycle already active" });
@@ -2339,8 +2543,19 @@ app.post("/api/ai/analyze", async (req, res) => {
 const distDir = path.join(__dirname, "..", "client", "dist");
 app.use(express.static(distDir));
 
+process.on("unhandledRejection", (err) => {
+  console.error("[SERVER] Unhandled rejection prevented crash:", err?.message || err);
+});
+
 app.listen(PORT, () => {
   console.log(`NSE Dashboard Node.js server running at http://localhost:${PORT}`);
+  // Auto-start Agent-1 (Runtime Sentinel + Watchdog) & Agent-2 (RAG Diagnostician + Fix Tracker) on `npm start`
+  setAiEventListener((ev) => recordRuntimeEvent(ev));
+  startAutomationAgents({
+    getScannerRunning: () => _scannerRunning,
+    getLearnerState: () => learnerState,
+    getVaultState: () => vaultState,
+  });
   getAiResearchSnapshot().catch(() => { });
   setTimeout(runScanner, 1200);
   setTimeout(() => {
@@ -2353,23 +2568,23 @@ app.listen(PORT, () => {
   setTimeout(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch(() => { }), 2800);
   setTimeout(() => syncGrowwAccountSnapshot(false).catch(() => { }), 3200);
   // Keep global macro cues (including live GIFT Nifty & Nasdaq Fut) fresh every 60s across open & closed sessions
-  setInterval(() => fetchGlobalMacroCues(false).catch(() => { }), 60_000);
+  setInterval(() => fetchGlobalMacroCues(false).catch((e) => recordRuntimeEvent({ category: "API", source: "global-macro", status: "ERR", ok: false, message: e?.message || "macro fetch failed" })), 60_000);
   // Continuous Moneycontrol News (Latest/Markets/Stocks/Economy/Commodities/World) tracking every 3 min across open & post-close
-  setInterval(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch(() => { }), 180_000);
+  setInterval(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch((e) => recordRuntimeEvent({ category: "NEWS", source: "moneycontrol", status: "ERR", ok: false, message: e?.message || "news fetch failed" })), 180_000);
   // Fast 15s scan + immediate 5m-candle-close sync so signals never arrive 50s stale
   setInterval(runScanner, 15_000);
   // Poll post-close Cash FII/DII (NSE + Groww + Moneycontrol) & NSE Participant OI (FII/DII/PRO/Retailer) every 35s until today prints
   setInterval(() => {
     if (!getGapWindowState().visible) return;
     const exp = getExpectedPostCloseDate();
-    if (!_fiiCache.raw?.date || _fiiCache.raw.date < exp) getLatestFiiDiiCached(false).catch(() => { });
+    if (!_fiiCache.raw?.date || _fiiCache.raw.date < exp) getLatestFiiDiiCached(false).catch((e) => recordRuntimeEvent({ category: "API", source: "fii-dii", status: "ERR", ok: false, message: e?.message || "FII/DII failed" }));
     const pCached = getCachedParticipantOi();
-    if (!pCached?.date || pCached.date < exp) fetchParticipantOiData(exp, false).catch(() => { });
+    if (!pCached?.date || pCached.date < exp) fetchParticipantOiData(exp, false).catch((e) => recordRuntimeEvent({ category: "API", source: "participant-oi", status: "ERR", ok: false, message: e?.message || "participant OI failed" }));
   }, 35_000);
   // Gap Predictor deep pre-close / pre-open (08:45-09:14, 20s) / closed-market refresh (silent/hidden 09:15-14:59 intraday)
-  setInterval(() => refreshGapOutlookFromCache(false).catch(() => { }), 20_000);
+  setInterval(() => refreshGapOutlookFromCache(false).catch((e) => recordRuntimeEvent({ category: "GAP", source: "gap-predictor", status: "ERR", ok: false, message: e?.message || "gap refresh failed" })), 20_000);
   // Groww broker margins/positions/orders & live-fill AI learning sync every 25s
-  setInterval(() => syncGrowwAccountSnapshot(false).catch(() => { }), 25_000);
+  setInterval(() => syncGrowwAccountSnapshot(false).catch((e) => recordRuntimeEvent({ category: "API", source: "groww", status: "ERR", ok: false, message: e?.message || "groww sync failed" })), 25_000);
   // Smooth continuous CPU Vault Round re-scan ticker when all expiries are already harvested
   setInterval(() => {
     if (!vaultState.isRunning && vaultState.autoEnabled !== false) {

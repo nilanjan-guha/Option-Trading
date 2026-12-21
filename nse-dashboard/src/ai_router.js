@@ -13,7 +13,65 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_ENV_PATH = path.resolve(__dirname, "..", "..", ".env");
-const DEFAULT_TIMEOUT_MS = 28000;
+const DEFAULT_TIMEOUT_MS = 22000;
+
+// Live-verified free Cloudflare Workers AI (@cf/*) models (excluding paid 403 & empty-content models)
+const CF_FAST_MODELS = [
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/qwen/qwen2.5-coder-32b-instruct",
+];
+const CF_DEEP_MODELS = [
+  "@cf/openai/gpt-oss-120b",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/qwen/qwen2.5-coder-32b-instruct",
+  "@cf/qwen/qwen3.8-27b",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+];
+
+// Live-verified Google AI Studio / Gemini OpenAI-compat models (fast non-timeout subset)
+const GEMINI_FAST_MODELS = [
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+];
+const GEMINI_DEEP_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-flash-lite-latest",
+];
+
+const OPENROUTER_MODELS = [
+  "recursive/flint-v1.1:free",
+  "z-ai/glm-5.3:free",
+  "prime-intellect/intellect-4:free",
+];
+
+const GROQ_MODELS = [
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+];
+
+function inferTaskTier(purpose = "", explicitTier = null) {
+  if (explicitTier === "fast" || explicitTier === "research" || explicitTier === "deep") {
+    return explicitTier;
+  }
+  const p = String(purpose || "").toLowerCase();
+  if (/^research-|^synthesize-search-|forensic/.test(p)) return "research";
+  if (/portfolio-meta-research|ai-agent-deep|next-day-gap-outlook/.test(p)) return "deep";
+  return "fast";
+}
+
+function getEndpointTimeoutMs(epName, model) {
+  if (epName === "openrouter-direct") return 34000;
+  if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
+  return DEFAULT_TIMEOUT_MS;
+}
+
+let _researchTurnCounter = 0;
 
 function readEnvFileMap() {
   const map = {};
@@ -37,39 +95,99 @@ function getEnvVar(name, fallback = "") {
   return fileMap[name] || fallback;
 }
 
-function buildEndpoints() {
-  const endpoints = [];
+function buildEndpoints(tier = "fast", rotateResearch = false) {
+  const byName = {};
   const customUrl = getEnvVar("LLM_BASE_URL");
   const customKey = getEnvVar("LLM_API_KEY", "free-llm-key");
   if (customUrl) {
-    endpoints.push({
+    byName["custom"] = {
       name: "custom",
+      label: "CUSTOM",
       baseUrl: customUrl.replace(/\/+$/, ""),
       apiKey: customKey,
       models: [getEnvVar("LLM_MODEL", "auto")],
-    });
+      priority: 0,
+    };
   }
 
-  // Direct Groq OpenAI-compatible fast failover (verified HTTP 200 ~600ms with zero schema echoing)
+  // Direct Google AI Studio / Gemini OpenAI-compat endpoint (verified HTTP 200, 0.85s–1.96s)
+  const geminiKey = getEnvVar("GEMINI_API_KEY");
+  if (geminiKey) {
+    byName["gemini-direct"] = {
+      name: "gemini-direct",
+      label: "GEMINI",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: geminiKey,
+      models: tier === "fast" ? GEMINI_FAST_MODELS : GEMINI_DEEP_MODELS,
+      allKnownModels: [...new Set([...GEMINI_DEEP_MODELS, ...GEMINI_FAST_MODELS])],
+      priority: 1,
+    };
+  }
+
+  // Direct Cloudflare Workers AI OpenAI-compat endpoint (verified HTTP 200, free @cf/* models only)
+  const cfAcct = getEnvVar("CLOUDFLARE_ACCOUNT_ID");
+  const cfToken = getEnvVar("CLOUDFLARE_API_TOKEN");
+  if (cfAcct && cfToken) {
+    byName["cloudflare-direct"] = {
+      name: "cloudflare-direct",
+      label: "CF-AI",
+      baseUrl: `https://api.cloudflare.com/client/v4/accounts/${cfAcct}/ai/v1`,
+      verifyUrl: "https://api.cloudflare.com/client/v4/user/tokens/verify",
+      apiKey: cfToken,
+      models: tier === "fast" ? CF_FAST_MODELS : CF_DEEP_MODELS,
+      allKnownModels: [...new Set([...CF_DEEP_MODELS, ...CF_FAST_MODELS])],
+      priority: 2,
+    };
+  }
+
+  // Direct Groq OpenAI-compat fast failover (auto-activates when valid key is set; cools 30m on 401)
   const groqKey = getEnvVar("GROQ_API_KEY");
   if (groqKey) {
-    endpoints.push({
+    byName["groq-direct"] = {
       name: "groq-direct",
+      label: "GROQ",
       baseUrl: "https://api.groq.com/openai/v1",
       apiKey: groqKey,
-      models: ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
-    });
+      models: GROQ_MODELS,
+      allKnownModels: GROQ_MODELS,
+      priority: 3,
+    };
   }
 
+  // Direct OpenRouter :free model failover (independent quota, slower reasoning fallback)
+  const openRouterKey = getEnvVar("OPENROUTER_API_KEY");
+  if (openRouterKey) {
+    byName["openrouter-direct"] = {
+      name: "openrouter-direct",
+      label: "OPENROUTER",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: openRouterKey,
+      models: OPENROUTER_MODELS,
+      allKnownModels: OPENROUTER_MODELS,
+      priority: 4,
+    };
+  }
+
+  // Local unified freellmapi router (also powers free keyless /v1/search & /v1/usage)
   const freeUrl = getEnvVar("FREELLMAPI_URL", "http://127.0.0.1:3001/v1").replace(/\/+$/, "");
   const freeKey = getEnvVar("FREELLMAPI_API_KEY", "freellmapi-local");
-  endpoints.push({
+  byName["freellmapi-3001"] = {
     name: "freellmapi-3001",
+    label: "FREELLM",
     baseUrl: freeUrl,
     apiKey: freeKey,
     models: null,
-  });
-  return endpoints;
+    priority: 5,
+  };
+
+  // For strategy research cycles, alternate Gemini <-> Cloudflare as primary brain so BOTH
+  // independent model families invent/critique strategies and share daily free quotas evenly.
+  const order =
+    tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
+      ? ["custom", "cloudflare-direct", "gemini-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"]
+      : ["custom", "gemini-direct", "cloudflare-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"];
+
+  return order.map((name) => byName[name]).filter(Boolean);
 }
 
 const SCHEMA_ECHO_PATTERNS = [
@@ -117,6 +235,7 @@ export function sanitizeLlmText(text, fallback = "") {
 let _chatRateLimitUntil = 0;
 let _rateLimitConsecutive = 0;
 const _modelCooldownUntil = new Map();
+const _endpointCooldownUntil = new Map();
 const FAST_MODEL_PRIORITY = [
   "qwen/qwen3.8-27b",
   "qwen3.8-27b",
@@ -147,25 +266,104 @@ const _telemetry = {
   lastError: null,
   rateLimitedUntil: 0,
   rateLimitHint: null,
+  providerStats: {},
   modelHealth: {},
   recentActivity: [],
 };
+
+let _aiEventListener = null;
+
+/**
+ * Optional telemetry hook registered by automation_agents/runtime_sentinel.js (zero circular imports).
+ */
+export function setAiEventListener(fn) {
+  _aiEventListener = typeof fn === "function" ? fn : null;
+}
 
 function pushAiActivity(entry) {
   _telemetry.recentActivity = [
     { ts: new Date().toLocaleTimeString("en-IN"), ...entry },
     ..._telemetry.recentActivity,
   ].slice(0, 30);
+  if (_aiEventListener) {
+    try {
+      const ok = entry.type !== "COOLDOWN" && entry.type !== "ERR";
+      _aiEventListener({
+        category: "AI",
+        source: entry.provider || "ai-router",
+        status: entry.type === "COOLDOWN" ? "COOL" : entry.type === "SEARCH" ? "SEARCH" : ok ? "OK" : "ERR",
+        ok,
+        ms: entry.ms ?? null,
+        message: entry.summary || `${entry.type} ${entry.model || ""}`.trim(),
+      });
+    } catch {
+      // never fail LLM path on observer error
+    }
+  }
+}
+
+function getEndpointCoolingSeconds(epName) {
+  const until = _endpointCooldownUntil.get(epName) || 0;
+  return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+}
+
+function markProviderStatus(epName, ok, { model = null, latencyMs = 0, tokens = 0, errText = "", status = null, isTimeout = false } = {}) {
+  const prev = _telemetry.providerStats[epName] || {
+    okCount: 0,
+    failCount: 0,
+    timeoutCount: 0,
+    tokens: 0,
+    lastModel: null,
+    lastLatencyMs: 0,
+    lastStatus: "IDLE",
+    lastError: null,
+  };
+  _telemetry.providerStats[epName] = {
+    okCount: ok ? prev.okCount + 1 : prev.okCount,
+    failCount: ok ? prev.failCount : prev.failCount + 1,
+    timeoutCount: isTimeout ? (prev.timeoutCount || 0) + 1 : (prev.timeoutCount || 0),
+    tokens: prev.tokens + Number(tokens || 0),
+    lastModel: ok ? (model || prev.lastModel) : prev.lastModel,
+    lastLatencyMs: ok ? latencyMs : prev.lastLatencyMs,
+    lastStatus: status || (ok ? "OK" : "COOLING"),
+    lastError: ok ? null : String(errText || "").slice(0, 110),
+    coolingSecondsLeft: getEndpointCoolingSeconds(epName),
+  };
 }
 
 export function getAiTelemetry() {
+  const providerStats = {};
+  for (const [epName, st] of Object.entries(_telemetry.providerStats)) {
+    providerStats[epName] = { ...st, coolingSecondsLeft: getEndpointCoolingSeconds(epName) };
+  }
   return {
     ..._telemetry,
+    providerStats,
     rateLimitedUntil: _chatRateLimitUntil > Date.now() ? _chatRateLimitUntil : 0,
     rateLimitSecondsLeft: _chatRateLimitUntil > Date.now() ? Math.ceil((_chatRateLimitUntil - Date.now()) / 1000) : 0,
+    coolingEndpoints: [..._endpointCooldownUntil.entries()]
+      .filter(([, until]) => until > Date.now())
+      .map(([provider, until]) => ({
+        provider,
+        secondsLeft: Math.ceil((until - Date.now()) / 1000),
+        reason: _telemetry.providerStats[provider]?.lastError || "cooling",
+        status: _telemetry.providerStats[provider]?.lastStatus || "COOLING",
+      })),
     coolingModels: [..._modelCooldownUntil.entries()]
       .filter(([, until]) => until > Date.now())
-      .map(([model, until]) => ({ model, secondsLeft: Math.ceil((until - Date.now()) / 1000) })),
+      .map(([key, until]) => {
+        const sep = key.indexOf(":");
+        const provider = sep > 0 ? key.slice(0, sep) : "";
+        const model = sep > 0 ? key.slice(sep + 1) : key;
+        const mh = _telemetry.modelHealth[model] || {};
+        return {
+          provider,
+          model,
+          secondsLeft: Math.ceil((until - Date.now()) / 1000),
+          status: mh.lastStatus || "COOLING",
+          reason: mh.lastError || "cooldown",
+        };
+      }),
   };
 }
 
@@ -173,25 +371,34 @@ export function isLlmInCooldown() {
   return Date.now() < _chatRateLimitUntil;
 }
 
-export function clearLlmCooldown() {
+// Clear ONLY the global pause after another healthy provider succeeds —
+// NEVER wipe out 401/403/RPD cooldowns on exhausted providers or models!
+function clearGlobalRateLimitCooldown() {
   _chatRateLimitUntil = 0;
   _rateLimitConsecutive = 0;
-  _modelCooldownUntil.clear();
   _telemetry.rateLimitedUntil = 0;
   _telemetry.rateLimitHint = null;
 }
 
-function markModelStatus(model, ok, latencyMs = 0, errText = "") {
-  const prev = _telemetry.modelHealth[model] || { okCount: 0, failCount: 0, avgMs: 0, lastError: null };
+export function clearLlmCooldown() {
+  clearGlobalRateLimitCooldown();
+  _modelCooldownUntil.clear();
+  _endpointCooldownUntil.clear();
+}
+
+function markModelStatus(model, ok, latencyMs = 0, errText = "", statusOverride = null) {
+  const prev = _telemetry.modelHealth[model] || { okCount: 0, failCount: 0, timeoutCount: 0, avgMs: 0, lastError: null };
   const totalOk = ok ? prev.okCount + 1 : prev.okCount;
+  const isTimeout = statusOverride === "TIMEOUT" || /timeout/i.test(String(errText || ""));
   const avgMs = ok && latencyMs > 0
     ? Math.round((prev.avgMs * prev.okCount + latencyMs) / totalOk)
     : prev.avgMs;
   _telemetry.modelHealth[model] = {
     okCount: totalOk,
     failCount: ok ? prev.failCount : prev.failCount + 1,
+    timeoutCount: isTimeout ? (prev.timeoutCount || 0) + 1 : (prev.timeoutCount || 0),
     avgMs,
-    lastStatus: ok ? "OK" : "COOLING",
+    lastStatus: statusOverride || (ok ? "OK" : isTimeout ? "TIMEOUT" : "COOLING"),
     lastError: ok ? null : String(errText || "").slice(0, 100),
   };
 }
@@ -217,8 +424,10 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
 /**
  * Fetch freellmapi monthly usage stats (GET /v1/usage) when unified key is configured.
  */
+const DIRECT_CHAT_ONLY = new Set(["groq-direct", "gemini-direct", "openrouter-direct", "cloudflare-direct"]);
+
 export async function getFreeLLMUsage() {
-  const endpoints = buildEndpoints().filter((ep) => ep.name !== "groq-direct");
+  const endpoints = buildEndpoints("fast").filter((ep) => !DIRECT_CHAT_ONLY.has(ep.name));
   for (const ep of endpoints) {
     try {
       const res = await fetchJsonWithTimeout(
@@ -246,12 +455,53 @@ let _aiRouterCache = { ts: 0, status: null };
  */
 export async function getAiRouterStatus(force = false) {
   if (!force && _aiRouterCache.status && Date.now() - _aiRouterCache.ts < 15_000) {
-    return { ..._aiRouterCache.status, telemetry: getAiTelemetry() };
+    const providers = (_aiRouterCache.status.providers || []).map((p) => ({
+      ...p,
+      coolingSecondsLeft: getEndpointCoolingSeconds(p.name),
+    }));
+    const active = providers.find((r) => r.online && r.coolingSecondsLeft === 0) || providers.find((r) => r.online) || null;
+    return {
+      ..._aiRouterCache.status,
+      activeProvider: active?.name || null,
+      activeBaseUrl: active?.baseUrl || null,
+      providers,
+      telemetry: getAiTelemetry(),
+    };
   }
-  const endpoints = buildEndpoints();
+  const endpoints = buildEndpoints("deep", false);
   const results = await Promise.all(
     endpoints.map(async (ep) => {
       try {
+        // Cloudflare OpenAI-compat /ai/v1/models returns HTTP 405; use /user/tokens/verify instead!
+        if (ep.verifyUrl) {
+          const res = await fetchJsonWithTimeout(
+            ep.verifyUrl,
+            {
+              method: "GET",
+              headers: { Authorization: `Bearer ${ep.apiKey}` },
+            },
+            4500
+          );
+          const tokenActive = Boolean(res.ok && res.data?.success && res.data?.result?.status === "active");
+          const models = ep.allKnownModels || ep.models || [];
+          return {
+            name: ep.name,
+            label: ep.label || ep.name,
+            priority: ep.priority ?? 9,
+            baseUrl: ep.baseUrl,
+            hasKey: Boolean(ep.apiKey),
+            keyStatus: ep.apiKey ? "SET" : "MISSING",
+            online: tokenActive,
+            status: res.status,
+            coolingSecondsLeft: getEndpointCoolingSeconds(ep.name),
+            modelCount: tokenActive ? models.length : 0,
+            configuredModels: tokenActive ? models : [],
+            allModels: tokenActive ? models : [],
+            sampleModels: tokenActive ? models.slice(0, 12) : [],
+            error: tokenActive ? null : res.data?.errors?.[0]?.message || `HTTP ${res.status}`,
+          };
+        }
+
         const res = await fetchJsonWithTimeout(
           `${ep.baseUrl}/models`,
           {
@@ -260,38 +510,60 @@ export async function getAiRouterStatus(force = false) {
               Authorization: `Bearer ${ep.apiKey}`,
             },
           },
-          3000
+          4000
         );
-        const models = Array.isArray(res.data?.data) ? res.data.data.map((m) => m.id) : [];
+        if (res.status === 401) {
+          _endpointCooldownUntil.set(ep.name, Date.now() + 30 * 60_000);
+          markProviderStatus(ep.name, false, { errText: "401 Invalid API Key (30m)", status: "AUTH_ERR" });
+        }
+        const fetchedModels = Array.isArray(res.data?.data) ? res.data.data.map((m) => m.id) : [];
+        const models = ep.allKnownModels?.length ? ep.allKnownModels : fetchedModels;
+        const activeConfigured = ep.allKnownModels?.length
+          ? ep.allKnownModels
+          : FAST_MODEL_PRIORITY.filter((m) => m === "auto" || fetchedModels.includes(m)).slice(0, 6);
         return {
           name: ep.name,
+          label: ep.label || ep.name,
+          priority: ep.priority ?? 9,
           baseUrl: ep.baseUrl,
           hasKey: Boolean(ep.apiKey && ep.apiKey !== "freellmapi-local"),
+          keyStatus: ep.name === "freellmapi-3001" ? "LOCAL" : (ep.apiKey ? (res.status === 401 ? "INVALID" : "SET") : "MISSING"),
           online: res.ok,
           status: res.status,
-          modelCount: models.length,
-          allModels: models,
+          coolingSecondsLeft: getEndpointCoolingSeconds(ep.name),
+          modelCount: fetchedModels.length || models.length,
+          configuredModels: activeConfigured,
+          allModels: fetchedModels.length ? fetchedModels : models,
           sampleModels: models.slice(0, 12),
+          error: res.ok ? null : res.data?.error?.message || `HTTP ${res.status}`,
         };
       } catch (err) {
         return {
           name: ep.name,
+          label: ep.label || ep.name,
+          priority: ep.priority ?? 9,
           baseUrl: ep.baseUrl,
           hasKey: Boolean(ep.apiKey && ep.apiKey !== "freellmapi-local"),
+          keyStatus: ep.name === "freellmapi-3001" ? "LOCAL" : (ep.apiKey ? "SET" : "MISSING"),
           online: false,
+          coolingSecondsLeft: getEndpointCoolingSeconds(ep.name),
+          configuredModels: ep.allKnownModels || [],
           error: err?.name === "AbortError" ? "timeout" : err?.message || "unreachable",
         };
       }
     })
   );
 
-  const active = results.find((r) => r.online) || null;
-  const maxModels = results.reduce((mx, r) => (r.online ? Math.max(mx, r.modelCount || 0) : mx), 0);
-  const usage = results.some((r) => r.name === "freellmapi-3001" && r.online) ? await getFreeLLMUsage() : null;
+  const onlineProviders = results.filter((r) => r.online);
+  const active = onlineProviders.find((r) => r.coolingSecondsLeft === 0) || onlineProviders[0] || null;
+  const maxModels = onlineProviders.reduce((mx, r) => Math.max(mx, r.modelCount || 0), 0);
+  const usage = onlineProviders.some((r) => r.name === "freellmapi-3001") ? await getFreeLLMUsage() : null;
   const snapshot = {
     ok: Boolean(active),
     activeProvider: active?.name || null,
     activeBaseUrl: active?.baseUrl || null,
+    onlineProviderCount: onlineProviders.length,
+    onlineProviders: onlineProviders.map((p) => p.name),
     modelCount: maxModels || active?.modelCount || 0,
     providers: results,
     usage,
@@ -310,7 +582,7 @@ export async function searchWithFreeLLM(query, { maxResults = 5, topic = "genera
   }
 
   _telemetry.totalSearchCalls += 1;
-  const endpoints = buildEndpoints().filter((ep) => ep.name !== "groq-direct");
+  const endpoints = buildEndpoints().filter((ep) => !DIRECT_CHAT_ONLY.has(ep.name));
   const errors = [];
 
   for (const ep of endpoints) {
@@ -360,16 +632,25 @@ export async function searchWithFreeLLM(query, { maxResults = 5, topic = "genera
   return { ok: false, reason: "Web search failed or freellmapi offline", errors, results: [] };
 }
 
-function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCooldown = false) {
-  if (Array.isArray(ep.models) && ep.models.length > 0) {
+function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCooldown = false, tier = "fast") {
+  if (!bypassCooldown && Date.now() < (_endpointCooldownUntil.get(ep.name) || 0)) {
+    return [];
+  }
+  const activeModels = Array.isArray(ep.models) ? ep.models : null;
+  if (activeModels && activeModels.length > 0) {
     const pick = [];
-    if (requestedModel && requestedModel !== "auto" && ep.models.includes(requestedModel)) pick.push(requestedModel);
-    for (const m of ep.models) {
+    if (requestedModel && requestedModel !== "auto" && activeModels.includes(requestedModel)) {
+      if (bypassCooldown || Date.now() >= (_modelCooldownUntil.get(`${ep.name}:${requestedModel}`) || 0)) {
+        pick.push(requestedModel);
+      }
+    }
+    for (const m of activeModels) {
       if (!pick.includes(m) && (bypassCooldown || Date.now() >= (_modelCooldownUntil.get(`${ep.name}:${m}`) || 0))) {
         pick.push(m);
       }
     }
-    return pick.length ? pick.slice(0, 3) : ep.models.slice(0, 2);
+    // If every model on this endpoint is cooling (e.g. RPD exhausted), return [] so router jumps straight to next provider!
+    return pick.slice(0, tier === "fast" ? 3 : 4);
   }
   const defaultModel = requestedModel || getEnvVar("LLM_MODEL", "auto");
   const activeProv = _aiRouterCache.status?.providers?.find((p) => p.name === ep.name && p.online);
@@ -392,7 +673,8 @@ function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCoo
 }
 
 /**
- * Send a chat completion request through freellmapi with per-model 429 failover & telemetry.
+ * Send a chat completion request across Gemini, Cloudflare Workers AI, Groq, OpenRouter,
+ * and freellmapi with task-aware priority, dual-brain research rotation & smart cooldowns.
  */
 export async function chatWithFreeLLM({
   systemPrompt = "You are an expert Indian index options (NIFTY, BANKNIFTY, SENSEX) quantitative researcher.",
@@ -401,6 +683,7 @@ export async function chatWithFreeLLM({
   maxTokens = 900,
   temperature = 0.25,
   purpose = "analysis",
+  tier = null,
   jsonMode = false,
   bypassCooldown = false,
 } = {}) {
@@ -413,14 +696,26 @@ export async function chatWithFreeLLM({
     return {
       ok: false,
       rateLimited: true,
-      reason: `Provider cooldown (${secs}s left). ${_telemetry.rateLimitHint || "Add free keys (Groq/Gemini/Cerebras) in freellmapi Keys page for higher limits."}`,
+      reason: `Provider cooldown (${secs}s left). ${_telemetry.rateLimitHint || "All configured providers temporarily rate-limited."}`,
     };
   }
 
   if (!_aiRouterCache.status) {
     await getAiRouterStatus().catch(() => null);
   }
-  const endpoints = buildEndpoints();
+  const effectiveTier = inferTaskTier(purpose, tier);
+  let endpoints = buildEndpoints(effectiveTier, effectiveTier === "research" && !model);
+  // If caller requested an explicit model owned by a specific provider, try that provider first
+  // (while keeping every other provider behind it for seamless failover).
+  if (model && model !== "auto") {
+    const ownerIdx = endpoints.findIndex(
+      (ep) => (Array.isArray(ep.allKnownModels) && ep.allKnownModels.includes(model))
+        || (Array.isArray(ep.models) && ep.models.includes(model))
+    );
+    if (ownerIdx > 0) {
+      endpoints = [endpoints[ownerIdx], ...endpoints.slice(0, ownerIdx), ...endpoints.slice(ownerIdx + 1)];
+    }
+  }
   const errors = [];
   let sawRateLimit = false;
   let lastRateMsg = "";
@@ -428,42 +723,56 @@ export async function chatWithFreeLLM({
   _telemetry.totalChatCalls += 1;
 
   for (const ep of endpoints) {
-    const modelCandidates = buildModelCandidatePoolForEndpoint(ep, model, bypassCooldown);
+    const modelCandidates = buildModelCandidatePoolForEndpoint(ep, model, bypassCooldown, effectiveTier);
+    if (!modelCandidates.length) continue;
+
     for (const mdl of modelCandidates) {
       const t0 = Date.now();
+      const timeoutMs = getEndpointTimeoutMs(ep.name, mdl);
       try {
+        // Thinking models need extra headroom so reasoning doesn't truncate JSON output
+        const safeMaxTokens =
+          mdl === "gemini-3-flash-preview" && jsonMode ? Math.max(maxTokens, 1200) : maxTokens;
         const payload = {
           model: mdl,
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
-          max_tokens: maxTokens,
+          max_tokens: safeMaxTokens,
           temperature,
         };
         if (jsonMode) {
           payload.response_format = { type: "json_object" };
         }
 
-        let res = await fetchJsonWithTimeout(`${ep.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${ep.apiKey}`,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok && jsonMode && (res.status === 400 || res.status === 422)) {
-          const { response_format: _rf, ...fallbackPayload } = payload;
-          res = await fetchJsonWithTimeout(`${ep.baseUrl}/chat/completions`, {
+        let res = await fetchJsonWithTimeout(
+          `${ep.baseUrl}/chat/completions`,
+          {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${ep.apiKey}`,
             },
-            body: JSON.stringify(fallbackPayload),
-          });
+            body: JSON.stringify(payload),
+          },
+          timeoutMs
+        );
+
+        if (!res.ok && jsonMode && (res.status === 400 || res.status === 422)) {
+          const { response_format: _rf, ...fallbackPayload } = payload;
+          res = await fetchJsonWithTimeout(
+            `${ep.baseUrl}/chat/completions`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${ep.apiKey}`,
+              },
+              body: JSON.stringify(fallbackPayload),
+            },
+            timeoutMs
+          );
         }
 
         const msg = res.data?.choices?.[0]?.message;
@@ -476,8 +785,9 @@ export async function chatWithFreeLLM({
           const pTok = Number(usage.prompt_tokens || 0);
           const cTok = Number(usage.completion_tokens || 0);
           const tTok = Number(usage.total_tokens || pTok + cTok || 0);
-          clearLlmCooldown();
+          clearGlobalRateLimitCooldown();
           markModelStatus(mdl, true, elapsedMs);
+          markProviderStatus(ep.name, true, { model: res.data.model || mdl, latencyMs: elapsedMs, tokens: tTok, status: "OK" });
           _telemetry.successfulChatCalls += 1;
           _telemetry.promptTokens += pTok;
           _telemetry.completionTokens += cTok;
@@ -490,14 +800,17 @@ export async function chatWithFreeLLM({
           pushAiActivity({
             type: "CHAT",
             purpose,
+            tier: effectiveTier,
             provider: ep.name,
             model: res.data.model || mdl,
             tokens: tTok,
-            summary: `${purpose} (${elapsedMs}ms): ${content.slice(0, 90).replace(/\s+/g, " ")}`,
+            ms: elapsedMs,
+            summary: `${purpose} [${ep.label || ep.name}] (${elapsedMs}ms): ${content.slice(0, 82).replace(/\s+/g, " ")}`,
           });
           return {
             ok: true,
             provider: ep.name,
+            tier: effectiveTier,
             baseUrl: ep.baseUrl,
             model: res.data.model || mdl,
             latencyMs: elapsedMs,
@@ -506,27 +819,73 @@ export async function chatWithFreeLLM({
           };
         }
 
-        const errMsg = res.data?.error?.message || "";
-        errors.push(`${ep.name}/${mdl}: HTTP ${res.status} ${errMsg}`.trim());
+        const errMsg = res.data?.error?.message || res.data?.errors?.[0]?.message || "";
+        errors.push(`${ep.name}/${mdl}: HTTP ${res.status} ${errMsg || (!content && res.ok ? "empty content" : "")}`.trim());
+
+        if (res.ok && !content) {
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 60_000);
+          markModelStatus(mdl, false, elapsedMs, "Empty content (reasoning exhausted max_tokens)");
+          markProviderStatus(ep.name, false, { errText: `${mdl}: empty content`, status: "PARTIAL" });
+          continue;
+        }
+
+        if (res.status === 401) {
+          _endpointCooldownUntil.set(ep.name, Date.now() + 30 * 60_000);
+          markModelStatus(mdl, false, elapsedMs, "HTTP 401 Invalid API Key (30m cooldown)", "AUTH_ERR");
+          markProviderStatus(ep.name, false, { errText: `401 Invalid API Key (30m)`, status: "AUTH_ERR" });
+          if (_aiEventListener) {
+            try { _aiEventListener({ category: "AI", source: ep.name, status: "AUTH_401", ok: false, ms: elapsedMs, message: `HTTP 401 Invalid API Key on ${mdl} (cooled 30m)` }); } catch {}
+          }
+          break; // Jump straight to next provider!
+        }
+
+        if (res.status === 403) {
+          const isPlanGate = /not available on the workers free plan|paid plan|upgrade/i.test(errMsg);
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + (isPlanGate ? 6 * 3600_000 : 30 * 60_000));
+          markModelStatus(mdl, false, elapsedMs, `HTTP 403 ${errMsg}`, "BLOCKED");
+          markProviderStatus(ep.name, false, { errText: `403 ${errMsg}`, status: "FORBIDDEN" });
+          if (!isPlanGate) break;
+          continue;
+        }
 
         if (res.status === 429) {
           sawRateLimit = true;
           lastRateMsg = errMsg;
-          const retryMs = /try again in (\d+(?:\.\d+)?)s/i.test(errMsg)
-            ? Math.min(45_000, Math.ceil(Number(RegExp.$1) * 1000) + 1500)
-            : 20_000;
+          const isCfDailyNeurons = ep.name === "cloudflare-direct" && /neuron|daily.*limit|free allocation|quota/i.test(errMsg);
+          const isDailyCap = isCfDailyNeurons || /requests per day|\bRPD\b|limit \d+.*used \d+|quota.*day|daily.*limit/i.test(errMsg);
+          let retryMs = 20_000;
+          if (isDailyCap) {
+            retryMs = 30 * 60_000; // Cool exhausted daily-quota model/endpoint for 30m
+          } else if (/try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s/i.test(errMsg)) {
+            const mins = Number(RegExp.$1 || 0);
+            const secs = Number(RegExp.$2 || 0);
+            retryMs = Math.min(5 * 60_000, Math.ceil((mins * 60 + secs) * 1000) + 1500);
+          }
+          if (isCfDailyNeurons) {
+            _endpointCooldownUntil.set(ep.name, Date.now() + retryMs);
+            markProviderStatus(ep.name, false, { errText: "Daily Neurons limit (30m)", status: "QUOTA" });
+            break; // Immediately move to Gemini / OpenRouter / freellmapi!
+          }
           _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + retryMs);
-          markModelStatus(mdl, false, elapsedMs, `429 ${errMsg}`);
+          markModelStatus(mdl, false, elapsedMs, isDailyCap ? "429 RPD EXHAUSTED (30m)" : `429 ${errMsg}`, isDailyCap ? "QUOTA" : "COOLING");
+          markProviderStatus(ep.name, false, { errText: isDailyCap ? `${mdl}: 429 RPD (30m)` : `429 ${errMsg}`, status: isDailyCap ? "QUOTA" : "COOLING" });
           continue; // Failover immediately to next candidate model!
         }
+
         if (res.status >= 500 || !res.ok) {
-          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 35_000);
-          markModelStatus(mdl, false, elapsedMs, `HTTP ${res.status} ${errMsg}`);
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 45_000);
+          markModelStatus(mdl, false, elapsedMs, `HTTP ${res.status} ${errMsg}`, "COOLING");
+          markProviderStatus(ep.name, false, { errText: `HTTP ${res.status} ${errMsg}`, status: "COOLING" });
         }
       } catch (err) {
-        const errTxt = err?.name === "AbortError" ? "timeout" : err?.message || "failed";
-        _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 35_000);
-        markModelStatus(mdl, false, Date.now() - t0, errTxt);
+        const isTimeout = err?.name === "AbortError";
+        const errTxt = isTimeout ? `timeout (${timeoutMs}ms)` : err?.message || "failed";
+        _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 45_000);
+        markModelStatus(mdl, false, Date.now() - t0, errTxt, isTimeout ? "TIMEOUT" : "COOLING");
+        markProviderStatus(ep.name, false, { errText: errTxt, status: isTimeout ? "TIMEOUT" : "COOLING", isTimeout });
+        if (_aiEventListener) {
+          try { _aiEventListener({ category: "AI", source: ep.name, status: isTimeout ? "TIMEOUT" : "ERR", ok: false, ms: Date.now() - t0, message: `${mdl}: ${errTxt}` }); } catch {}
+        }
         errors.push(`${ep.name}/${mdl}: ${errTxt}`);
       }
     }
@@ -540,12 +899,12 @@ export async function chatWithFreeLLM({
     _chatRateLimitUntil = Date.now() + waitSec * 1000;
     _telemetry.rateLimitedUntil = _chatRateLimitUntil;
     _telemetry.rateLimitHint =
-      lastRateMsg || "All free LLM candidates paused briefly. Add free Groq/Gemini keys in freellmapi Keys page for higher limits.";
+      lastRateMsg || "All configured providers are cooling briefly after rate limits.";
     pushAiActivity({
       type: "COOLDOWN",
       purpose,
-      provider: endpoints[0]?.name || "freellmapi",
-      summary: `All failover models hit 429 (${waitSec}s cooldown) — Add free keys in freellmapi Keys page`,
+      provider: endpoints.map((e) => e.name).join("+"),
+      summary: `All providers cooling (${waitSec}s) · ${errors[0]?.slice(0, 75) || "429"}`,
     });
   }
   return {
@@ -553,7 +912,7 @@ export async function chatWithFreeLLM({
     rateLimited: isLlmInCooldown(),
     reason: isLlmInCooldown()
       ? _telemetry.rateLimitHint
-      : errors[0] || "No free LLM router is currently reachable. Start freellmapi (`npm run dev`) first.",
+      : errors[0] || "No LLM provider is currently reachable.",
     errors,
   };
 }
@@ -604,6 +963,7 @@ export async function chatJsonWithFreeLLM({
   maxTokens = 1000,
   temperature = 0.25,
   purpose = "json-research",
+  tier = null,
   bypassCooldown = false,
 }) {
   const sys = `${systemPrompt}\nCRITICAL: Respond with ONLY valid JSON (no markdown, no explanation outside JSON). Never copy placeholder descriptions or example labels verbatim; write real data-grounded values.`;
@@ -614,6 +974,7 @@ export async function chatJsonWithFreeLLM({
     maxTokens,
     temperature,
     purpose,
+    tier,
     jsonMode: true,
     bypassCooldown,
   });
@@ -624,20 +985,27 @@ export async function chatJsonWithFreeLLM({
     return { ok: true, data: parsed, provider: res.provider, model: res.model, usage: res.usage, raw: res.content };
   }
 
-  const repair = await chatWithFreeLLM({
-    systemPrompt: "Fix the malformed JSON below and return ONLY valid JSON.",
-    userPrompt: res.content.slice(0, 3500),
-    model: res.model || model,
-    maxTokens,
-    temperature: 0.1,
-    purpose: `${purpose}-repair`,
-    jsonMode: true,
-    bypassCooldown,
-  });
-  if (repair.ok) {
-    parsed = extractJsonFromLLM(repair.content);
-    if (parsed) {
-      return { ok: true, data: parsed, provider: repair.provider, model: repair.model, usage: repair.usage, raw: repair.content };
+  // Only attempt JSON repair if the raw response actually looks like malformed JSON content
+  const repairInput = String(res.content || "").trim().slice(0, 3500);
+  if (repairInput.includes("{") || repairInput.includes("[")) {
+    const repair = await chatWithFreeLLM({
+      systemPrompt: "Fix the malformed JSON below and return ONLY valid JSON.",
+      userPrompt: repairInput,
+      model: null, // allow healthy failover model for repair too!
+      maxTokens,
+      temperature: 0.1,
+      purpose: `${purpose}-repair`,
+      tier: "fast",
+      jsonMode: true,
+      bypassCooldown,
+    });
+    if (repair.ok) {
+      parsed = extractJsonFromLLM(repair.content);
+      const isOnlyRepairError =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed) && Object.keys(parsed).length === 1 && "error" in parsed;
+      if (parsed && !isOnlyRepairError) {
+        return { ok: true, data: parsed, provider: repair.provider, model: repair.model, usage: repair.usage, raw: res.content };
+      }
     }
   }
   return { ok: false, data: null, raw: res.content, error: "LLM output was not valid JSON" };

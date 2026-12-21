@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node src/server.js",
-    "agent": "node src/strategy_agent.js"
+    "agent": "node src/strategy_agent.js",
+    "audit": "node scripts/system_audit.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
