@@ -3,6 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import { fileURLToPath } from "url";
 import { fetchGlobalMacroCues } from "../gap_predictor.js";
+import { getCachedMoneycontrolNews } from "../moneycontrol_news.js";
 import { loadStrategyConfig, precomputeIndicators, roundTick } from "../strategy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -487,10 +488,22 @@ async function fetchOptionChainSnapshot(instrumentKey, spot, token) {
       }
     }
 
+    const atmRow = sorted[atmIdx];
+    const atmCeLtp = Number(atmRow?.call_options?.market_data?.ltp || 0);
+    const atmPeLtp = Number(atmRow?.put_options?.market_data?.ltp || 0);
+    const atmCeIv = Number(atmRow?.call_options?.option_greeks?.iv || 0);
+    const atmPeIv = Number(atmRow?.put_options?.option_greeks?.iv || 0);
+    const atmStraddleRs = atmCeLtp > 0 && atmPeLtp > 0 ? Number((atmCeLtp + atmPeLtp).toFixed(2)) : null;
+    const impliedMovePct = atmStraddleRs && spot > 0 ? Number(((atmStraddleRs / spot) * 100).toFixed(2)) : null;
+    const ivSkew = atmCeIv > 0 && atmPeIv > 0 ? Number((atmPeIv - atmCeIv).toFixed(2)) : null;
+
     return {
       expiry,
       atmStrike: Number(sorted[atmIdx]?.strike_price),
       pcr: totalCe > 0 ? Number((totalPe / totalCe).toFixed(2)) : 1.0,
+      atmStraddleRs,
+      impliedMovePct,
+      ivSkew,
       totalCeOiL: Number((totalCe / 100_000).toFixed(2)),
       totalPeOiL: Number((totalPe / 100_000).toFixed(2)),
       peMinusCeChgL: Number(((totalPeChg - totalCeChg) / 100_000).toFixed(2)),
@@ -550,9 +563,12 @@ export async function collectFullStockResearchData({ question, symbolOverride = 
   const prevClose = Number(upstoxQuote?.prevClose || prevDaily?.c || s1d.lastClose || spotPrice);
   const dayChg = roundTick(spotPrice - prevClose);
   const dayChgPct = prevClose > 0 ? Number(((dayChg / prevClose) * 100).toFixed(2)) : 0;
+  const relativeStrength1D = !inst.isIndex && bench1D?.available ? Number((dayChgPct - (bench1D.ret1Pct || 0)).toFixed(2)) : 0;
+  const relativeStrength5D = !inst.isIndex && bench1D?.available && s1d?.available ? Number(((s1d.ret5Pct || 0) - (bench1D.ret5Pct || 0)).toFixed(2)) : 0;
+  const mcNews = getCachedMoneycontrolNews();
 
   return {
-    instrument: { ...inst, spotPrice: Number(spotPrice.toFixed(2)), prevClose, dayChg, dayChgPct },
+    instrument: { ...inst, spotPrice: Number(spotPrice.toFixed(2)), prevClose, dayChg, dayChgPct, relativeStrength1D, relativeStrength5D },
     timeframes: { m5: s5m, m15: s15m, d1: s1d, nifty1D: bench1D },
     recentDailyBars,
     orderFlow: upstoxQuote || {
@@ -571,6 +587,8 @@ export async function collectFullStockResearchData({ question, symbolOverride = 
       vixChangePct: macro?.vixChangePct ?? 0,
       fiiDiiBias: macro?.fiiDiiBias || null,
       fiiDiiNetCr: macro?.fiiDiiTotalNet ?? null,
+      mcNewsBias: mcNews?.sentimentBias || null,
+      mcNewsScore: mcNews?.newsScore ?? 0,
       giftNifty: (globalCues || []).find((g) => g.key === "GIFT_NIFTY") || macro?.giftNifty || null,
       globalCues: (globalCues || [])
         .filter((g) => g.last != null)

@@ -1,5 +1,2240 @@
 [
   {
+    "id": "bot_mxqfiirf",
+    "askedAt": "16/12/2026, 11:23:26 pm",
+    "question": "reliance option pe tomorrow?",
+    "nlp": {
+      "rawQuestion": "reliance option pe tomorrow?",
+      "correctedQuestion": "reliance option pe tomorrow?",
+      "corrections": [],
+      "detectedSymbols": [
+        "RELIANCE"
+      ],
+      "primarySymbol": "RELIANCE",
+      "unresolvedNouns": [],
+      "budgetParams": null,
+      "intentType": "SINGLE_STOCK_OPTION",
+      "exactNeed": "OPTION_PE_NEXT_DAY",
+      "isFollowUp": false,
+      "totalKnownStocks": 3638,
+      "learnedVocabCount": 6
+    },
+    "symbol": "RELIANCE",
+    "budgetScan": null,
+    "comparisons": [],
+    "instrument": {
+      "symbol": "RELIANCE",
+      "name": "RELIANCE INDUSTRIES LTD",
+      "yahooSymbol": "RELIANCE.NS",
+      "instrumentKey": "NSE_EQ|INE002A01018",
+      "lotSize": 500,
+      "isIndex": false,
+      "hasOptions": true,
+      "sector": "",
+      "spotPrice": 1240,
+      "prevClose": 1271,
+      "dayChg": -31,
+      "dayChgPct": -2.44,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27
+    },
+    "timeframes": {
+      "m5": {
+        "label": "5m",
+        "available": true,
+        "barsCount": 376,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1242.07,
+        "ema20": 1244.83,
+        "ema50": 1249.38,
+        "ema200": 1265.53,
+        "vwap": 1252.35,
+        "atr": 1.56,
+        "rsi": 23.1,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1249.6,
+        "closePosPct": 17,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.44,
+        "trend": "BEARISH"
+      },
+      "m15": {
+        "label": "15m",
+        "available": true,
+        "barsCount": 526,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1244.28,
+        "ema20": 1249.91,
+        "ema50": 1260.55,
+        "ema200": 1291.5,
+        "vwap": 1252.31,
+        "atr": 3.29,
+        "rsi": 18.2,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1263.9,
+        "closePosPct": 7,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.7,
+        "trend": "BEARISH"
+      },
+      "d1": {
+        "label": "1D",
+        "available": true,
+        "barsCount": 126,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 1240,
+        "open": 1268.5,
+        "high": 1273.5,
+        "low": 1238,
+        "ema8": 1288.02,
+        "ema20": 1310.77,
+        "ema50": 1298.56,
+        "ema200": 1297.42,
+        "vwap": 1250.5,
+        "atr": 28.39,
+        "rsi": 6.9,
+        "volRatio": 0.68,
+        "support20": 1238,
+        "resistance20": 1401.7,
+        "closePosPct": 1,
+        "ret1Pct": -2.44,
+        "ret5Pct": -6.41,
+        "trend": "MILD_BEAR"
+      },
+      "nifty1D": {
+        "label": "BENCH_1D",
+        "available": true,
+        "barsCount": 22,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 25666.7,
+        "open": 25791.15,
+        "high": 25880.4,
+        "low": 25637,
+        "ema8": 25821.79,
+        "ema20": 25738.78,
+        "ema50": 25563.93,
+        "ema200": 25378.19,
+        "vwap": 25728.03,
+        "atr": 327.95,
+        "rsi": 45.4,
+        "volRatio": 1,
+        "support20": 25104.8,
+        "resistance20": 26150.55,
+        "closePosPct": 54,
+        "ret1Pct": -0.9,
+        "ret5Pct": -1.14,
+        "trend": "MILD_BEAR"
+      }
+    },
+    "recentDailyBars": [
+      {
+        "date": "2026-12-16",
+        "o": 1268.5,
+        "h": 1273.5,
+        "l": 1238,
+        "c": 1240,
+        "v": 11739149,
+        "pct": -2.25
+      },
+      {
+        "date": "2026-12-15",
+        "o": 1285.6,
+        "h": 1289.9,
+        "l": 1270.3,
+        "c": 1271,
+        "v": 15662739,
+        "pct": -1.14
+      },
+      {
+        "date": "2026-12-14",
+        "o": 1285.5,
+        "h": 1294.1,
+        "l": 1276.8,
+        "c": 1283.7,
+        "v": 8438357,
+        "pct": -0.14
+      },
+      {
+        "date": "2026-12-11",
+        "o": 1274,
+        "h": 1291,
+        "l": 1269,
+        "c": 1284.7,
+        "v": 13572546,
+        "pct": 0.84
+      },
+      {
+        "date": "2026-12-10",
+        "o": 1320.6,
+        "h": 1323.5,
+        "l": 1275,
+        "c": 1278.8,
+        "v": 20770090,
+        "pct": -3.17
+      },
+      {
+        "date": "2026-12-09",
+        "o": 1322.1,
+        "h": 1326.4,
+        "l": 1298.1,
+        "c": 1324.9,
+        "v": 22520783,
+        "pct": 0.21
+      },
+      {
+        "date": "2026-12-08",
+        "o": 1329.9,
+        "h": 1341.5,
+        "l": 1321,
+        "c": 1327.1,
+        "v": 23141171,
+        "pct": -0.21
+      },
+      {
+        "date": "2026-12-07",
+        "o": 1337.2,
+        "h": 1348.8,
+        "l": 1319.3,
+        "c": 1339,
+        "v": 18515939,
+        "pct": 0.13
+      }
+    ],
+    "orderFlow": {
+      "ltp": 1240,
+      "prevClose": 1271,
+      "buyQty": 0,
+      "sellQty": 0,
+      "buyerPct": 50,
+      "volume": 11739149,
+      "avgPrice": 1252.35,
+      "source": "YAHOO_INTRADAY"
+    },
+    "optionChain": null,
+    "macroContext": {
+      "indiaVix": null,
+      "vixChangePct": 0,
+      "fiiDiiBias": null,
+      "fiiDiiNetCr": null,
+      "mcNewsBias": "MIXED",
+      "mcNewsScore": 0.5,
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25650,
+        "prevClose": 25730,
+        "pChange": -0.31,
+        "changePts": -80,
+        "open": 25871.5,
+        "high": 25947,
+        "low": 25590,
+        "weekChange": 0,
+        "mktDate": "2026-12-16",
+        "mktTimeIst": "11:19 pm"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25650,
+          "pChange": -0.31
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 7003.75,
+          "pChange": 0.63
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 26305.25,
+          "pChange": 1.11
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 48266,
+          "pChange": 0.26
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 47888.64,
+          "pChange": 0.37
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 6945.08,
+          "pChange": 0.75
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 23298.61,
+          "pChange": 0.83
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.72,
+          "pChange": -0.97
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10496.61,
+          "pChange": -2.43
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 24823.37,
+          "pChange": -2.11
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 58033.11,
+          "pChange": -0.28
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 21956.81,
+          "pChange": -1.68
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 84.68,
+          "pChange": 3.55
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 78.38,
+          "pChange": 3.02
+        },
+        {
+          "key": "USDINR",
+          "label": "USD/INR",
+          "last": 92.08,
+          "pChange": 0.11
+        },
+        {
+          "key": "DXY",
+          "label": "Dollar Index",
+          "last": 106.59,
+          "pChange": 0.82
+        },
+        {
+          "key": "USVIX",
+          "label": "CBOE VIX",
+          "last": 24.15,
+          "pChange": -1.87
+        },
+        {
+          "key": "US10Y",
+          "label": "US 10Y Yield",
+          "last": 4.9,
+          "pChange": 1.2
+        },
+        {
+          "key": "GOLD",
+          "label": "Gold Futures",
+          "last": 3645.3,
+          "pChange": -2.48
+        }
+      ]
+    },
+    "webData": {
+      "websitesScanned": [
+        {
+          "label": "Moneycontrol Markets & Business",
+          "url": "https://www.moneycontrol.com/news/business/markets/",
+          "ok": true,
+          "status": 200,
+          "title": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com",
+          "snippet": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com --> --> Starts --> Start --> Start --> You are using an outdated browser. Please upgrade your browser to improve your experience and security. Start --> Start --> Start --> New --> Select language English Hindi Gujarati Specials Start --> Search Quotes, News, Mutual Fund NAVs Start --> Quotes Mutual Funds ETFs Commodities Futures & Options Unlisted Shares Currency News Topic Cryptocurrency Forum Notices Videos Glossary All My Alerts Go Ad-Free Hello, Login Hello, Login Log-in or Sign-Up My Account My Profile My Portfolio My Watchlist My Alerts My Messages Price Alerts My Profile My PRO My Portfolio My Watchlist My Alerts My Messages Price Alerts Logout Loans up to 50 LAKHS Fixed Deposits Credit Cards Lifetime Free Credit Score Loan against MFs Chat with Us Download App Follow us on: ->->Moneycontrol/MC_News/MC_News_Internal_Category_Native_5|~|Moneycontrol/MC_News/MC_News_Internal_Health_300x600|~|Moneycontrol/MC_News/MC_News_Internal_Category_300x250_Networth|~|Moneycontrol/MC_News/MC_News_Internal_Health_728x90|~|MC_ENG_PWA/MC_ENG_PWA_ROS/MC_ENG_PWA_ROS_AL/MC_ENG_PWA_ROS_AL_PG_slider_1x1|~|Moneycontrol/MC_ROS/MC_ROS_Slider_2x2|~|Moneycontrol_Mobile_WAP/MC_WAP_News/MC_WAP_News_Internal_300x250_Middle_5|~|Moneycontrol_Mobile_WAP/MC_WAP_ROS/MC_WAP_ROS_Audio_1x1|~|Moneycontrol_Mobile_WAP"
+        },
+        {
+          "label": "Screener Fundamentals",
+          "url": "https://www.screener.in/company/RELIANCE/",
+          "ok": true,
+          "status": 200,
+          "title": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener",
+          "snippet": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener Home Screens Tools Login Home Screens Tools Create a stock screen Run queries on 10 years of financial data Premium features Screener AI Extract valuable insights from hundreds of company documents. Commodity Prices Analyze price trends for 10,000+ commodities over the past 10 years. Search shareholders Find all companies where a person owns more than 1% of shares. Company Announcements Stay updated. Search, filter and set alerts for the newest disclosures and developments. Upgrade to premium Login Get free account Reliance Industries Ltd Notebook AI Reliance Industries Summary Chart Analysis Peers Quarters Profit & Loss Balance Sheet Cash Flow Ratios Investors Documents Notebook AI Reliance Industries Ltd ₹ 1,240 -2.44% 16 Dec - close price Export to Excel Follow ril.com BSE: 500325 NSE: RELIANCE F&O About Reliance was founded by Dhirubhai Ambani and is now promoted and managed by his elder son, Mukesh Dhirubhai Ambani. Ambani's family has about 50% shareholding in the conglomerate. Key Points Architecture Reliance Industries Limited holds key business stakes, including 66.43% in Jio Platforms (RJIL). Additionally, it maintains an 83.56% ownership each in Reliance Retail Ventures and Reliance Consumer Products, alongside a 59.59% holding in JioStar. [1] Read More Website BSE NSE F&O Marke"
+        },
+        {
+          "label": "Yahoo Finance News API",
+          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=RELIANCE.NS&newsCount=8",
+          "ok": true,
+          "status": 200,
+          "snippet": ""
+        },
+        {
+          "label": "Google News India Stocks RSS",
+          "url": "https://news.google.com/rss/search?q=RELIANCE+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+          "ok": true,
+          "status": 200,
+          "snippet": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox (Upstox) | Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada (Yahoo! Finance Canada) | Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo (Kotak Neo) | Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit (NDTV Profit) | Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline (India Infoline) | Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com (Moneycontrol.com)"
+        }
+      ],
+      "headlines": [
+        {
+          "title": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/nifty-it-down-2-5-as-hcl-tech-infosys-ltm-crash-indian-it-stocks-fall-amid-rebound-in-global-tech-shares-14104993.html",
+          "causeEffect": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/stocks/taking-stock-nifty-below-25-700-sensex-sheds-923-pts-it-psu-bank-stocks-lead-losses-14105259.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+          "source": "Moneycontrol Markets",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/bank-nifty-falls-1-to-trade-below-63-500-psu-bank-index-crashes-over-3-amid-drought-situation-in-maharashtra-14105169.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox",
+          "source": "Upstox",
+          "publishedAt": "Wed, 16 Dec 2026 11:18:08 GMT",
+          "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFB6bHBYSldaWTEwM0pneWlBUVNlVjM0Njl2NFVCNGR3NTlneGlzM3VRa3Zha1RQWXJDRkxjUjR6V0hPTGsyN2FKTmFtak50X0pjUjNtQmhvMmRCTHJnNXdhYzI4c0lKU3hlVnB4cWRNbw?oc=5"
+        },
+        {
+          "title": "Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada",
+          "source": "Yahoo! Finance Canada",
+          "publishedAt": "Tue, 15 Dec 2026 16:00:07 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE05cTlPZzV1eU5MeDQ3eW1UaXJrYkVIUlZ4MkJ6NHluLXR0WHhKTEo2Z0h3cmp6WEZSQTJaQVRfWEN3MGVQbzk2VzU0dHFOZVJPTXpzNUM4MDhYa28?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Fri, 11 Dec 2026 07:35:12 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxNaGlKV05EQWc1NFlsay1KNzhhc3htOEgtMnFSQXJPYjRyNjh1ZWRLcFREaEMxMHE4dWxvLVg1andsV0lERXI2ZnN2Qy14WkFOVDBVNHl3N2JGNGZadFZjMFd3NXRFam5iUE1DT2hBZndhV3Y5bmZ6cjBhWFhiN3FoUEJWU1ZJN2FvQVpZX3JsNmtGU0pkUkQ0WUh1b1JpRm83UTBCNjBDRVFnM202emwtckJwYmZseEstZlBpd3liMVREcXB1TzkxMXpvSHNlU2JneUJNTnRn?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit",
+          "source": "NDTV Profit",
+          "publishedAt": "Wed, 09 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOd2tRQmJSVDl3aTJXc3ZUUHJXSnZwMlhKWVUxamV0RnY4dk83YkpmZEplbHYwZk9BYzR1Uk1QVmJPNjRIaUs2bWxmR0dlRkV1SUdpeFowNTJvT1pnVFdiZEV0dlFQVWdGemxuZlRGRUVaM2pLUmtJckFtRnhJSjljZW5VLWE?oc=5"
+        },
+        {
+          "title": "Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline",
+          "source": "India Infoline",
+          "publishedAt": "Wed, 28 Oct 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxOcDBtOWtWN3NEMjBFRVhoSloyU3JKNG5DNnlHTE5ndFRnZzQ5VmNMQjVULVJOVDRseEU4dnpCb0dSOEdRX1JsZUVCWHVtRjhMRkZvU3lfa2oxemIzZG1CZE80REdRSFpJTU9QWGNMckNZdTJDdE9jRV9XU3YxVVFyS3BacHRkdzFqWU1DRzR5Q0FLTDUtYUY3ZlJIY1BvbzJTR0p1dlI3LVRobnB0b0JYNWF2TmhGZDNLaXRrRENsU3RNaG5uR0MtQW5MQQ?oc=5"
+        },
+        {
+          "title": "Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com",
+          "source": "Moneycontrol.com",
+          "publishedAt": "Mon, 02 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxON0FlenNseTRiT3J3ZmFtNmZ2MXFkZUJJUGF3ZlpLeFFhZHF4UnhFeVoxM0YyTE1qZWpuTzNBZDB4NG1BbVhSMWJGYnUxMTliUlo3aXZCeFRLOEpyOVV4Qi0yTWlHaDNGTlAtZkZJSFJadFFnUEhNWWt5QkJGelhVYi1jNkEyOHZwU3RmMUozZFVPMTRxMGtCVTFYZUxnSGRNenZtQXpiYlA0Z0RhOUt1VVE5UURKVXlrRVhGMEkzWW5wT2tCbm95VFFWcldyQXJkMzU1NnppTENfUnZKdk5DWWJERHAtMzJU0gHuAUFVX3lxTE1rMGQtXzA4UGRLQl9RNEgwMks3NFRJXzJlTTN2ZHNfWVhsMzNaenVrY2VJNVFiNzQ1M1hpaUVhS0NKNnBLSWVrUGRsV2NvajRkeWtYUWJLc1h5R0tUUmpUNmRJYkFQZWtxLW9RaXZTQnAtaTVlNVpCRjRQODJBUTNXSTFMaFQydXllU3I2Sl92YUZibVd0VzlPd2JYWUhZd28wSlpLWkZIN2pLemVnWVBTdW5vTUFfWmpoaG5qelZlZV9WRndBVDdKWmpqa0ExbjRQNDhGTUtNSWZQajNfZnZiVlFFUHkybnhmNlVxaWc?oc=5"
+        }
+      ],
+      "moneycontrolCauseSummary": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+      "webSearchOk": false
+    },
+    "quant": {
+      "intent": {
+        "wantsPut": true,
+        "wantsCall": false,
+        "directionAsked": "PE",
+        "horizon": "NEXT_DAY"
+      },
+      "netScore": -43,
+      "directionVerdict": "BEARISH",
+      "confidence": "HIGH",
+      "tradeVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "nextDayUpProbPct": 35,
+      "nextDayDownProbPct": 65,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27,
+      "impliedMovePct": null,
+      "impliedMoveRs": null,
+      "ivSkew": null,
+      "setupPatterns": [
+        "5D Underperformer (-5.27% vs NIFTY)"
+      ],
+      "exactTriggerLevels": {
+        "vwap5m": 1252.35,
+        "ema20_1d": 1310.77,
+        "ema50_1d": 1298.56,
+        "support20_1d": 1238,
+        "resistance20_1d": 1401.7,
+        "oiSupportWall": null,
+        "oiResistanceWall": null,
+        "bearishBreakdownSpot": 1238,
+        "bullishBreakoutSpot": 1401.7
+      },
+      "factorScores": {
+        "dailyScore": -22,
+        "intraScore": -12,
+        "flowScore": -4,
+        "oiScore": 0,
+        "macroScore": 1,
+        "newsCatalystScore": -6
+      },
+      "bullSignals": [
+        "S&P 500 Futures +0.63%"
+      ],
+      "bearSignals": [
+        "Daily Close ₹1240 < EMA20 ₹1310.77",
+        "Below 50D EMA ₹1298.56",
+        "Below 200D EMA ₹1297.42 (higher-TF weakness)",
+        "Weak Daily Close (1% near 20D low ₹1238)",
+        "5m Price below VWAP ₹1252.35",
+        "15m RSI weak (18.2)",
+        "Trading below Intraday ATP ₹1252.35",
+        "Brent Crude spiking +3.55% ($84.68) — headwind for India equities",
+        "Negative news headline pressure (-6)"
+      ],
+      "riskWarnings": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "recommendedOption": null
+    },
+    "aiAnalysis": {
+      "usedLlm": false,
+      "provider": "quant-engine",
+      "model": "deterministic-fallback",
+      "tokensUsed": 0,
+      "headlineVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "directAnswer": "BUY PE FAVORABLE (BEARISH CONFLUENCE) (RELIANCE @ ₹1240). Tomorrow downside odds: 65% (Needs spot < ₹1238). No F&O option chain available.",
+      "chartOrderFlowSummary": "1D Close ₹1240 vs EMA20 ₹1310.77 (RSI 6.9). 5m VWAP ₹1252.35. Order Book Buyer% 50%. PCR -- (Sup ₹1238 / Res ₹1401.7) · Setups: 5D Underperformer (-5.27% vs NIFTY) · 5D Alpha vs NIFTY -5.27%.",
+      "newsAndGlobalImpact": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares | Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses | Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+      "optionActionPlan": "No active F&O option chain available for this symbol; analyze spot/cash levels only.",
+      "keyRisks": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "llmError": "Free-LLM router offline on port 3001"
+    }
+  },
+  {
+    "id": "bot_mxqfg0ai",
+    "askedAt": "16/12/2026, 11:21:28 pm",
+    "question": "reliance option pe tomorrow?",
+    "nlp": {
+      "rawQuestion": "reliance option pe tomorrow?",
+      "correctedQuestion": "reliance option pe tomorrow?",
+      "corrections": [],
+      "detectedSymbols": [
+        "RELIANCE"
+      ],
+      "primarySymbol": "RELIANCE",
+      "unresolvedNouns": [],
+      "budgetParams": null,
+      "intentType": "SINGLE_STOCK_OPTION",
+      "exactNeed": "OPTION_PE_NEXT_DAY",
+      "isFollowUp": false,
+      "totalKnownStocks": 3638,
+      "learnedVocabCount": 6
+    },
+    "symbol": "RELIANCE",
+    "budgetScan": null,
+    "comparisons": [],
+    "instrument": {
+      "symbol": "RELIANCE",
+      "name": "RELIANCE INDUSTRIES LTD",
+      "yahooSymbol": "RELIANCE.NS",
+      "instrumentKey": "NSE_EQ|INE002A01018",
+      "lotSize": 500,
+      "isIndex": false,
+      "hasOptions": true,
+      "sector": "",
+      "spotPrice": 1240,
+      "prevClose": 1271,
+      "dayChg": -31,
+      "dayChgPct": -2.44,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27
+    },
+    "timeframes": {
+      "m5": {
+        "label": "5m",
+        "available": true,
+        "barsCount": 376,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1242.07,
+        "ema20": 1244.83,
+        "ema50": 1249.38,
+        "ema200": 1265.53,
+        "vwap": 1252.35,
+        "atr": 1.56,
+        "rsi": 23.1,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1249.6,
+        "closePosPct": 17,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.44,
+        "trend": "BEARISH"
+      },
+      "m15": {
+        "label": "15m",
+        "available": true,
+        "barsCount": 526,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1244.28,
+        "ema20": 1249.91,
+        "ema50": 1260.55,
+        "ema200": 1291.5,
+        "vwap": 1252.31,
+        "atr": 3.29,
+        "rsi": 18.2,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1263.9,
+        "closePosPct": 7,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.7,
+        "trend": "BEARISH"
+      },
+      "d1": {
+        "label": "1D",
+        "available": true,
+        "barsCount": 126,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 1240,
+        "open": 1268.5,
+        "high": 1273.5,
+        "low": 1238,
+        "ema8": 1288.02,
+        "ema20": 1310.77,
+        "ema50": 1298.56,
+        "ema200": 1297.42,
+        "vwap": 1250.5,
+        "atr": 28.39,
+        "rsi": 6.9,
+        "volRatio": 0.68,
+        "support20": 1238,
+        "resistance20": 1401.7,
+        "closePosPct": 1,
+        "ret1Pct": -2.44,
+        "ret5Pct": -6.41,
+        "trend": "MILD_BEAR"
+      },
+      "nifty1D": {
+        "label": "BENCH_1D",
+        "available": true,
+        "barsCount": 22,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 25666.7,
+        "open": 25791.15,
+        "high": 25880.4,
+        "low": 25637,
+        "ema8": 25821.79,
+        "ema20": 25738.78,
+        "ema50": 25563.93,
+        "ema200": 25378.19,
+        "vwap": 25728.03,
+        "atr": 327.95,
+        "rsi": 45.4,
+        "volRatio": 1,
+        "support20": 25104.8,
+        "resistance20": 26150.55,
+        "closePosPct": 54,
+        "ret1Pct": -0.9,
+        "ret5Pct": -1.14,
+        "trend": "MILD_BEAR"
+      }
+    },
+    "recentDailyBars": [
+      {
+        "date": "2026-12-16",
+        "o": 1268.5,
+        "h": 1273.5,
+        "l": 1238,
+        "c": 1240,
+        "v": 11739149,
+        "pct": -2.25
+      },
+      {
+        "date": "2026-12-15",
+        "o": 1285.6,
+        "h": 1289.9,
+        "l": 1270.3,
+        "c": 1271,
+        "v": 15662739,
+        "pct": -1.14
+      },
+      {
+        "date": "2026-12-14",
+        "o": 1285.5,
+        "h": 1294.1,
+        "l": 1276.8,
+        "c": 1283.7,
+        "v": 8438357,
+        "pct": -0.14
+      },
+      {
+        "date": "2026-12-11",
+        "o": 1274,
+        "h": 1291,
+        "l": 1269,
+        "c": 1284.7,
+        "v": 13572546,
+        "pct": 0.84
+      },
+      {
+        "date": "2026-12-10",
+        "o": 1320.6,
+        "h": 1323.5,
+        "l": 1275,
+        "c": 1278.8,
+        "v": 20770090,
+        "pct": -3.17
+      },
+      {
+        "date": "2026-12-09",
+        "o": 1322.1,
+        "h": 1326.4,
+        "l": 1298.1,
+        "c": 1324.9,
+        "v": 22520783,
+        "pct": 0.21
+      },
+      {
+        "date": "2026-12-08",
+        "o": 1329.9,
+        "h": 1341.5,
+        "l": 1321,
+        "c": 1327.1,
+        "v": 23141171,
+        "pct": -0.21
+      },
+      {
+        "date": "2026-12-07",
+        "o": 1337.2,
+        "h": 1348.8,
+        "l": 1319.3,
+        "c": 1339,
+        "v": 18515939,
+        "pct": 0.13
+      }
+    ],
+    "orderFlow": {
+      "ltp": 1240,
+      "prevClose": 1271,
+      "buyQty": 0,
+      "sellQty": 0,
+      "buyerPct": 50,
+      "volume": 11739149,
+      "avgPrice": 1252.35,
+      "source": "YAHOO_INTRADAY"
+    },
+    "optionChain": null,
+    "macroContext": {
+      "indiaVix": null,
+      "vixChangePct": 0,
+      "fiiDiiBias": null,
+      "fiiDiiNetCr": null,
+      "mcNewsBias": "MIXED",
+      "mcNewsScore": 0.5,
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25634,
+        "prevClose": 25730,
+        "pChange": -0.37,
+        "changePts": -96,
+        "open": 25871.5,
+        "high": 25947,
+        "low": 25590,
+        "weekChange": 0,
+        "mktDate": "2026-12-16",
+        "mktTimeIst": "11:06 pm"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25634,
+          "pChange": -0.37
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 6998.25,
+          "pChange": 0.55
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 26276.75,
+          "pChange": 1
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 48239,
+          "pChange": 0.2
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 47911.63,
+          "pChange": 0.42
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 6948,
+          "pChange": 0.79
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 23305.77,
+          "pChange": 0.86
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.73,
+          "pChange": -0.94
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10496.61,
+          "pChange": -2.43
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 24823.37,
+          "pChange": -2.11
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 58033.11,
+          "pChange": -0.28
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 21956.81,
+          "pChange": -1.68
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 84.64,
+          "pChange": 3.5
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 78.38,
+          "pChange": 3.02
+        },
+        {
+          "key": "USDINR",
+          "label": "USD/INR",
+          "last": 92.08,
+          "pChange": 0.11
+        },
+        {
+          "key": "DXY",
+          "label": "Dollar Index",
+          "last": 106.59,
+          "pChange": 0.82
+        },
+        {
+          "key": "USVIX",
+          "label": "CBOE VIX",
+          "last": 24.26,
+          "pChange": -1.42
+        },
+        {
+          "key": "US10Y",
+          "label": "US 10Y Yield",
+          "last": 4.89,
+          "pChange": 1.16
+        },
+        {
+          "key": "GOLD",
+          "label": "Gold Futures",
+          "last": 3643.2,
+          "pChange": -2.54
+        }
+      ]
+    },
+    "webData": {
+      "websitesScanned": [
+        {
+          "label": "Moneycontrol Markets & Business",
+          "url": "https://www.moneycontrol.com/news/business/markets/",
+          "ok": true,
+          "status": 200,
+          "title": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com",
+          "snippet": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com --> --> Starts --> Start --> Start --> You are using an outdated browser. Please upgrade your browser to improve your experience and security. Start --> Start --> Start --> New --> Select language English Hindi Gujarati Specials Start --> Search Quotes, News, Mutual Fund NAVs Start --> Quotes Mutual Funds ETFs Commodities Futures & Options Unlisted Shares Currency News Topic Cryptocurrency Forum Notices Videos Glossary All My Alerts Go Ad-Free Hello, Login Hello, Login Log-in or Sign-Up My Account My Profile My Portfolio My Watchlist My Alerts My Messages Price Alerts My Profile My PRO My Portfolio My Watchlist My Alerts My Messages Price Alerts Logout Loans up to 50 LAKHS Fixed Deposits Credit Cards Lifetime Free Credit Score Loan against MFs Chat with Us Download App Follow us on: ->->Moneycontrol/MC_News/MC_News_Internal_Category_Native_5|~|Moneycontrol/MC_News/MC_News_Internal_Health_300x600|~|Moneycontrol/MC_News/MC_News_Internal_Category_300x250_Networth|~|Moneycontrol/MC_News/MC_News_Internal_Health_728x90|~|MC_ENG_PWA/MC_ENG_PWA_ROS/MC_ENG_PWA_ROS_AL/MC_ENG_PWA_ROS_AL_PG_slider_1x1|~|Moneycontrol/MC_ROS/MC_ROS_Slider_2x2|~|Moneycontrol_Mobile_WAP/MC_WAP_News/MC_WAP_News_Internal_300x250_Middle_5|~|Moneycontrol_Mobile_WAP/MC_WAP_ROS/MC_WAP_ROS_Audio_1x1|~|Moneycontrol_Mobile_WAP"
+        },
+        {
+          "label": "Screener Fundamentals",
+          "url": "https://www.screener.in/company/RELIANCE/",
+          "ok": true,
+          "status": 200,
+          "title": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener",
+          "snippet": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener Home Screens Tools Login Home Screens Tools Create a stock screen Run queries on 10 years of financial data Premium features Screener AI Extract valuable insights from hundreds of company documents. Commodity Prices Analyze price trends for 10,000+ commodities over the past 10 years. Search shareholders Find all companies where a person owns more than 1% of shares. Company Announcements Stay updated. Search, filter and set alerts for the newest disclosures and developments. Upgrade to premium Login Get free account Reliance Industries Ltd Notebook AI Reliance Industries Summary Chart Analysis Peers Quarters Profit & Loss Balance Sheet Cash Flow Ratios Investors Documents Notebook AI Reliance Industries Ltd ₹ 1,240 -2.44% 16 Dec - close price Export to Excel Follow ril.com BSE: 500325 NSE: RELIANCE F&O About Reliance was founded by Dhirubhai Ambani and is now promoted and managed by his elder son, Mukesh Dhirubhai Ambani. Ambani's family has about 50% shareholding in the conglomerate. Key Points Architecture Reliance Industries Limited holds key business stakes, including 66.43% in Jio Platforms (RJIL). Additionally, it maintains an 83.56% ownership each in Reliance Retail Ventures and Reliance Consumer Products, alongside a 59.59% holding in JioStar. [1] Read More Website BSE NSE F&O Marke"
+        },
+        {
+          "label": "Yahoo Finance News API",
+          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=RELIANCE.NS&newsCount=8",
+          "ok": true,
+          "status": 200,
+          "snippet": ""
+        },
+        {
+          "label": "Google News India Stocks RSS",
+          "url": "https://news.google.com/rss/search?q=RELIANCE+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+          "ok": true,
+          "status": 200,
+          "snippet": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox (Upstox) | Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada (Yahoo! Finance Canada) | Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo (Kotak Neo) | Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit (NDTV Profit) | Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline (India Infoline) | Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com (Moneycontrol.com)"
+        }
+      ],
+      "headlines": [
+        {
+          "title": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/nifty-it-down-2-5-as-hcl-tech-infosys-ltm-crash-indian-it-stocks-fall-amid-rebound-in-global-tech-shares-14104993.html",
+          "causeEffect": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/stocks/taking-stock-nifty-below-25-700-sensex-sheds-923-pts-it-psu-bank-stocks-lead-losses-14105259.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+          "source": "Moneycontrol Markets",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/bank-nifty-falls-1-to-trade-below-63-500-psu-bank-index-crashes-over-3-amid-drought-situation-in-maharashtra-14105169.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:20:37 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox",
+          "source": "Upstox",
+          "publishedAt": "Wed, 16 Dec 2026 11:18:08 GMT",
+          "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFB6bHBYSldaWTEwM0pneWlBUVNlVjM0Njl2NFVCNGR3NTlneGlzM3VRa3Zha1RQWXJDRkxjUjR6V0hPTGsyN2FKTmFtak50X0pjUjNtQmhvMmRCTHJnNXdhYzI4c0lKU3hlVnB4cWRNbw?oc=5"
+        },
+        {
+          "title": "Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada",
+          "source": "Yahoo! Finance Canada",
+          "publishedAt": "Tue, 15 Dec 2026 16:00:07 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE05cTlPZzV1eU5MeDQ3eW1UaXJrYkVIUlZ4MkJ6NHluLXR0WHhKTEo2Z0h3cmp6WEZSQTJaQVRfWEN3MGVQbzk2VzU0dHFOZVJPTXpzNUM4MDhYa28?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Fri, 11 Dec 2026 07:35:12 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxNaGlKV05EQWc1NFlsay1KNzhhc3htOEgtMnFSQXJPYjRyNjh1ZWRLcFREaEMxMHE4dWxvLVg1andsV0lERXI2ZnN2Qy14WkFOVDBVNHl3N2JGNGZadFZjMFd3NXRFam5iUE1DT2hBZndhV3Y5bmZ6cjBhWFhiN3FoUEJWU1ZJN2FvQVpZX3JsNmtGU0pkUkQ0WUh1b1JpRm83UTBCNjBDRVFnM202emwtckJwYmZseEstZlBpd3liMVREcXB1TzkxMXpvSHNlU2JneUJNTnRn?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit",
+          "source": "NDTV Profit",
+          "publishedAt": "Wed, 09 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOd2tRQmJSVDl3aTJXc3ZUUHJXSnZwMlhKWVUxamV0RnY4dk83YkpmZEplbHYwZk9BYzR1Uk1QVmJPNjRIaUs2bWxmR0dlRkV1SUdpeFowNTJvT1pnVFdiZEV0dlFQVWdGemxuZlRGRUVaM2pLUmtJckFtRnhJSjljZW5VLWE?oc=5"
+        },
+        {
+          "title": "Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline",
+          "source": "India Infoline",
+          "publishedAt": "Wed, 28 Oct 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxOcDBtOWtWN3NEMjBFRVhoSloyU3JKNG5DNnlHTE5ndFRnZzQ5VmNMQjVULVJOVDRseEU4dnpCb0dSOEdRX1JsZUVCWHVtRjhMRkZvU3lfa2oxemIzZG1CZE80REdRSFpJTU9QWGNMckNZdTJDdE9jRV9XU3YxVVFyS3BacHRkdzFqWU1DRzR5Q0FLTDUtYUY3ZlJIY1BvbzJTR0p1dlI3LVRobnB0b0JYNWF2TmhGZDNLaXRrRENsU3RNaG5uR0MtQW5MQQ?oc=5"
+        },
+        {
+          "title": "Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com",
+          "source": "Moneycontrol.com",
+          "publishedAt": "Mon, 02 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxON0FlenNseTRiT3J3ZmFtNmZ2MXFkZUJJUGF3ZlpLeFFhZHF4UnhFeVoxM0YyTE1qZWpuTzNBZDB4NG1BbVhSMWJGYnUxMTliUlo3aXZCeFRLOEpyOVV4Qi0yTWlHaDNGTlAtZkZJSFJadFFnUEhNWWt5QkJGelhVYi1jNkEyOHZwU3RmMUozZFVPMTRxMGtCVTFYZUxnSGRNenZtQXpiYlA0Z0RhOUt1VVE5UURKVXlrRVhGMEkzWW5wT2tCbm95VFFWcldyQXJkMzU1NnppTENfUnZKdk5DWWJERHAtMzJU0gHuAUFVX3lxTE1rMGQtXzA4UGRLQl9RNEgwMks3NFRJXzJlTTN2ZHNfWVhsMzNaenVrY2VJNVFiNzQ1M1hpaUVhS0NKNnBLSWVrUGRsV2NvajRkeWtYUWJLc1h5R0tUUmpUNmRJYkFQZWtxLW9RaXZTQnAtaTVlNVpCRjRQODJBUTNXSTFMaFQydXllU3I2Sl92YUZibVd0VzlPd2JYWUhZd28wSlpLWkZIN2pLemVnWVBTdW5vTUFfWmpoaG5qelZlZV9WRndBVDdKWmpqa0ExbjRQNDhGTUtNSWZQajNfZnZiVlFFUHkybnhmNlVxaWc?oc=5"
+        },
+        {
+          "title": "Reliance Industries share price prediction for tomorrow: 16 Dec",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://univest.in/blogs/reliance-industries-share-price-prediction-for-tomorrow-16-december-2026",
+          "snippet": "# Reliance Industries share price prediction for tomorrow (16 Dec 2026): Reliance Industries Eases 0.99% to Rs 1,271.00: Key Levels Ahead\n\nUpdated: 15 Dec 2026 • 4:26 pm\n\nPosted by"
+        }
+      ],
+      "moneycontrolCauseSummary": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+      "webSearchOk": true
+    },
+    "quant": {
+      "intent": {
+        "wantsPut": true,
+        "wantsCall": false,
+        "directionAsked": "PE",
+        "horizon": "NEXT_DAY"
+      },
+      "netScore": -43,
+      "directionVerdict": "BEARISH",
+      "confidence": "HIGH",
+      "tradeVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "nextDayUpProbPct": 35,
+      "nextDayDownProbPct": 65,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27,
+      "impliedMovePct": null,
+      "impliedMoveRs": null,
+      "ivSkew": null,
+      "setupPatterns": [
+        "5D Underperformer (-5.27% vs NIFTY)"
+      ],
+      "exactTriggerLevels": {
+        "vwap5m": 1252.35,
+        "ema20_1d": 1310.77,
+        "ema50_1d": 1298.56,
+        "support20_1d": 1238,
+        "resistance20_1d": 1401.7,
+        "oiSupportWall": null,
+        "oiResistanceWall": null,
+        "bearishBreakdownSpot": 1238,
+        "bullishBreakoutSpot": 1401.7
+      },
+      "factorScores": {
+        "dailyScore": -22,
+        "intraScore": -12,
+        "flowScore": -4,
+        "oiScore": 0,
+        "macroScore": 1,
+        "newsCatalystScore": -6
+      },
+      "bullSignals": [
+        "S&P 500 Futures +0.55%"
+      ],
+      "bearSignals": [
+        "Daily Close ₹1240 < EMA20 ₹1310.77",
+        "Below 50D EMA ₹1298.56",
+        "Below 200D EMA ₹1297.42 (higher-TF weakness)",
+        "Weak Daily Close (1% near 20D low ₹1238)",
+        "5m Price below VWAP ₹1252.35",
+        "15m RSI weak (18.2)",
+        "Trading below Intraday ATP ₹1252.35",
+        "Brent Crude spiking +3.5% ($84.64) — headwind for India equities",
+        "Negative news headline pressure (-6)"
+      ],
+      "riskWarnings": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "recommendedOption": null
+    },
+    "aiAnalysis": {
+      "usedLlm": true,
+      "provider": "freellmapi-3001",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "tokensUsed": 2744,
+      "headlineVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "directAnswer": "BUY PE FAVORABLE (BEARISH CONFLUENCE) (RELIANCE @ ₹1240). Tomorrow downside odds: 65% (Needs spot < ₹1238). No F&O option chain available.",
+      "chartOrderFlowSummary": "1D Close ₹1240 vs EMA20 ₹1310.77 (RSI 6.9). 5m VWAP ₹1252.35. Order Book Buyer% 50%. PCR -- (Sup ₹1238 / Res ₹1401.7) · Setups: 5D Underperformer (-5.27% vs NIFTY) · 5D Alpha vs NIFTY -5.27%.",
+      "newsAndGlobalImpact": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares | Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses | Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+      "optionActionPlan": "No active F&O option chain available for this symbol; analyze spot/cash levels only.",
+      "keyRisks": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ]
+    }
+  },
+  {
+    "id": "bot_mxqfdsbd",
+    "askedAt": "16/12/2026, 11:19:45 pm",
+    "question": "reliance option pe tomorrow?",
+    "nlp": {
+      "rawQuestion": "reliance option pe tomorrow?",
+      "correctedQuestion": "reliance option pe tomorrow?",
+      "corrections": [],
+      "detectedSymbols": [
+        "RELIANCE"
+      ],
+      "primarySymbol": "RELIANCE",
+      "unresolvedNouns": [],
+      "budgetParams": null,
+      "intentType": "SINGLE_STOCK_OPTION",
+      "exactNeed": "OPTION_PE_NEXT_DAY",
+      "isFollowUp": false,
+      "totalKnownStocks": 3638,
+      "learnedVocabCount": 6
+    },
+    "symbol": "RELIANCE",
+    "budgetScan": null,
+    "comparisons": [],
+    "instrument": {
+      "symbol": "RELIANCE",
+      "name": "RELIANCE INDUSTRIES LTD",
+      "yahooSymbol": "RELIANCE.NS",
+      "instrumentKey": "NSE_EQ|INE002A01018",
+      "lotSize": 500,
+      "isIndex": false,
+      "hasOptions": true,
+      "sector": "",
+      "spotPrice": 1240,
+      "prevClose": 1271,
+      "dayChg": -31,
+      "dayChgPct": -2.44,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27
+    },
+    "timeframes": {
+      "m5": {
+        "label": "5m",
+        "available": true,
+        "barsCount": 376,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1242.07,
+        "ema20": 1244.83,
+        "ema50": 1249.38,
+        "ema200": 1265.53,
+        "vwap": 1252.35,
+        "atr": 1.56,
+        "rsi": 23.1,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1249.6,
+        "closePosPct": 17,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.44,
+        "trend": "BEARISH"
+      },
+      "m15": {
+        "label": "15m",
+        "available": true,
+        "barsCount": 526,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1244.28,
+        "ema20": 1249.91,
+        "ema50": 1260.55,
+        "ema200": 1291.5,
+        "vwap": 1252.31,
+        "atr": 3.29,
+        "rsi": 18.2,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1263.9,
+        "closePosPct": 7,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.7,
+        "trend": "BEARISH"
+      },
+      "d1": {
+        "label": "1D",
+        "available": true,
+        "barsCount": 126,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 1240,
+        "open": 1268.5,
+        "high": 1273.5,
+        "low": 1238,
+        "ema8": 1288.02,
+        "ema20": 1310.77,
+        "ema50": 1298.56,
+        "ema200": 1297.42,
+        "vwap": 1250.5,
+        "atr": 28.39,
+        "rsi": 6.9,
+        "volRatio": 0.68,
+        "support20": 1238,
+        "resistance20": 1401.7,
+        "closePosPct": 1,
+        "ret1Pct": -2.44,
+        "ret5Pct": -6.41,
+        "trend": "MILD_BEAR"
+      },
+      "nifty1D": {
+        "label": "BENCH_1D",
+        "available": true,
+        "barsCount": 22,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 25666.7,
+        "open": 25791.15,
+        "high": 25880.4,
+        "low": 25637,
+        "ema8": 25821.79,
+        "ema20": 25738.78,
+        "ema50": 25563.93,
+        "ema200": 25378.19,
+        "vwap": 25728.03,
+        "atr": 327.95,
+        "rsi": 45.4,
+        "volRatio": 1,
+        "support20": 25104.8,
+        "resistance20": 26150.55,
+        "closePosPct": 54,
+        "ret1Pct": -0.9,
+        "ret5Pct": -1.14,
+        "trend": "MILD_BEAR"
+      }
+    },
+    "recentDailyBars": [
+      {
+        "date": "2026-12-16",
+        "o": 1268.5,
+        "h": 1273.5,
+        "l": 1238,
+        "c": 1240,
+        "v": 11739149,
+        "pct": -2.25
+      },
+      {
+        "date": "2026-12-15",
+        "o": 1285.6,
+        "h": 1289.9,
+        "l": 1270.3,
+        "c": 1271,
+        "v": 15662739,
+        "pct": -1.14
+      },
+      {
+        "date": "2026-12-14",
+        "o": 1285.5,
+        "h": 1294.1,
+        "l": 1276.8,
+        "c": 1283.7,
+        "v": 8438357,
+        "pct": -0.14
+      },
+      {
+        "date": "2026-12-11",
+        "o": 1274,
+        "h": 1291,
+        "l": 1269,
+        "c": 1284.7,
+        "v": 13572546,
+        "pct": 0.84
+      },
+      {
+        "date": "2026-12-10",
+        "o": 1320.6,
+        "h": 1323.5,
+        "l": 1275,
+        "c": 1278.8,
+        "v": 20770090,
+        "pct": -3.17
+      },
+      {
+        "date": "2026-12-09",
+        "o": 1322.1,
+        "h": 1326.4,
+        "l": 1298.1,
+        "c": 1324.9,
+        "v": 22520783,
+        "pct": 0.21
+      },
+      {
+        "date": "2026-12-08",
+        "o": 1329.9,
+        "h": 1341.5,
+        "l": 1321,
+        "c": 1327.1,
+        "v": 23141171,
+        "pct": -0.21
+      },
+      {
+        "date": "2026-12-07",
+        "o": 1337.2,
+        "h": 1348.8,
+        "l": 1319.3,
+        "c": 1339,
+        "v": 18515939,
+        "pct": 0.13
+      }
+    ],
+    "orderFlow": {
+      "ltp": 1240,
+      "prevClose": 1271,
+      "buyQty": 0,
+      "sellQty": 0,
+      "buyerPct": 50,
+      "volume": 11739149,
+      "avgPrice": 1252.35,
+      "source": "YAHOO_INTRADAY"
+    },
+    "optionChain": null,
+    "macroContext": {
+      "indiaVix": null,
+      "vixChangePct": 0,
+      "fiiDiiBias": null,
+      "fiiDiiNetCr": null,
+      "mcNewsBias": "MIXED",
+      "mcNewsScore": 0.5,
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25634,
+        "prevClose": 25730,
+        "pChange": -0.37,
+        "changePts": -96,
+        "open": 25871.5,
+        "high": 25947,
+        "low": 25590,
+        "weekChange": 0,
+        "mktDate": "2026-12-16",
+        "mktTimeIst": "11:06 pm"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25634,
+          "pChange": -0.37
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 6999.25,
+          "pChange": 0.57
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 26282.25,
+          "pChange": 1.02
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 48246,
+          "pChange": 0.21
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 47925.87,
+          "pChange": 0.45
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 6948.81,
+          "pChange": 0.8
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 23310.45,
+          "pChange": 0.88
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.73,
+          "pChange": -0.93
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10496.61,
+          "pChange": -2.43
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 24823.37,
+          "pChange": -2.11
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 58033.11,
+          "pChange": -0.28
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 21956.81,
+          "pChange": -1.68
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 84.64,
+          "pChange": 3.5
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 78.3,
+          "pChange": 2.92
+        },
+        {
+          "key": "USDINR",
+          "label": "USD/INR",
+          "last": 92.08,
+          "pChange": 0.11
+        },
+        {
+          "key": "DXY",
+          "label": "Dollar Index",
+          "last": 106.59,
+          "pChange": 0.82
+        },
+        {
+          "key": "USVIX",
+          "label": "CBOE VIX",
+          "last": 24.23,
+          "pChange": -1.54
+        },
+        {
+          "key": "US10Y",
+          "label": "US 10Y Yield",
+          "last": 4.89,
+          "pChange": 1.16
+        },
+        {
+          "key": "GOLD",
+          "label": "Gold Futures",
+          "last": 3642.6,
+          "pChange": -2.55
+        }
+      ]
+    },
+    "webData": {
+      "websitesScanned": [
+        {
+          "label": "Moneycontrol Markets & Business",
+          "url": "https://www.moneycontrol.com/news/business/markets/",
+          "ok": true,
+          "status": 200,
+          "title": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com",
+          "snippet": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com --> --> Starts --> Start --> Start --> You are using an outdated browser. Please upgrade your browser to improve your experience and security. Start --> Start --> Start --> New --> Select language English Hindi Gujarati Specials Start --> Search Quotes, News, Mutual Fund NAVs Start --> Quotes Mutual Funds ETFs Commodities Futures & Options Unlisted Shares Currency News Topic Cryptocurrency Forum Notices Videos Glossary All My Alerts Go Ad-Free Hello, Login Hello, Login Log-in or Sign-Up My Account My Profile My Portfolio My Watchlist My Alerts My Messages Price Alerts My Profile My PRO My Portfolio My Watchlist My Alerts My Messages Price Alerts Logout Loans up to 50 LAKHS Fixed Deposits Credit Cards Lifetime Free Credit Score Loan against MFs Chat with Us Download App Follow us on: ->->Moneycontrol/MC_News/MC_News_Internal_Category_Native_5|~|Moneycontrol/MC_News/MC_News_Internal_Health_300x600|~|Moneycontrol/MC_News/MC_News_Internal_Category_300x250_Networth|~|Moneycontrol/MC_News/MC_News_Internal_Health_728x90|~|MC_ENG_PWA/MC_ENG_PWA_ROS/MC_ENG_PWA_ROS_AL/MC_ENG_PWA_ROS_AL_PG_slider_1x1|~|Moneycontrol/MC_ROS/MC_ROS_Slider_2x2|~|Moneycontrol_Mobile_WAP/MC_WAP_News/MC_WAP_News_Internal_300x250_Middle_5|~|Moneycontrol_Mobile_WAP/MC_WAP_ROS/MC_WAP_ROS_Audio_1x1|~|Moneycontrol_Mobile_WAP"
+        },
+        {
+          "label": "Screener Fundamentals",
+          "url": "https://www.screener.in/company/RELIANCE/",
+          "ok": true,
+          "status": 200,
+          "title": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener",
+          "snippet": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener Home Screens Tools Login Home Screens Tools Create a stock screen Run queries on 10 years of financial data Premium features Screener AI Extract valuable insights from hundreds of company documents. Commodity Prices Analyze price trends for 10,000+ commodities over the past 10 years. Search shareholders Find all companies where a person owns more than 1% of shares. Company Announcements Stay updated. Search, filter and set alerts for the newest disclosures and developments. Upgrade to premium Login Get free account Reliance Industries Ltd Notebook AI Reliance Industries Summary Chart Analysis Peers Quarters Profit & Loss Balance Sheet Cash Flow Ratios Investors Documents Notebook AI Reliance Industries Ltd ₹ 1,240 -2.44% 16 Dec - close price Export to Excel Follow ril.com BSE: 500325 NSE: RELIANCE F&O About Reliance was founded by Dhirubhai Ambani and is now promoted and managed by his elder son, Mukesh Dhirubhai Ambani. Ambani's family has about 50% shareholding in the conglomerate. Key Points Architecture Reliance Industries Limited holds key business stakes, including 66.43% in Jio Platforms (RJIL). Additionally, it maintains an 83.56% ownership each in Reliance Retail Ventures and Reliance Consumer Products, alongside a 59.59% holding in JioStar. [1] Read More Website BSE NSE F&O Marke"
+        },
+        {
+          "label": "Yahoo Finance News API",
+          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=RELIANCE.NS&newsCount=8",
+          "ok": true,
+          "status": 200,
+          "snippet": ""
+        },
+        {
+          "label": "Google News India Stocks RSS",
+          "url": "https://news.google.com/rss/search?q=RELIANCE+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+          "ok": true,
+          "status": 200,
+          "snippet": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox (Upstox) | Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada (Yahoo! Finance Canada) | Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo (Kotak Neo) | Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit (NDTV Profit) | Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline (India Infoline) | Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com (Moneycontrol.com)"
+        }
+      ],
+      "headlines": [
+        {
+          "title": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:18:57 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/nifty-it-down-2-5-as-hcl-tech-infosys-ltm-crash-indian-it-stocks-fall-amid-rebound-in-global-tech-shares-14104993.html",
+          "causeEffect": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:18:57 pm",
+          "link": "https://www.moneycontrol.com/news/business/stocks/taking-stock-nifty-below-25-700-sensex-sheds-923-pts-it-psu-bank-stocks-lead-losses-14105259.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+          "source": "Moneycontrol Markets",
+          "publishedAt": "11:18:57 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/bank-nifty-falls-1-to-trade-below-63-500-psu-bank-index-crashes-over-3-amid-drought-situation-in-maharashtra-14105169.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:18:57 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:18:57 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox",
+          "source": "Upstox",
+          "publishedAt": "Wed, 16 Dec 2026 11:18:08 GMT",
+          "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFB6bHBYSldaWTEwM0pneWlBUVNlVjM0Njl2NFVCNGR3NTlneGlzM3VRa3Zha1RQWXJDRkxjUjR6V0hPTGsyN2FKTmFtak50X0pjUjNtQmhvMmRCTHJnNXdhYzI4c0lKU3hlVnB4cWRNbw?oc=5"
+        },
+        {
+          "title": "Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada",
+          "source": "Yahoo! Finance Canada",
+          "publishedAt": "Tue, 15 Dec 2026 16:00:07 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE05cTlPZzV1eU5MeDQ3eW1UaXJrYkVIUlZ4MkJ6NHluLXR0WHhKTEo2Z0h3cmp6WEZSQTJaQVRfWEN3MGVQbzk2VzU0dHFOZVJPTXpzNUM4MDhYa28?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Fri, 11 Dec 2026 07:35:12 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxNaGlKV05EQWc1NFlsay1KNzhhc3htOEgtMnFSQXJPYjRyNjh1ZWRLcFREaEMxMHE4dWxvLVg1andsV0lERXI2ZnN2Qy14WkFOVDBVNHl3N2JGNGZadFZjMFd3NXRFam5iUE1DT2hBZndhV3Y5bmZ6cjBhWFhiN3FoUEJWU1ZJN2FvQVpZX3JsNmtGU0pkUkQ0WUh1b1JpRm83UTBCNjBDRVFnM202emwtckJwYmZseEstZlBpd3liMVREcXB1TzkxMXpvSHNlU2JneUJNTnRn?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit",
+          "source": "NDTV Profit",
+          "publishedAt": "Wed, 09 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOd2tRQmJSVDl3aTJXc3ZUUHJXSnZwMlhKWVUxamV0RnY4dk83YkpmZEplbHYwZk9BYzR1Uk1QVmJPNjRIaUs2bWxmR0dlRkV1SUdpeFowNTJvT1pnVFdiZEV0dlFQVWdGemxuZlRGRUVaM2pLUmtJckFtRnhJSjljZW5VLWE?oc=5"
+        },
+        {
+          "title": "Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline",
+          "source": "India Infoline",
+          "publishedAt": "Wed, 28 Oct 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxOcDBtOWtWN3NEMjBFRVhoSloyU3JKNG5DNnlHTE5ndFRnZzQ5VmNMQjVULVJOVDRseEU4dnpCb0dSOEdRX1JsZUVCWHVtRjhMRkZvU3lfa2oxemIzZG1CZE80REdRSFpJTU9QWGNMckNZdTJDdE9jRV9XU3YxVVFyS3BacHRkdzFqWU1DRzR5Q0FLTDUtYUY3ZlJIY1BvbzJTR0p1dlI3LVRobnB0b0JYNWF2TmhGZDNLaXRrRENsU3RNaG5uR0MtQW5MQQ?oc=5"
+        },
+        {
+          "title": "Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com",
+          "source": "Moneycontrol.com",
+          "publishedAt": "Mon, 02 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxON0FlenNseTRiT3J3ZmFtNmZ2MXFkZUJJUGF3ZlpLeFFhZHF4UnhFeVoxM0YyTE1qZWpuTzNBZDB4NG1BbVhSMWJGYnUxMTliUlo3aXZCeFRLOEpyOVV4Qi0yTWlHaDNGTlAtZkZJSFJadFFnUEhNWWt5QkJGelhVYi1jNkEyOHZwU3RmMUozZFVPMTRxMGtCVTFYZUxnSGRNenZtQXpiYlA0Z0RhOUt1VVE5UURKVXlrRVhGMEkzWW5wT2tCbm95VFFWcldyQXJkMzU1NnppTENfUnZKdk5DWWJERHAtMzJU0gHuAUFVX3lxTE1rMGQtXzA4UGRLQl9RNEgwMks3NFRJXzJlTTN2ZHNfWVhsMzNaenVrY2VJNVFiNzQ1M1hpaUVhS0NKNnBLSWVrUGRsV2NvajRkeWtYUWJLc1h5R0tUUmpUNmRJYkFQZWtxLW9RaXZTQnAtaTVlNVpCRjRQODJBUTNXSTFMaFQydXllU3I2Sl92YUZibVd0VzlPd2JYWUhZd28wSlpLWkZIN2pLemVnWVBTdW5vTUFfWmpoaG5qelZlZV9WRndBVDdKWmpqa0ExbjRQNDhGTUtNSWZQajNfZnZiVlFFUHkybnhmNlVxaWc?oc=5"
+        },
+        {
+          "title": "Reliance Industries share price prediction for tomorrow: 16 Dec",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://univest.in/blogs/reliance-industries-share-price-prediction-for-tomorrow-16-december-2026",
+          "snippet": "# Reliance Industries share price prediction for tomorrow (16 Dec 2026): Reliance Industries Eases 0.99% to Rs 1,271.00: Key Levels Ahead\n\nUpdated: 15 Dec 2026 • 4:26 pm\n\nPosted by"
+        }
+      ],
+      "moneycontrolCauseSummary": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+      "webSearchOk": true
+    },
+    "quant": {
+      "intent": {
+        "wantsPut": true,
+        "wantsCall": false,
+        "directionAsked": "PE",
+        "horizon": "NEXT_DAY"
+      },
+      "netScore": -43,
+      "directionVerdict": "BEARISH",
+      "confidence": "HIGH",
+      "tradeVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "nextDayUpProbPct": 35,
+      "nextDayDownProbPct": 65,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27,
+      "impliedMovePct": null,
+      "impliedMoveRs": null,
+      "ivSkew": null,
+      "setupPatterns": [
+        "5D Underperformer (-5.27% vs NIFTY)"
+      ],
+      "exactTriggerLevels": {
+        "vwap5m": 1252.35,
+        "ema20_1d": 1310.77,
+        "ema50_1d": 1298.56,
+        "support20_1d": 1238,
+        "resistance20_1d": 1401.7,
+        "oiSupportWall": null,
+        "oiResistanceWall": null,
+        "bearishBreakdownSpot": 1238,
+        "bullishBreakoutSpot": 1401.7
+      },
+      "factorScores": {
+        "dailyScore": -22,
+        "intraScore": -12,
+        "flowScore": -4,
+        "oiScore": 0,
+        "macroScore": 1,
+        "newsCatalystScore": -6
+      },
+      "bullSignals": [
+        "S&P 500 Futures +0.57%"
+      ],
+      "bearSignals": [
+        "Daily Close ₹1240 < EMA20 ₹1310.77",
+        "Below 50D EMA ₹1298.56",
+        "Below 200D EMA ₹1297.42 (higher-TF weakness)",
+        "Weak Daily Close (1% near 20D low ₹1238)",
+        "5m Price below VWAP ₹1252.35",
+        "15m RSI weak (18.2)",
+        "Trading below Intraday ATP ₹1252.35",
+        "Brent Crude spiking +3.5% ($84.64) — headwind for India equities",
+        "Negative news headline pressure (-6)"
+      ],
+      "riskWarnings": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "recommendedOption": null
+    },
+    "aiAnalysis": {
+      "usedLlm": true,
+      "provider": "freellmapi-3001",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "tokensUsed": 6171,
+      "headlineVerdict": "BUY PE FAVORABLE (BEARISH CONFLUENCE)",
+      "directAnswer": "",
+      "chartOrderFlowSummary": "",
+      "newsAndGlobalImpact": "",
+      "optionActionPlan": "",
+      "keyRisks": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ]
+    }
+  },
+  {
+    "id": "bot_mxqfcu8s",
+    "askedAt": "16/12/2026, 11:19:01 pm",
+    "question": "reliance chart oi and news for tomorrow",
+    "nlp": {
+      "rawQuestion": "reliance chart oi and news for tomorrow",
+      "correctedQuestion": "reliance chart oi and news for tomorrow",
+      "corrections": [],
+      "detectedSymbols": [
+        "RELIANCE"
+      ],
+      "primarySymbol": "RELIANCE",
+      "unresolvedNouns": [],
+      "budgetParams": null,
+      "intentType": "SINGLE_STOCK_OPTION",
+      "exactNeed": "WHY_MOVE_NEWS",
+      "isFollowUp": false,
+      "totalKnownStocks": 3638,
+      "learnedVocabCount": 6
+    },
+    "symbol": "RELIANCE",
+    "budgetScan": null,
+    "comparisons": [],
+    "instrument": {
+      "symbol": "RELIANCE",
+      "name": "RELIANCE INDUSTRIES LTD",
+      "yahooSymbol": "RELIANCE.NS",
+      "instrumentKey": "NSE_EQ|INE002A01018",
+      "lotSize": 500,
+      "isIndex": false,
+      "hasOptions": true,
+      "sector": "",
+      "spotPrice": 1240,
+      "prevClose": 1271,
+      "dayChg": -31,
+      "dayChgPct": -2.44,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27
+    },
+    "timeframes": {
+      "m5": {
+        "label": "5m",
+        "available": true,
+        "barsCount": 376,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1242.07,
+        "ema20": 1244.83,
+        "ema50": 1249.38,
+        "ema200": 1265.53,
+        "vwap": 1252.35,
+        "atr": 1.56,
+        "rsi": 23.1,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1249.6,
+        "closePosPct": 17,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.44,
+        "trend": "BEARISH"
+      },
+      "m15": {
+        "label": "15m",
+        "available": true,
+        "barsCount": 526,
+        "lastTs": "2026-12-16T15:30:00+05:30",
+        "lastClose": 1240,
+        "open": 1240,
+        "high": 1240,
+        "low": 1240,
+        "ema8": 1244.28,
+        "ema20": 1249.91,
+        "ema50": 1260.55,
+        "ema200": 1291.5,
+        "vwap": 1252.31,
+        "atr": 3.29,
+        "rsi": 18.2,
+        "volRatio": 1,
+        "support20": 1238.1,
+        "resistance20": 1263.9,
+        "closePosPct": 7,
+        "ret1Pct": 0.02,
+        "ret5Pct": -0.7,
+        "trend": "BEARISH"
+      },
+      "d1": {
+        "label": "1D",
+        "available": true,
+        "barsCount": 126,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 1240,
+        "open": 1268.5,
+        "high": 1273.5,
+        "low": 1238,
+        "ema8": 1288.02,
+        "ema20": 1310.77,
+        "ema50": 1298.56,
+        "ema200": 1297.42,
+        "vwap": 1250.5,
+        "atr": 28.39,
+        "rsi": 6.9,
+        "volRatio": 0.68,
+        "support20": 1238,
+        "resistance20": 1401.7,
+        "closePosPct": 1,
+        "ret1Pct": -2.44,
+        "ret5Pct": -6.41,
+        "trend": "MILD_BEAR"
+      },
+      "nifty1D": {
+        "label": "BENCH_1D",
+        "available": true,
+        "barsCount": 22,
+        "lastTs": "2026-12-16T09:15:00+05:30",
+        "lastClose": 25666.7,
+        "open": 25791.15,
+        "high": 25880.4,
+        "low": 25637,
+        "ema8": 25821.79,
+        "ema20": 25738.78,
+        "ema50": 25563.93,
+        "ema200": 25378.19,
+        "vwap": 25728.03,
+        "atr": 327.95,
+        "rsi": 45.4,
+        "volRatio": 1,
+        "support20": 25104.8,
+        "resistance20": 26150.55,
+        "closePosPct": 54,
+        "ret1Pct": -0.9,
+        "ret5Pct": -1.14,
+        "trend": "MILD_BEAR"
+      }
+    },
+    "recentDailyBars": [
+      {
+        "date": "2026-12-16",
+        "o": 1268.5,
+        "h": 1273.5,
+        "l": 1238,
+        "c": 1240,
+        "v": 11739149,
+        "pct": -2.25
+      },
+      {
+        "date": "2026-12-15",
+        "o": 1285.6,
+        "h": 1289.9,
+        "l": 1270.3,
+        "c": 1271,
+        "v": 15662739,
+        "pct": -1.14
+      },
+      {
+        "date": "2026-12-14",
+        "o": 1285.5,
+        "h": 1294.1,
+        "l": 1276.8,
+        "c": 1283.7,
+        "v": 8438357,
+        "pct": -0.14
+      },
+      {
+        "date": "2026-12-11",
+        "o": 1274,
+        "h": 1291,
+        "l": 1269,
+        "c": 1284.7,
+        "v": 13572546,
+        "pct": 0.84
+      },
+      {
+        "date": "2026-12-10",
+        "o": 1320.6,
+        "h": 1323.5,
+        "l": 1275,
+        "c": 1278.8,
+        "v": 20770090,
+        "pct": -3.17
+      },
+      {
+        "date": "2026-12-09",
+        "o": 1322.1,
+        "h": 1326.4,
+        "l": 1298.1,
+        "c": 1324.9,
+        "v": 22520783,
+        "pct": 0.21
+      },
+      {
+        "date": "2026-12-08",
+        "o": 1329.9,
+        "h": 1341.5,
+        "l": 1321,
+        "c": 1327.1,
+        "v": 23141171,
+        "pct": -0.21
+      },
+      {
+        "date": "2026-12-07",
+        "o": 1337.2,
+        "h": 1348.8,
+        "l": 1319.3,
+        "c": 1339,
+        "v": 18515939,
+        "pct": 0.13
+      }
+    ],
+    "orderFlow": {
+      "ltp": 1240,
+      "prevClose": 1271,
+      "buyQty": 0,
+      "sellQty": 0,
+      "buyerPct": 50,
+      "volume": 11739149,
+      "avgPrice": 1252.35,
+      "source": "YAHOO_INTRADAY"
+    },
+    "optionChain": null,
+    "macroContext": {
+      "indiaVix": null,
+      "vixChangePct": 0,
+      "fiiDiiBias": null,
+      "fiiDiiNetCr": null,
+      "mcNewsBias": "MIXED",
+      "mcNewsScore": 0.5,
+      "giftNifty": {
+        "key": "GIFT_NIFTY",
+        "label": "GIFT Nifty",
+        "tvSymbol": "NSEIX:NIFTY1!",
+        "group": "INDIA_FUT",
+        "is24h": true,
+        "weight": 0.55,
+        "source": "5paisa",
+        "last": 25634,
+        "prevClose": 25730,
+        "pChange": -0.37,
+        "changePts": -96,
+        "open": 25871.5,
+        "high": 25947,
+        "low": 25590,
+        "weekChange": 0,
+        "mktDate": "2026-12-16",
+        "mktTimeIst": "11:06 pm"
+      },
+      "globalCues": [
+        {
+          "key": "GIFT_NIFTY",
+          "label": "GIFT Nifty",
+          "last": 25634,
+          "pChange": -0.37
+        },
+        {
+          "key": "SP500_FUT",
+          "label": "S&P 500 Fut",
+          "last": 7000.75,
+          "pChange": 0.59
+        },
+        {
+          "key": "NASDAQ_FUT",
+          "label": "Nasdaq Fut",
+          "last": 26286,
+          "pChange": 1.04
+        },
+        {
+          "key": "DOW_FUT",
+          "label": "Dow Fut",
+          "last": 48255,
+          "pChange": 0.23
+        },
+        {
+          "key": "DOW",
+          "label": "Dow Jones",
+          "last": 47936.22,
+          "pChange": 0.47
+        },
+        {
+          "key": "SP500",
+          "label": "S&P 500",
+          "last": 6951.97,
+          "pChange": 0.85
+        },
+        {
+          "key": "NASDAQ",
+          "label": "Nasdaq",
+          "last": 23322.99,
+          "pChange": 0.94
+        },
+        {
+          "key": "INDIA_ETF",
+          "label": "India ETF (US)",
+          "last": 52.74,
+          "pChange": -0.92
+        },
+        {
+          "key": "FTSE",
+          "label": "FTSE 100",
+          "last": 10496.61,
+          "pChange": -2.43
+        },
+        {
+          "key": "DAX",
+          "label": "DAX Germany",
+          "last": 24823.37,
+          "pChange": -2.11
+        },
+        {
+          "key": "NIKKEI",
+          "label": "Nikkei 225",
+          "last": 58033.11,
+          "pChange": -0.28
+        },
+        {
+          "key": "HANGSENG",
+          "label": "Hang Seng",
+          "last": 21956.81,
+          "pChange": -1.68
+        },
+        {
+          "key": "BRENT",
+          "label": "Brent Crude",
+          "last": 84.56,
+          "pChange": 3.4
+        },
+        {
+          "key": "WTI",
+          "label": "WTI Crude",
+          "last": 78.31,
+          "pChange": 2.93
+        },
+        {
+          "key": "USDINR",
+          "label": "USD/INR",
+          "last": 92.08,
+          "pChange": 0.11
+        },
+        {
+          "key": "DXY",
+          "label": "Dollar Index",
+          "last": 106.58,
+          "pChange": 0.81
+        },
+        {
+          "key": "USVIX",
+          "label": "CBOE VIX",
+          "last": 24.22,
+          "pChange": -1.58
+        },
+        {
+          "key": "US10Y",
+          "label": "US 10Y Yield",
+          "last": 4.89,
+          "pChange": 1.16
+        },
+        {
+          "key": "GOLD",
+          "label": "Gold Futures",
+          "last": 3643.2,
+          "pChange": -2.54
+        }
+      ]
+    },
+    "webData": {
+      "websitesScanned": [
+        {
+          "label": "Moneycontrol Markets & Business",
+          "url": "https://www.moneycontrol.com/news/business/markets/",
+          "ok": true,
+          "status": 200,
+          "title": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com",
+          "snippet": "Share Market News Today: Indian Stock Market News and Latest BSE, NSE News - Moneycontrol.com --> --> Starts --> Start --> Start --> You are using an outdated browser. Please upgrade your browser to improve your experience and security. Start --> Start --> Start --> New --> Select language English Hindi Gujarati Specials Start --> Search Quotes, News, Mutual Fund NAVs Start --> Quotes Mutual Funds ETFs Commodities Futures & Options Unlisted Shares Currency News Topic Cryptocurrency Forum Notices Videos Glossary All My Alerts Go Ad-Free Hello, Login Hello, Login Log-in or Sign-Up My Account My Profile My Portfolio My Watchlist My Alerts My Messages Price Alerts My Profile My PRO My Portfolio My Watchlist My Alerts My Messages Price Alerts Logout Loans up to 50 LAKHS Fixed Deposits Credit Cards Lifetime Free Credit Score Loan against MFs Chat with Us Download App Follow us on: ->->Moneycontrol/MC_News/MC_News_Internal_Category_Native_5|~|Moneycontrol/MC_News/MC_News_Internal_Health_300x600|~|Moneycontrol/MC_News/MC_News_Internal_Category_300x250_Networth|~|Moneycontrol/MC_News/MC_News_Internal_Health_728x90|~|MC_ENG_PWA/MC_ENG_PWA_ROS/MC_ENG_PWA_ROS_AL/MC_ENG_PWA_ROS_AL_PG_slider_1x1|~|Moneycontrol/MC_ROS/MC_ROS_Slider_2x2|~|Moneycontrol_Mobile_WAP/MC_WAP_News/MC_WAP_News_Internal_300x250_Middle_5|~|Moneycontrol_Mobile_WAP/MC_WAP_ROS/MC_WAP_ROS_Audio_1x1|~|Moneycontrol_Mobile_WAP"
+        },
+        {
+          "label": "Screener Fundamentals",
+          "url": "https://www.screener.in/company/RELIANCE/",
+          "ok": true,
+          "status": 200,
+          "title": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener",
+          "snippet": "Reliance Industries Ltd share price | About Reliance Industries | Key Insights - Screener Home Screens Tools Login Home Screens Tools Create a stock screen Run queries on 10 years of financial data Premium features Screener AI Extract valuable insights from hundreds of company documents. Commodity Prices Analyze price trends for 10,000+ commodities over the past 10 years. Search shareholders Find all companies where a person owns more than 1% of shares. Company Announcements Stay updated. Search, filter and set alerts for the newest disclosures and developments. Upgrade to premium Login Get free account Reliance Industries Ltd Notebook AI Reliance Industries Summary Chart Analysis Peers Quarters Profit & Loss Balance Sheet Cash Flow Ratios Investors Documents Notebook AI Reliance Industries Ltd ₹ 1,240 -2.44% 16 Dec - close price Export to Excel Follow ril.com BSE: 500325 NSE: RELIANCE F&O About Reliance was founded by Dhirubhai Ambani and is now promoted and managed by his elder son, Mukesh Dhirubhai Ambani. Ambani's family has about 50% shareholding in the conglomerate. Key Points Architecture Reliance Industries Limited holds key business stakes, including 66.43% in Jio Platforms (RJIL). Additionally, it maintains an 83.56% ownership each in Reliance Retail Ventures and Reliance Consumer Products, alongside a 59.59% holding in JioStar. [1] Read More Website BSE NSE F&O Marke"
+        },
+        {
+          "label": "Yahoo Finance News API",
+          "url": "https://query1.finance.yahoo.com/v1/finance/search?q=RELIANCE.NS&newsCount=8",
+          "ok": true,
+          "status": 200,
+          "snippet": ""
+        },
+        {
+          "label": "Google News India Stocks RSS",
+          "url": "https://news.google.com/rss/search?q=RELIANCE+NSE+stock+news&hl=en-IN&gl=IN&ceid=IN:en",
+          "ok": true,
+          "status": 200,
+          "snippet": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox (Upstox) | Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada (Yahoo! Finance Canada) | Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo (Kotak Neo) | Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit (NDTV Profit) | Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline (India Infoline) | Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com (Moneycontrol.com)"
+        }
+      ],
+      "headlines": [
+        {
+          "title": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:17:03 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/nifty-it-down-2-5-as-hcl-tech-infosys-ltm-crash-indian-it-stocks-fall-amid-rebound-in-global-tech-shares-14104993.html",
+          "causeEffect": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses",
+          "source": "Moneycontrol Stocks",
+          "publishedAt": "11:17:03 pm",
+          "link": "https://www.moneycontrol.com/news/business/stocks/taking-stock-nifty-below-25-700-sensex-sheds-923-pts-it-psu-bank-stocks-lead-losses-14105259.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+          "source": "Moneycontrol Markets",
+          "publishedAt": "11:17:03 pm",
+          "link": "https://www.moneycontrol.com/news/business/markets/bank-nifty-falls-1-to-trade-below-63-500-psu-bank-index-crashes-over-3-amid-drought-situation-in-maharashtra-14105169.html",
+          "causeEffect": "Weakness in heavy-weight lenders drags BANKNIFTY and caps upside follow-through on NIFTY.",
+          "impactBias": "BEARISH"
+        },
+        {
+          "title": "Oil prices fall to four-month low as demand worries outweigh shipping threats",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:17:03 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+          "source": "Moneycontrol Commodities",
+          "publishedAt": "11:17:03 pm",
+          "link": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html",
+          "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+          "impactBias": "BULLISH"
+        },
+        {
+          "title": "Reliance Industries Share Price - Live NSE: RELIANCE Stock Price &amp; Chart - Upstox",
+          "source": "Upstox",
+          "publishedAt": "Wed, 16 Dec 2026 11:18:08 GMT",
+          "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFB6bHBYSldaWTEwM0pneWlBUVNlVjM0Njl2NFVCNGR3NTlneGlzM3VRa3Zha1RQWXJDRkxjUjR6V0hPTGsyN2FKTmFtak50X0pjUjNtQmhvMmRCTHJnNXdhYzI4c0lKU3hlVnB4cWRNbw?oc=5"
+        },
+        {
+          "title": "Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote &amp; History - Yahoo! Finance Canada",
+          "source": "Yahoo! Finance Canada",
+          "publishedAt": "Tue, 15 Dec 2026 16:00:07 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE05cTlPZzV1eU5MeDQ3eW1UaXJrYkVIUlZ4MkJ6NHluLXR0WHhKTEo2Z0h3cmp6WEZSQTJaQVRfWEN3MGVQbzk2VzU0dHFOZVJPTXpzNUM4MDhYa28?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute - Kotak Neo",
+          "source": "Kotak Neo",
+          "publishedAt": "Fri, 11 Dec 2026 07:35:12 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxNaGlKV05EQWc1NFlsay1KNzhhc3htOEgtMnFSQXJPYjRyNjh1ZWRLcFREaEMxMHE4dWxvLVg1andsV0lERXI2ZnN2Qy14WkFOVDBVNHl3N2JGNGZadFZjMFd3NXRFam5iUE1DT2hBZndhV3Y5bmZ6cjBhWFhiN3FoUEJWU1ZJN2FvQVpZX3JsNmtGU0pkUkQ0WUh1b1JpRm83UTBCNjBDRVFnM202emwtckJwYmZseEstZlBpd3liMVREcXB1TzkxMXpvSHNlU2JneUJNTnRn?oc=5"
+        },
+        {
+          "title": "Reliance Industries Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit",
+          "source": "NDTV Profit",
+          "publishedAt": "Wed, 09 Dec 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOd2tRQmJSVDl3aTJXc3ZUUHJXSnZwMlhKWVUxamV0RnY4dk83YkpmZEplbHYwZk9BYzR1Uk1QVmJPNjRIaUs2bWxmR0dlRkV1SUdpeFowNTJvT1pnVFdiZEV0dlFQVWdGemxuZlRGRUVaM2pLUmtJckFtRnhJSjljZW5VLWE?oc=5"
+        },
+        {
+          "title": "Reliance Industries Shares Fall 2% After Jio Platforms Listing; Q2 Results on October 30 - India Infoline",
+          "source": "India Infoline",
+          "publishedAt": "Wed, 28 Oct 2026 07:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMiywFBVV95cUxOcDBtOWtWN3NEMjBFRVhoSloyU3JKNG5DNnlHTE5ndFRnZzQ5VmNMQjVULVJOVDRseEU4dnpCb0dSOEdRX1JsZUVCWHVtRjhMRkZvU3lfa2oxemIzZG1CZE80REdRSFpJTU9QWGNMckNZdTJDdE9jRV9XU3YxVVFyS3BacHRkdzFqWU1DRzR5Q0FLTDUtYUY3ZlJIY1BvbzJTR0p1dlI3LVRobnB0b0JYNWF2TmhGZDNLaXRrRENsU3RNaG5uR0MtQW5MQQ?oc=5"
+        },
+        {
+          "title": "Reliance stock jumps past key resistance level, analysts see 33% upside - Moneycontrol.com",
+          "source": "Moneycontrol.com",
+          "publishedAt": "Mon, 02 Nov 2026 08:00:00 GMT",
+          "link": "https://news.google.com/rss/articles/CBMi6AFBVV95cUxON0FlenNseTRiT3J3ZmFtNmZ2MXFkZUJJUGF3ZlpLeFFhZHF4UnhFeVoxM0YyTE1qZWpuTzNBZDB4NG1BbVhSMWJGYnUxMTliUlo3aXZCeFRLOEpyOVV4Qi0yTWlHaDNGTlAtZkZJSFJadFFnUEhNWWt5QkJGelhVYi1jNkEyOHZwU3RmMUozZFVPMTRxMGtCVTFYZUxnSGRNenZtQXpiYlA0Z0RhOUt1VVE5UURKVXlrRVhGMEkzWW5wT2tCbm95VFFWcldyQXJkMzU1NnppTENfUnZKdk5DWWJERHAtMzJU0gHuAUFVX3lxTE1rMGQtXzA4UGRLQl9RNEgwMks3NFRJXzJlTTN2ZHNfWVhsMzNaenVrY2VJNVFiNzQ1M1hpaUVhS0NKNnBLSWVrUGRsV2NvajRkeWtYUWJLc1h5R0tUUmpUNmRJYkFQZWtxLW9RaXZTQnAtaTVlNVpCRjRQODJBUTNXSTFMaFQydXllU3I2Sl92YUZibVd0VzlPd2JYWUhZd28wSlpLWkZIN2pLemVnWVBTdW5vTUFfWmpoaG5qelZlZV9WRndBVDdKWmpqa0ExbjRQNDhGTUtNSWZQajNfZnZiVlFFUHkybnhmNlVxaWc?oc=5"
+        },
+        {
+          "title": "Reliance Industries share price prediction for tomorrow: 16 Dec",
+          "source": "FreeLLM Search",
+          "publishedAt": "",
+          "link": "https://univest.in/blogs/reliance-industries-share-price-prediction-for-tomorrow-16-december-2026",
+          "snippet": "# Reliance Industries share price prediction for tomorrow (16 Dec 2026): Reliance Industries Eases 0.99% to Rs 1,271.00: Key Levels Ahead\n\nUpdated: 15 Dec 2026 • 4:26 pm\n\nPosted by"
+        }
+      ],
+      "moneycontrolCauseSummary": "Risk-off shock across global equities triggers FII risk reduction and weak gap-down sentiment.",
+      "webSearchOk": true
+    },
+    "quant": {
+      "intent": {
+        "wantsPut": false,
+        "wantsCall": false,
+        "directionAsked": "ANALYZE",
+        "horizon": "NEXT_DAY"
+      },
+      "netScore": -43,
+      "directionVerdict": "BEARISH",
+      "confidence": "HIGH",
+      "tradeVerdict": "BEARISH BIAS — FAVOR PE / SHORTS BELOW SUPPORT",
+      "nextDayUpProbPct": 35,
+      "nextDayDownProbPct": 65,
+      "relativeStrength1D": -1.54,
+      "relativeStrength5D": -5.27,
+      "impliedMovePct": null,
+      "impliedMoveRs": null,
+      "ivSkew": null,
+      "setupPatterns": [
+        "5D Underperformer (-5.27% vs NIFTY)"
+      ],
+      "exactTriggerLevels": {
+        "vwap5m": 1252.35,
+        "ema20_1d": 1310.77,
+        "ema50_1d": 1298.56,
+        "support20_1d": 1238,
+        "resistance20_1d": 1401.7,
+        "oiSupportWall": null,
+        "oiResistanceWall": null,
+        "bearishBreakdownSpot": 1238,
+        "bullishBreakoutSpot": 1401.7
+      },
+      "factorScores": {
+        "dailyScore": -22,
+        "intraScore": -12,
+        "flowScore": -4,
+        "oiScore": 0,
+        "macroScore": 1,
+        "newsCatalystScore": -6
+      },
+      "bullSignals": [
+        "S&P 500 Futures +0.59%"
+      ],
+      "bearSignals": [
+        "Daily Close ₹1240 < EMA20 ₹1310.77",
+        "Below 50D EMA ₹1298.56",
+        "Below 200D EMA ₹1297.42 (higher-TF weakness)",
+        "Weak Daily Close (1% near 20D low ₹1238)",
+        "5m Price below VWAP ₹1252.35",
+        "15m RSI weak (18.2)",
+        "Trading below Intraday ATP ₹1252.35",
+        "Brent Crude spiking +3.4% ($84.56) — headwind for India equities",
+        "Negative news headline pressure (-6)"
+      ],
+      "riskWarnings": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "recommendedOption": null
+    },
+    "aiAnalysis": {
+      "usedLlm": false,
+      "provider": "quant-engine",
+      "model": "deterministic-fallback",
+      "tokensUsed": 0,
+      "headlineVerdict": "BEARISH BIAS — FAVOR PE / SHORTS BELOW SUPPORT",
+      "directAnswer": "RELIANCE moved -2.44% to ₹1240 (5m Vol 1x, Buyers 50%). Key News: Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares | Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses | Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+      "chartOrderFlowSummary": "1D Close ₹1240 vs EMA20 ₹1310.77 (RSI 6.9). 5m VWAP ₹1252.35. Order Book Buyer% 50%. PCR -- (Sup ₹1238 / Res ₹1401.7) · Setups: 5D Underperformer (-5.27% vs NIFTY) · 5D Alpha vs NIFTY -5.27%.",
+      "newsAndGlobalImpact": "Nifty IT down 2.5% as HCL Tech, Infosys, LTM crash; Indian IT stocks fall amid rebound in global tech shares | Taking Stock: Nifty ends below 25,700, Sensex sheds 923 pts; IT, PSU Bank stocks lead losses | Bank Nifty falls 1.4% to trade below 63,200; PSU bank index crashes 4% amid drought situation in Maharashtra",
+      "optionActionPlan": "No active F&O option chain available for this symbol; analyze spot/cash levels only.",
+      "keyRisks": [
+        "Daily RSI oversold (6.9) — dead-cat bounce risk for Puts"
+      ],
+      "llmError": "Provider cooldown (45s left). 1 key is paused by provider free limits and comes back in about 20 hours. Add keys from more providers in Keys."
+    }
+  },
+  {
     "id": "bot_mxps2d4o",
     "askedAt": "16/12/2026, 12:27:01 pm",
     "question": "Check AUTO (BSE 500 AUTO): Should I buy CE or PE for tomorrow? Check news, chart, OI & orderflow.",

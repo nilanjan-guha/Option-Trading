@@ -232,7 +232,48 @@ export function analyzeStockAndOptionSetup({ researchData, webData, question }) 
   if (nifty1D?.available && nifty1D.trend === "BEARISH") macroScore -= 3;
   else if (nifty1D?.available && nifty1D.trend === "BULLISH") macroScore += 3;
 
-  const netScore = Math.max(-100, Math.min(100, Math.round(dailyScore + intraScore + flowScore + oiScore + macroScore)));
+  // 6. Live News Catalyst + Relative Strength Alpha + Detected Chart/OI Patterns (-10..+10)
+  let newsCatalystScore = 0;
+  const setupPatterns = [];
+  const headlineText = (webData?.headlines || []).slice(0, 6).map((h) => h.title || "").join(" | ").toLowerCase();
+  if (headlineText) {
+    const bullMatches = (headlineText.match(/\b(upgrade|beat|surge|rally|order win|contract|profit|buy|outperform|record high|dividend|bonus|approval|breakout)\b/g) || []).length;
+    const bearMatches = (headlineText.match(/\b(downgrade|miss|fall|slump|loss|probe|penalty|sell|warning|crash|weak|cut|decline|lawsuit|default)\b/g) || []).length;
+    newsCatalystScore = Math.max(-8, Math.min(8, (bullMatches - bearMatches) * 2));
+  }
+  if (macroContext.mcNewsBias === "BULLISH") newsCatalystScore = Math.min(10, newsCatalystScore + 2);
+  else if (macroContext.mcNewsBias === "BEARISH") newsCatalystScore = Math.max(-10, newsCatalystScore - 2);
+  if (newsCatalystScore >= 3) bullSignals.push(`Positive live news catalyst score (+${newsCatalystScore})`);
+  else if (newsCatalystScore <= -3) bearSignals.push(`Negative news headline pressure (${newsCatalystScore})`);
+
+  const rs1 = Number(instrument.relativeStrength1D ?? 0);
+  const rs5 = Number(instrument.relativeStrength5D ?? 0);
+  if (!instrument.isIndex) {
+    if (rs5 >= 1.8) {
+      dailyScore += 3;
+      setupPatterns.push(`5D Outperformer (+${rs5}% vs NIFTY)`);
+    } else if (rs5 <= -1.8) {
+      dailyScore -= 3;
+      setupPatterns.push(`5D Underperformer (${rs5}% vs NIFTY)`);
+    }
+  }
+  if (d1?.available) {
+    if (d1.lastClose > d1.ema20 && d1.ema20 > d1.ema50) setupPatterns.push("1D Bullish EMA Alignment");
+    else if (d1.lastClose < d1.ema20 && d1.ema20 < d1.ema50) setupPatterns.push("1D Bearish EMA Alignment");
+    if (d1.closePosPct >= 82 && d1.volRatio >= 1.2) setupPatterns.push("High-Close Accumulation");
+    else if (d1.closePosPct <= 18 && d1.volRatio >= 1.2) setupPatterns.push("Low-Close Distribution");
+  }
+  if (m5?.available) {
+    if (spot > m5.vwap && m5.ret1Pct >= 0.2) setupPatterns.push("5m VWAP Breakout");
+    else if (spot < m5.vwap && m5.ret1Pct <= -0.2) setupPatterns.push("5m VWAP Breakdown");
+  }
+  if (optionChain?.peMinusCeChgL > 5 && instrument.dayChgPct > 0.3) setupPatterns.push("OI Put Writing Support");
+  else if (optionChain?.peMinusCeChgL < -5 && instrument.dayChgPct < -0.3) setupPatterns.push("OI Call Writing Pressure");
+  if (optionChain?.impliedMovePct != null) {
+    setupPatterns.push(`ATM Straddle ±${optionChain.impliedMovePct}% (±₹${optionChain.atmStraddleRs})`);
+  }
+
+  const netScore = Math.max(-100, Math.min(100, Math.round(dailyScore + intraScore + flowScore + oiScore + macroScore + newsCatalystScore)));
   const nextDayUpProbPct = Math.max(15, Math.min(85, Math.round(50 + netScore * 0.35)));
   const nextDayDownProbPct = 100 - nextDayUpProbPct;
 
@@ -261,6 +302,9 @@ export function analyzeStockAndOptionSetup({ researchData, webData, question }) 
   if (recommendedOption?.thetaPctPerDay > 4 && intent.horizon === "NEXT_DAY") {
     riskWarnings.push(`Overnight Theta decay high (-${recommendedOption.thetaPctPerDay}%/day on ${recommendedOption.strike} ${recommendedOption.side})`);
   }
+  if (optionChain?.impliedMovePct != null && Math.abs(rs1) < 0.25 && optionChain.impliedMovePct >= 4.2) {
+    riskWarnings.push(`Elevated ATM Straddle price (±${optionChain.impliedMovePct}% implied move) — IV crush risk if spot ranges`);
+  }
   if (!webData?.headlines?.length) {
     riskWarnings.push("No live headlines matched; verify corporate announcements/results before overnight options");
   }
@@ -285,6 +329,12 @@ export function analyzeStockAndOptionSetup({ researchData, webData, question }) 
     tradeVerdict,
     nextDayUpProbPct,
     nextDayDownProbPct,
+    relativeStrength1D: rs1,
+    relativeStrength5D: rs5,
+    impliedMovePct: optionChain?.impliedMovePct ?? null,
+    impliedMoveRs: optionChain?.atmStraddleRs ?? null,
+    ivSkew: optionChain?.ivSkew ?? null,
+    setupPatterns,
     exactTriggerLevels,
     factorScores: {
       dailyScore,
@@ -292,6 +342,7 @@ export function analyzeStockAndOptionSetup({ researchData, webData, question }) 
       flowScore,
       oiScore,
       macroScore,
+      newsCatalystScore,
     },
     bullSignals,
     bearSignals,

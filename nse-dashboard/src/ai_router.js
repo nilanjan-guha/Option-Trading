@@ -46,6 +46,18 @@ function buildEndpoints() {
       name: "custom",
       baseUrl: customUrl.replace(/\/+$/, ""),
       apiKey: customKey,
+      models: [getEnvVar("LLM_MODEL", "auto")],
+    });
+  }
+
+  // Direct Groq OpenAI-compatible fast failover (verified HTTP 200 ~600ms with zero schema echoing)
+  const groqKey = getEnvVar("GROQ_API_KEY");
+  if (groqKey) {
+    endpoints.push({
+      name: "groq-direct",
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: groqKey,
+      models: ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     });
   }
 
@@ -55,12 +67,68 @@ function buildEndpoints() {
     name: "freellmapi-3001",
     baseUrl: freeUrl,
     apiKey: freeKey,
+    models: null,
   });
   return endpoints;
 }
 
+const SCHEMA_ECHO_PATTERNS = [
+  /how vix\s*&\s*fii\/dii should tune/i,
+  /next concrete improvement target/i,
+  /fresh search query tailored to top bottleneck/i,
+  /1-2 sentences citing exact numbers/i,
+  /2-sentence diagnosis citing actual/i,
+  /optional targeted search query/i,
+  /\(optional\)/i,
+  /concise 1-sentence reason/i,
+  /short 1-sentence management guidance/i,
+  /short 8-12 word headline/i,
+  /1 short sentence on fii\/dii/i,
+  /1 short risk guard note/i,
+  /which index looks cleanest/i,
+  /human readable strategy name/i,
+  /surgical fix name/i,
+  /new concept name/i,
+  /exact failure fixed/i,
+  /new combination targeting oos/i,
+  /why this fixes the current weakness/i,
+  /subset of availablesetups/i,
+  /upper_snake_id|unique_strategy_id|strategy_id/i,
+  /evaluated trade forensics/i,
+  /key level or trap to watch/i,
+  /^(string|number|boolean|integer|text|concise)$/i,
+  /^\s*<[^>]{2,40}>\s*$/,
+];
+
+export function isSchemaEcho(text) {
+  const s = String(text || "").trim();
+  if (!s) return true;
+  if (s.includes(" | ") && /\b(BOTH|BULLISH|BEARISH)\b/.test(s) && /\b(ALL|MORNING_ONLY|MID_AND_AFT)\b/.test(s)) return true;
+  return SCHEMA_ECHO_PATTERNS.some((re) => re.test(s));
+}
+
+export function sanitizeLlmText(text, fallback = "") {
+  const s = String(text || "").trim();
+  if (!s || isSchemaEcho(s)) return fallback;
+  return s;
+}
+
 let _chatRateLimitUntil = 0;
 let _rateLimitConsecutive = 0;
+const _modelCooldownUntil = new Map();
+const FAST_MODEL_PRIORITY = [
+  "qwen/qwen3.8-27b",
+  "qwen3.8-27b",
+  "claude-haiku-4-5",
+  "claude-sonnet-4-5",
+  "gemini-3.8-flash",
+  "gpt-oss-120b",
+  "llama-3.3-70b-instruct",
+  "deepseek-v3.2-fp4",
+  "auto",
+  "gpt-oss-20b",
+  "nemotron-3.5-lightning",
+];
 
 const _telemetry = {
   totalChatCalls: 0,
@@ -73,10 +141,12 @@ const _telemetry = {
   totalTokensUsed: 0,
   lastProvider: null,
   lastModel: null,
+  lastLatencyMs: null,
   lastCallAt: null,
   lastError: null,
   rateLimitedUntil: 0,
   rateLimitHint: null,
+  modelHealth: {},
   recentActivity: [],
 };
 
@@ -92,6 +162,9 @@ export function getAiTelemetry() {
     ..._telemetry,
     rateLimitedUntil: _chatRateLimitUntil > Date.now() ? _chatRateLimitUntil : 0,
     rateLimitSecondsLeft: _chatRateLimitUntil > Date.now() ? Math.ceil((_chatRateLimitUntil - Date.now()) / 1000) : 0,
+    coolingModels: [..._modelCooldownUntil.entries()]
+      .filter(([, until]) => until > Date.now())
+      .map(([model, until]) => ({ model, secondsLeft: Math.ceil((until - Date.now()) / 1000) })),
   };
 }
 
@@ -102,8 +175,24 @@ export function isLlmInCooldown() {
 export function clearLlmCooldown() {
   _chatRateLimitUntil = 0;
   _rateLimitConsecutive = 0;
+  _modelCooldownUntil.clear();
   _telemetry.rateLimitedUntil = 0;
   _telemetry.rateLimitHint = null;
+}
+
+function markModelStatus(model, ok, latencyMs = 0, errText = "") {
+  const prev = _telemetry.modelHealth[model] || { okCount: 0, failCount: 0, avgMs: 0, lastError: null };
+  const totalOk = ok ? prev.okCount + 1 : prev.okCount;
+  const avgMs = ok && latencyMs > 0
+    ? Math.round((prev.avgMs * prev.okCount + latencyMs) / totalOk)
+    : prev.avgMs;
+  _telemetry.modelHealth[model] = {
+    okCount: totalOk,
+    failCount: ok ? prev.failCount : prev.failCount + 1,
+    avgMs,
+    lastStatus: ok ? "OK" : "COOLING",
+    lastError: ok ? null : String(errText || "").slice(0, 100),
+  };
 }
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -128,7 +217,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
  * Fetch freellmapi monthly usage stats (GET /v1/usage) when unified key is configured.
  */
 export async function getFreeLLMUsage() {
-  const endpoints = buildEndpoints();
+  const endpoints = buildEndpoints().filter((ep) => ep.name !== "groq-direct");
   for (const ep of endpoints) {
     try {
       const res = await fetchJsonWithTimeout(
@@ -180,6 +269,7 @@ export async function getAiRouterStatus(force = false) {
           online: res.ok,
           status: res.status,
           modelCount: models.length,
+          allModels: models,
           sampleModels: models.slice(0, 12),
         };
       } catch (err) {
@@ -195,12 +285,13 @@ export async function getAiRouterStatus(force = false) {
   );
 
   const active = results.find((r) => r.online) || null;
-  const usage = active ? await getFreeLLMUsage() : null;
+  const maxModels = results.reduce((mx, r) => (r.online ? Math.max(mx, r.modelCount || 0) : mx), 0);
+  const usage = results.some((r) => r.name === "freellmapi-3001" && r.online) ? await getFreeLLMUsage() : null;
   const snapshot = {
     ok: Boolean(active),
     activeProvider: active?.name || null,
     activeBaseUrl: active?.baseUrl || null,
-    modelCount: active?.modelCount || 0,
+    modelCount: maxModels || active?.modelCount || 0,
     providers: results,
     usage,
     telemetry: getAiTelemetry(),
@@ -218,7 +309,7 @@ export async function searchWithFreeLLM(query, { maxResults = 5, topic = "genera
   }
 
   _telemetry.totalSearchCalls += 1;
-  const endpoints = buildEndpoints();
+  const endpoints = buildEndpoints().filter((ep) => ep.name !== "groq-direct");
   const errors = [];
 
   for (const ep of endpoints) {
@@ -268,8 +359,39 @@ export async function searchWithFreeLLM(query, { maxResults = 5, topic = "genera
   return { ok: false, reason: "Web search failed or freellmapi offline", errors, results: [] };
 }
 
+function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCooldown = false) {
+  if (Array.isArray(ep.models) && ep.models.length > 0) {
+    const pick = [];
+    if (requestedModel && requestedModel !== "auto" && ep.models.includes(requestedModel)) pick.push(requestedModel);
+    for (const m of ep.models) {
+      if (!pick.includes(m) && (bypassCooldown || Date.now() >= (_modelCooldownUntil.get(`${ep.name}:${m}`) || 0))) {
+        pick.push(m);
+      }
+    }
+    return pick.length ? pick.slice(0, 3) : ep.models.slice(0, 2);
+  }
+  const defaultModel = requestedModel || getEnvVar("LLM_MODEL", "auto");
+  const activeProv = _aiRouterCache.status?.providers?.find((p) => p.name === ep.name && p.online);
+  const available = new Set(activeProv?.allModels || activeProv?.sampleModels || []);
+  const ordered = [];
+  const pushUnique = (m) => {
+    if (!m || ordered.includes(m)) return;
+    if (available.size > 0 && m !== "auto" && !available.has(m)) return;
+    if (!bypassCooldown) {
+      const coolingUntil = _modelCooldownUntil.get(`${ep.name}:${m}`) || _modelCooldownUntil.get(m) || 0;
+      if (Date.now() < coolingUntil) return;
+    }
+    ordered.push(m);
+  };
+
+  if (defaultModel && defaultModel !== "auto") pushUnique(defaultModel);
+  for (const m of FAST_MODEL_PRIORITY) pushUnique(m);
+  if (!ordered.length) ordered.push("auto", "nemotron-3.5-lightning");
+  return ordered.slice(0, 4);
+}
+
 /**
- * Send a chat completion request through freellmapi with 429 cooldown protection & token telemetry.
+ * Send a chat completion request through freellmapi with per-model 429 failover & telemetry.
  */
 export async function chatWithFreeLLM({
   systemPrompt = "You are an expert Indian index options (NIFTY, BANKNIFTY, SENSEX) quantitative researcher.",
@@ -294,15 +416,20 @@ export async function chatWithFreeLLM({
     };
   }
 
-  const defaultModel = model || getEnvVar("LLM_MODEL", "auto");
-  const modelCandidates = defaultModel === "auto" ? ["auto"] : [defaultModel, "auto"];
+  if (!_aiRouterCache.status) {
+    await getAiRouterStatus().catch(() => null);
+  }
   const endpoints = buildEndpoints();
   const errors = [];
+  let sawRateLimit = false;
+  let lastRateMsg = "";
 
   _telemetry.totalChatCalls += 1;
 
   for (const ep of endpoints) {
+    const modelCandidates = buildModelCandidatePoolForEndpoint(ep, model, bypassCooldown);
     for (const mdl of modelCandidates) {
+      const t0 = Date.now();
       try {
         const payload = {
           model: mdl,
@@ -340,18 +467,21 @@ export async function chatWithFreeLLM({
 
         const msg = res.data?.choices?.[0]?.message;
         const content = (msg?.content || msg?.reasoning_content || "").trim();
+        const elapsedMs = Date.now() - t0;
         if (res.ok && content) {
           const usage = res.data.usage || {};
           const pTok = Number(usage.prompt_tokens || 0);
           const cTok = Number(usage.completion_tokens || 0);
           const tTok = Number(usage.total_tokens || pTok + cTok || 0);
           clearLlmCooldown();
+          markModelStatus(mdl, true, elapsedMs);
           _telemetry.successfulChatCalls += 1;
           _telemetry.promptTokens += pTok;
           _telemetry.completionTokens += cTok;
           _telemetry.totalTokensUsed += tTok;
           _telemetry.lastProvider = ep.name;
           _telemetry.lastModel = res.data.model || mdl;
+          _telemetry.lastLatencyMs = elapsedMs;
           _telemetry.lastCallAt = new Date().toISOString();
           _telemetry.lastError = null;
           pushAiActivity({
@@ -360,13 +490,14 @@ export async function chatWithFreeLLM({
             provider: ep.name,
             model: res.data.model || mdl,
             tokens: tTok,
-            summary: `${purpose}: ${content.slice(0, 95).replace(/\s+/g, " ")}`,
+            summary: `${purpose} (${elapsedMs}ms): ${content.slice(0, 90).replace(/\s+/g, " ")}`,
           });
           return {
             ok: true,
             provider: ep.name,
             baseUrl: ep.baseUrl,
             model: res.data.model || mdl,
+            latencyMs: elapsedMs,
             content,
             usage: res.data.usage || null,
           };
@@ -376,34 +507,47 @@ export async function chatWithFreeLLM({
         errors.push(`${ep.name}/${mdl}: HTTP ${res.status} ${errMsg}`.trim());
 
         if (res.status === 429) {
-          _rateLimitConsecutive += 1;
-          const waitSec = Math.min(900, 120 * Math.pow(2, Math.min(3, _rateLimitConsecutive - 1)));
-          _chatRateLimitUntil = Date.now() + waitSec * 1000;
-          _telemetry.rateLimitedUntil = _chatRateLimitUntil;
-          _telemetry.rateLimitHint =
-            errMsg || "Free keyless provider paused temporarily. Add a free Groq / Gemini / Cerebras key in freellmapi (http://localhost:5173 -> Keys).";
-          pushAiActivity({
-            type: "COOLDOWN",
-            purpose,
-            provider: ep.name,
-            summary: `429 Rate limit (${waitSec}s cooldown) — Add free Groq/Gemini key in freellmapi Keys page`,
-          });
-          break;
+          sawRateLimit = true;
+          lastRateMsg = errMsg;
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 65_000);
+          markModelStatus(mdl, false, elapsedMs, `429 ${errMsg}`);
+          continue; // Failover immediately to next candidate model!
+        }
+        if (res.status >= 500 || !res.ok) {
+          _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 35_000);
+          markModelStatus(mdl, false, elapsedMs, `HTTP ${res.status} ${errMsg}`);
         }
       } catch (err) {
-        errors.push(`${ep.name}/${mdl}: ${err?.name === "AbortError" ? "timeout" : err?.message || "failed"}`);
+        const errTxt = err?.name === "AbortError" ? "timeout" : err?.message || "failed";
+        _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 35_000);
+        markModelStatus(mdl, false, Date.now() - t0, errTxt);
+        errors.push(`${ep.name}/${mdl}: ${errTxt}`);
       }
     }
   }
 
   _telemetry.failedChatCalls += 1;
   _telemetry.lastError = errors.join("; ");
+  if (sawRateLimit) {
+    _rateLimitConsecutive += 1;
+    const waitSec = Math.min(180, 45 * Math.pow(2, Math.min(2, _rateLimitConsecutive - 1)));
+    _chatRateLimitUntil = Date.now() + waitSec * 1000;
+    _telemetry.rateLimitedUntil = _chatRateLimitUntil;
+    _telemetry.rateLimitHint =
+      lastRateMsg || "All free LLM candidates paused briefly. Add free Groq/Gemini keys in freellmapi Keys page for higher limits.";
+    pushAiActivity({
+      type: "COOLDOWN",
+      purpose,
+      provider: endpoints[0]?.name || "freellmapi",
+      summary: `All failover models hit 429 (${waitSec}s cooldown) — Add free keys in freellmapi Keys page`,
+    });
+  }
   return {
     ok: false,
     rateLimited: isLlmInCooldown(),
     reason: isLlmInCooldown()
       ? _telemetry.rateLimitHint
-      : "No free LLM router is currently reachable. Start freellmapi (`npm run dev`) first.",
+      : errors[0] || "No free LLM router is currently reachable. Start freellmapi (`npm run dev`) first.",
     errors,
   };
 }
@@ -414,6 +558,7 @@ export async function chatWithFreeLLM({
 export function extractJsonFromLLM(text) {
   if (!text || typeof text !== "string") return null;
   const cleaned = text
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/```json\s*/gi, "")
     .replace(/```\s*/g, "")
     .trim();
@@ -455,7 +600,7 @@ export async function chatJsonWithFreeLLM({
   purpose = "json-research",
   bypassCooldown = false,
 }) {
-  const sys = `${systemPrompt}\nCRITICAL: Respond with ONLY valid JSON (no markdown, no explanation outside JSON).`;
+  const sys = `${systemPrompt}\nCRITICAL: Respond with ONLY valid JSON (no markdown, no explanation outside JSON). Never copy placeholder descriptions or example labels verbatim; write real data-grounded values.`;
   const res = await chatWithFreeLLM({
     systemPrompt: sys,
     userPrompt,

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, searchWithFreeLLM } from "../ai_router.js";
+import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, sanitizeLlmText, searchWithFreeLLM } from "../ai_router.js";
 import { loadStrategyConfig } from "../strategy.js";
 import { collectFullStockResearchData, getNseMasterLookup, searchYahooIndianEquityFallback } from "./data_collector.js";
 import {
@@ -58,52 +58,42 @@ export function clearBotHistory() {
   return [];
 }
 
-async function callFreeLlmWithFailover({ purpose, systemPrompt, userPrompt, routerStatus }) {
+async function callFreeLlmWithFailover({ purpose, systemPrompt, userPrompt, model = null, routerStatus }) {
   if (!routerStatus?.ok) {
     return { ok: false, error: "Free-LLM router offline on port 3001" };
   }
-  const onlineEp = (routerStatus.providers || []).find((p) => p.online);
-  const avail = new Set(onlineEp?.sampleModels || []);
-  const preferredPool = ["auto", "fusion", "claude-haiku-4-5", "claude-sonnet-4-5", "free-router", "kilo-auto"].filter(
-    (m) => m === "auto" || !avail.size || avail.has(m)
-  );
-  let lastError = "Free-LLM completion failed";
 
-  for (const cand of preferredPool) {
-    const llmJson = await chatJsonWithFreeLLM({
-      purpose,
-      model: cand,
-      maxTokens: 1200,
-      temperature: 0.25,
-      bypassCooldown: true,
-      systemPrompt,
-      userPrompt,
-    }).catch((err) => ({ ok: false, error: err?.message }));
+  // Primary structured JSON call uses ai_router's built-in fast per-model failover pool (nemotron -> auto -> haiku -> sonnet)
+  const llmJson = await chatJsonWithFreeLLM({
+    purpose,
+    model: model || null,
+    maxTokens: 1200,
+    temperature: 0.25,
+    bypassCooldown: false,
+    systemPrompt,
+    userPrompt,
+  }).catch((err) => ({ ok: false, error: err?.message }));
 
-    if (llmJson?.ok && llmJson.data) {
-      return { ok: true, mode: "json", ...llmJson };
-    }
-    if (llmJson?.error) lastError = llmJson.error;
-    // Try next healthy routing model (e.g. auto -> fusion -> claude-sonnet-4-5) if paused/429
-    if (llmJson?.rateLimited || String(llmJson?.error || "").includes("paused")) continue;
-
-    const rawTxt = await chatWithFreeLLM({
-      purpose: `${purpose}-txt`,
-      model: cand,
-      maxTokens: 900,
-      temperature: 0.3,
-      bypassCooldown: true,
-      systemPrompt: "You are a ChatGPT/Grok-level Indian stock market & F&O analyst. Answer accurately using ONLY the verified live data & headlines provided.",
-      userPrompt,
-    }).catch((err) => ({ ok: false, reason: err?.message }));
-
-    if (rawTxt?.ok && rawTxt.content) {
-      return { ok: true, mode: "text", ...rawTxt };
-    }
-    if (rawTxt?.reason) lastError = rawTxt.reason;
+  if (llmJson?.ok && llmJson.data) {
+    return { ok: true, mode: "json", ...llmJson };
   }
 
-  return { ok: false, error: lastError };
+  // Fallback to fast non-JSON synthesis on router's top healthy model (Groq qwen3.8-27b / freellmapi failover)
+  const rawTxt = await chatWithFreeLLM({
+    purpose: `${purpose}-txt`,
+    model: model || null,
+    maxTokens: 900,
+    temperature: 0.3,
+    bypassCooldown: Boolean(model),
+    systemPrompt: "You are a ChatGPT/Grok-level Indian stock market & F&O analyst. Answer accurately using ONLY the verified live data & headlines provided.",
+    userPrompt,
+  }).catch((err) => ({ ok: false, reason: err?.message }));
+
+  if (rawTxt?.ok && rawTxt.content) {
+    return { ok: true, mode: "text", ...rawTxt };
+  }
+
+  return { ok: false, error: rawTxt?.reason || llmJson?.error || "Free-LLM completion failed" };
 }
 
 function buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons = [], budgetScan = null }) {
@@ -208,6 +198,9 @@ function buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons 
     const triggerSpot = wantSide === "PE" ? `Needs spot < ₹${lv.bearishBreakdownSpot}` : `Needs spot > ₹${lv.bullishBreakoutSpot}`;
     tailored = `${quant.tradeVerdict} (${instrument.symbol} @ ₹${instrument.spotPrice}). Tomorrow ${wantSide === "PE" ? "downside" : "upside"} odds: ${wantProb}% (${triggerSpot}). ${opt ? `Best contract: ${opt.strike} ${opt.side} @ ₹${opt.ltp} (SL ₹${opt.sl} / T1 ₹${opt.tp1}).` : "No F&O option chain available."}`;
   }
+  const setupBit = quant.setupPatterns?.length ? ` · Setups: ${quant.setupPatterns.slice(0, 3).join(", ")}` : "";
+  const straddleBit = quant.impliedMovePct != null ? ` · Implied Move ±${quant.impliedMovePct}% (±₹${quant.impliedMoveRs})` : "";
+  const rsBit = !instrument.isIndex && quant.relativeStrength5D ? ` · 5D Alpha vs NIFTY ${quant.relativeStrength5D >= 0 ? "+" : ""}${quant.relativeStrength5D}%` : "";
   return {
     usedLlm: false,
     provider: "quant-engine",
@@ -215,7 +208,7 @@ function buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons 
     tokensUsed: 0,
     headlineVerdict: quant.tradeVerdict,
     directAnswer: tailored,
-    chartOrderFlowSummary: `1D Close ₹${d1?.lastClose ?? "--"} vs EMA20 ₹${d1?.ema20 ?? "--"} (RSI ${d1?.rsi ?? "--"}). 5m VWAP ₹${m5?.vwap ?? "--"}. Order Book Buyer% ${researchData.orderFlow?.buyerPct ?? 50}%. PCR ${optionChain?.pcr ?? "--"} (Sup ₹${optionChain?.supportWall ?? d1?.support20 ?? "--"} / Res ₹${optionChain?.resistanceWall ?? d1?.resistance20 ?? "--"}).`,
+    chartOrderFlowSummary: `1D Close ₹${d1?.lastClose ?? "--"} vs EMA20 ₹${d1?.ema20 ?? "--"} (RSI ${d1?.rsi ?? "--"}). 5m VWAP ₹${m5?.vwap ?? "--"}. Order Book Buyer% ${researchData.orderFlow?.buyerPct ?? 50}%. PCR ${optionChain?.pcr ?? "--"} (Sup ₹${optionChain?.supportWall ?? d1?.support20 ?? "--"} / Res ₹${optionChain?.resistanceWall ?? d1?.resistance20 ?? "--"})${setupBit}${straddleBit}${rsBit}.`,
     newsAndGlobalImpact: (webData.headlines || []).slice(0, 3).map((h) => h.title).join(" | ") || "No fresh breaking stock headlines fetched; driven by technical & macro cues.",
     optionActionPlan: opt
       ? `${opt.strike} ${opt.side} (Exp ${opt.expiry}) @ ₹${opt.ltp} · Delta ${opt.delta} · IV ${opt.iv}% · Suggested SL ₹${opt.sl} / T1 ₹${opt.tp1} / T2 ₹${opt.tp2}`
@@ -248,7 +241,7 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
           nlp.detectedSymbols = [yHit.symbol];
           nlp.primarySymbol = yHit.symbol;
           nlp.intentType = "SINGLE_STOCK_OPTION";
-          nlp.corrections.push({ from: noun, to: yHit.symbol, kind: "STOCK", learned: false });
+          nlp.corrections.push({ from: noun, to: yHit.symbol, kind: "STOCK", learned: true });
           break;
         }
       }
@@ -356,101 +349,129 @@ export async function runAiStockBotQuery({ question, extraUrls = [], model = nul
       answer: String(h.aiAnalysis?.directAnswer || "").slice(0, 260),
     }));
 
+    const compactCues = (researchData.macroContext?.globalCues || []).filter((g) => ["GIFT_NIFTY", "BRENT", "SP500_FUT", "NASDAQ_FUT", "USVIX", "USDINR"].includes(g.key));
+    const compactD1 = researchData.timeframes?.d1?.available
+      ? { c: researchData.timeframes.d1.lastClose, ema20: researchData.timeframes.d1.ema20, ema50: researchData.timeframes.d1.ema50, rsi: researchData.timeframes.d1.rsi, trend: researchData.timeframes.d1.trend, sup20: researchData.timeframes.d1.support20, res20: researchData.timeframes.d1.resistance20, volRatio: researchData.timeframes.d1.volRatio }
+      : null;
+    const compactM5 = researchData.timeframes?.m5?.available
+      ? { c: researchData.timeframes.m5.lastClose, vwap: researchData.timeframes.m5.vwap, rsi: researchData.timeframes.m5.rsi, trend: researchData.timeframes.m5.trend, volRatio: researchData.timeframes.m5.volRatio }
+      : null;
+
     const evidencePacket = {
-      originalQuestion: cleanQ,
-      correctedQuestion: nlp.correctedQuestion,
-      intentType: nlp.intentType,
-      exactNeed: nlp.exactNeed,
-      spellingFixesApplied: nlp.corrections,
-      recentConversationTurns: recentConversation,
-      instrument: researchData.instrument,
+      question: cleanQ,
+      corrected: nlp.correctedQuestion,
+      intent: `${nlp.intentType}:${nlp.exactNeed}`,
+      recentTurns: recentConversation.slice(0, 2),
+      instrument: {
+        symbol: researchData.instrument.symbol,
+        spot: researchData.instrument.spotPrice,
+        dayChgPct: researchData.instrument.dayChgPct,
+        rs1D: researchData.instrument.relativeStrength1D,
+        rs5D: researchData.instrument.relativeStrength5D,
+      },
       budgetScan: budgetScan
         ? {
             maxBudgetRs: budgetScan.maxBudgetRs,
             side: budgetScan.side,
-            scannedFnoStocks: budgetScan.scannedFnoStocks,
-            chainsFetched: budgetScan.chainsFetched,
-            qualifyingCount: budgetScan.qualifyingCount,
-            topPicks: (budgetScan.topPicks || []).slice(0, 5),
+            scanned: budgetScan.scannedFnoStocks,
+            qualifying: budgetScan.qualifyingCount,
+            topPicks: (budgetScan.topPicks || []).slice(0, 4).map((p) => ({ sym: p.symbol, strike: p.strike, side: p.side, ltp: p.ltp, lotCost: p.lotCost, delta: p.delta, score: p.pickScore })),
           }
         : undefined,
       comparisons: comparisons.length ? comparisons : undefined,
-      timeframes: {
-        m5: researchData.timeframes.m5,
-        m15: researchData.timeframes.m15,
-        d1: researchData.timeframes.d1,
-        nifty1D: researchData.timeframes.nifty1D,
-      },
-      recentDailyBars: researchData.recentDailyBars.slice(0, 4),
-      orderFlow: researchData.orderFlow,
-      optionChainSummary: researchData.optionChain
+      tf: { d1: compactD1, m5: compactM5, m15Trend: researchData.timeframes?.m15?.trend, niftyTrend1D: researchData.timeframes?.nifty1D?.trend },
+      orderFlow: { buyerPct: researchData.orderFlow?.buyerPct ?? 50, avgPrice: researchData.orderFlow?.avgPrice ?? null },
+      optionChain: researchData.optionChain
         ? {
             expiry: researchData.optionChain.expiry,
-            atmStrike: researchData.optionChain.atmStrike,
+            atm: researchData.optionChain.atmStrike,
             pcr: researchData.optionChain.pcr,
-            peMinusCeChgL: researchData.optionChain.peMinusCeChgL,
-            supportWall: researchData.optionChain.supportWall,
-            resistanceWall: researchData.optionChain.resistanceWall,
-            nearStrikes: researchData.optionChain.rows?.slice(0, 5),
+            straddleRs: researchData.optionChain.atmStraddleRs,
+            impliedMovePct: researchData.optionChain.impliedMovePct,
+            ivSkew: researchData.optionChain.ivSkew,
+            supWall: researchData.optionChain.supportWall,
+            resWall: researchData.optionChain.resistanceWall,
           }
         : null,
-      macroContext: researchData.macroContext,
-      quantScorecard: quant,
-      newsHeadlines: webData.headlines.slice(0, 5),
-      websiteExcerpts: webData.websitesScanned
+      macro: {
+        vix: researchData.macroContext?.indiaVix,
+        fiiBias: researchData.macroContext?.fiiDiiBias,
+        mcNews: researchData.macroContext?.mcNewsBias,
+        cues: compactCues,
+      },
+      quant: {
+        verdict: quant.tradeVerdict,
+        dir: quant.directionVerdict,
+        netScore: quant.netScore,
+        upProb: quant.nextDayUpProbPct,
+        dnProb: quant.nextDayDownProbPct,
+        patterns: quant.setupPatterns,
+        levels: quant.exactTriggerLevels,
+        scores: quant.factorScores,
+        recOption: quant.recommendedOption,
+        risks: quant.riskWarnings?.slice(0, 3),
+      },
+      headlines: webData.headlines.slice(0, 5).map((h) => `${h.title} (${h.source || "news"})`),
+      webSnippets: webData.websitesScanned
         .filter((w) => w.ok && w.snippet)
-        .slice(0, 3)
-        .map((w) => ({ label: w.label, excerpt: w.snippet.slice(0, 320) })),
+        .slice(0, 2)
+        .map((w) => ({ label: w.label, excerpt: w.snippet.slice(0, 180) })),
     };
 
     const llmRes = await callFreeLlmWithFailover({
       purpose: `ai-stock-bot-${sym}`,
-      model,
+      model: model && model !== "auto" ? model : null,
       routerStatus,
       systemPrompt: [
         "You are an elite conversational Indian Stock Market & F&O AI Assistant (like ChatGPT / Grok tailored for NSE/BSE trading).",
-        "Handle ANY question naturally: single-stock options, side-by-side stock comparisons, follow-up questions referencing recentConversationTurns, or general market/macro explanations.",
+        "Handle ANY question naturally: single-stock options, side-by-side stock comparisons, follow-up questions referencing recentTurns, or general market/macro explanations.",
         "Base EVERY price, OI, RSI, percentage, and news claim strictly on the real evidencePacket provided. NEVER invent numbers.",
+        "ALWAYS populate every JSON string field cleanly (never leave directAnswer blank).",
         "Return valid JSON with exact keys:",
         "{",
         '  "headlineVerdict": "crisp 4-8 word actionable call or topic headline",',
-        '  "directAnswer": "clear 3-6 sentence direct conversational answer addressing the user question using real Spot/OI/Chart/News numbers",',
-        '  "chartOrderFlowSummary": "exact technical & buyer/seller order-flow interpretation (or comparative summary if MULTI_STOCK_COMPARE)",',
-        '  "newsAndGlobalImpact": "how scanned websites, live news, Crude Oil, US Futures, and FII/DII affect the outlook",',
+        '  "directAnswer": "clear 3-5 sentence direct conversational answer addressing the user question using real Spot/OI/Chart/News numbers",',
+        '  "chartOrderFlowSummary": "exact technical, implied move, and buyer/seller order-flow interpretation",',
+        '  "newsAndGlobalImpact": "how live news, Crude Oil, US Futures, and FII/DII affect the outlook",',
         '  "optionActionPlan": "exact strike/side/entry/SL/target or practical next step",',
-        '  "keyRisks": ["2 to 4 crisp bullet risk warnings"]',
+        '  "keyRisks": ["2 to 3 crisp bullet risk warnings"]',
         "}",
       ].join("\n"),
       userPrompt: JSON.stringify(evidencePacket),
     });
 
+    const fb = buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons, budgetScan });
     let aiAnalysis;
     if (llmRes.ok && llmRes.mode === "json") {
+      const d = llmRes.data || {};
       aiAnalysis = {
         usedLlm: true,
         provider: llmRes.provider,
         model: llmRes.model,
         tokensUsed: llmRes.usage?.total_tokens || 0,
-        headlineVerdict: String(llmRes.data.headlineVerdict || quant.tradeVerdict),
-        directAnswer: String(llmRes.data.directAnswer || ""),
-        chartOrderFlowSummary: String(llmRes.data.chartOrderFlowSummary || ""),
-        newsAndGlobalImpact: String(llmRes.data.newsAndGlobalImpact || ""),
-        optionActionPlan: String(llmRes.data.optionActionPlan || ""),
-        keyRisks: Array.isArray(llmRes.data.keyRisks) ? llmRes.data.keyRisks.map(String) : quant.riskWarnings,
+        headlineVerdict: sanitizeLlmText(d.headlineVerdict || d.headline, fb.headlineVerdict),
+        directAnswer: sanitizeLlmText(d.directAnswer || d.answer || d.direct_answer || d.summary, fb.directAnswer),
+        chartOrderFlowSummary: sanitizeLlmText(d.chartOrderFlowSummary || d.chartSummary, fb.chartOrderFlowSummary),
+        newsAndGlobalImpact: sanitizeLlmText(d.newsAndGlobalImpact || d.newsImpact, fb.newsAndGlobalImpact),
+        optionActionPlan: sanitizeLlmText(d.optionActionPlan || d.actionPlan, fb.optionActionPlan),
+        keyRisks: Array.isArray(d.keyRisks) && d.keyRisks.length
+          ? d.keyRisks.map((x) => sanitizeLlmText(x, "")).filter(Boolean).length
+            ? d.keyRisks.map((x) => sanitizeLlmText(x, "")).filter(Boolean)
+            : fb.keyRisks
+          : fb.keyRisks,
       };
     } else if (llmRes.ok && llmRes.mode === "text") {
-      const fb = buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons, budgetScan });
       aiAnalysis = {
         ...fb,
         usedLlm: true,
         provider: llmRes.provider,
         model: llmRes.model,
         tokensUsed: llmRes.usage?.total_tokens || 0,
-        directAnswer: llmRes.content.slice(0, 2200),
+        directAnswer: String(llmRes.content || "").trim().slice(0, 2200) || fb.directAnswer,
       };
     } else {
       aiAnalysis = {
-        ...buildFallbackAnalysis({ nlp, researchData, quant, webData, comparisons, budgetScan }),
+        ...fb,
         llmError: llmRes.error,
       };
     }

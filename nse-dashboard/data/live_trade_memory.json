@@ -1,5 +1,44 @@
 [
   {
+    "id": "SENSEX_1797577265295",
+    "ts": "2026-12-18T07:24:00.542Z",
+    "symbol": "SENSEX",
+    "setup": "Pre-Move Coil",
+    "regime": "RANGE",
+    "contract": "SENSEX 83800 CE",
+    "entry": 620,
+    "exitPrice": 572.6,
+    "pnl": -948,
+    "outcomeR": -0.57,
+    "status": "CLOSED_MANUAL"
+  },
+  {
+    "id": "NIFTY_1797572079023",
+    "ts": "2026-12-18T06:25:44.466Z",
+    "symbol": "NIFTY",
+    "setup": "Pre-Move Coil",
+    "regime": "TRENDING",
+    "contract": "NIFTY 25750 CE",
+    "entry": 140,
+    "exitPrice": 113,
+    "pnl": -1755,
+    "outcomeR": -0.7,
+    "status": "CLOSED_SIDEWAYS"
+  },
+  {
+    "id": "NIFTY_1797497170000",
+    "ts": "2026-12-17T09:12:23.245Z",
+    "symbol": "NIFTY",
+    "setup": "BOS Break",
+    "regime": "EXPIRY",
+    "contract": "NIFTY 25650 CE",
+    "entry": 170,
+    "exitPrice": 162.7,
+    "pnl": -474.5,
+    "outcomeR": -0.19,
+    "status": "CLOSED_MANUAL"
+  },
+  {
     "id": "NIFTY_1797409805381",
     "ts": "2026-12-16T09:50:01.323Z",
     "symbol": "NIFTY",

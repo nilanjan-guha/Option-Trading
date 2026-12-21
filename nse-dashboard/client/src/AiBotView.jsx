@@ -376,7 +376,20 @@ export default function AiBotView() {
                     </div>
                     <div style={{ fontSize: "0.84rem", color: "#cbd5e1", lineHeight: 1.45 }}>
                       <strong style={{ color: "#FF6B6B" }}>DOWN PROB: {q?.nextDayDownProbPct}%</strong> · <strong style={{ color: "#00D68F" }}>UP PROB: {q?.nextDayUpProbPct}%</strong> · Confidence: <strong>{q?.confidence}</strong> (Net Score {q?.netScore})
+                      {q?.impliedMovePct != null && <span style={{ color: "#7dd3fc" }}> · Implied ±{q.impliedMovePct}%</span>}
+                      {!inst?.isIndex && q?.relativeStrength5D != null && (
+                        <span style={{ color: q.relativeStrength5D >= 0 ? "#00D68F" : "#FF6B6B" }}> · 5D Alpha {q.relativeStrength5D >= 0 ? "+" : ""}{q.relativeStrength5D}%</span>
+                      )}
                     </div>
+                    {Array.isArray(q?.setupPatterns) && q.setupPatterns.length > 0 && (
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 }}>
+                        {q.setupPatterns.slice(0, 4).map((pat) => (
+                          <span key={pat} style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(72,219,251,0.12)", border: "1px solid rgba(72,219,251,0.28)", color: "#7dd3fc", fontSize: "0.71rem", fontWeight: 800 }}>
+                            {pat}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
                 {q?.recommendedOption && (

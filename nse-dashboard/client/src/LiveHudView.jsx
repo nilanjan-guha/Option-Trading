@@ -315,6 +315,18 @@ export default function LiveHudView({
                       TRAP {signal.fakeMoveRisk}%
                     </span>
                   )}
+                  {signal?.mindDecision && (() => {
+                    const md = signal.mindDecision;
+                    const mc = md.verdict === "ENTER_NOW" ? "#00D68F" : md.verdict === "WAIT_CONFIRM" ? "#FECA57" : "#FF6B6B";
+                    return (
+                      <span
+                        title={`Human-Brain 6-Pillar Gate · ${md.thesis} | Invalidation: ${md.invalidation}`}
+                        style={{ padding: "3px 9px", borderRadius: 999, background: `${mc}22`, border: `1px solid ${mc}55`, color: mc, fontWeight: 900 }}
+                      >
+                        MIND {md.conviction}% · {md.verdict}
+                      </span>
+                    );
+                  })()}
                   <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(108,92,231,0.25)", color: "#c4b5fd", fontWeight: 900 }}>
                     {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)}/5 TRADES
                   </span>
@@ -386,6 +398,34 @@ export default function LiveHudView({
                     AI {signal.aiVerdict.verdict} ({signal.aiVerdict.confidence}%): {signal.aiVerdict.summary}
                   </div>
                 )}
+
+                {signal?.mindDecision?.pillars && (() => {
+                  const p = signal.mindDecision.pillars;
+                  const bars = [
+                    { k: "NAR", v: p.narrative, max: 20 },
+                    { k: "LDR", v: p.leadership, max: 20 },
+                    { k: "TAPE", v: p.optionTape, max: 20 },
+                    { k: "OI", v: p.oiRunway, max: 15 },
+                    { k: "MEM", v: p.liveMemory, max: 15 },
+                    { k: "RISK", v: p.riskSizing, max: 10 },
+                  ];
+                  return (
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, fontFamily: "monospace", fontSize: "0.74rem", fontWeight: 800 }}>
+                      {bars.map((b) => {
+                        const pct = Math.round(((b.v || 0) / b.max) * 100);
+                        const col = pct >= 70 ? "#00D68F" : pct >= 45 ? "#FECA57" : "#FF6B6B";
+                        return (
+                          <span key={b.k} style={{ padding: "2px 7px", borderRadius: 5, background: `${col}18`, border: `1px solid ${col}40`, color: col }}>
+                            {b.k} {b.v}/{b.max}
+                          </span>
+                        );
+                      })}
+                      <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(148,163,184,0.12)", color: "#cbd5e1" }}>
+                        RISK ₹{Number(signal.mindDecision.lotRiskRs || 0).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  );
+                })()}
 
                 {signal?.greeks && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, fontFamily: "monospace", fontSize: "0.84rem", fontWeight: 800 }}>

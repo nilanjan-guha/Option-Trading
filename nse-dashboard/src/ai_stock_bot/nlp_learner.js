@@ -79,6 +79,18 @@ const KEYWORD_SHORTHANDS = {
   lvl: "levels",
   lvls: "levels",
   weel: "well",
+  btst: "overnight",
+  stbt: "overnight",
+  kal: "tomorrow",
+  kya: "what",
+  lena: "buy",
+  chahiye: "should",
+  kaisa: "how",
+  uppar: "up",
+  niche: "down",
+  gir: "fall",
+  badh: "rise",
+  straddle: "options",
 };
 
 const ENGLISH_STOPWORDS = new Set([
@@ -353,6 +365,10 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
   const urls = raw.match(/https?:\/\/[^\s"'<>]+/gi) || [];
   let textOnly = raw;
   for (const u of urls) textOnly = textOnly.replace(u, " ");
+  // Strip parenthetical exchange/index labels like "(BSE 500 AUTO)" or "(NSE)" so "BSE" isn't falsely treated as BSE Ltd equity
+  textOnly = textOnly.replace(/\(\s*(?:BSE|NSE)(?:\s+[A-Z0-9_-]+){0,3}\s*\)/gi, " ");
+  // Also protect index descriptor phrases like "BSE 500", "NSE 500", "BSE 100"
+  textOnly = textOnly.replace(/\b(?:BSE|NSE)\s+(?:500|200|100|50|MIDCAP|SMALLCAP|AUTO|IT|BANK|FMCG|METAL|PHARMA)\b/gi, (m) => m.replace(/\s+/g, "_").replace(/^(BSE|NSE)_/i, ""));
 
   const rawTokens = textOnly.split(/\s+/).filter(Boolean);
   const correctedTokens = [];
@@ -466,11 +482,23 @@ export function understandUserQuery({ question = "", masterBySymbol = {}, conver
   const lowerNorm = correctedQuestion.toLowerCase();
   const budgetParams = !detectedSymbols.length ? extractBudgetOptionsFromText(lowerNorm) : null;
 
-  const hasPronounFollowUp = !budgetParams && /\b(it|its|that|this stock|same|above|previous)\b/.test(lowerNorm);
   const prevTurn = Array.isArray(conversationHistory) && conversationHistory.length ? conversationHistory[0] : null;
+  const hasPronounFollowUp =
+    !budgetParams &&
+    (/\b(it|its|that|this stock|same|above|previous|follow up|followup)\b/.test(lowerNorm) ||
+      (/\b(sl|target|levels|option chain|straddle|theta|greeks|iv|news|should i|hold|exit)\b/.test(lowerNorm) && !detectedSymbols.length));
+  const wantsCompareWithPrev =
+    detectedSymbols.length === 1 &&
+    /\b(compare|vs|versus|between|better than|or)\b/.test(lowerNorm) &&
+    prevTurn?.symbol &&
+    prevTurn.symbol !== detectedSymbols[0];
+
   let isFollowUp = false;
   if (!detectedSymbols.length && hasPronounFollowUp && prevTurn?.symbol) {
     detectedSymbols.push(prevTurn.symbol);
+    isFollowUp = true;
+  } else if (wantsCompareWithPrev) {
+    detectedSymbols.unshift(prevTurn.symbol);
     isFollowUp = true;
   }
 
@@ -510,8 +538,8 @@ export function recordLearnedQueryInsights({ corrections = [], symbols = [] } = 
   const now = new Date().toLocaleTimeString("en-IN");
 
   for (const c of corrections) {
-    const key = String(c.from || "").trim().toLowerCase();
-    const target = String(c.to || "").trim();
+    const key = String(c.from || "").trim().toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
+    const target = String(c.to || "").trim().replace(/^[^A-Za-z0-9&-]+|[^A-Za-z0-9&-]+$/g, "");
     if (!key || !target || key === target.toLowerCase() || key.length < 2 || ENGLISH_STOPWORDS.has(key.toUpperCase())) continue;
     const prev = mem.learnedTypos[key];
     mem.learnedTypos[key] = {

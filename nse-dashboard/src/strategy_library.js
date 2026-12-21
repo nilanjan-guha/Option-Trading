@@ -478,19 +478,22 @@ export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], p
 
     let grade = "BLOCKED";
     if (enabled && netPnl > 0) {
-      if (profitFactor >= 1.35 && profitableDaysPct >= 50 && b.trades >= 3) grade = "A+";
-      else if (profitFactor >= 1.1 && b.trades >= 2) grade = "A";
-      else grade = "B";
+      if (profitFactor >= 1.35 && profitableDaysPct >= 50 && b.trades >= 10) grade = "A+";
+      else if (profitFactor >= 1.15 && b.trades >= 5) grade = "A";
+      else if (b.trades >= 3) grade = "B";
+      else grade = "C";
     }
 
+    // Shrink PF & WR toward neutral on small sample sizes so 1-trade flukes never outrank 100-trade edges
+    const sampleConf = Math.min(1, b.trades / 12);
     const rankScore = Number(
       (
-        (enabled && netPnl > 0 ? 60 : -60) +
-        (Math.min(profitFactor, 4) - 1) * 25 +
-        (winRate - 42) * 0.7 +
-        profitableDaysPct * 0.35 +
-        Math.max(-20, Math.min(30, netR * 2)) +
-        Math.min(b.trades, 10) * 1.2
+        (enabled && netPnl > 0 ? 55 * sampleConf : -60) +
+        (Math.min(profitFactor, 4) - 1) * 25 * sampleConf +
+        (winRate - 45) * 0.7 * sampleConf +
+        profitableDaysPct * 0.25 * sampleConf +
+        Math.max(-20, Math.min(35, netR * 1.8)) +
+        Math.min(b.trades, 60) * 0.45
       ).toFixed(1)
     );
 
@@ -567,6 +570,7 @@ export function sanitizeStrategyGenes(raw = {}, fallback = {}) {
     id: idClean,
     label: String(raw.label || fallback.label || idClean).slice(0, 64),
     origin: raw.origin || fallback.origin || "AI_LLM",
+    aiModel: raw.aiModel || fallback.aiModel || null,
     hypothesis: String(raw.hypothesis || raw.reason || fallback.hypothesis || "").slice(0, 260),
     allowedSetups,
     allowedDirections,
@@ -617,9 +621,13 @@ export function loadCustomArchetypes() {
 
 export function saveCustomArchetypes(list = []) {
   try {
+    const aiOrigins = new Set(["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA"]);
+    const aiItems = list.filter((s) => aiOrigins.has(s?.origin)).slice(0, 16);
+    const otherItems = list.filter((s) => !aiOrigins.has(s?.origin)).slice(0, 16);
+    const merged = [...aiItems, ...otherItems].slice(0, 32);
     fs.writeFileSync(
       AI_CUSTOM_STRATEGIES_FILE,
-      JSON.stringify({ updatedAt: new Date().toISOString(), strategies: list.slice(0, 24) }, null, 2),
+      JSON.stringify({ updatedAt: new Date().toISOString(), strategies: merged }, null, 2),
       "utf8"
     );
   } catch {
@@ -632,11 +640,12 @@ export function upsertCustomArchetype(rawArch, backtestStats = null) {
   const entry = {
     ...clean,
     origin: rawArch.origin || "AI_INVENTED",
+    aiModel: rawArch.aiModel || null,
     promotedAt: new Date().toISOString(),
     stats: backtestStats || rawArch.stats || null,
   };
   const existing = loadCustomArchetypes().filter((s) => s.id !== entry.id);
-  const updated = [entry, ...existing].slice(0, 24);
+  const updated = [entry, ...existing].slice(0, 32);
   saveCustomArchetypes(updated);
   return entry;
 }
@@ -644,9 +653,11 @@ export function upsertCustomArchetype(rawArch, backtestStats = null) {
 export function pruneInvalidCustomArchetypes() {
   const list = loadCustomArchetypes();
   const valid = list.filter((s) => {
+    const idStr = String(s?.id || "");
+    if (idStr.startsWith("MICRO_") || idStr.startsWith("FORENSIC_") || s?.origin === "FORENSIC_AUTO") return false;
     const st = s?.stats;
     if (!st) return false;
-    // Prune any rule without multi-year Stratified Vault stability proof (>=12 trades across 2 folds)
+    // Prune any rule without multi-year Stratified Vault stability proof (>=12 trades across folds)
     const vt = Number(st.vaultTrades || 0);
     const vp = Number(st.vaultPnl || 0);
     const vpf = Number(st.vaultPf || 0);

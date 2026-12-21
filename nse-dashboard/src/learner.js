@@ -836,7 +836,7 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
           spotVwap: ind.vwapArr[j],
           optionType: optType,
         });
-        if (j >= i + 3 && peakR >= 1.2 && currR > 0.25 && sellCheck.isRealDump && fwdBar.c < fwdEma20) {
+        if (j >= fillIdx + 3 && peakR >= 1.2 && currR > 0.25 && sellCheck.isRealDump && fwdBar.c < fwdEma20) {
           exitPrice = roundTick(fwdBar.c);
           exitTime = fwdTs;
           exitIdx = j;
@@ -847,8 +847,8 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
           break;
         }
 
-        // Sideways / Dead Option Exit (6+ bars >= 30m with no upward momentum)
-        if (j - i >= 6 && peakR < 0.5 && fwdBar.c <= fwdVwap && fwdBuyerRatio <= 0.42) {
+        // Sideways / Dead Option Exit (6+ bars >= 30m from actual fill with no upward momentum)
+        if (j - fillIdx >= 6 && peakR < 0.5 && fwdBar.c <= fwdVwap && fwdBuyerRatio <= 0.42) {
           exitPrice = roundTick(fwdBar.c);
           exitTime = fwdTs;
           exitIdx = j;
@@ -871,11 +871,11 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
           break;
         }
 
-        if (j >= i + 2 && trailedLevel < 1 && fwdBar.h >= beTrigger) {
+        if (j >= fillIdx + 2 && trailedLevel < 1 && fwdBar.h >= beTrigger) {
           sl = roundTick(Math.max(sl, entry + risk * beLockR));
           trailedLevel = 1;
         }
-        if (j >= i + 3 && trailedLevel < 2 && fwdBar.h >= trailStep) {
+        if (j >= fillIdx + 3 && trailedLevel < 2 && fwdBar.h >= trailStep) {
           sl = roundTick(Math.max(sl, entry + risk * 1.0, fwdEma20 - fwdAtr * trailAtrMult));
           trailedLevel = 2;
         } else if (trailedLevel >= 2) {
@@ -961,8 +961,8 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
     }
   }
 
-  // Enforce max 5 trades total per day across all indices
-  allCandidateTrades.sort((a, b) => (b.score || 0) - (a.score || 0) || String(b.ts).localeCompare(String(a.ts)));
+  // Enforce max 5 trades total per day chronologically (causal — no future-score lookahead bias!)
+  allCandidateTrades.sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (b.score || 0) - (a.score || 0));
   const globalDailyCount = {};
   const recentTrades = [];
   for (const t of allCandidateTrades) {

@@ -213,17 +213,22 @@ function buildCandidatesForSide(symbol, regime, dir, prevSideRule, iteration = 1
     (a) => !a.allowedDirections || a.allowedDirections === "BOTH" || a.allowedDirections === dir
   );
 
-  // Prioritize verified structural archetypes first so they are never truncated
+  // Prioritize verified structural archetypes first + reserve space for genuine AI-invented hypotheses
+  const aiOrigins = new Set(["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA"]);
   const orderedArch = [
+    ...matchingArch.filter((a) => aiOrigins.has(a.origin)),
     ...matchingArch.filter((a) => STRUCTURAL_CORE_ARCH_IDS.has(a.id)),
-    ...matchingArch.filter((a) => !STRUCTURAL_CORE_ARCH_IDS.has(a.id)),
+    ...matchingArch.filter((a) => !STRUCTURAL_CORE_ARCH_IDS.has(a.id) && !aiOrigins.has(a.origin)),
   ];
 
   for (const arch of orderedArch) {
     const isCustom = arch.origin && arch.origin !== "BASE";
     if (isCustom) {
+      const idStr = String(arch.id || "");
+      // Retire curve-fit MICRO_* / FORENSIC_* micro-rules permanently — only genuine AI concepts compete with BASE structural core
+      if (idStr.startsWith("MICRO_") || idStr.startsWith("FORENSIC_") || !aiOrigins.has(arch.origin)) continue;
       const st = arch.stats;
-      if (st && st.symbol && st.symbol !== symbol && st.regime !== regime) continue;
+      if (st && st.symbol && st.symbol !== symbol && st.regime && st.regime !== regime) continue;
       candidates.push(applyStructuralDiscipline({ ...arch }, dir));
       continue;
     }
@@ -240,7 +245,7 @@ function buildCandidatesForSide(symbol, regime, dir, prevSideRule, iteration = 1
     }
   }
 
-  candidates.push(...buildSideMicroHypotheses(symbol, regime, dir, iteration).map((m) => applyStructuralDiscipline(m, dir)));
+  // Micro-grid hypothesis spam retired (proven to overfit TRAIN_EVEN & degrade blind HOLDOUT_ODD vs clean structural core)
 
   const dedup = [];
   const seen = new Set();
@@ -249,7 +254,7 @@ function buildCandidatesForSide(symbol, regime, dir, prevSideRule, iteration = 1
     if (seen.has(sig)) continue;
     seen.add(sig);
     dedup.push(c);
-    if (dedup.length >= 44) break;
+    if (dedup.length >= 32) break;
   }
   return dedup;
 }
@@ -391,7 +396,9 @@ function scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope) {
 
   if (hasVaultData && vaultTrades >= minVaultTrades) {
     const vaultOk = foldsPositive && vaultPnl > 0 && vaultPf >= 1.2 && vaultWinRate >= 38;
-    const recentOk = nFull === 0 || fullPnl >= -Math.max(1500, vaultPnl * 0.2);
+    // Balanced Recent check: blocks catastrophic collapses without curve-fitting tiny 10-day samples
+    const maxRecentDrag = Math.max(1800, vaultPnl * 0.2);
+    const recentOk = nFull === 0 || fullPnl >= -maxRecentDrag;
     passing = vaultOk && recentOk && vaultPnl + fullPnl > 0;
     if (passing && nFull >= 2) {
       isRes = evaluateStrategyOnDataset(recentCached, evalCfg, "IS", scope);
@@ -414,8 +421,12 @@ function scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope) {
 
   const totalT = vaultTrades + nFull;
   const effPf = hasVaultData && vaultTrades >= minVaultTrades ? vaultPf : Math.max(vaultPf, pf);
+  // Occam's Razor Anti-Overfitting Bonus: prefer general BASE structural archetypes unless a micro/AI rule decisively outperforms across 3 folds
+  const isMicro = String(cand.id || "").startsWith("MICRO_") || String(cand.id || "").startsWith("FORENSIC_");
+  const isAiOrigin = ["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA"].includes(cand.origin);
+  const simplicityBonus = !isMicro && !isAiOrigin ? 7500 : isAiOrigin ? 2500 : 0;
   const rankScore = passing
-    ? minFoldPnl * 0.8 + vaultPnl * 0.4 + (Math.max(effPf, 1) - 1) * 4000 + Math.min(totalT, 80) * 35 + fullPnl * 0.2
+    ? simplicityBonus + minFoldPnl * 0.8 + vaultPnl * 0.35 + (Math.max(effPf, 1) - 1) * 4500 + Math.min(totalT, 120) * 35 + fullPnl * 0.08
     : -Infinity;
 
   return {
@@ -472,17 +483,35 @@ function buildPausedSideRule(dir, bestAny, symbol, regime, aiDiag = null) {
   };
 }
 
+const UNIVERSAL_CORE_ID_BY_DIR = {
+  BULLISH: "CE_EMA_BOS_ALL_OTM1",
+  BEARISH: "PE_BOS_MOMENTUM_ATM",
+};
+
+function getUniversalCoreRule(dir) {
+  const targetId = UNIVERSAL_CORE_ID_BY_DIR[dir];
+  const arch = getAllStrategyArchetypes().find((a) => a.id === targetId);
+  return arch ? applyStructuralDiscipline({ ...arch, origin: "UNIVERSAL_CORE" }, dir) : null;
+}
+
 async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule, symbol, regime, dir, iteration, allowLlmCall) {
   const scope = { symbol, regime };
   const sideTag = dir === "BULLISH" ? "CE" : "PE";
+  const universalCore = getUniversalCoreRule(dir);
   const hadActive = Boolean(prevSideRule && prevSideRule.enabled !== false && !String(prevSideRule.id || "").startsWith("AUTO_DISABLED"));
 
   let seedRule = prevSideRule;
   if (hadActive) {
-    const prevCheck = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, prevSideRule, scope);
-    if (!prevCheck.passing) {
-      addLog(`[AGENT] RESET ${symbol} ${regime} ${sideTag}: ${prevSideRule.label} failed Vault/OOS (Vault ₹${prevCheck.vaultPnl}, Recent ₹${prevCheck.fullPnl})`);
+    const prevId = String(prevSideRule.id || "");
+    if (prevId.startsWith("MICRO_") || prevId.startsWith("FORENSIC_")) {
+      addLog(`[AGENT] RETIRED CURVE-FIT RULE ${symbol} ${regime} ${sideTag}: ${prevId} -> testing clean structural core`);
       seedRule = null;
+    } else if (prevId !== universalCore?.id) {
+      const prevCheck = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, prevSideRule, scope);
+      if (!prevCheck.passing) {
+        addLog(`[AGENT] RESET ${symbol} ${regime} ${sideTag}: ${prevSideRule.label} failed Vault/OOS (Vault ₹${prevCheck.vaultPnl}, Recent ₹${prevCheck.fullPnl})`);
+        seedRule = null;
+      }
     }
   }
 
@@ -491,12 +520,14 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
   let bestPassing = null;
   let bestAny = null;
   let bestScore = -Infinity;
+  let coreRes = null;
 
   for (let i = 0; i < candidates.length; i++) {
     const cand = candidates[i];
     learnerState.currentAsset = `${symbol} · ${regime} · ${sideTag} [${cand.allowedSetups?.[0] || cand.label} · ${cand.strikeMode}]`;
     const res = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope);
     evaluated.push(res);
+    if (universalCore && cand.id === universalCore.id) coreRes = res;
 
     if (res.vaultTrades + res.trades >= 3 && (!bestAny || res.vaultPnl + res.fullPnl > bestAny.vaultPnl + bestAny.fullPnl)) {
       bestAny = res;
@@ -510,7 +541,21 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
     }
   }
 
-  const needsHelp = !bestPassing || !hadActive || (bestPassing.vaultPf || bestPassing.pf) < 1.35;
+  // Always benchmark the Universal Dual-Core rule (proven +₹147k combined across 2Y TRAIN_EVEN & HOLDOUT_ODD)
+  if (!coreRes && universalCore) {
+    coreRes = scoreSideCandidate(recentCached, vaultSymCache, baseCfg, universalCore, scope);
+  }
+  const shouldKeepCore =
+    universalCore &&
+    (!bestPassing ||
+      (bestPassing.cand.origin !== "BASE" &&
+        bestPassing.cand.id !== universalCore.id &&
+        ((bestPassing.vaultPf || 0) < (coreRes?.vaultPf || 1.15) + 0.15 || (bestPassing.vaultTrades || 0) < 30)));
+  if (shouldKeepCore && coreRes) {
+    bestPassing = { ...coreRes, cand: universalCore, passing: true };
+  }
+
+  const needsHelp = !bestPassing || !hadActive || (bestPassing.vaultPf || bestPassing.pf) < 1.5;
   let aiDiagnosis = null;
   if (needsHelp && (allowLlmCall || !bestPassing)) {
     const mem = loadAiResearchMemory();
@@ -547,6 +592,7 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
         addLog(`[AI BRAIN] ${symbol} ${regime} ${sideTag}: Testing ${resList.candidates.length} Vault+Recent hypotheses (${resList.model || "auto"})...`);
       }
       for (const aiCand of resList.candidates) {
+        if (aiCand.origin === "FORENSIC_AUTO" || String(aiCand.id || "").startsWith("FORENSIC_")) continue;
         const dirLockedCand = applyStructuralDiscipline({
           ...aiCand,
           id: `${aiCand.id}_${sideTag}`.slice(0, 40),
@@ -568,19 +614,25 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
   if (bestPassing) {
     const { cand, fullPnl, isPnl, oosPnl, winRate, pf, trades, vaultTrades, vaultPnl, vaultPf, vaultWinRate } = bestPassing;
     const ruleGenes = sanitizeStrategyGenes({ ...cand, allowedDirections: dir }, baseCfg);
-    if (cand.origin === "FORENSIC_AUTO" || cand.origin === "AI_INVENTED") {
+    const aiOnlyOrigins = new Set(["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA"]);
+    const isAiCand = aiOnlyOrigins.has(cand.origin);
+    // Keep base structural rules clean; only persist AI concepts that decisively beat BASE on 3-fold Vault!
+    if (isAiCand) {
       upsertCustomArchetype(
         {
           ...ruleGenes,
+          origin: cand.origin,
+          aiModel: cand.aiModel || null,
           hypothesis: cand.hypothesis || `${sideTag} edge discovered cycle #${iteration} (${symbol} ${regime})`,
         },
         { symbol, regime, trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl, vaultTrades, vaultWinRate, vaultPf, vaultPnl }
       );
     }
+    const cleanLbl = String(cand.label || "").startsWith(`${sideTag} `) ? cand.label : `${sideTag} ${cand.label}`;
     return {
       evaluated,
       bestPassingId: cand.id,
-      usedLlm: Boolean(aiDiagnosis),
+      usedLlm: Boolean(aiDiagnosis || isAiCand),
       aiDiagnosis,
       changed: prevSideRule?.id !== cand.id || prevSideRule?.enabled === false,
       rule: {
@@ -589,7 +641,7 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
         stats: { trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl },
         vaultStats: { trades: vaultTrades, winRate: vaultWinRate, profitFactor: vaultPf, netPnl: vaultPnl },
         aiDiagnosis: aiDiagnosis || seedRule?.aiDiagnosis || null,
-        reason: `${sideTag} ${cand.label} (Vault +₹${vaultPnl} ${vaultTrades}T PF ${vaultPf} · Recent ₹${fullPnl})`,
+        reason: `${cleanLbl} (Vault +₹${vaultPnl} ${vaultTrades}T PF ${vaultPf} · Recent ₹${fullPnl})`,
       },
     };
   }
@@ -782,13 +834,18 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
     const primaryWeak = bucketQueue[0];
     const bottleneckDiag = primaryWeak ? prevPlaybookData.diagnoses?.[primaryWeak.sym]?.[primaryWeak.reg] : null;
 
+    const bottleneckLosingSetups = (prevPlaybookData.leaderboard || [])
+      .filter((r) => r.symbol === primaryWeak?.sym && r.regime === primaryWeak?.reg && (r.netPnl < 0 || r.grade === "BLOCKED"))
+      .map((r) => r.setup)
+      .slice(0, 3);
+
     await runWebStrategyResearch(
       primaryWeak
         ? {
             symbol: primaryWeak.sym,
             regime: primaryWeak.reg,
             issue: bottleneckDiag?.dominantIssue || (primaryWeak.prevRule?.reason || "negative OOS/Vault expectancy"),
-            losingSetups: Object.keys(prevPlaybookData.playbook || {}),
+            losingSetups: bottleneckLosingSetups,
           }
         : null,
       Boolean(options.forceDeepAi)

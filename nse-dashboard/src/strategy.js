@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { ALL_STRATEGY_SETUPS, getPlaybookRule, loadStrategyPlaybook, resolveRuleForDirection } from "./strategy_library.js";
+import { getSetupLiveEdge } from "./market_behavior_learner.js";
+import { evaluateHumanBrainDecision } from "./market_mind.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const STRATEGY_CONFIG_FILE = path.join(__dirname, "..", "data", "strategy_config.json");
@@ -46,6 +48,9 @@ export const DEFAULT_STRATEGY_CONFIG = {
   minBlockWinRate: 30,
   cooldownBars: 6,
   maxTradesPerDay: 5,
+  maxRiskPerTradeRs: 3500,
+  maxDailyLossRs: 4500,
+  minMindConviction: 54,
   useKillzones: true,
   useHtfConfluence: true,
   allowedDirections: "BOTH",
@@ -95,6 +100,11 @@ export function loadStrategyConfig() {
         }
       }
       // Enforce Parameter Sanity Constraints (prevent overfitting)
+      merged.minScore = Math.max(5, Math.min(10, Math.round(Number(merged.minScore || 7))));
+      merged.maxTradesPerDay = Math.max(3, Math.min(6, Math.round(Number(merged.maxTradesPerDay || 5))));
+      merged.maxRiskPerTradeRs = Math.max(1000, Math.min(15000, Number(merged.maxRiskPerTradeRs || 3500)));
+      merged.maxDailyLossRs = Math.max(2000, Math.min(25000, Number(merged.maxDailyLossRs || 4500)));
+      merged.minMindConviction = Math.max(40, Math.min(80, Math.round(Number(merged.minMindConviction || 54))));
       merged.slAtrMult = Math.max(1.0, Math.min(2.0, Number(merged.slAtrMult || 1.5)));
       merged.beTriggerR = Math.max(1.0, Math.min(1.5, Number(merged.beTriggerR || 1.3)));
       merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 2.0)));
@@ -1476,7 +1486,8 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       : "S/R Scan";
   const stage2Text = `${leaderNote} · PCR ${pcr ?? "--"}`;
 
-  // Live Pre-Move Breakout / Breakdown Anticipation: detect coiling index + constituent loading + option buyer surge BEFORE breakout candle closes
+  // Live Pre-Move Breakout / Breakdown Anticipation:
+  // STRICTLY honors playbook allowedSetups AND live counterfactual hit-rate so it never fires blindly
   if (!chosen && ocRows.length && idx >= 10) {
     const liveSpot = candles[candles.length - 1]?.c ?? curr.c;
     const atrNow = Math.max(ind.atr14[idx] || 1, 0.5);
@@ -1489,41 +1500,50 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     const allowPreBull = allowedDirs === "BOTH" || allowedDirs === "BULLISH";
     const allowPreBear = allowedDirs === "BOTH" || allowedDirs === "BEARISH";
     const hhmmNow = Number(String(candles[candles.length - 1]?.ts || curr.ts).slice(11, 16).replace(":", ""));
-    const inActiveHours = hhmmNow >= 925 && hhmmNow < 1505;
+    const inActiveHours = hhmmNow >= 930 && hhmmNow < 1500;
+    const preLiveEdge = getSetupLiveEdge(symbol, "Pre-Move Coil");
+    const preBlockedLive = preLiveEdge?.tested >= 5 && Number(preLiveEdge?.hitRatePct ?? 100) < 35;
 
     let preDir = null;
-    if (
-      inActiveHours &&
-      allowPreBull &&
-      (fmb === "BULL_BREAKOUT_LOADING" || (fmb === "BULLISH_THRUST" && (constIntel?.preBreakoutBull?.length || 0) >= 1)) &&
-      liveSpot >= vwapNow &&
-      liveSpot >= emaNow &&
-      liveSpot >= coilHigh - atrNow * 0.45 &&
-      liveSpot <= coilHigh + atrNow * 0.12
-    ) {
-      preDir = "BULLISH";
-    } else if (
-      inActiveHours &&
-      allowPreBear &&
-      (fmb === "BEAR_BREAKDOWN_LOADING" || (fmb === "BEARISH_PRESSURE" && (constIntel?.preBreakoutBear?.length || 0) >= 1)) &&
-      liveSpot <= vwapNow &&
-      liveSpot <= emaNow &&
-      liveSpot <= coilLow + atrNow * 0.45 &&
-      liveSpot >= coilLow - atrNow * 0.12
-    ) {
-      preDir = "BEARISH";
+    if (!preBlockedLive && inActiveHours) {
+      if (
+        allowPreBull &&
+        fmb === "BULL_BREAKOUT_LOADING" &&
+        liveSpot >= vwapNow &&
+        liveSpot >= emaNow &&
+        liveSpot >= coilHigh - atrNow * 0.25 &&
+        liveSpot <= coilHigh + atrNow * 0.1
+      ) {
+        preDir = "BULLISH";
+      } else if (
+        allowPreBear &&
+        fmb === "BEAR_BREAKDOWN_LOADING" &&
+        liveSpot <= vwapNow &&
+        liveSpot <= emaNow &&
+        liveSpot <= coilLow + atrNow * 0.25 &&
+        liveSpot >= coilLow - atrNow * 0.1
+      ) {
+        preDir = "BEARISH";
+      }
     }
 
     if (preDir) {
       const preCfg = regRule ? { ...effCfg, ...(resolveRuleForDirection(regRule, preDir) || {}) } : effCfg;
-      if (preCfg.enabled !== false) {
+      const preAllowedSetups = new Set(preCfg.allowedSetups || cfg.allowedSetups || []);
+      if (preCfg.enabled !== false && preAllowedSetups.has("Pre-Move Coil")) {
         const preOptType = preDir === "BULLISH" ? "CE" : "PE";
         const candRow = selectDynamicAtmOtmRow(ocRows, preOptType, optCandlesByKey, preCfg);
         const candMetrics = extractOptionContractMetrics(candRow, preOptType);
         const candBars = optCandlesByKey[`${candMetrics.strike}|${preOptType}`] || [];
         if (candMetrics.ltp > 0 && candBars.length >= 8) {
           const candStruct = analyzeOptionChartStructure(candBars, null, -1, candMetrics.ltp, preCfg, "CMP");
-          if (!candStruct.tooExtended && candStruct.buyerPct >= 56 && candStruct.volRatio >= 1.1 && candStruct.aboveVwap) {
+          if (
+            !candStruct.tooExtended &&
+            candStruct.buyerPct >= 62 &&
+            candStruct.volRatio >= 1.25 &&
+            candStruct.aboveVwap &&
+            candStruct.aboveOptEma8 !== false
+          ) {
             chosen = {
               name: "Pre-Move Coil",
               isPreMove: true,
@@ -1640,11 +1660,14 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
       : totalCeChg > totalPeChg || (pcrVal !== null && pcrVal <= (cfg.pcrBearMax ?? 0.85));
 
   const learned = getLearnedStat(symbol, chosen.name, cfgHash);
-  const aiBoost = learned && learned.netR > 0 && learned.winRate >= 45;
-  const confidence = oiAligned && aiBoost ? `HIGH (SCORE ${chosen.score}/19 · AI v${cfg.version})` : oiAligned || aiBoost ? `HIGH (SCORE ${chosen.score}/19)` : `MEDIUM (SCORE ${chosen.score}/19)`;
+  const liveBehavEdge = getSetupLiveEdge(symbol, chosen.name);
+  const adjScore = Math.max(0, chosen.score + (liveBehavEdge.scoreDelta || 0));
+  const aiBoost = (learned && learned.netR > 0 && learned.winRate >= 45) || (liveBehavEdge.scoreDelta > 0);
+  const confidence = oiAligned && aiBoost ? `HIGH (SCORE ${adjScore}/19 · AI v${cfg.version})` : oiAligned || aiBoost ? `HIGH (SCORE ${adjScore}/19)` : `MEDIUM (SCORE ${adjScore}/19)`;
   const aiNote = learned ? ` · AI: ${learned.winRate}% Win (${learned.netR >= 0 ? `+${learned.netR}R` : `${learned.netR}R`})` : "";
+  const behavNote = liveBehavEdge.tag ? ` · ${liveBehavEdge.tag}` : "";
   const orbNote = chosen.orb15Detail ? ` · ${chosen.orb15Detail}` : "";
-  const reason = `Setup: ${chosen.name} (${regime})${orbNote} · Score ${chosen.score}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcrVal ?? "--"}${aiNote}`;
+  const reason = `Setup: ${chosen.name} (${regime})${orbNote} · Score ${adjScore}/19 · Spot ${curr.c.toFixed(2)} vs VWAP ${chosen.vwap.toFixed(2)} · PCR ${pcrVal ?? "--"}${aiNote}${behavNote}`;
 
   if (!ltp || Number(ltp) <= 0) {
     return {
@@ -1836,6 +1859,75 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     ? `WAIT PULLBACK ₹${entryWindowLow}–₹${entryWindowHigh} (Plan ₹${plannedEntry})`
     : `CMP WINDOW ₹${entryWindowLow}–₹${entryWindowHigh} @ ₹${entry}`;
   const stage3Text = `${strike} ${optType} · Δ ${optDelta.toFixed(2)} · θ ${optTheta.toFixed(1)} · Buyers ${optStruct.buyerPct}% · ${optStruct.volRatio}xVol · ${entryTag}`;
+  const tp1Price = roundTick(plannedEntry + effRisk * rr);
+  const pairLotSize = (cfg.pairs || []).find((p) => p.symbol === symbol)?.lotSize || 1;
+  const mindDecision = evaluateHumanBrainDecision({
+    symbol,
+    setup: chosen.name,
+    regime,
+    trend,
+    optType,
+    spot: curr.c,
+    vwap: chosen.vwap,
+    ema20: ind.ema20[idx] || curr.c,
+    entry: plannedEntry,
+    sl,
+    tp1: tp1Price,
+    effRisk,
+    lotSize: pairLotSize,
+    optDelta,
+    optTheta,
+    spreadPct,
+    optStruct,
+    trap,
+    ocRows,
+    constIntel,
+    macroContext,
+    cfg: sideEffCfg,
+    score: adjScore,
+    candleTs: curr.ts,
+    isPreMove: Boolean(chosen.isPreMove || chosen.name === "Pre-Move Coil"),
+  });
+
+  if (mindDecision.verdict !== "ENTER_NOW") {
+    const prefix =
+      mindDecision.verdict === "SKIP_TRAP"
+        ? "SKIPPED FAKE MOVE TRAP"
+        : mindDecision.verdict === "SKIP_RISK"
+          ? "FILTERED BY RULE"
+          : "WAIT (MIND CONVICTION)";
+    return {
+      has_trade: false,
+      symbol,
+      trend,
+      regime,
+      score: adjScore,
+      confidence: `WAIT (${mindDecision.verdict} ${mindDecision.conviction}%)`,
+      setup: chosen.name,
+      action: `${prefix}: ${symbol} ${strike} ${optType} (${mindDecision.conviction}/100 · ${mindDecision.thesis})`,
+      strike,
+      option_type: optType,
+      option_instrument_key: optionInstrumentKey,
+      liveLtp: entry,
+      candleTime: curr.ts,
+      hwBreakdown,
+      fakeMoveRisk: trap.trapScore,
+      mindDecision,
+      entry: null,
+      sl: null,
+      tp1: null,
+      tp2: null,
+      tp3: null,
+      pcr: pcrVal,
+      stages: {
+        stage1: stage1Text,
+        stage2: stage2Text,
+        stage3: `Human-Brain ${mindDecision.verdict} (${mindDecision.conviction}/${mindDecision.requiredConviction}): ${mindDecision.thesis}`,
+        stage4: mindDecision.waitFor,
+      },
+      reason: `${mindDecision.verdict} (${mindDecision.conviction}/100): ${mindDecision.thesis}`,
+    };
+  }
 
   return {
     has_trade: true,
@@ -1844,7 +1936,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     trend,
     regime,
     tier: chosen.tier,
-    score: chosen.score,
+    score: adjScore,
     candleTime: curr.ts,
     playbookRank: pbRank
       ? {
@@ -1858,9 +1950,10 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
         }
       : null,
     fakeMoveRisk: trap.trapScore,
+    mindDecision,
     entryType: isPendingPlan ? optStruct.entryMode : "CMP",
     entryMode: optStruct.entryMode,
-    confidence: `${confidence}${optVolOk ? " · VOL✓" : ""}`,
+    confidence: `${confidence} · MIND ${mindDecision.conviction}%${optVolOk ? " · VOL✓" : ""}`,
     setup: chosen.name,
     action: isPendingPlan
       ? `PLAN ${symbol} ${strike} ${optType} (${optStruct.structureTag} · Target ₹${plannedEntry} in ₹${entryWindowLow}–₹${entryWindowHigh})`
@@ -1885,19 +1978,19 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     optEma20: Number(optEma20.toFixed(2)),
     risk: Number(effRisk.toFixed(2)),
     sl,
-    tp1: roundTick(plannedEntry + effRisk * rr),
+    tp1: tp1Price,
     tp2: roundTick(plannedEntry + effRisk * (rr + 0.5)),
     tp3: roundTick(plannedEntry + effRisk * (rr + 1.0)),
     pcr: pcrVal,
     stages: {
       stage1: stage1Text,
       stage2: `${stage2Text} · ${optStruct.structureNote}${oiWallNote}`,
-      stage3: stage3Text,
+      stage3: `${stage3Text} · Mind ${mindDecision.conviction}/100 (Risk ₹${mindDecision.lotRiskRs})`,
       stage4: isPendingPlan
         ? `Agent watching live ticks for ₹${optStruct.entryZoneLow}–₹${optStruct.entryZoneHigh} trigger`
-        : "Ready to track Buyers/Sellers & EMA20 trail",
+        : `Ready · Invalidation: ${mindDecision.invalidation}`,
     },
-    reason: `${reason} · ${optVwapNote} · ${optStruct.structureNote}${oiWallNote}`,
+    reason: `${reason} · Mind ${mindDecision.conviction}/100 (${mindDecision.thesis}) · ${optVwapNote} · ${optStruct.structureNote}${oiWallNote}`,
   };
 }
 

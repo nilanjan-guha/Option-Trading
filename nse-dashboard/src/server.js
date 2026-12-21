@@ -1596,7 +1596,11 @@ async function runScanner() {
           fetchOptionChainData(pair, token),
         ]);
         const rows = ocRes?.rows || [];
-        const macro = getMacroContext();
+        const macro = {
+          ...getMacroContext(),
+          todayTrades: getTodayTradesList(),
+          timingRadar: getTimingRadarForUi(getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol))),
+        };
         const trendBias = getMarketTrendBias(candles, null, macro.constituents?.[pair.symbol]) || ocRes?.trendBias || "NEUTRAL";
         _trendBiasBySymbol[pair.symbol] = trendBias;
         ocRes.trendBias = trendBias;
@@ -1809,7 +1813,9 @@ function buildBestSignalPayload() {
   ].filter(Boolean).join(" | ");
   const agentThought =
     _lastPlanMessage ||
-    (skipped ? skipped.reason : dynamicScanNote || `Sync ${_scannerState.lastScan || "--"}`);
+    (skipped ? skipped.reason : allScanned.find((s) => s?.mindDecision?.thesis && !s.has_trade)?.mindDecision?.thesis) ||
+    dynamicScanNote ||
+    `Sync ${_scannerState.lastScan || "--"}`;
 
   return {
     success: true,

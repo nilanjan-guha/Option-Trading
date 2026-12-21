@@ -55,6 +55,8 @@ export function loadBehaviorMemory() {
       preMovesConfirmed: 0,
       preMoveAccuracyPct: null,
     },
+    bySetup: {},
+    byCategory: {},
     lessons: [],
   };
 }
@@ -251,7 +253,10 @@ export function recordCounterfactualEvent(trade) {
  */
 export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes = {}) {
   const mem = loadBehaviorMemory();
+  if (!mem.bySetup) mem.bySetup = {};
+  if (!mem.byCategory) mem.byCategory = {};
   const list = mem.counterfactuals || [];
+  const { date: todayIst, hhmm } = getIstParts();
   let dirty = false;
 
   for (const cf of list) {
@@ -271,7 +276,10 @@ export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes =
       }
     }
 
-    if (Date.now() >= cf.settleAfterMs) {
+    const staleEodOrOldDay =
+      (cf.date && cf.date < todayIst) ||
+      (cf.date === todayIst && hhmm >= 1530 && Date.now() - cf.createdAt >= 3 * 60_000);
+    if (Date.now() >= cf.settleAfterMs || staleEodOrOldDay) {
       cf.settled = true;
       dirty = true;
       const peakGainPct = cf.refPrice > 0 ? Number((((cf.peakPrice - cf.refPrice) / cf.refPrice) * 100).toFixed(1)) : 0;
@@ -299,6 +307,36 @@ export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes =
         cf.verdict = peakGainPct >= 15 ? "FOLLOWED_THROUGH" : "STALLED";
       }
 
+      // Update per-category accuracy tracking
+      const catRec = mem.byCategory[cf.category] || { total: 0, wins: 0 };
+      catRec.total += 1;
+      if (["GOOD_SHIELD", "PRE_MOVE_CONFIRMED", "FOLLOWED_THROUGH"].includes(cf.verdict)) catRec.wins += 1;
+      catRec.accuracyPct = Number(((catRec.wins / catRec.total) * 100).toFixed(1));
+      mem.byCategory[cf.category] = catRec;
+
+      // Aggregate per-(symbol|setup) live follow-through performance for actionable setups
+      if (cf.category === "FIRED" || cf.category === "PRE_MOVE") {
+        const sKey = `${cf.symbol}|${cf.setup || "UNKNOWN"}`;
+        const prevS = mem.bySetup[sKey] || {
+          symbol: cf.symbol,
+          setup: cf.setup || "UNKNOWN",
+          tested: 0,
+          hits: 0,
+          sumPeakPct: 0,
+          sumDrawPct: 0,
+        };
+        prevS.tested += 1;
+        if (cf.verdict === "FOLLOWED_THROUGH" || cf.verdict === "PRE_MOVE_CONFIRMED") prevS.hits += 1;
+        prevS.sumPeakPct = Number((prevS.sumPeakPct + peakGainPct).toFixed(1));
+        prevS.sumDrawPct = Number((prevS.sumDrawPct + maxDrawPct).toFixed(1));
+        prevS.hitRatePct = Number(((prevS.hits / prevS.tested) * 100).toFixed(1));
+        prevS.avgPeakPct = Number((prevS.sumPeakPct / prevS.tested).toFixed(1));
+        prevS.avgDrawPct = Number((prevS.sumDrawPct / prevS.tested).toFixed(1));
+        prevS.lastVerdict = cf.verdict;
+        prevS.updatedAt = cf.date;
+        mem.bySetup[sKey] = prevS;
+      }
+
       mem.stats.totalSettled += 1;
       const shieldTot = mem.stats.trapsBlockedCorrectly + mem.stats.trapsBlockedMissedWinner;
       mem.stats.trapShieldAccuracyPct = shieldTot > 0 ? Number(((mem.stats.trapsBlockedCorrectly / shieldTot) * 100).toFixed(1)) : null;
@@ -314,6 +352,19 @@ export function evaluateCounterfactualOutcomes(ocRowsBySymbol = {}, liveQuotes =
     mem.updatedAt = new Date().toLocaleString("en-IN");
     saveBehaviorMemory(mem);
   }
+}
+
+export function getSetupLiveEdge(symbol, setup) {
+  const mem = loadBehaviorMemory();
+  const s = mem.bySetup?.[`${symbol}|${setup}`] || null;
+  if (!s || s.tested < 4) return { tested: s?.tested || 0, hitRatePct: s?.hitRatePct ?? null, scoreDelta: 0, tag: null };
+  if (s.hitRatePct >= 65 && (s.avgPeakPct ?? 0) >= 16) {
+    return { ...s, scoreDelta: 1, tag: `Live Edge +${s.hitRatePct}% (${s.tested}T)` };
+  }
+  if (s.hitRatePct < 25) {
+    return { ...s, scoreDelta: -2, tag: `Live Caution ${s.hitRatePct}% (${s.tested}T)` };
+  }
+  return { ...s, scoreDelta: 0, tag: null };
 }
 
 /**
@@ -334,6 +385,8 @@ export function getBehaviorLearningContext() {
     recentSessionsCount: sessionKeys.length,
     recentSessions,
     stats: mem.stats || {},
+    bySetup: mem.bySetup || {},
+    byCategory: mem.byCategory || {},
     recentLessons: (mem.lessons || []).slice(0, 8),
     activeCounterfactuals: unsettled.length,
     activeCounterfactualKeys: [...new Set(unsettled.map((c) => c.instrument_key).filter(Boolean))],

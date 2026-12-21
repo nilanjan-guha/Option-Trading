@@ -24,25 +24,14 @@
       "kind": "KEYWORD",
       "hits": 1,
       "lastSeen": "2:19:00 pm"
-    },
-    "news.": {
-      "canonical": "news",
-      "kind": "KEYWORD",
-      "hits": 1,
-      "lastSeen": "2:19:00 pm"
-    },
-    "orderflow.": {
-      "canonical": "orderflow",
-      "kind": "KEYWORD",
-      "hits": 1,
-      "lastSeen": "12:26:30 pm"
     }
   },
   "stockFrequency": {
     "DEEP": 1,
     "ITC": 1,
     "AUTO": 1,
-    "BSE": 1
+    "BSE": 1,
+    "RELIANCE": 4
   },
   "recentUpdates": [
     {

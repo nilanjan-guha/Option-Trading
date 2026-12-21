@@ -373,27 +373,47 @@ export default function LabHudView({
             <div className="hud-box" style={{ padding: 14, fontFamily: "monospace" }}>
               <div style={{ fontSize: "1rem", fontWeight: 900, color: "#FECA57", marginBottom: 10 }}>CUSTOM SETUPS & EXPERIMENTS</div>
               {customStrats.length > 0 && (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8, marginBottom: 10 }}>
-                  {customStrats.slice(0, 6).map((cs) => (
-                    <div key={cs.id} style={{ background: "rgba(0,214,143,0.08)", border: "1px solid rgba(0,214,143,0.32)", borderRadius: 9, padding: 9 }}>
-                      <div style={{ color: "#00D68F", fontWeight: 900, fontSize: "0.9rem" }}>{cs.label}</div>
-                      <div style={{ color: "#cbd5e1", fontSize: "0.82rem", marginTop: 3 }}>{cs.allowedDirections} · {cs.sessionFilter} · {cs.strikeMode}</div>
-                      {cs.stats && <div style={{ color: "#FECA57", fontWeight: 900, fontSize: "0.92rem", marginTop: 4 }}>+₹{cs.stats.fullPnl} · {cs.stats.winRate}% · PF {cs.stats.profitFactor}</div>}
-                    </div>
-                  ))}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8, marginBottom: 10 }}>
+                  {customStrats.slice(0, 6).map((cs) => {
+                    const vPnl = cs.stats?.vaultPnl ?? null;
+                    const rPnl = cs.stats?.fullPnl ?? 0;
+                    const dispPnl = vPnl != null ? vPnl : rPnl;
+                    const pCol = dispPnl >= 0 ? "#00D68F" : "#FF6B6B";
+                    const badgeCol = cs.origin === "AI_INVENTED" || cs.origin === "AI_WEB_IDEA" ? "#a29bfe" : cs.origin === "AI_RESEARCH" ? "#48DBFB" : "#FECA57";
+                    return (
+                      <div key={cs.id} style={{ background: "rgba(0,214,143,0.08)", border: "1px solid rgba(0,214,143,0.32)", borderRadius: 9, padding: 9 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <span style={{ color: "#00D68F", fontWeight: 900, fontSize: "0.9rem" }}>{cs.label}</span>
+                          <span style={{ padding: "1px 6px", borderRadius: 4, fontSize: "0.68rem", fontWeight: 900, background: `${badgeCol}22`, color: badgeCol }}>{cs.origin || "AI"}</span>
+                        </div>
+                        <div style={{ color: "#cbd5e1", fontSize: "0.8rem", marginTop: 3 }}>
+                          {cs.allowedDirections} · {cs.sessionFilter} · {cs.strikeMode}{cs.aiModel ? ` · ${cs.aiModel}` : ""}
+                        </div>
+                        {cs.stats && (
+                          <div style={{ color: pCol, fontWeight: 900, fontSize: "0.88rem", marginTop: 4 }}>
+                            {vPnl != null
+                              ? `Vault ${vPnl >= 0 ? "+" : "-"}₹${Math.abs(vPnl).toLocaleString("en-IN")} (${cs.stats.vaultWinRate ?? 0}% · PF ${cs.stats.vaultPf ?? 0})`
+                              : `${rPnl >= 0 ? "+" : "-"}₹${Math.abs(rPnl).toLocaleString("en-IN")} (${cs.stats.winRate}% · PF ${cs.stats.profitFactor})`}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               {exps.length > 0 && (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8, maxHeight: 230, overflowY: "auto" }}>
                   {exps.slice(0, 12).map((ex, i) => (
                     <div key={`${ex.id}-${i}`} style={{ background: "rgba(6,9,19,0.75)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 9, padding: "8px 10px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, fontSize: "0.88rem" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, fontSize: "0.86rem" }}>
                         <span style={{ color: "#f8fafc" }}>{ex.symbol} · {ex.regime}</span>
                         <span style={{ color: ex.verdict === "PROMOTED" ? "#00D68F" : ex.verdict === "PASSED_BACKUP" ? "#48DBFB" : "#FF6B6B" }}>{ex.verdict}</span>
                       </div>
-                      <div style={{ color: "#cbd5e1", fontSize: "0.8rem", marginTop: 3 }}>{ex.label} · {ex.trades}T ({ex.winRate}%)</div>
-                      <div style={{ color: ex.fullPnl >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 900, fontSize: "0.94rem", marginTop: 4 }}>
-                        IS ₹{ex.isPnl} / OOS ₹{ex.oosPnl} / Net ₹{ex.fullPnl}
+                      <div style={{ color: "#cbd5e1", fontSize: "0.78rem", marginTop: 3 }}>
+                        {ex.label} · {ex.origin}{ex.model ? ` · ${ex.model}` : ""}
+                      </div>
+                      <div style={{ color: (ex.vaultPnl ?? ex.fullPnl ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", fontWeight: 900, fontSize: "0.9rem", marginTop: 4 }}>
+                        {ex.vaultPnl != null ? `Vault ₹${ex.vaultPnl} (${ex.vaultWinRate ?? 0}% · PF ${ex.vaultPf ?? 0})` : `IS ₹${ex.isPnl} / OOS ₹${ex.oosPnl} / Net ₹${ex.fullPnl}`}
                       </div>
                     </div>
                   ))}

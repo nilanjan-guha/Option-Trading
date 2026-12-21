@@ -18,6 +18,8 @@ import {
   getAiRouterStatus,
   getAiTelemetry,
   isLlmInCooldown,
+  isSchemaEcho,
+  sanitizeLlmText,
   searchWithFreeLLM,
 } from "./ai_router.js";
 import {
@@ -108,8 +110,11 @@ export function buildBucketForensics(fullTrades = [], isRes = null, oosRes = nul
   const bucketTrades = Array.isArray(fullTrades) ? fullTrades : [];
   const summarizeGroup = (arr) => {
     const wins = arr.filter((t) => Number(t.pnl || 0) >= 0).length;
+    const gp = arr.filter((t) => Number(t.pnl || 0) > 0).reduce((s, t) => s + Number(t.pnl || 0), 0);
+    const gl = arr.filter((t) => Number(t.pnl || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.pnl || 0)), 0);
     const netPnl = Number(arr.reduce((s, t) => s + Number(t.pnl || 0), 0).toFixed(2));
-    return { trades: arr.length, wins, winRate: arr.length ? Number(((wins / arr.length) * 100).toFixed(1)) : 0, netPnl };
+    const profitFactor = gl > 0 ? Number((gp / gl).toFixed(2)) : gp > 0 ? 5.0 : 0;
+    return { trades: arr.length, wins, winRate: arr.length ? Number(((wins / arr.length) * 100).toFixed(1)) : 0, profitFactor, netPnl };
   };
 
   const bySetup = {};
@@ -181,6 +186,10 @@ export function buildBucketForensics(fullTrades = [], isRes = null, oosRes = nul
     winAvg: { barsHeld: avg(winMetrics.bars), buyerPct: avg(winMetrics.buyerPct), volRatio: avg(winMetrics.volRatio) },
     lossAvg: { barsHeld: avg(lossMetrics.bars), buyerPct: avg(lossMetrics.buyerPct), volRatio: avg(lossMetrics.volRatio) },
     worstTrades,
+    topPromotedWinners: priorExperiments
+      .filter((e) => e.verdict === "PROMOTED")
+      .slice(0, 4)
+      .map((e) => `${e.id} (${e.genes?.setups?.join("+") || ""}, PF ${e.vaultPf ?? e.profitFactor}): ${e.hypothesis}`),
     priorRejectedIds: priorExperiments.filter((e) => e.verdict === "REJECTED").slice(0, 10).map((e) => `${e.id}:${e.hypothesis}`),
   };
 }
@@ -293,35 +302,141 @@ export function generateForensicMutations(symbol, regime, forensics, baseCfg, cy
     );
   }
 
+  // 5. Setup Pruner: isolate strictly profitable setups when >=1 losing setup drags performance
+  const loseSetups = Object.entries(forensics.bySetup || {}).filter(([, st]) => st.netPnl < -200);
+  if (winSetups.length >= 1 && loseSetups.length >= 1) {
+    out.push(
+      sanitizeStrategyGenes(
+        {
+          id: `FORENSIC_PRUNE_${symbol}_${regime}`.slice(0, 38),
+          label: `Pure ${winSetups[0]} Edge`,
+          origin: "FORENSIC_AUTO",
+          hypothesis: `Pruned losing setups (${loseSetups.map(([k]) => k).slice(0, 2).join(", ")}) to focus on ${winSetups.slice(0, 2).join("+")}`,
+          allowedSetups: winSetups.slice(0, 3),
+          minScore: 6,
+          requireVwapSide: true,
+          requireOptAboveVwap: true,
+          strikeMode: regime === "EXPIRY" ? "OTM1" : "ATM",
+        },
+        baseCfg
+      )
+    );
+  }
+
+  // 6. Exit & Trailing Runner Tuner: adapt SL/BE/RR directly from win vs loss hold bars & SL ratio
+  const slCount = forensics.exitCounts?.SL || 0;
+  const winBars = forensics.winAvg?.barsHeld;
+  const lossBars = forensics.lossAvg?.barsHeld;
+  if (slCount >= Math.max(2, Math.floor(forensics.totalTrades * 0.5)) || (winBars && lossBars && winBars > lossBars * 1.4)) {
+    const widenSl = lossBars != null && lossBars <= 4;
+    out.push(
+      sanitizeStrategyGenes(
+        {
+          id: `FORENSIC_EXIT_${symbol}_${regime}`.slice(0, 38),
+          label: widenSl ? "Breathing SL + Fast BE Trail" : "Precision R:R Runner Tune",
+          origin: "FORENSIC_AUTO",
+          hypothesis: `Exit forensics: SL=${slCount}/${forensics.totalTrades}, winBars=${winBars ?? "--"} vs lossBars=${lossBars ?? "--"}`,
+          allowedSetups: setupPool,
+          slAtrMult: widenSl ? 1.65 : 1.3,
+          beTriggerR: 1.0,
+          beLockR: 0.25,
+          trailStepR: 1.55,
+          rrTarget: winBars >= 12 ? 3.2 : 2.3,
+          maxHoldBars: winBars >= 14 ? 26 : 16,
+          requireVwapSide: true,
+          strikeMode: "DYNAMIC_ATM_OTM",
+        },
+        baseCfg
+      )
+    );
+  }
+
+  // 7. Strike & Pullback Discipliner: avoid chase slippage by waiting for option EMA8 pullback at ATM
+  out.push(
+    sanitizeStrategyGenes(
+      {
+        id: `FORENSIC_PULL_ATM_${symbol}_${regime}`.slice(0, 38),
+        label: "ATM Pullback + Opt EMA8 Discipline",
+        origin: "FORENSIC_AUTO",
+        hypothesis: "Switch to liquid ATM strike + prefer option EMA8/VWAP pullback fill to cut early SL hits",
+        allowedSetups: setupPool,
+        strikeMode: "ATM",
+        preferOptPullback: true,
+        requireOptEma8: true,
+        requireOptAboveVwap: true,
+        minOptBuyerPct: Math.max(50, Math.min(58, Math.round(wBuy ?? 52))),
+        minOptVolRatio: 1.0,
+        minScore: 6,
+      },
+      baseCfg
+    )
+  );
+
   return out;
 }
 
+function normQueryTokens(q = "") {
+  return String(q || "")
+    .toLowerCase()
+    .replace(/#\d+/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+}
+
+function isQueryTooSimilar(candidate, prevList = []) {
+  const cTok = new Set(normQueryTokens(candidate));
+  if (!cTok.size) return true;
+  for (const prev of prevList.slice(0, 12)) {
+    const pTok = new Set(normQueryTokens(prev));
+    if (!pTok.size) continue;
+    let overlap = 0;
+    for (const w of cTok) if (pTok.has(w)) overlap += 1;
+    const jaccard = overlap / (cTok.size + pTok.size - overlap);
+    if (jaccard >= 0.72) return true;
+  }
+  return false;
+}
+
 /**
- * Dynamically formulate what the bot needs to search based on its exact current weakness (never a fixed topic list!).
+ * Dynamically formulate what the bot needs to search based on its exact current weakness (zero static repeats or schema echoes!).
  */
 function buildDynamicQueryFromWeakness(bottleneck, mem) {
-  const prevQueries = new Set((mem.webResearch || []).map((w) => String(w.query || "").toLowerCase()));
-  if (mem.pendingSearchQuery && !prevQueries.has(mem.pendingSearchQuery.toLowerCase())) {
-    const q = mem.pendingSearchQuery;
+  const prevQueries = (mem.webResearch || []).map((w) => String(w.query || "")).filter(Boolean);
+  if (mem.pendingSearchQuery) {
+    const pending = String(mem.pendingSearchQuery).trim();
     mem.pendingSearchQuery = null;
     saveAiResearchMemory(mem);
-    return {
-      query: q,
-      reasonForSearch: "Bot-generated follow-up research goal from latest LLM portfolio/bucket analysis",
-    };
+    if (!isSchemaEcho(pending) && pending.length >= 12 && !isQueryTooSimilar(pending, prevQueries)) {
+      return {
+        query: pending,
+        reasonForSearch: "Bot-generated follow-up research goal from latest LLM portfolio/bucket analysis",
+      };
+    }
   }
 
   const sym = bottleneck?.symbol || "NIFTY";
   const reg = bottleneck?.regime || "RANGE";
   const issue = bottleneck?.issue || "negative OOS expectancy";
-  const setups = (bottleneck?.losingSetups || []).slice(0, 2).join(" ") || "price action pullback";
+  const setups = (bottleneck?.losingSetups || []).slice(0, 2).join(" ") || "false breakout";
   const reasonForSearch = `${sym} ${reg} weakness (${issue})`;
-  const candidates = [
-    `${sym} 5 minute option buying ${reg.toLowerCase()} strategy avoid ${setups} false breakout`,
-    `Indian index options ${sym} ${reg.toLowerCase()} regime buyer flow VWAP ATR stop loss optimization`,
-    `${sym} intraday CE PE option scalping filter choppy market ${issue}`,
+  const angles = [
+    `${sym} 5m option buying ${reg.toLowerCase()} avoid ${setups} false breakout`,
+    `NSE ${sym} option buyer delta theta IV skew filter intraday ${reg.toLowerCase()}`,
+    `Indian index options 15m ORB pullback VWAP order flow buyer pressure strategy`,
+    `${sym} ATR trailing stop breakeven optimization weekly expiry option buying`,
+    `NIFTY BANKNIFTY constituent heavyweight divergence smart money trap filter`,
+    `${sym} market profile liquidity sweep SFP EMA8 option chart confirmation`,
+    `NSE FII DII participant OI futures buildup intraday option buying filter`,
+    `Intraday ${sym} range chop compression pre-move coil breakout option strategy`,
+    `option buying time of day edge opening range volatility crush India VIX`,
+    `high win rate intraday ${sym} call put OI wall breakout confirmation rules`,
+    `${sym} option premium chart support resistance flip retest entry scalping`,
+    `avoid sideways theta decay intraday ${reg.toLowerCase()} option buyer exit rules`,
   ];
-  const chosen = candidates.find((c) => !prevQueries.has(c.toLowerCase())) || `${candidates[0]} ${new Date().toISOString().slice(0, 10)}`;
+  const chosen =
+    angles.find((c) => !isQueryTooSimilar(c, prevQueries)) ||
+    `${sym} intraday option buyer edge ${reg.toLowerCase()} ${new Date().toISOString().slice(0, 10)} ${setups}`;
   return { query: chosen, reasonForSearch };
 }
 
@@ -366,15 +481,15 @@ export async function runWebStrategyResearch(bottleneck = null, force = false) {
       searchAnswer: searchRes.answer,
       snippets,
       availableSetups: ALL_STRATEGY_SETUPS,
-      outputSchema: {
-        keyTakeaways: ["2-3 concise empirical rules to apply to this bottleneck"],
+      requiredKeys: {
+        keyTakeaways: "array of 2-3 empirical rules from searchAnswer/snippets",
         suggestedStrategyIdea: {
-          id: "UPPER_SNAKE_ID",
-          label: "Human readable strategy name",
-          hypothesis: "Why this fixes the current weakness OOS",
-          allowedSetups: ["subset of availableSetups"],
-          allowedDirections: "BOTH | BULLISH | BEARISH",
-          sessionFilter: "ALL | MORNING_ONLY | AFTERNOON_ONLY",
+          id: "uppercase_slug",
+          label: "short_name",
+          hypothesis: "why_it_solves_bottleneck",
+          allowedSetups: "subset of availableSetups",
+          allowedDirections: "one of BOTH, BULLISH, BEARISH",
+          sessionFilter: "one of ALL, MORNING_ONLY, MID_AND_AFT, AFTERNOON_ONLY",
           avoidOpenMins: 10,
           minScore: 6,
           minOptBuyerPct: 52,
@@ -382,24 +497,46 @@ export async function runWebStrategyResearch(bottleneck = null, force = false) {
           rrTarget: 2.3,
           slAtrMult: 1.4,
           maxHoldBars: 16,
-          strikeMode: "DYNAMIC_ATM_OTM",
+          strikeMode: "one of DYNAMIC_ATM_OTM, ATM, OTM1",
         },
       },
     }),
-    maxTokens: 650,
+    maxTokens: 820,
     temperature: 0.3,
   });
 
+  const rawWebIdea =
+    synth.data?.suggestedStrategyIdea ||
+    synth.data?.strategy ||
+    synth.data?.idea ||
+    (synth.data?.allowedSetups ? synth.data : null);
+  const webPlaceholder = !rawWebIdea?.id || isSchemaEcho(rawWebIdea.id);
+  const cleanWebLabel = sanitizeLlmText(rawWebIdea?.label, `${bottleneck?.symbol || "IDX"} Web Edge`);
+  const cleanWebHyp = sanitizeLlmText(rawWebIdea?.hypothesis, `Web idea from query: ${query.slice(0, 90)}`);
+  const cleanWebIdea = rawWebIdea
+    ? sanitizeStrategyGenes({
+        ...rawWebIdea,
+        id: webPlaceholder ? `WEB_${bottleneck?.symbol || "IDX"}_${bottleneck?.regime || "REG"}_${Date.now().toString(36).slice(-4)}`.toUpperCase() : rawWebIdea.id,
+        label: cleanWebLabel,
+        hypothesis: cleanWebHyp,
+        origin: "AI_WEB_IDEA",
+        aiModel: synth.model || null,
+      })
+    : null;
+
   const entry = {
+    ts: new Date().toLocaleTimeString("en-IN"),
     fetchedAt: new Date().toLocaleString("en-IN"),
     fetchedAtMs: Date.now(),
+    ok: true,
+    provider: searchRes.provider || "freellmapi",
     bottleneckSig,
     reasonForSearch,
     query,
     engine: searchRes.engine,
     answer: String(searchRes.answer || "").slice(0, 350),
     takeaways: synth.data?.keyTakeaways || snippets.slice(0, 2).map((s) => `${s.title}: ${s.snippet.slice(0, 110)}`),
-    suggestedIdea: synth.data?.suggestedStrategyIdea ? sanitizeStrategyGenes(synth.data.suggestedStrategyIdea) : null,
+    suggestedIdea: cleanWebIdea,
   };
 
   mem.webResearch = [entry, ...(mem.webResearch || [])].slice(0, 15);
@@ -427,86 +564,44 @@ export async function researchBucketStrategiesWithLLM(symbol, regime, forensics,
   const webHints = (mem.webResearch || []).slice(0, 2).flatMap((w) => w.takeaways || []).slice(0, 4);
   const behaviorCtx = getBehaviorLearningContext();
 
+  const compactForensics = {
+    trades: forensics?.totalTrades,
+    isNet: forensics?.isSummary?.netPnl,
+    oosNet: forensics?.oosSummary?.netPnl,
+    vault: forensics?.vaultSummary,
+    bySetup: forensics?.bySetup,
+    byOptionSide: forensics?.byOptionSide,
+    bySession: forensics?.bySessionWindow,
+    exitCounts: forensics?.exitCounts,
+    winAvg: forensics?.winAvg,
+    lossAvg: forensics?.lossAvg,
+    topPromoted: (forensics?.topPromotedWinners || []).slice(0, 2),
+    avoidRejectedIds: (forensics?.priorRejectedIds || []).slice(0, 6).map((x) => String(x).split(":")[0]),
+  };
+
   researchState.phase = `LLM RESEARCHING ${symbol} · ${regime}`;
   const res = await chatJsonWithFreeLLM({
     purpose: `research-${symbol}-${regime}`,
     systemPrompt: `You are a Principal Quant Strategist optimizing 5m Indian index option buying (${symbol} in ${regime} regime).
-Analyze exact win/loss breakdown and invent strategies that survive BOTH In-Sample AND Out-of-Sample checks (require trades >= 4, IS > 0 AND OOS > 0).
-Never repeat priorRejectedIds.`,
+Analyze the compact forensics and live setup edges. Return valid JSON with diagnosis, nextSearchQuery, and 2 concise candidate objects in candidates[]:
+[0] origin=AI_RESEARCH fixing the worst leak on top of prevRule/winners.
+[1] origin=AI_INVENTED creating a fresh multi-filter combination surviving 2Y Holdout Vault (PF >= 1.25).`,
     userPrompt: JSON.stringify({
-      targetBucket: { symbol, regime },
-      cycle: cycleNum,
-      forensics,
-      webResearchHints: webHints,
-      liveBehaviorContext: {
-        todaySession: behaviorCtx.todaySession,
-        counterfactualStats: behaviorCtx.stats,
-        recentLessons: (behaviorCtx.recentLessons || []).slice(0, 6),
-      },
-      baselineGenes: {
-        minScore: baseCfg.minScore,
-        slAtrMult: baseCfg.slAtrMult,
-        rrTarget: baseCfg.rrTarget,
-        strikeMode: baseCfg.strikeMode,
-      },
-      geneConstraints: {
-        allowedSetups: ALL_STRATEGY_SETUPS,
-        allowedDirections: ["BOTH", "BULLISH", "BEARISH"],
-        sessionFilter: ["ALL", "MORNING_ONLY", "AFTERNOON_ONLY"],
-        avoidOpenMins: "0..30",
-        minScore: "4..11",
-        minOptBuyerPct: "0..70",
-        minOptVolRatio: "0..1.8",
-        requireOptAboveVwap: "boolean",
-        requireOptGreenBar: "boolean",
-        requireVwapSide: "boolean",
-        requireEmaAlignment: "boolean",
-        requireHtfTrendAlign: "boolean",
-        useTier2Breakouts: "boolean",
-        slAtrMult: "1.0..2.2",
-        beTriggerR: "0.9..1.6",
-        trailStepR: "1.4..2.8",
-        rrTarget: "1.8..4.5",
-        maxHoldBars: "6..48",
-        strikeMode: ["DYNAMIC_ATM_OTM", "ATM", "OTM1", "OTM2"],
-      },
-      outputSchema: {
-        diagnosis: "Specific 1-2 sentence diagnosis citing exact session/side/setup metrics",
-        nextSearchQuery: "1 targeted web search query if additional research would help this bucket",
-        candidates: [
-          {
-            id: "UNIQUE_STRATEGY_ID",
-            label: "Short strategy title",
-            hypothesis: "Exact failure pattern this fixes and why OOS improves",
-            allowedSetups: ["SFP Sweep"],
-            allowedDirections: "BOTH",
-            sessionFilter: "ALL",
-            avoidOpenMins: 10,
-            minScore: 6,
-            minOptBuyerPct: 52,
-            minOptVolRatio: 1.0,
-            requireOptAboveVwap: true,
-            requireOptGreenBar: false,
-            requireVwapSide: true,
-            requireEmaAlignment: false,
-            requireHtfTrendAlign: false,
-            useTier2Breakouts: true,
-            slAtrMult: 1.4,
-            beTriggerR: 1.15,
-            beLockR: 0.25,
-            trailStepR: 1.75,
-            trailAtrMult: 0.45,
-            rrTarget: 2.4,
-            maxHoldBars: 18,
-            cooldownBars: 8,
-            strikeMode: "DYNAMIC_ATM_OTM",
-            useKillzones: true,
-            useHtfConfluence: true,
-          },
-        ],
+      bucket: { symbol, regime, cycle: cycleNum },
+      forensics: compactForensics,
+      webHints,
+      liveSetupEdges: behaviorCtx.bySetup || {},
+      counterfactualStats: behaviorCtx.stats,
+      allowedSetups: ALL_STRATEGY_SETUPS,
+      strikeModes: ["DYNAMIC_ATM_OTM", "ATM", "OTM1"],
+      sessions: ["ALL", "MORNING_ONLY", "MID_AND_AFT", "AFTERNOON_ONLY"],
+      jsonKeys: {
+        diagnosis: "cite actual numbers from forensics (trades, winRate, netPnl)",
+        nextSearchQuery: "concrete web query without brackets or placeholders, or empty string",
+        candidates: "array of exactly 2 rule objects with keys: id, label, hypothesis, allowedSetups (array from allowedSetups), allowedDirections (BOTH/BULLISH/BEARISH), sessionFilter (ALL/MORNING_ONLY/MID_AND_AFT/AFTERNOON_ONLY), minScore (5-9), minOptBuyerPct (50-62), minOptVolRatio (0.9-1.4), requireOptAboveVwap (bool), requireVwapSide (bool), slAtrMult (1.2-1.8), beTriggerR (0.9-1.4), rrTarget (2.0-3.5), maxHoldBars (12-30), strikeMode (ATM/OTM1/DYNAMIC_ATM_OTM)",
       },
     }),
-    maxTokens: 1350,
+    maxTokens: 1600,
     temperature: 0.3,
   });
 
@@ -514,21 +609,47 @@ Never repeat priorRejectedIds.`,
     return { ok: localForensics.length > 0, usedLlm: false, diagnosis: null, candidates: localForensics };
   }
 
-  const rawCandidates = Array.isArray(res.data.candidates) ? res.data.candidates.slice(0, 3) : [];
-  const llmCandidates = rawCandidates.map((c, idx) =>
-    sanitizeStrategyGenes(
-      {
-        ...c,
-        id: c.id || `AI_${symbol}_${regime}_C${cycleNum}_${idx + 1}`,
+  const rawCandArr = Array.isArray(res.data.candidates)
+    ? res.data.candidates
+    : Array.isArray(res.data.strategies)
+      ? res.data.strategies
+      : Array.isArray(res.data)
+        ? res.data
+        : res.data.candidate
+          ? [res.data.candidate]
+          : [];
+  const rawCandidates = rawCandArr.slice(0, 3);
+  const llmCandidates = rawCandidates
+    .map((c, idx) => {
+      const rawId = String(c.id || "").trim();
+      const isPlaceholderId = !rawId || isSchemaEcho(rawId) || /^(RULE|CAND|STRAT|STRATEGY|IDEA|TEST)_?\d*$/i.test(rawId);
+      const autoSlug = `${idx === rawCandidates.length - 1 ? "AI_INV" : "AI_RES"}_${symbol}_${regime}_C${cycleNum}_${idx + 1}`.toUpperCase();
+      const cleanLabel = sanitizeLlmText(c.label, `${symbol} ${regime} AI ${idx === rawCandidates.length - 1 ? "Concept" : "Fix"}`);
+      const cleanHyp = sanitizeLlmText(c.hypothesis, `LLM hypothesis for ${symbol} ${regime} cycle #${cycleNum}`);
+      return {
+        ...sanitizeStrategyGenes(
+          {
+            ...c,
+            id: isPlaceholderId ? autoSlug : rawId,
+            label: cleanLabel,
+            hypothesis: cleanHyp,
+            origin: idx === rawCandidates.length - 1 ? "AI_INVENTED" : "AI_RESEARCH",
+            aiModel: res.model || null,
+          },
+          baseCfg
+        ),
         origin: idx === rawCandidates.length - 1 ? "AI_INVENTED" : "AI_RESEARCH",
-      },
-      baseCfg
-    )
-  );
+        aiModel: res.model || null,
+      };
+    });
 
   const latestWebIdea = mem.webResearch?.[0]?.suggestedIdea;
   if (latestWebIdea) {
-    llmCandidates.push(sanitizeStrategyGenes({ ...latestWebIdea, origin: "AI_WEB_IDEA" }, baseCfg));
+    llmCandidates.push({
+      ...sanitizeStrategyGenes({ ...latestWebIdea, origin: "AI_WEB_IDEA" }, baseCfg),
+      origin: "AI_WEB_IDEA",
+      aiModel: latestWebIdea.aiModel || res.model || null,
+    });
   }
 
   const combined = [...llmCandidates, ...localForensics];
@@ -540,22 +661,24 @@ Never repeat priorRejectedIds.`,
     dedup.push(c);
   }
 
+  const cleanDiag = sanitizeLlmText(res.data.diagnosis, "");
   mem.bucketBriefs[`${symbol}|${regime}`] = {
     updatedAt: new Date().toLocaleString("en-IN"),
     provider: res.provider,
     model: res.model,
-    diagnosis: String(res.data.diagnosis || "Evaluated trade forensics"),
+    diagnosis: cleanDiag || `${symbol} ${regime}: ${forensics?.totalTrades || 0}T recent, Vault ${forensics?.vaultSummary ? `₹${forensics.vaultSummary.netPnl} PF ${forensics.vaultSummary.pf}` : "--"}`,
     proposedIds: dedup.map((c) => c.id),
   };
-  if (res.data.nextSearchQuery && typeof res.data.nextSearchQuery === "string") {
-    mem.pendingSearchQuery = res.data.nextSearchQuery.trim().slice(0, 220);
+  const nextQ = sanitizeLlmText(res.data.nextSearchQuery, "");
+  if (nextQ.length >= 12) {
+    mem.pendingSearchQuery = nextQ.slice(0, 220);
   }
   saveAiResearchMemory(mem);
 
   return {
     ok: true,
     usedLlm: true,
-    diagnosis: String(res.data.diagnosis || ""),
+    diagnosis: mem.bucketBriefs[`${symbol}|${regime}`].diagnosis,
     provider: res.provider,
     model: res.model,
     candidates: dedup,
@@ -594,6 +717,7 @@ export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList 
       vaultWinRate: item.vaultWinRate ?? null,
       vaultPf: item.vaultPf ?? null,
       vaultPnl: item.vaultPnl ?? null,
+      model: item.cand.aiModel || null,
       verdict: isPromoted ? "PROMOTED" : item.passing ? "PASSED_BACKUP" : "REJECTED",
       genes: {
         setups: item.cand.allowedSetups,
@@ -625,7 +749,11 @@ export function recordBucketExperiments(symbol, regime, cycleNum, evaluatedList 
     }
   }
 
-  mem.experiments = mem.experiments.slice(0, 120);
+  // Keep protected slice for LLM-originated experiments so FORENSIC_AUTO batches never evict them
+  const aiOrigins = new Set(["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA"]);
+  const aiExps = mem.experiments.filter((e) => aiOrigins.has(e?.origin)).slice(0, 120);
+  const autoExps = mem.experiments.filter((e) => !aiOrigins.has(e?.origin)).slice(0, 100);
+  mem.experiments = [...aiExps, ...autoExps];
   mem.cycleCount = Math.max(mem.cycleCount || 0, cycleNum);
   mem.updatedAt = new Date().toLocaleString("en-IN");
   saveAiResearchMemory(mem);
@@ -668,11 +796,11 @@ export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, ma
         requireVwapSide: baseCfg.requireVwapSide,
         avoidOpenMins: baseCfg.avoidOpenMins,
       },
-      outputSchema: {
-        summary: "2-sentence diagnosis citing actual index winners/losers",
-        marketRegimeNote: "How VIX & FII/DII should tune entries",
-        nextResearchPlan: "Next concrete improvement target",
-        nextSearchQuery: "Fresh search query tailored to top bottleneck (optional)",
+      jsonKeys: {
+        summary: "two sentences citing exact rupee PnL and winRate per index from indexSummary",
+        marketRegimeNote: "one sentence applying actual indiaVix and fiiDiiBias values to entries",
+        nextResearchPlan: "one sentence naming the exact weakest symbol and regime to fix next",
+        nextSearchQuery: "concrete web query string without brackets or placeholders",
         globalCandidateConfig: {
           id: "AI_GLOBAL_CAND",
           minScore: 7,
@@ -695,8 +823,9 @@ export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, ma
     ? sanitizeStrategyGenes(res.data.globalCandidateConfig, baseCfg)
     : null;
 
-  if (res.data.nextSearchQuery && typeof res.data.nextSearchQuery === "string") {
-    mem.pendingSearchQuery = res.data.nextSearchQuery.trim().slice(0, 220);
+  const nextQ = sanitizeLlmText(res.data.nextSearchQuery, "");
+  if (nextQ.length >= 12) {
+    mem.pendingSearchQuery = nextQ.slice(0, 220);
   }
 
   const prevSum = mem.portfolioResearch || {};
@@ -705,15 +834,27 @@ export async function runPortfolioResearchSynthesis(playbookPayload, baseCfg, ma
   const fallbackSummary = Object.entries(idxSum)
     .map(([sym, st]) => `${sym} ${st.netPnl >= 0 ? "+" : ""}₹${st.netPnl} (${st.winRate}% across ${st.trades}T)`)
     .join(" | ");
-  const nextSummary = String(
-    res.data.summary ||
-      res.data.diagnosis ||
-      res.data.analysis ||
-      res.data.overview ||
-      (tot.totalTrades ? `Portfolio ${tot.roiPct >= 0 ? "+" : ""}${tot.roiPct}% ROI (₹${tot.netPnl}): ${fallbackSummary}` : prevSum.summary || "")
-  ).trim();
-  const nextRegimeNote = String(res.data.marketRegimeNote || res.data.regimeNote || prevSum.marketRegimeNote || "").trim();
-  const nextPlan = String(res.data.nextResearchPlan || res.data.nextTarget || prevSum.nextResearchPlan || "").trim();
+  const fallbackPortfolio = tot.totalTrades
+    ? `Portfolio ${tot.roiPct >= 0 ? "+" : ""}${tot.roiPct}% ROI (₹${tot.netPnl}): ${fallbackSummary}`
+    : sanitizeLlmText(prevSum.summary, "");
+  const nextSummary = sanitizeLlmText(
+    res.data.summary || res.data.diagnosis || res.data.analysis || res.data.overview,
+    fallbackPortfolio
+  );
+  const weakRow = (playbookPayload?.leaderboard || []).find((r) => !r.enabled || r.netPnl < 0);
+  const vixTxt = macroContext?.indiaVix != null ? `VIX ${macroContext.indiaVix}` : "live VIX";
+  const fiiTxt = macroContext?.fiiDiiBias || "NEUTRAL";
+  const nextRegimeNote = sanitizeLlmText(
+    res.data.marketRegimeNote || res.data.regimeNote,
+    sanitizeLlmText(prevSum.marketRegimeNote, `Align entries with ${vixTxt} and FII/DII ${fiiTxt}.`)
+  );
+  const nextPlan = sanitizeLlmText(
+    res.data.nextResearchPlan || res.data.nextTarget,
+    sanitizeLlmText(
+      prevSum.nextResearchPlan,
+      weakRow ? `Tighten ${weakRow.symbol} ${weakRow.regime} (${weakRow.setup}) filters.` : "Keep testing Vault OOS setups."
+    )
+  );
 
   mem.portfolioResearch = {
     updatedAt: new Date().toLocaleString("en-IN"),
@@ -865,12 +1006,12 @@ export async function generateDailyMarketBriefWithLLM(macroContext = {}, playboo
       liveSessionBehavior: behaviorCtx.todaySession,
       counterfactualAccuracy: behaviorCtx.stats,
       topPlaybookSetups: (playbookPayload?.leaderboard || []).filter((x) => x.enabled).slice(0, 5),
-      outputSchema: {
-        headline: "Short 8-12 word headline reflecting today's exact real flows",
-        bias: "BULLISH | BEARISH | SELECTIVE_RANGE",
-        fiiDiiTakeaway: "1 short sentence on FII/DII flow impact",
-        indexPreference: "Which index looks cleanest right now and why",
-        riskWarning: "1 short risk guard note",
+      jsonKeys: {
+        headline: "8-12 word market headline using live values",
+        bias: "BULLISH or BEARISH or SELECTIVE_RANGE",
+        fiiDiiTakeaway: "one sentence on fiiNet/diiNet impact",
+        indexPreference: "one sentence picking cleanest index right now",
+        riskWarning: "one sentence risk guard note",
       },
     }),
     maxTokens: 380,
@@ -885,6 +1026,7 @@ export async function generateDailyMarketBriefWithLLM(macroContext = {}, playboo
     return dynamicBrief;
   }
 
+  const dynamicFb = buildDynamicBriefFromMacro(macroContext, playbookPayload, todayIst);
   const brief = {
     date: todayIst,
     updatedAt: new Date().toLocaleTimeString("en-IN"),
@@ -894,11 +1036,11 @@ export async function generateDailyMarketBriefWithLLM(macroContext = {}, playboo
     isFallback: false,
     fiiDiiDate: macroContext?.fiiDiiDate || null,
     fiiDiiBias: macroContext?.fiiDiiBias || null,
-    headline: String(res.data.headline || ""),
-    bias: String(res.data.bias || "SELECTIVE_RANGE"),
-    fiiDiiTakeaway: String(res.data.fiiDiiTakeaway || ""),
-    indexPreference: String(res.data.indexPreference || ""),
-    riskWarning: String(res.data.riskWarning || ""),
+    headline: sanitizeLlmText(res.data.headline, dynamicFb.headline),
+    bias: sanitizeLlmText(res.data.bias, dynamicFb.bias),
+    fiiDiiTakeaway: sanitizeLlmText(res.data.fiiDiiTakeaway, dynamicFb.fiiDiiTakeaway),
+    indexPreference: sanitizeLlmText(res.data.indexPreference, dynamicFb.indexPreference),
+    riskWarning: sanitizeLlmText(res.data.riskWarning, dynamicFb.riskWarning),
   };
 
   mem.dailyMarketBrief = brief;
@@ -951,11 +1093,11 @@ export function getLiveSignalVerdictAsync(signal, macroContext = {}) {
               fiiDiiBias: macroContext?.fiiDiiBias,
               constituents: macroContext?.constituents?.[signal.symbol]?.futureMoveSummary,
             },
-            outputSchema: {
-              verdict: "STRONG_BUY | BUY | CAUTION | AVOID",
+            jsonKeys: {
+              verdict: "STRONG_BUY or BUY or CAUTION or AVOID",
               confidence: 78,
-              summary: "Concise 1-sentence reason referencing flow/constituents/rank",
-              riskNote: "Key level or trap to watch",
+              summary: "one sentence citing flow, constituents, or rank",
+              riskNote: "one short trap or level",
             },
           }),
           maxTokens: 250,
@@ -964,10 +1106,10 @@ export function getLiveSignalVerdictAsync(signal, macroContext = {}) {
 
         if (res.ok && res.data) {
           const v = {
-            verdict: String(res.data.verdict || "BUY").toUpperCase(),
+            verdict: sanitizeLlmText(res.data.verdict, "BUY").toUpperCase(),
             confidence: Number(res.data.confidence || 70),
-            summary: String(res.data.summary || ""),
-            riskNote: String(res.data.riskNote || ""),
+            summary: sanitizeLlmText(res.data.summary, signal.reason || ""),
+            riskNote: sanitizeLlmText(res.data.riskNote, signal.mindDecision?.invalidation || ""),
             provider: res.provider,
             model: res.model,
             updatedAt: new Date().toLocaleTimeString("en-IN"),
@@ -1026,9 +1168,9 @@ export function getOpenTradeAdviceAsync(activeTrade, macroContext = {}) {
             orderFlow: activeTrade.orderFlow,
             trailNote: activeTrade.trailNote,
             fiiDiiBias: macroContext?.fiiDiiBias,
-            outputSchema: {
-              stance: "HOLD_RUNNER | TRAIL_TIGHT | BOOK_PARTIAL | EXIT_WARNING",
-              note: "Short 1-sentence management guidance",
+            jsonKeys: {
+              stance: "HOLD_RUNNER or TRAIL_TIGHT or BOOK_PARTIAL or EXIT_WARNING",
+              note: "one short sentence with exact SL or flow cue",
             },
           }),
           maxTokens: 180,
@@ -1036,8 +1178,8 @@ export function getOpenTradeAdviceAsync(activeTrade, macroContext = {}) {
         });
         if (res.ok && res.data) {
           const advice = {
-            stance: String(res.data.stance || "HOLD_RUNNER"),
-            note: String(res.data.note || ""),
+            stance: sanitizeLlmText(res.data.stance, "HOLD_RUNNER"),
+            note: sanitizeLlmText(res.data.note, ""),
             model: res.model,
             updatedAt: new Date().toLocaleTimeString("en-IN"),
           };
@@ -1073,7 +1215,9 @@ export async function getAiResearchSnapshot() {
     },
     telemetry: getAiTelemetry(),
     behavior: getBehaviorLearningContext(),
-    customStrategies: getAllStrategyArchetypes().filter((s) => s.origin === "AI_INVENTED" || s.origin === "FORENSIC_AUTO"),
+    customStrategies: getAllStrategyArchetypes().filter((s) =>
+      ["AI_INVENTED", "AI_RESEARCH", "AI_WEB_IDEA", "FORENSIC_AUTO"].includes(s.origin)
+    ),
     memory: mem,
   };
 }
