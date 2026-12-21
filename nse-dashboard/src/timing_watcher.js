@@ -154,7 +154,8 @@ function getWatchedSlotsForSymbol(sym, vaultStats = null) {
 
 function updateNormalBaseline(journal, sym, dateStr, barTs, sample) {
   const cur = journal.normalBaselines[sym];
-  if (!cur || cur.date !== dateStr) {
+  const poisoned = cur && (cur.avgCeBuyerPct > 100 || cur.avgPeBuyerPct > 100 || cur.avgFutBuyPct > 100 || cur.avgOptVolRatio > 2.8);
+  if (!cur || cur.date !== dateStr || poisoned) {
     journal.normalBaselines[sym] = {
       date: dateStr,
       n: 1,
@@ -171,8 +172,9 @@ function updateNormalBaseline(journal, sym, dateStr, barTs, sample) {
   }
   if (cur.lastBarTs === barTs) return cur;
 
-  const nextN = cur.n + 1;
-  const blend = (prev, val) => Number((((prev * cur.n) + val) / nextN).toFixed(2));
+  const prevN = cur.n;
+  const nextN = prevN + 1;
+  const blend = (prev, val) => Number((((prev * prevN) + val) / nextN).toFixed(2));
   cur.n = nextN;
   cur.lastBarTs = barTs;
   cur.avgOptVolRatio = blend(cur.avgOptVolRatio, sample.optVolRatio);

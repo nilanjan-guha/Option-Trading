@@ -162,6 +162,9 @@ function buildSideMicroHypotheses(symbol, regime, dir, iteration = 1) {
 }
 
 const STRUCTURAL_CORE_ARCH_IDS = new Set([
+  "BOS_FP_CE_VOL1_OTM1",
+  "BOS_FP_PE_VOL1_ATM",
+  "SFP_ABSORB_INSTITUTIONAL",
   "CE_BOS_EMA_MIDAFT_ATM",
   "CE_BOS_PULL_ALL_ATM",
   "CE_EMA_BOS_ALL_OTM1",
@@ -484,8 +487,8 @@ function buildPausedSideRule(dir, bestAny, symbol, regime, aiDiag = null) {
 }
 
 const UNIVERSAL_CORE_ID_BY_DIR = {
-  BULLISH: "CE_EMA_BOS_ALL_OTM1",
-  BEARISH: "PE_BOS_MOMENTUM_ATM",
+  BULLISH: "BOS_FP_CE_VOL1_OTM1",
+  BEARISH: "BOS_FP_PE_VOL1_ATM",
 };
 
 function getUniversalCoreRule(dir) {

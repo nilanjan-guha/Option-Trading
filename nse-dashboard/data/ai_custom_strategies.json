@@ -1,4 +1,61 @@
 {
-  "updatedAt": "2026-12-21T05:13:59.068Z",
-  "strategies": []
+  "updatedAt": "2026-12-21T05:20:24.456Z",
+  "strategies": [
+    {
+      "id": "AI_INVENTED_001_CE",
+      "label": "Multi-filter Pre-Move Coil + BOS Break with dynamic ATM/OTM",
+      "origin": "AI_INVENTED",
+      "aiModel": "openai/gpt-oss-120b",
+      "hypothesis": "Requiring a Pre‑Move Coil signal followed by a BOS Break and using dynamic ATM/OTM strikes will filter false entries and achieve PF ≥1.25 over a 2‑year holdout",
+      "allowedSetups": [
+        "Pre-Move Coil",
+        "BOS Break"
+      ],
+      "allowedDirections": "BULLISH",
+      "sessionFilter": "AFTERNOON_ONLY",
+      "avoidOpenMins": 0,
+      "minScore": 6,
+      "bodyMinRatio": 0.45,
+      "wickMinRatio": 0.3,
+      "volMult": 1.15,
+      "stretchAtrMult": 1.5,
+      "slAtrMult": 1.6,
+      "beTriggerR": 1.3,
+      "beLockR": 0.25,
+      "trailStepR": 1.9,
+      "trailAtrMult": 0.5,
+      "rrTarget": 3,
+      "maxHoldBars": 25,
+      "cooldownBars": 6,
+      "maxTradesPerDay": 5,
+      "strikeMode": "DYNAMIC_ATM_OTM",
+      "useKillzones": true,
+      "useHtfConfluence": true,
+      "requireVwapSide": true,
+      "requireEmaAlignment": true,
+      "requireHtfTrendAlign": false,
+      "minOptBuyerPct": 52,
+      "minOptVolRatio": 1,
+      "requireOptAboveVwap": false,
+      "requireOptGreenBar": false,
+      "preferOptPullback": false,
+      "requireOptEma8": true,
+      "useTier2Breakouts": true,
+      "promotedAt": "2026-12-21T05:20:24.453Z",
+      "stats": {
+        "symbol": "NIFTY",
+        "regime": "TRENDING",
+        "trades": 1,
+        "winRate": 0,
+        "profitFactor": 0,
+        "fullPnl": -1235.73,
+        "isPnl": 0,
+        "oosPnl": 0,
+        "vaultTrades": 20,
+        "vaultWinRate": 55,
+        "vaultPf": 3.57,
+        "vaultPnl": 11435.03
+      }
+    }
+  ]
 }

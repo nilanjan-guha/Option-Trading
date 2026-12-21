@@ -105,6 +105,21 @@ export async function resolveIndexFuturesContracts(pairs = []) {
 async function fetchFutures5mCandlesForDate(instrumentKey, targetDate, token) {
   const todayIst = getIstDateStr();
   const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
+  const fetchOnce = async (u) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(u, { headers, signal: AbortSignal.timeout(7000) });
+        if (r.ok) {
+          const j = await r.json();
+          if (Array.isArray(j?.data?.candles) && j.data.candles.length) return j.data.candles;
+        }
+      } catch {
+        // retry transient timeout once
+      }
+      if (attempt === 0) await new Promise((res) => setTimeout(res, 260));
+    }
+    return [];
+  };
   try {
     const urls = [
       `https://api.upstox.com/v3/historical-candle/${encodeURIComponent(instrumentKey)}/minutes/5/${targetDate}/${targetDate}`,
@@ -112,12 +127,10 @@ async function fetchFutures5mCandlesForDate(instrumentKey, targetDate, token) {
     if (targetDate === todayIst) {
       urls.unshift(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(instrumentKey)}/minutes/5`);
     }
-    const resps = await Promise.all(
-      urls.map((u) => fetch(u, { headers, signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null))
-    );
+    const resps = await Promise.all(urls.map(fetchOnce));
     const barMap = new Map();
-    for (const j of resps) {
-      for (const c of j?.data?.candles || []) {
+    for (const candles of resps) {
+      for (const c of candles) {
         if (!String(c[0]).startsWith(targetDate)) continue;
         barMap.set(c[0], {
           ts: c[0],

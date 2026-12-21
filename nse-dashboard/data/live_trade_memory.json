@@ -1,5 +1,31 @@
 [
   {
+    "id": "BANKNIFTY_1797843070677",
+    "ts": "2026-12-21T09:50:00.135Z",
+    "symbol": "BANKNIFTY",
+    "setup": "BOS Break",
+    "regime": "RANGE",
+    "contract": "BANKNIFTY 63000 PE",
+    "entry": 547,
+    "exitPrice": 549.8,
+    "pnl": 98,
+    "outcomeR": 0.03,
+    "status": "CLOSED_EOD"
+  },
+  {
+    "id": "BANKNIFTY_1797831969571",
+    "ts": "2026-12-21T06:16:11.997Z",
+    "symbol": "BANKNIFTY",
+    "setup": "BOS Break",
+    "regime": "TRENDING",
+    "contract": "BANKNIFTY 63100 PE",
+    "entry": 520,
+    "exitPrice": 488.2,
+    "pnl": -1113,
+    "outcomeR": -0.43,
+    "status": "CLOSED_MANUAL"
+  },
+  {
     "id": "SENSEX_1797577265295",
     "ts": "2026-12-18T07:24:00.542Z",
     "symbol": "SENSEX",

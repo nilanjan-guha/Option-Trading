@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AutoScanTerminal, EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "./HudWidgets.jsx";
+import OrderFlowFootprint3D from "./OrderFlowFootprint3D.jsx";
 
 function fmtOI(val) {
   if (val === null || val === undefined) return "--";
@@ -258,299 +259,190 @@ export default function LiveHudView({
         }
       />
 
-      {/* 2. TOP WORKSPACE (Side-by-Side: Signal Core LEFT | Live Indices + 8-Box Microstructure RIGHT) */}
+      {/* 2. TOP WORKSPACE (Signal Core LEFT | Full Right High-Res Live 1m/L2 Volume Footprint) */}
       <div className="hud-live-top">
-        {/* LEFT: Execution Signal Core */}
-        <div
-          className="hud-box"
-          style={{
-            padding: 14,
-            borderColor: signal?.option_type === "CE" ? "rgba(0,214,143,0.5)" : signal?.option_type === "PE" ? "rgba(255,107,107,0.5)" : "rgba(72,219,251,0.28)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            gap: 12,
-          }}
-        >
-          {(!activeTrade || activeTrade.status !== "OPEN") && (
-            <div style={{ width: "100%", height: 4, borderRadius: 999, background: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
-              <div className="scan-laser" style={{ width: "100%", height: "100%", background: "linear-gradient(90deg, rgba(72,219,251,0.35), rgba(162,155,254,0.9), rgba(0,214,143,0.55))" }} />
-            </div>
-          )}
+        {/* LEFT: Clean Execution Signal Ticket (Signal · Entry · SL · Exit/Target · Reason ONLY) */}
+        {(() => {
+          const isOpen = activeTrade?.status === "OPEN";
+          const isPlan = !isOpen && Boolean(pendingPlan);
+          const isSig = !isOpen && !isPlan && Boolean(signal?.has_trade);
+          const optType = isOpen ? activeTrade.option_type : isPlan ? pendingPlan.option_type : signal?.option_type;
+          const accent = isPlan ? "#48DBFB" : optType === "CE" ? "#00D68F" : optType === "PE" ? "#FF6B6B" : "#FECA57";
+          const statusTag = isOpen
+            ? (activeTrade.userConfirmed ? "ACTIVE" : "CMP ENTRY")
+            : isPlan
+              ? "PULLBACK PLAN"
+              : isSig
+                ? (optType === "PE" ? "BUY PE" : "BUY CE")
+                : "SCANNING";
+          const headline = isOpen
+            ? activeTrade.contract
+            : isPlan
+              ? pendingPlan.contract
+              : isSig
+                ? (signal.action || signal.contract || `${signal.symbol} ${optType || ""}`)
+                : `${activeSymbol} — NO SIGNAL`;
+          const entryVal = isOpen
+            ? (activeTrade.userConfirmed
+                ? `₹${activeTrade.entry}`
+                : `₹${activeTrade.entryWindowLow ?? activeTrade.entry}–₹${activeTrade.entryWindowHigh ?? activeTrade.entry}`)
+            : isPlan
+              ? `₹${pendingPlan.entryZoneLow ?? pendingPlan.plannedEntry}–₹${pendingPlan.entryZoneHigh ?? pendingPlan.plannedEntry}`
+              : signal?.entry
+                ? `₹${signal.entry}`
+                : "--";
+          const slVal = isOpen ? (activeTrade.sl != null ? `₹${activeTrade.sl}` : "--")
+            : isPlan ? (pendingPlan.sl != null ? `₹${pendingPlan.sl}` : "--")
+              : signal?.sl != null ? `₹${signal.sl}` : "--";
+          const exitT1Val = isOpen ? (activeTrade.tp1 != null ? `₹${activeTrade.tp1}` : "--")
+            : isPlan ? (pendingPlan.tp1 != null ? `₹${pendingPlan.tp1}` : "--")
+              : signal?.tp1 != null ? `₹${signal.tp1}` : "--";
+          const t2Val = isOpen ? activeTrade.tp2 : isPlan ? pendingPlan.tp2 : signal?.tp2;
+          const t3Val = isOpen ? activeTrade.tp3 : isPlan ? pendingPlan.tp3 : signal?.tp3;
+          const targetVal = t2Val != null && t3Val != null
+            ? `₹${t2Val} / ₹${t3Val}`
+            : t3Val != null
+              ? `₹${t3Val}`
+              : t2Val != null
+                ? `₹${t2Val}`
+                : "--";
+          const reasonText = isOpen
+            ? (activeTrade.alert || activeTrade.setup || activeTrade.reason || "Position active — managing SL & trailing exit.")
+            : isPlan
+              ? (pendingPlan.structureNote || `Waiting for pullback to ₹${pendingPlan.plannedEntry ?? pendingPlan.entryZoneHigh} (LTP ₹${pendingPlan.currentLtp ?? "--"}).`)
+              : isSig
+                ? (signal.reason || `${signal.setup || "Setup"} triggered.`)
+                : (signal?.action || agentThought || `Scanning ${activeSymbol} structure, flow & volume footprint.`);
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "1 1 320px" }}>
-              {activeTrade?.status === "OPEN" || signal?.has_trade ? (
-                <RadialGauge
-                  pct={scorePct || 75}
-                  valueText={signal?.score ? `${signal.score}/19` : "LIVE"}
-                  label="SIGNAL"
-                  color={signal?.option_type === "PE" || activeTrade?.option_type === "PE" ? "#FF6B6B" : "#00D68F"}
-                  size={74}
-                />
-              ) : (
-                <div style={{ width: 66, height: 66, borderRadius: "50%", border: "2px dashed rgba(72,219,251,0.65)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }} className="radar-spin">
-                  <div style={{ width: 14, height: 14, borderRadius: "50%", background: "#48DBFB", boxShadow: "0 0 14px #48DBFB" }} />
+          return (
+            <div
+              className="hud-box of3d-panel"
+              style={{
+                padding: "13px 15px",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                borderColor: `${accent}66`,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "flex-start",
+                gap: 11,
+                minWidth: 0,
+              }}
+            >
+              {!isOpen && (
+                <div style={{ width: "100%", height: 3, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                  <div className="scan-laser" style={{ width: "100%", height: "100%", background: `linear-gradient(90deg, ${accent}44, ${accent}, #48DBFB)` }} />
                 </div>
               )}
 
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", fontSize: "0.8rem", fontFamily: "monospace", marginBottom: 6 }}>
-                  <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(255,255,255,0.08)", color: "#f1f5f9", fontWeight: 900 }}>
-                    {activeTrade?.symbol || signal?.symbol || activeSymbol}
+              {/* Top Row: Symbol + Status Pill + Trades Count */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <span className="led-pulse" style={{ width: 8, height: 8, borderRadius: "50%", background: accent }} />
+                  <span style={{ padding: "3px 10px", borderRadius: 6, background: "rgba(255,255,255,0.09)", color: "#f8fafc", fontSize: "0.84rem", fontWeight: 900 }}>
+                    {activeTrade?.symbol || pendingPlan?.symbol || signal?.symbol || activeSymbol}
                   </span>
-                  {signal?.confidence && (
-                    <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(72,219,251,0.16)", color: "#48DBFB", fontWeight: 900 }}>{signal.confidence}</span>
-                  )}
-                  {signal?.playbookRank && (
-                    <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(0,214,143,0.18)", color: "#00D68F", fontWeight: 900 }}>
-                      {signal.playbookRank.grade} #{signal.playbookRank.rank} · PF {signal.playbookRank.profitFactor}
-                    </span>
-                  )}
-                  {signal?.isPreMove && (
-                    <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(162,155,254,0.24)", color: "#a29bfe", fontWeight: 900 }}>PRE-MOVE</span>
-                  )}
-                  {signal?.fakeMoveRisk != null && (
-                    <span style={{ padding: "3px 9px", borderRadius: 999, background: signal.fakeMoveRisk < 30 ? "rgba(0,214,143,0.16)" : "rgba(254,202,87,0.18)", color: signal.fakeMoveRisk < 30 ? "#00D68F" : "#FECA57", fontWeight: 900 }}>
-                      TRAP {signal.fakeMoveRisk}%
-                    </span>
-                  )}
-                  {signal?.mindDecision && (() => {
-                    const md = signal.mindDecision;
-                    const mc = md.verdict === "ENTER_NOW" ? "#00D68F" : md.verdict === "WAIT_CONFIRM" ? "#FECA57" : "#FF6B6B";
-                    return (
-                      <span
-                        title={`Human-Brain 6-Pillar Gate · ${md.thesis} | Invalidation: ${md.invalidation}`}
-                        style={{ padding: "3px 9px", borderRadius: 999, background: `${mc}22`, border: `1px solid ${mc}55`, color: mc, fontWeight: 900 }}
-                      >
-                        MIND {md.conviction}% · {md.verdict}
-                      </span>
-                    );
-                  })()}
-                  <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(108,92,231,0.25)", color: "#c4b5fd", fontWeight: 900 }}>
-                    {todayTrades.length + (activeTrade?.status === "OPEN" ? 1 : 0)}/5 TRADES
+                  <span style={{ padding: "3px 10px", borderRadius: 999, background: `${accent}22`, border: `1px solid ${accent}66`, color: accent, fontSize: "0.78rem", fontWeight: 900 }}>
+                    {statusTag}
                   </span>
-                  {gapOutlook?.previewPrediction?.indices && (() => {
-                    const gp = gapOutlook.previewPrediction;
-                    const items = ["NIFTY", "BANKNIFTY", "SENSEX"]
-                      .map((sym) => gp.indices?.[sym])
-                      .filter(Boolean);
-                    if (!items.length) return null;
-                    const shortSym = (s) => (s === "BANKNIFTY" ? "BN" : s === "SENSEX" ? "SX" : s);
-                    const pCol = (d) => (String(d || "").includes("UP") ? "#00D68F" : String(d || "").includes("DOWN") ? "#FF6B6B" : "#FECA57");
-                    const tip = items
-                      .map((x) => `${x.symbol}: ${x.direction} ${x.probabilityPct}% (${x.estGapPts >= 0 ? "+" : ""}${x.estGapPts}p) | FUT ${x.factors?.futScore ?? 0} · CDL ${x.factors?.cdlScore ?? 0} · GLB ${x.factors?.globalScore ?? 0}`)
-                      .join(" || ");
-                    return (
-                      <span
-                        title={`Pre-3PM Live Tomorrow (${gp.targetSession}) Preview · Scanned ${gp.scannedAt || "--"} || ${tip}`}
-                        style={{
-                          padding: "3px 9px",
-                          borderRadius: 999,
-                          background: "rgba(56,189,248,0.12)",
-                          border: "1px solid rgba(56,189,248,0.32)",
-                          color: "#7dd3fc",
-                          fontWeight: 900,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        <span>{gapOutlook.activePrediction?.isLocked ? "TMR FIXED" : gapOutlook.visible ? "TMR" : "TMR PRE"}:</span>
-                        {items.map((x, idx) => (
-                          <span key={x.symbol} style={{ color: pCol(x.direction) }}>
-                            {idx > 0 ? "· " : ""}{shortSym(x.symbol)} {x.direction} {x.probabilityPct}% ({x.estGapPts >= 0 ? "+" : ""}{x.estGapPts})
-                          </span>
-                        ))}
-                        {gp.giftNifty?.last > 0 && (
-                          <span style={{ color: gp.giftNifty.pChange >= 0 ? "#00D68F" : "#FF6B6B" }}>
-                            · GIFT {Math.round(gp.giftNifty.last)} ({gp.giftNifty.pChange >= 0 ? "+" : ""}{gp.giftNifty.pChange}%)
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })()}
                 </div>
-
-                <div style={{
-                  fontSize: "1.36rem",
-                  fontWeight: 900,
-                  lineHeight: 1.2,
-                  color: activeTrade?.status === "OPEN" ? (activeTrade.option_type === "CE" ? "#00D68F" : "#FF6B6B") : pendingPlan ? "#48DBFB" : signal?.option_type === "CE" ? "#00D68F" : signal?.option_type === "PE" ? "#FF6B6B" : "#FECA57",
-                }}>
-                  {activeTrade?.status === "OPEN"
-                    ? activeTrade.userConfirmed
-                      ? `ACTIVE: ${activeTrade.contract} (${activeTrade.setup})`
-                      : `CMP WINDOW: ${activeTrade.contract} @ ₹${activeTrade.entryWindowLow ?? activeTrade.entry}–₹${activeTrade.entryWindowHigh ?? activeTrade.entry}`
-                    : pendingPlan
-                      ? `PULLBACK PLAN: ${pendingPlan.contract} @ ₹${pendingPlan.plannedEntry ?? pendingPlan.entryZoneHigh} (LTP ₹${pendingPlan.currentLtp})`
-                      : signal?.has_trade
-                        ? signal.action
-                        : signal?.action || "SCANNING LIVE MARKET"}
-                </div>
-
-                <div style={{ fontSize: "0.88rem", color: "#cbd5e1", marginTop: 4, fontFamily: "monospace", lineHeight: 1.35 }}>
-                  {pendingPlan ? pendingPlan.structureNote : (signal?.has_trade && signal?.reason ? signal.reason : agentThought)}
-                </div>
-
-                {signal?.aiVerdict?.summary && (
-                  <div style={{ fontSize: "0.84rem", color: "#c4b5fd", marginTop: 4, fontFamily: "monospace", fontWeight: 700 }}>
-                    AI {signal.aiVerdict.verdict} ({signal.aiVerdict.confidence}%): {signal.aiVerdict.summary}
-                  </div>
-                )}
-
-                {signal?.mindDecision?.pillars && (() => {
-                  const p = signal.mindDecision.pillars;
-                  const bars = [
-                    { k: "NAR", v: p.narrative, max: 20 },
-                    { k: "LDR", v: p.leadership, max: 20 },
-                    { k: "TAPE", v: p.optionTape, max: 20 },
-                    { k: "OI", v: p.oiRunway, max: 15 },
-                    { k: "MEM", v: p.liveMemory, max: 15 },
-                    { k: "RISK", v: p.riskSizing, max: 10 },
-                  ];
-                  return (
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, fontFamily: "monospace", fontSize: "0.74rem", fontWeight: 800 }}>
-                      {bars.map((b) => {
-                        const pct = Math.round(((b.v || 0) / b.max) * 100);
-                        const col = pct >= 70 ? "#00D68F" : pct >= 45 ? "#FECA57" : "#FF6B6B";
-                        return (
-                          <span key={b.k} style={{ padding: "2px 7px", borderRadius: 5, background: `${col}18`, border: `1px solid ${col}40`, color: col }}>
-                            {b.k} {b.v}/{b.max}
-                          </span>
-                        );
-                      })}
-                      <span style={{ padding: "2px 7px", borderRadius: 5, background: "rgba(148,163,184,0.12)", color: "#cbd5e1" }}>
-                        RISK ₹{Number(signal.mindDecision.lotRiskRs || 0).toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  );
-                })()}
-
-                {signal?.greeks && (
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, fontFamily: "monospace", fontSize: "0.84rem", fontWeight: 800 }}>
-                    <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(72,219,251,0.12)", color: "#48DBFB" }}>Δ {Number(signal.greeks.delta ?? 0).toFixed(2)}</span>
-                    <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(254,202,87,0.12)", color: "#FECA57" }}>Θ {Number(signal.greeks.theta ?? 0).toFixed(1)}</span>
-                    <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(162,155,254,0.14)", color: "#c4b5fd" }}>IV {Number(signal.greeks.iv ?? 0).toFixed(1)}%</span>
-                    <span style={{ padding: "3px 9px", borderRadius: 6, background: "rgba(0,214,143,0.12)", color: "#00D68F" }}>SPRD {Number(signal.greeks.spreadPct ?? 0).toFixed(2)}%</span>
-                  </div>
-                )}
+                <span style={{ padding: "3px 9px", borderRadius: 999, background: "rgba(108,92,231,0.22)", border: "1px solid rgba(162,155,254,0.35)", color: "#c4b5fd", fontSize: "0.76rem", fontWeight: 900 }}>
+                  {todayTrades.length + (isOpen ? 1 : 0)}/5 TRADES
+                </span>
               </div>
-            </div>
 
-            <div style={{ fontFamily: "monospace", fontSize: "0.94rem", textAlign: "right", minWidth: 260 }}>
-              {activeTrade?.status === "OPEN" ? (
-                <div style={{ background: "rgba(6,9,19,0.75)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, padding: "10px 12px" }}>
-                  <div style={{ fontSize: "1.22rem", fontWeight: 900, color: (activeTrade.lotPnl ?? 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>
+              {/* Signal Headline + Live PnL when OPEN */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ fontSize: "1.28rem", fontWeight: 900, color: accent, lineHeight: 1.2, wordBreak: "break-word" }}>
+                  {headline}
+                </div>
+                {isOpen && (
+                  <div style={{ fontSize: "1rem", fontWeight: 900, color: (activeTrade.lotPnl ?? 0) >= 0 ? "#00D68F" : "#FF6B6B", whiteSpace: "nowrap" }}>
                     ₹{activeTrade.currentLtp} · {(activeTrade.lotPnl ?? 0) >= 0 ? "+" : ""}₹{activeTrade.lotPnl} ({activeTrade.pnlPct}%)
                   </div>
-                  <div style={{ fontSize: "0.88rem", color: "#cbd5e1", fontWeight: 800, marginTop: 4 }}>
-                    SL ₹{activeTrade.sl} | TP1 ₹{activeTrade.tp1} | TP3 ₹{activeTrade.tp3}
+                )}
+                {isPlan && pendingPlan.currentLtp != null && (
+                  <div style={{ fontSize: "0.94rem", fontWeight: 900, color: "#7dd3fc", whiteSpace: "nowrap" }}>
+                    LTP ₹{pendingPlan.currentLtp}
                   </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                    <input type="number" step="0.05" value={manualFill} onChange={(e) => setManualFill(e.target.value)} placeholder={`₹${activeTrade.currentLtp ?? activeTrade.entry}`} style={{ width: 98, padding: "6px 8px", borderRadius: 7, border: "1px solid rgba(255,255,255,0.22)", background: "#060913", color: "#f8fafc", fontFamily: "monospace", fontSize: "0.9rem", fontWeight: 800 }} />
-                    <button onClick={handleManualEnter} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: "#00D68F", color: "#060913", fontWeight: 900, fontSize: "0.85rem", cursor: "pointer" }}>
-                      {activeTrade.userConfirmed ? "UPDATE" : "FILL"}
+                )}
+              </div>
+
+              {/* 2×2 High-Contrast Execution Grid: ENTRY | SL | EXIT / T1 | TARGET */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                <div style={{ background: "rgba(72,219,251,0.08)", border: "1px solid rgba(72,219,251,0.32)", borderRadius: 8, padding: "9px 11px" }}>
+                  <div style={{ fontSize: "0.72rem", fontWeight: 900, color: "#7dd3fc", letterSpacing: 0.5 }}>ENTRY</div>
+                  <div style={{ fontSize: "1.18rem", fontWeight: 900, color: "#f8fafc", marginTop: 2 }}>{entryVal}</div>
+                </div>
+                <div style={{ background: "rgba(255,107,107,0.08)", border: "1px solid rgba(255,107,107,0.35)", borderRadius: 8, padding: "9px 11px" }}>
+                  <div style={{ fontSize: "0.72rem", fontWeight: 900, color: "#fca5a5", letterSpacing: 0.5 }}>STOP LOSS (SL)</div>
+                  <div style={{ fontSize: "1.18rem", fontWeight: 900, color: "#FF6B6B", marginTop: 2 }}>{slVal}</div>
+                </div>
+                <div style={{ background: "rgba(0,214,143,0.08)", border: "1px solid rgba(0,214,143,0.32)", borderRadius: 8, padding: "9px 11px" }}>
+                  <div style={{ fontSize: "0.72rem", fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.5 }}>EXIT / T1</div>
+                  <div style={{ fontSize: "1.18rem", fontWeight: 900, color: "#00D68F", marginTop: 2 }}>{exitT1Val}</div>
+                </div>
+                <div style={{ background: "rgba(0,214,143,0.06)", border: "1px solid rgba(0,214,143,0.26)", borderRadius: 8, padding: "9px 11px" }}>
+                  <div style={{ fontSize: "0.72rem", fontWeight: 900, color: "#6ee7b7", letterSpacing: 0.5 }}>TARGET (T2 / T3)</div>
+                  <div style={{ fontSize: "1.08rem", fontWeight: 900, color: "#34d399", marginTop: 2 }}>{targetVal}</div>
+                </div>
+              </div>
+
+              {/* Clean Reason Box */}
+              <div style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 8, padding: "9px 11px", flexGrow: 1 }}>
+                <div style={{ fontSize: "0.7rem", fontWeight: 900, color: "#94a3b8", letterSpacing: 0.6, marginBottom: 4 }}>REASON</div>
+                <div style={{ fontSize: "0.86rem", fontWeight: 700, color: "#e2e8f0", lineHeight: 1.4 }}>
+                  {reasonText}
+                </div>
+              </div>
+
+              {/* Action Controls ONLY when Trade / Plan is live */}
+              {isOpen && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={manualFill}
+                    onChange={(e) => setManualFill(e.target.value)}
+                    placeholder={`₹${activeTrade.currentLtp ?? activeTrade.entry}`}
+                    style={{ width: 96, padding: "6px 8px", borderRadius: 7, border: "1px solid rgba(255,255,255,0.22)", background: "#060913", color: "#f8fafc", fontFamily: "inherit", fontSize: "0.88rem", fontWeight: 800 }}
+                  />
+                  <button onClick={handleManualEnter} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: "#00D68F", color: "#060913", fontWeight: 900, fontSize: "0.82rem", cursor: "pointer" }}>
+                    {activeTrade.userConfirmed ? "UPDATE" : "FILL"}
+                  </button>
+                  {!activeTrade.userConfirmed && (
+                    <button onClick={handleMissedTrade} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid #FECA57", background: "rgba(254,202,87,0.16)", color: "#FECA57", fontWeight: 900, fontSize: "0.82rem", cursor: "pointer" }}>
+                      SKIP
                     </button>
-                    {!activeTrade.userConfirmed && (
-                      <button onClick={handleMissedTrade} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid #FECA57", background: "rgba(254,202,87,0.16)", color: "#FECA57", fontWeight: 900, fontSize: "0.85rem", cursor: "pointer" }}>
-                        SKIP
-                      </button>
-                    )}
-                    <button onClick={handleManualClose} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid #FF6B6B", background: "rgba(255,107,107,0.2)", color: "#FF6B6B", fontWeight: 900, fontSize: "0.85rem", cursor: "pointer" }}>
-                      CLOSE
-                    </button>
-                  </div>
+                  )}
+                  <button onClick={handleManualClose} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid #FF6B6B", background: "rgba(255,107,107,0.2)", color: "#FF6B6B", fontWeight: 900, fontSize: "0.82rem", cursor: "pointer" }}>
+                    CLOSE
+                  </button>
                 </div>
-              ) : pendingPlan ? (
-                <div style={{ background: "rgba(6,9,19,0.75)", border: "1px solid rgba(72,219,251,0.25)", borderRadius: 10, padding: "10px 12px" }}>
-                  <div style={{ fontSize: "1.14rem", color: "#48DBFB", fontWeight: 900 }}>ZONE ₹{pendingPlan.entryZoneLow}–₹{pendingPlan.entryZoneHigh}</div>
-                  <div style={{ fontSize: "0.88rem", color: "#cbd5e1", fontWeight: 800, marginTop: 4 }}>SL ₹{pendingPlan.sl} | TP1 ₹{pendingPlan.tp1} | TP3 ₹{pendingPlan.tp3}</div>
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-                    <button onClick={() => handlePlanAction("execute")} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.85rem", cursor: "pointer" }}>FILL</button>
-                    <button onClick={() => handlePlanAction("cancel")} disabled={tradeBusy} style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid #FF6B6B", background: "rgba(255,107,107,0.18)", color: "#FF6B6B", fontWeight: 900, fontSize: "0.85rem", cursor: "pointer" }}>CANCEL</button>
-                  </div>
+              )}
+              {isPlan && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <button onClick={() => handlePlanAction("execute")} disabled={tradeBusy} style={{ padding: "7px 14px", borderRadius: 7, border: "none", background: "#48DBFB", color: "#060913", fontWeight: 900, fontSize: "0.84rem", cursor: "pointer" }}>
+                    FILL
+                  </button>
+                  <button onClick={() => handlePlanAction("cancel")} disabled={tradeBusy} style={{ padding: "7px 14px", borderRadius: 7, border: "1px solid #FF6B6B", background: "rgba(255,107,107,0.18)", color: "#FF6B6B", fontWeight: 900, fontSize: "0.84rem", cursor: "pointer" }}>
+                    CANCEL
+                  </button>
                 </div>
-              ) : signal?.entry ? (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", fontSize: "0.98rem", fontWeight: 900 }}>
-                  <span style={{ padding: "5px 11px", borderRadius: 8, background: "rgba(72,219,251,0.16)", color: "#48DBFB" }}>E: ₹{signal.entry}</span>
-                  <span style={{ padding: "5px 11px", borderRadius: 8, background: "rgba(255,107,107,0.16)", color: "#FF6B6B" }}>SL: ₹{signal.sl}</span>
-                  <span style={{ padding: "5px 11px", borderRadius: 8, background: "rgba(0,214,143,0.16)", color: "#00D68F" }}>T1: ₹{signal.tp1}</span>
-                  <span style={{ padding: "5px 11px", borderRadius: 8, background: "rgba(0,214,143,0.16)", color: "#00D68F" }}>T3: ₹{signal.tp3}</span>
-                </div>
-              ) : null}
-              {tradeFeedback && <div style={{ fontSize: "0.84rem", color: "#FECA57", fontWeight: 800, marginTop: 4 }}>{tradeFeedback}</div>}
+              )}
+              {tradeFeedback && (
+                <div style={{ fontSize: "0.82rem", color: "#FECA57", fontWeight: 800 }}>{tradeFeedback}</div>
+              )}
             </div>
-          </div>
+          );
+        })()}
 
-          {signal?.stages && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 10, fontFamily: "monospace" }}>
-              <div style={{ background: "rgba(6,9,19,0.78)", borderRadius: 8, padding: "7px 10px" }}>
-                <div style={{ color: "#94a3b8", fontSize: "0.78rem", fontWeight: 800 }}>1 · MACRO</div>
-                <div style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, marginTop: 2 }}>{signal.stages.stage1}</div>
-              </div>
-              <div style={{ background: "rgba(6,9,19,0.78)", borderRadius: 8, padding: "7px 10px" }}>
-                <div style={{ color: "#94a3b8", fontSize: "0.78rem", fontWeight: 800 }}>2 · S/R & SMT</div>
-                <div style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, marginTop: 2 }}>{signal.stages.stage2}</div>
-              </div>
-              <div style={{ background: "rgba(6,9,19,0.78)", borderRadius: 8, padding: "7px 10px" }}>
-                <div style={{ color: "#94a3b8", fontSize: "0.78rem", fontWeight: 800 }}>3 · EXEC</div>
-                <div style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, marginTop: 2 }}>{signal.stages.stage3}</div>
-              </div>
-              <div style={{ background: "rgba(6,9,19,0.78)", borderRadius: 8, padding: "7px 10px" }}>
-                <div style={{ color: "#94a3b8", fontSize: "0.78rem", fontWeight: 800 }}>4 · FLOW</div>
-                <div style={{ color: activeTrade?.alert ? "#FECA57" : "#48DBFB", fontSize: "0.9rem", fontWeight: 800, marginTop: 2 }}>{activeTrade?.alert || activeTrade?.orderFlow || signal.stages.stage4}</div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* RIGHT (Up-Down Stack): Live Spot Indices + 8-Box Microstructure */}
-        <div className="hud-col-stack">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
-            {indices.map((idx) => {
-              const chg = Number(idx.change ?? 0);
-              const pct = Number(idx.pChange ?? 0);
-              const up = chg >= 0;
-              const isActive = idx.symbol === activeSymbol;
-              return (
-                <div
-                  key={idx.symbol}
-                  onClick={() => setActiveSymbol(idx.symbol)}
-                  className={`hud-box ${isActive ? "box-live" : ""}`}
-                  style={{
-                    padding: "11px 13px",
-                    cursor: "pointer",
-                    background: isActive ? "rgba(72,219,251,0.1)" : undefined,
-                    borderColor: isActive ? "#48DBFB" : undefined,
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem", fontWeight: 900, color: "#cbd5e1" }}>
-                    <span>{idx.name}</span>
-                    <span style={{ color: "#94a3b8" }}>{idx.exchange}</span>
-                  </div>
-                  <div style={{ fontSize: "1.62rem", fontWeight: 900, fontFamily: "monospace", color: up ? "#00D68F" : "#FF6B6B", marginTop: 4, lineHeight: 1.15 }}>
-                    {idx.last !== null ? `₹${Number(idx.last).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "--"}
-                  </div>
-                  <div style={{ fontSize: "0.9rem", fontWeight: 800, fontFamily: "monospace", color: up ? "#00D68F" : "#FF6B6B", marginTop: 3 }}>
-                    {up ? "+" : ""}{chg.toFixed(2)} ({up ? "+" : ""}{pct.toFixed(2)}%)
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8 }}>
-            <HudTile label={`${activeSymbol} CE FLOW`} value={ceBuyPct != null ? `${ceBuyPct}% BUY` : (atmRow?.ce_flowTag || "WAIT")} sub={ceVolR != null ? `${ceVolR}x VOL` : `${ocData.trendBias || "SCAN"}`} pct={ceBuyPct ?? 50} color={ceBuyPct != null ? "#00D68F" : "#94a3b8"} pulse={Number(ceBuyPct) >= 58} />
-            <HudTile label={`${activeSymbol} PE FLOW`} value={peBuyPct != null ? `${peBuyPct}% BUY` : (atmRow?.pe_flowTag || "WAIT")} sub={peVolR != null ? `${peVolR}x VOL` : `${ocData.trendBias || "SCAN"}`} pct={peBuyPct ?? 50} color={peBuyPct != null ? "#FF6B6B" : "#94a3b8"} pulse={Number(peBuyPct) >= 58} />
-            <HudTile label="OI WALLS" value={`${maxPe?.strike ?? "--"} / ${maxCe?.strike ?? "--"}`} sub="SUP / RES" color="#48DBFB" />
-            <HudTile label="15M ORB" value={idxSess ? `${idxSess.orbLow}–${idxSess.orbHigh}` : "--"} sub={idxSess ? `${idxSess.openType} (${idxSess.gapPct >= 0 ? "+" : ""}${idxSess.gapPct}%)` : "--"} color="#FECA57" />
-            <HudTile label="TRAP SHIELD" value={bSt.trapShieldAccuracyPct != null ? `${bSt.trapShieldAccuracyPct}%` : "--"} sub={`ACTIVE ${behaviorSummary?.activeCounterfactuals || 0}`} pct={bSt.trapShieldAccuracyPct ?? 0} color="#00D68F" />
-            <HudTile label="PRE-MOVE" value={bSt.preMoveAccuracyPct != null ? `${bSt.preMoveAccuracyPct}%` : "--"} sub={`${bSt.preMovesConfirmed || 0}/${bSt.preMovesTested || 0} HIT`} pct={bSt.preMoveAccuracyPct ?? 0} color="#a29bfe" />
-            <HudTile label="REGIME" value={signal?.regime || idxSess?.lastRegime || "--"} sub={idxSess?.lastBehavior || "--"} color="#48DBFB" />
-            <HudTile label="DRIVERS" value={[...pushers.slice(0, 1), ...pullers.slice(0, 1)].join(" ") || "--"} sub={latestEv || "--"} color={pushers.length >= pullers.length ? "#00D68F" : "#FF6B6B"} />
-          </div>
-        </div>
+        {/* RIGHT FULL: High-Res Live 1m Volume Footprint + 5-Level L2 Order Book (FUT / CE / PE + Index Switcher) */}
+        <OrderFlowFootprint3D
+          activeSymbol={activeSymbol}
+          setActiveSymbol={setActiveSymbol}
+          indices={indices}
+          fallbackData={signal?.orderFlowIntel || scanner?.orderFlowIntel?.[activeSymbol] || null}
+        />
       </div>
 
       {/* 3A. Compact Yesterday Prediction Track Strip during Intraday Hours (09:15-14:59) */}
@@ -607,10 +499,11 @@ export default function LiveHudView({
         const gift = pred?.giftNifty || macro?.giftNifty || null;
         const mcNews = pred?.moneycontrolNews || macro?.moneycontrolNews || null;
         const isPreClose = gapOutlook.window?.mode === "LIVE_PRE_CLOSE_SCAN";
+        const isPreOpen = gapOutlook.window?.mode === "PRE_OPEN_FINAL_CHECK";
         const dirColor = (d) => (String(d || "").includes("UP") ? "#00D68F" : String(d || "").includes("DOWN") ? "#FF6B6B" : "#FECA57");
 
         return (
-          <div className={`hud-box ${isPreClose ? "box-live" : ""}`} style={{ padding: 12, fontFamily: "monospace", borderColor: isPreClose ? "rgba(72,219,251,0.55)" : "rgba(162,155,254,0.42)" }}>
+          <div className={`hud-box ${isPreClose || isPreOpen ? "box-live" : ""}`} style={{ padding: 12, fontFamily: "monospace", borderColor: isPreOpen ? "rgba(0,214,143,0.6)" : isPreClose ? "rgba(72,219,251,0.55)" : "rgba(162,155,254,0.42)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 {niftyPred && (
@@ -624,8 +517,8 @@ export default function LiveHudView({
                 )}
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                    <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.84rem", fontWeight: 900, background: isPreClose ? "rgba(72,219,251,0.2)" : "rgba(162,155,254,0.2)", color: isPreClose ? "#48DBFB" : "#c4b5fd" }}>
-                      {isPreClose ? "● 3PM LIVE SCAN" : `NEXT OPEN · ${pred?.targetSession || "--"}`}
+                    <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: "0.84rem", fontWeight: 900, background: isPreOpen ? "rgba(0,214,143,0.22)" : isPreClose ? "rgba(72,219,251,0.2)" : "rgba(162,155,254,0.2)", color: isPreOpen ? "#00D68F" : isPreClose ? "#48DBFB" : "#c4b5fd" }}>
+                      {isPreOpen ? (gapOutlook.window?.isEquilibriumWindow ? "● 09:07 PRE-OPEN EQ" : "● 08:45 PRE-OPEN CHECK") : isPreClose ? "● 3PM LIVE SCAN" : `NEXT OPEN · ${pred?.targetSession || "--"}`}
                     </span>
                     {pred && (
                       <span
@@ -736,8 +629,12 @@ export default function LiveHudView({
                         </span>
                       </div>
                       {liveMonSym?.liveProbPct != null && (
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", fontWeight: 800, color: "#94a3b8", marginBottom: 5 }}>
-                          <span>LIVE MONITOR ({pred?.liveMonitor?.syncedAtIst || "--"})</span>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", fontWeight: 800, color: "#94a3b8", marginBottom: 5, gap: 6, flexWrap: "wrap" }}>
+                          <span>
+                            LIVE ({pred?.liveMonitor?.syncedAtIst || "--"})
+                            {liveMonSym.liveRidgeGapPct != null ? ` · RIDGE ${liveMonSym.liveRidgeGapPct >= 0 ? "+" : ""}${liveMonSym.liveRidgeGapPct}%` : ""}
+                            {c.giftNifty?.spreadVsFutPts != null ? ` · GIFT-FUT ${c.giftNifty.spreadVsFutPts >= 0 ? "+" : ""}${c.giftNifty.spreadVsFutPts}p` : ""}
+                          </span>
                           <span style={{ color: dirColor(liveMonSym.liveDir) }}>
                             {liveMonSym.liveDir} · {liveMonSym.liveProbPct}% ({liveMonSym.liveEstGapPts >= 0 ? "+" : ""}{liveMonSym.liveEstGapPts}p{liveMonSym.liveEstOpenSpot ? ` → ${liveMonSym.liveEstOpenSpot}` : ""})
                           </span>
@@ -914,7 +811,11 @@ export default function LiveHudView({
                       );
                     })}
                     {emp?.modelAccuracy?.overallHitPct != null && (
-                      <span style={{ color: "#48DBFB", fontWeight: 900 }}>· {emp.modelAccuracy.daysTested}D EMP {emp.modelAccuracy.overallHitPct}%</span>
+                      <span style={{ color: "#48DBFB", fontWeight: 900 }}>
+                        · BLIND {emp.modelAccuracy.daysTested}D {emp.modelAccuracy.overallHitPct}%
+                        {emp.modelAccuracy.bigGapHitPct != null ? ` · BIG ${emp.modelAccuracy.bigGapHitPct}%` : ""}
+                        {emp.modelAccuracy.maePct != null ? ` · MAE ${emp.modelAccuracy.maePct}%` : ""}
+                      </span>
                     )}
                   </div>
                 )}

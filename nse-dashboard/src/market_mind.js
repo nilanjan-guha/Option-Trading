@@ -230,6 +230,33 @@ export function evaluateHumanBrainDecision({
     warns.push(`Heavy theta ${thetaDragPct.toFixed(1)}%/d`);
   }
   if (optDelta >= 0.42) tapePts += 1;
+
+  // Live 1-Minute Sub-Bar Volume Footprint & Level-2 Order Book Depth fusion
+  const ofi = macroContext?.orderFlowIntel?.[symbol] || null;
+  let exhaustionTrap = false;
+  if (ofi) {
+    const fBias = ofi.futFootprint?.signalBias || "NEUTRAL";
+    const oBias = ofi.optFootprint?.signalBias || "NEUTRAL";
+    const fPat = ofi.futFootprint?.pattern || "";
+    const wallEv = ofi.futDepth?.wallEvent?.type || "";
+    if (isBull && (ofi.verdict === "EARLY_BOOM_UP" || wallEv === "ASK_WALL_EATEN_BREAKOUT" || fPat === "SWEEP_RECLAIM_BULL" || fPat === "ABSORPTION_BULL")) {
+      tapePts += 5;
+      pros.push(`1m/L2 ${ofi.futFootprint?.pattern || wallEv}`);
+    } else if (!isBull && (ofi.verdict === "EARLY_BOOM_DOWN" || wallEv === "BID_WALL_EATEN_BREAKDOWN" || fPat === "SWEEP_REJECT_BEAR" || fPat === "ABSORPTION_BEAR")) {
+      tapePts += 5;
+      pros.push(`1m/L2 ${ofi.futFootprint?.pattern || wallEv}`);
+    }
+    if ((isBull && fPat === "BULL_EXHAUSTION_TRAP") || (!isBull && fPat === "BEAR_EXHAUSTION_TRAP")) {
+      tapePts -= 8;
+      exhaustionTrap = true;
+      warns.push(`1m Exhaustion Trap (${fPat})`);
+    }
+    if ((isBull && fBias === "BEARISH" && oBias === "BEARISH") || (!isBull && fBias === "BULLISH" && oBias === "BULLISH")) {
+      tapePts -= 6;
+      exhaustionTrap = true;
+      warns.push(`1m Fut+Opt flow opposing trade`);
+    }
+  }
   tapePts = clamp(tapePts, 0, 20);
 
   // 4. OI Wall Runway & Trap Shield (0-15)
@@ -323,8 +350,11 @@ export function evaluateHumanBrainDecision({
   let verdict = "ENTER_NOW";
   if (riskBlocked || blocks.some((b) => b.includes("Daily loss") || b.includes("1-lot SL") || b.includes("Anti-revenge") || b.includes("Pre-Move Coil blocked"))) {
     verdict = "SKIP_RISK";
-  } else if (wallBlocked || trapScore >= 45 || strongDivergence) {
+  } else if (wallBlocked || exhaustionTrap || trapScore >= 45 || strongDivergence) {
     verdict = "SKIP_TRAP";
+    if (exhaustionTrap && !blocks.some((b) => b.includes("1m"))) {
+      blocks.push("1m sub-bar footprint detected exhaustion/opposing institutional flow");
+    }
   } else if (conviction < requiredConviction) {
     verdict = "WAIT_CONFIRM";
   }

@@ -16,6 +16,12 @@ import {
   roundTick,
 } from "./strategy.js";
 import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
+import { resolveIndexFuturesContracts } from "./futures_flow.js";
+import {
+  analyzeOrderBookDepth,
+  analyzeSubBarFootprint,
+  buildUnifiedOrderFlowIntel,
+} from "./order_flow_footprint.js";
 import { loadStrategyPlaybook } from "./strategy_library.js";
 import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
 import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
@@ -1580,6 +1586,92 @@ async function refreshGapOutlookFromCache(force = false, opts = {}) {
   }
 }
 
+const _orderFlowIntelBySymbol = {};
+const _orderFlowCacheTs = {};
+
+async function fetchOrderFlowIntelForSymbol(pair, ocRows, specialStrike, trendBias, token, maxAgeMs = 15_000) {
+  const sym = pair.symbol;
+  if (!token) return _orderFlowIntelBySymbol[sym] || null;
+  if (_orderFlowIntelBySymbol[sym] && Date.now() - (_orderFlowCacheTs[sym] || 0) < maxAgeMs) {
+    return _orderFlowIntelBySymbol[sym];
+  }
+  try {
+    const futs = await resolveIndexFuturesContracts(getPairs());
+    const fut = futs?.[sym];
+    const atmRow = ocRows.find((r) => r.tag === "ATM" || r.ce_tag === "ATM" || r.pe_tag === "ATM") || ocRows[Math.floor(ocRows.length / 2)];
+    const targetRow = (specialStrike && ocRows.find((r) => Number(r.strike) === Number(specialStrike))) || atmRow;
+    const isBear = trendBias === "BEARISH";
+    const ceKey = targetRow?.ce_instrument_key || null;
+    const peKey = targetRow?.pe_instrument_key || null;
+    const ceContract = targetRow && ceKey ? `${sym} ${targetRow.strike} CE` : null;
+    const peContract = targetRow && peKey ? `${sym} ${targetRow.strike} PE` : null;
+    const optContract = isBear ? peContract : ceContract;
+
+    const qKeys = [fut?.instrumentKey, ceKey, peKey].filter(Boolean);
+    const hdr = { Accept: "application/json", Authorization: `Bearer ${token}` };
+    const fetch1m = (key) =>
+      key
+        ? fetch(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(key)}/minutes/1`, {
+            headers: hdr,
+            signal: AbortSignal.timeout(4500),
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+    const [qRes, f1mRes, ce1mRes, pe1mRes] = await Promise.all([
+      qKeys.length
+        ? fetch(`https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(qKeys.join(","))}`, {
+            headers: hdr,
+            signal: AbortSignal.timeout(4500),
+          }).catch(() => null)
+        : Promise.resolve(null),
+      fetch1m(fut?.instrumentKey),
+      fetch1m(ceKey),
+      fetch1m(peKey),
+    ]);
+
+    const qData = qRes?.ok ? (await qRes.json())?.data || {} : {};
+    const qValues = Object.values(qData);
+    const futRow = fut?.instrumentKey ? qValues.find((v) => v?.instrument_token === fut.instrumentKey) : null;
+    const ceRow = ceKey ? qValues.find((v) => v?.instrument_token === ceKey) : null;
+    const peRow = peKey ? qValues.find((v) => v?.instrument_token === peKey) : null;
+
+    const f1mRaw = f1mRes?.ok ? (await f1mRes.json())?.data?.candles || [] : [];
+    const ce1mRaw = ce1mRes?.ok ? (await ce1mRes.json())?.data?.candles || [] : [];
+    const pe1mRaw = pe1mRes?.ok ? (await pe1mRes.json())?.data?.candles || [] : [];
+
+    const futDepth = futRow ? analyzeOrderBookDepth(futRow, fut.instrumentKey, fut.lotSize || 1) : null;
+    const ceDepth = ceRow ? analyzeOrderBookDepth(ceRow, ceKey, pair.lotSize || 1) : null;
+    const peDepth = peRow ? analyzeOrderBookDepth(peRow, peKey, pair.lotSize || 1) : null;
+    const futFootprint = f1mRaw.length >= 8 ? analyzeSubBarFootprint(f1mRaw, 6) : null;
+    const ceFootprint = ce1mRaw.length >= 8 ? analyzeSubBarFootprint(ce1mRaw, 6) : null;
+    const peFootprint = pe1mRaw.length >= 8 ? analyzeSubBarFootprint(pe1mRaw, 6) : null;
+
+    const optDepth = isBear ? peDepth || ceDepth : ceDepth || peDepth;
+    const optFootprint = isBear ? peFootprint || ceFootprint : ceFootprint || peFootprint;
+
+    const intel = buildUnifiedOrderFlowIntel({
+      symbol: sym,
+      futContract: fut?.tradingSymbol || `${sym} FUT`,
+      futDepth,
+      futFootprint,
+      optDepth,
+      optFootprint,
+      optContract,
+      ceContract,
+      ceDepth,
+      ceFootprint,
+      peContract,
+      peDepth,
+      peFootprint,
+    });
+    _orderFlowIntelBySymbol[sym] = intel;
+    _orderFlowCacheTs[sym] = Date.now();
+    return intel;
+  } catch {
+    return _orderFlowIntelBySymbol[sym] || null;
+  }
+}
+
 async function runScanner() {
   if (_scannerRunning) return;
   _scannerRunning = true;
@@ -1628,8 +1720,11 @@ async function runScanner() {
           : _pendingPlans[pair.symbol]?.strike || null;
         const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias);
         _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
+        const orderFlowIntel = await fetchOrderFlowIntelForSymbol(pair, rows, specialStrike, trendBias, token);
+        if (orderFlowIntel) macro.orderFlowIntel = { ...(macro.orderFlowIntel || {}), [pair.symbol]: orderFlowIntel };
         const enrichedOc = enrichOcDataWithLiveFlow(pair.symbol, ocRes);
         const rawTrade = analyzeIntradaySignal(pair.symbol, candles, enrichedOc.rows, htfCandles, optCandlesByKey, macro);
+        if (orderFlowIntel) rawTrade.orderFlowIntel = orderFlowIntel;
         recordCounterfactualEvent(rawTrade);
         const trade = rawTrade.has_trade && isSignalDismissed(rawTrade)
           ? { ...rawTrade, has_trade: false, action: `WAITING NEXT BAR (${pair.symbol} window dismissed)` }
@@ -1723,7 +1818,7 @@ function buildBestSignalPayload() {
   const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
   const timingRadar = getTimingRadarForUi(vaultStats);
   const groww = getGrowwSnapshotForUi();
-  const sharedMeta = { buyerRadar, todayTrades, macro, aiBrief, aiStatus, behaviorSummary, gapOutlook, timingRadar, groww };
+  const sharedMeta = { buyerRadar, todayTrades, macro, aiBrief, aiStatus, behaviorSummary, gapOutlook, timingRadar, groww, orderFlowIntel: _orderFlowIntelBySymbol };
 
   const openList = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
   if (openList.length > 0) {
@@ -2028,7 +2123,24 @@ app.get("/api/stream", (req, res) => {
 });
 
 app.get("/api/scanner", (_req, res) => {
-  res.json({ success: true, ..._scannerState });
+  res.json({ success: true, ..._scannerState, orderFlowIntel: _orderFlowIntelBySymbol });
+});
+
+app.get("/api/orderflow", async (req, res) => {
+  try {
+    const pair = getPair(req.query.symbol);
+    const token = getUpstoxToken();
+    const cachedOc = _ocCache[pair.symbol]?.data;
+    const rows = Array.isArray(cachedOc?.rows) && cachedOc.rows.length
+      ? cachedOc.rows
+      : ((await fetchOptionChainData(pair, token).catch(() => null))?.rows || []);
+    const bias = _scannerState.results?.[pair.symbol]?.trendBias || cachedOc?.trendBias || "NEUTRAL";
+    const specialStrike = _activeTrades[pair.symbol]?.strike || _pendingPlans[pair.symbol]?.strike || null;
+    const data = await fetchOrderFlowIntelForSymbol(pair, rows, specialStrike, bias, token, 3_000);
+    res.json({ success: Boolean(data), symbol: pair.symbol, data });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err?.message || "Order flow fetch failed" });
+  }
 });
 
 app.get("/api/backtest", (req, res) => {
@@ -2254,8 +2366,8 @@ app.listen(PORT, () => {
     const pCached = getCachedParticipantOi();
     if (!pCached?.date || pCached.date < exp) fetchParticipantOiData(exp, false).catch(() => { });
   }, 35_000);
-  // Gap Predictor deep pre-close / closed-market refresh every 40s (silent/hidden during 09:15-14:59 intraday)
-  setInterval(() => refreshGapOutlookFromCache(false).catch(() => { }), 40_000);
+  // Gap Predictor deep pre-close / pre-open (08:45-09:14, 20s) / closed-market refresh (silent/hidden 09:15-14:59 intraday)
+  setInterval(() => refreshGapOutlookFromCache(false).catch(() => { }), 20_000);
   // Groww broker margins/positions/orders & live-fill AI learning sync every 25s
   setInterval(() => syncGrowwAccountSnapshot(false).catch(() => { }), 25_000);
   // Smooth continuous CPU Vault Round re-scan ticker when all expiries are already harvested
