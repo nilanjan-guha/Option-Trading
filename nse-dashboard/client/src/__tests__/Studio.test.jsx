@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
 import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
+import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
   it("AgentStatusPanel exposes PAUSE during active execution and RESUME when paused", () => {
@@ -55,5 +56,20 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(screen.getByRole("button", { name: "2D CLASSIC VIEW" })).toBeInTheDocument();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
+  });
+
+  it("VirtualAgentWorld never calls Element.scrollIntoView on the page window", () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, json: async () => ({ ok: true, token: "t", success: true, data: [] }) }));
+    try {
+      const { container } = render(<VirtualAgentWorld />);
+      expect(spy).not.toHaveBeenCalled();
+      expect(container.querySelectorAll("input").length).toBe(0);
+      expect(container.querySelectorAll("form").length).toBe(0);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

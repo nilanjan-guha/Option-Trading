@@ -13,7 +13,9 @@ import { mintTaskSseUrl, operatorFetch } from "./engineering/authClient.js";
  * and converse autonomously in real time inside one Isometric 2.5D Virtual Studio.
  */
 export default function VirtualAgentWorld({ learning = null }) {
-  const feedEndRef = useRef(null);
+  const feedBoxRef = useRef(null);
+  const autoFollowRef = useRef(true);
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
   const [marketSnap, setMarketSnap] = useState(null);
@@ -121,8 +123,31 @@ export default function VirtualAgentWorld({ learning = null }) {
   const opsMessages = snap?.dialogue?.messages || [];
   const taskMessages = activeTask?.messages || [];
 
+  const handleFeedScroll = () => {
+    const el = feedBoxRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 65;
+    autoFollowRef.current = nearBottom;
+    setShowScrollDown(!nearBottom && (opsMessages.length + taskMessages.length > 0));
+  };
+
+  const scrollFeedToBottom = () => {
+    const el = feedBoxRef.current;
+    if (!el) return;
+    autoFollowRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowScrollDown(false);
+  };
+
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = feedBoxRef.current;
+    if (!el) return;
+    if (autoFollowRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowScrollDown(false);
+    } else {
+      setShowScrollDown(true);
+    }
   }, [opsMessages.length, taskMessages.length]);
 
   // Merge chronological autonomous messages (SENTINEL<->SOLVER + LEAD<->DEV)
@@ -586,7 +611,12 @@ export default function VirtualAgentWorld({ learning = null }) {
             </div>
           </div>
 
-          <div style={{ height: 365, overflowY: "auto", display: "flex", flexDirection: "column", gap: 7, padding: "4px 2px" }}>
+          <div style={{ position: "relative" }}>
+            <div
+              ref={feedBoxRef}
+              onScroll={handleFeedScroll}
+              style={{ height: 365, overflowY: "auto", display: "flex", flexDirection: "column", gap: 7, padding: "4px 2px" }}
+            >
             {combinedFeed.length ? combinedFeed.map((m) => {
               const isLeft = m.sender === "SENTINEL" || m.sender === "LEAD_ENGINEER";
               const accent = isLeft ? "#38bdf8" : "#34d399";
@@ -664,7 +694,32 @@ export default function VirtualAgentWorld({ learning = null }) {
                 100% Autonomous Agent Conversation — Sentinel &amp; Solver inspect issues, search the web + codebase, spawn isolated worktree tasks, and report progress automatically with zero user messages required.
               </div>
             )}
-            <div ref={feedEndRef} />
+            </div>
+            {showScrollDown && (
+              <button
+                type="button"
+                onClick={scrollFeedToBottom}
+                style={{
+                  position: "absolute",
+                  bottom: 8,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  zIndex: 12,
+                  padding: "3px 11px",
+                  borderRadius: 999,
+                  border: "1px solid rgba(56,189,248,0.6)",
+                  background: "rgba(5,10,22,0.95)",
+                  color: "#7dd3fc",
+                  fontSize: "0.66rem",
+                  fontWeight: 900,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.5)",
+                }}
+              >
+                ↓ Scroll to Latest
+              </button>
+            )}
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 5, fontSize: "0.65rem", color: "#94a3b8" }}>

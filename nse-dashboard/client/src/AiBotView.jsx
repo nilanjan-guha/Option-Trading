@@ -381,7 +381,9 @@ export default function AiBotView() {
   const [errorMsg, setErrorMsg] = useState("");
   const [showTools, setShowTools] = useState(false);
   const [openStepsById, setOpenStepsById] = useState({});
-  const chatEndRef = useRef(null);
+  const chatBoxRef = useRef(null);
+  const autoScrollRef = useRef(true);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   async function fetchState() {
     try {
@@ -430,8 +432,31 @@ export default function AiBotView() {
     return () => clearInterval(t);
   }, [busy]);
 
+  const handleChatScroll = () => {
+    const el = chatBoxRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    autoScrollRef.current = nearBottom;
+    setShowScrollBottom(!nearBottom && history.length > 0);
+  };
+
+  const scrollChatBottom = () => {
+    const el = chatBoxRef.current;
+    if (!el) return;
+    autoScrollRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    setShowScrollBottom(false);
+  };
+
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = chatBoxRef.current;
+    if (!el) return;
+    if (autoScrollRef.current) {
+      el.scrollTop = el.scrollHeight;
+      setShowScrollBottom(false);
+    } else {
+      setShowScrollBottom(true);
+    }
   }, [history.length, busy]);
 
   async function sendPrompt(overridePrompt = null) {
@@ -595,7 +620,12 @@ export default function AiBotView() {
       )}
 
       {/* Scrollable Chat Thread */}
-      <div className="hud-box" style={{ flex: 1, overflowY: "auto", padding: "14px 16px", display: "flex", flexDirection: "column", gap: 16 }}>
+      <div
+        ref={chatBoxRef}
+        onScroll={handleChatScroll}
+        className="hud-box"
+        style={{ position: "relative", flex: 1, overflowY: "auto", padding: "14px 16px", display: "flex", flexDirection: "column", gap: 16 }}
+      >
         {!messages.length && !busy && (
           <div style={{ margin: "auto", maxWidth: 660, textAlign: "center", display: "flex", flexDirection: "column", gap: 14, padding: 20 }}>
             <div style={{ fontSize: "1.28rem", fontWeight: 900, color: "#f8fafc" }}>
@@ -714,7 +744,27 @@ export default function AiBotView() {
             ⚠ {errorMsg}
           </div>
         )}
-        <div ref={chatEndRef} />
+        {showScrollBottom && (
+          <button
+            type="button"
+            onClick={scrollChatBottom}
+            style={{
+              position: "sticky",
+              bottom: 6,
+              alignSelf: "center",
+              padding: "4px 12px",
+              borderRadius: 999,
+              border: "1px solid rgba(56,189,248,0.5)",
+              background: "rgba(5,10,22,0.92)",
+              color: "#7dd3fc",
+              fontSize: "0.72rem",
+              fontWeight: 900,
+              cursor: "pointer",
+            }}
+          >
+            ↓ Latest Reply
+          </button>
+        )}
       </div>
 
       {/* Sticky ChatGPT-style Composer */}
