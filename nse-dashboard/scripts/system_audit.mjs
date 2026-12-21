@@ -360,6 +360,7 @@ assert(
 const supTxt = fs.readFileSync(path.join(ROOT, "scripts", "supervisor.mjs"), "utf8");
 const dlgTxt = fs.readFileSync(path.join(SRC, "automation_agents", "agent_dialogue.js"), "utf8");
 const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "VirtualAgentWorld.jsx"), "utf8");
+const panelJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "AgentStatusPanel.jsx"), "utf8");
 const fakeHttp = { close: () => {} };
 registerServerRuntime({ httpServer: fakeHttp, getActiveTradesCount: () => 1 });
 const tradeGuard = canAutoRestart({ force: false });
@@ -375,16 +376,16 @@ assert(
     !worldJsx.includes("QUICK_CHIPS") &&
     worldJsx.includes("SENTINEL") &&
     worldJsx.includes("SOLVER") &&
-    worldJsx.includes("AUTO-RESTART") &&
+    panelJsx.includes("AUTO-RESTART") &&
     typeof dlgSnap.phase === "string" &&
     typeof lifeSnap.bootCount === "number",
   "Autonomous two-agent dialogue & safe self-restart guards",
   `tradeGuard=${tradeGuard.reason} phase=${dlgSnap.phase} zeroQuickChips=true`
 );
 
-// 11c. 7-Stage Engineering Command Center Security & Module Structure Check
+// 11c. Unified Autonomous Lab & Engineering Studio Security Check
 const policyTxt = fs.readFileSync(path.join(SRC, "agent_platform", "policy_engine.js"), "utf8");
-const engWsJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "EngineeringWorkspace.jsx"), "utf8");
+const appJsx = fs.readFileSync(path.join(CLIENT_SRC, "App.jsx"), "utf8");
 const studioJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "EngineeringStudioCanvas.jsx"), "utf8");
 assert(
   serverTxt.includes("requireOperatorAuth") &&
@@ -393,11 +394,15 @@ assert(
     serverTxt.includes("/api/engineering/tasks/:taskId/approve") &&
     patcherTxt.includes("authorizePatchServiceCall") &&
     policyTxt.includes("PROTECTED_CRITICAL_PATHS") &&
-    engWsJsx.includes("EventSource") &&
+    worldJsx.includes("EventSource") &&
+    worldJsx.includes("EngineeringStudioCanvas") &&
+    !worldJsx.includes("<input") &&
+    !worldJsx.includes("<form") &&
+    !appJsx.includes("AI ENG") &&
     studioJsx.includes("isoProject") &&
     fs.existsSync(path.join(ROOT, "tests", "engineering_agent.test.mjs")),
-  "7-Stage Engineering Command Center & P0 Security Boundary",
-  "auth + CORS + policy-in-patcher + SSE + isometric 2.5D studio + unit tests"
+  "Unified Autonomous Lab + Engineering Studio & Zero Human Input Policy",
+  "single-LAB-tab + zero-input + auth + CORS + policy-in-patcher + SSE + isometric 2.5D studio"
 );
 
 // 12. Client Vite build check (skipped via --no-vite during fast self-patch verification)

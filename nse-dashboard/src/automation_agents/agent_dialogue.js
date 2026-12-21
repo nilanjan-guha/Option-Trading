@@ -21,6 +21,7 @@ import { readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
 import { getSentinelSnapshot, recordRuntimeEvent } from "./runtime_sentinel.js";
 import { getPatchSnapshot, proposePatchWithRag } from "./self_patcher.js";
 import { getLifecycleSnapshot, triggerGracefulRestart } from "./server_lifecycle.js";
+import { listEngineeringTasks, startNewEngineeringTask } from "../agent_platform/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DIALOGUE_FILE = path.resolve(__dirname, "..", "..", "data", "automation", "agent_dialogue.json");
@@ -509,10 +510,19 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
       return { ok: true, stage: "SENTINEL_REVIEW", snapshot: getDialogueSnapshot() };
     }
 
-    // STAGE 4: SOLVER modifies code safely inside src/, runs node --check + system_audit --no-vite, and triggers graceful restart if applied!
+    // STAGE 4: SOLVER proposes surgical patch + spawns isolated Git worktree engineering task cleanly!
     if (thr.stage === "SOLVER_PATCH") {
       _state.phase = "PATCHING";
       saveDialogueState();
+
+      // Spawn ONE isolated Git worktree verification task automatically if none is currently running
+      let createdTask = null;
+      const existingActive = listEngineeringTasks(10).some((t) =>
+        ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
+      );
+      if (!existingActive && thr.fixInstruction) {
+        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true });
+      }
 
       const patchOut = await proposePatchWithRag({
         instruction: thr.fixInstruction,
@@ -546,18 +556,20 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
         maxTokens: 220,
         temperature: 0.2,
         systemPrompt:
-          "Tum Agent-2 SOLVER ho. Sirf diye gaye REAL patch/audit/restart result ko 1-2 short Hinglish lines me SENTINEL ko report karo. Koi imaginary detail mat jodo.",
+          "Tum Agent-2 SOLVER ho. Sirf diye gaye REAL patch/worktree/audit/restart result ko 1-2 short Hinglish lines me SENTINEL ko report karo. Koi imaginary detail mat jodo.",
         userPrompt: JSON.stringify({
           patchOk: patchOut.ok,
           error: patchOut.error || null,
+          worktreeTask: createdTask ? { id: createdTask.taskId, branch: createdTask.branchName } : null,
           patch: patch ? { id: patch.id, file: patch.targetFile, status: patch.status, risk: patch.riskLevel, verifyResult: patch.verifyResult, isProtected: patch.isProtected } : null,
           restartResult: restartOut,
         }),
       }).catch(() => null);
 
+      const wtNote = createdTask ? ` · Isolated worktree ${createdTask.taskId} started` : "";
       const fallbackMsg = patchOut.ok && patch
-        ? `${patch.id} (${patch.targetFile}) -> ${patch.status}. ${patch.verifyResult || ""}${restartOut?.restarting ? " · Server restart scheduled cleanly!" : restartOut?.deferred ? ` · Restart deferred (${restartOut.reason})` : ""}`
-        : `Patch attempt skipped/failed safely: ${patchOut?.error || "no valid surgical diff"}`;
+        ? `${patch.id} (${patch.targetFile}) -> ${patch.status}${wtNote}.${restartOut?.restarting ? " Server restart scheduled cleanly!" : ""}`
+        : `Patch check${wtNote}: ${patchOut?.error || "no valid surgical diff"}`;
 
       appendMessage({
         sender: "SOLVER",
@@ -586,7 +598,7 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
       _state.lastStepAtMs = Date.now();
       _state.nextScheduledAtMs = Date.now() + ISSUE_COOLDOWN_MS;
       saveDialogueState();
-      return { ok: true, stage: "SOLVER_PATCH", patchOut, restartOut, snapshot: getDialogueSnapshot() };
+      return { ok: true, stage: "SOLVER_PATCH", patchOut, createdTask, restartOut, snapshot: getDialogueSnapshot() };
     }
 
     // Safety reset if unexpected stage

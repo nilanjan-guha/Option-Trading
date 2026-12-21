@@ -1,5 +1,5 @@
 {
-  "updatedAt": "22/12/2026, 1:09:09 am",
+  "updatedAt": "22/12/2026, 1:15:04 am",
   "configHash": "{\"pairs\":[{\"symbol\":\"NIFTY\",\"name\":\"NIFTY 50\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty 50\",\"yahoo_symbol\":\"^NSEI\",\"step\":50,\"lotSize\":65},{\"symbol\":\"BANKNIFTY\",\"name\":\"BANK NIFTY\",\"exchange\":\"NSE\",\"instrument_key\":\"NSE_INDEX|Nifty Bank\",\"yahoo_symbol\":\"^NSEBANK\",\"step\":100,\"lotSize\":30},{\"symbol\":\"SENSEX\",\"name\":\"SENSEX\",\"exchange\":\"BSE\",\"instrument_key\":\"BSE_INDEX|SENSEX\",\"yahoo_symbol\":\"^BSESN\",\"step\":100,\"lotSize\":20}],\"minScore\":7,\"bodyMinRatio\":0.45,\"wickMinRatio\":0.3,\"volMult\":1.15,\"slAtrMult\":1.5,\"beTriggerR\":1.25,\"beLockR\":0.25,\"trailStepR\":1.9,\"trailAtrMult\":0.5,\"rrTarget\":3,\"minDelta\":0.22,\"maxSpreadPct\":0.025,\"pcrBullMin\":1,\"pcrBearMax\":0.85,\"stretchAtrMult\":1.5,\"bodyAtrMult\":1.8,\"extremeAtrMult\":2.8,\"fvgTolAtr\":0.3,\"middayPenalty\":2,\"stretchPenalty\":2,\"killzoneStart\":920,\"killzoneEnd\":1145,\"afternoonStart\":1315,\"afternoonEnd\":1515,\"judasStart\":930,\"judasEnd\":1045,\"minAtrFallbackPct\":0.04,\"minRiskFloorPct\":0.02,\"minBlockTrades\":4,\"minBlockNetR\":-2,\"minBlockWinRate\":30,\"cooldownBars\":6,\"maxTradesPerDay\":5,\"maxRiskPerTradeRs\":3000,\"maxStopPct\":0.15,\"maxDailyLossRs\":4500,\"maxConsecLosses\":2,\"skipHour13\":true,\"minMindConviction\":54,\"useKillzones\":true,\"useHtfConfluence\":true,\"allowedDirections\":\"BOTH\",\"sessionFilter\":\"ALL\",\"avoidOpenMins\":0,\"requireVwapSide\":false,\"requireEmaAlignment\":false,\"requireHtfTrendAlign\":false,\"minOptBuyerPct\":0,\"minOptVolRatio\":0,\"requireOptAboveVwap\":false,\"requireOptAboveEma20\":false,\"requireOptOrbBreak\":false,\"requireOptGreenBar\":false,\"useTier2Breakouts\":true,\"strikeMode\":\"ATM\",\"slippagePct\":0.0025,\"brokeragePerTrade\":40,\"allowedSetups\":[\"15m ORB Break\",\"Pre-Move Coil\",\"SFP Sweep\",\"Judas Swing\",\"Trend Pullback\",\"OTE Retrace\",\"FVG / IFVG\",\"BOS Break\",\"Range Mean Reversion\",\"EMA VWAP Momentum\"]}",
   "strategyVersion": 114,
   "playbookVersion": 100,
@@ -227,7 +227,7 @@
             "profitFactor": 0,
             "netPnl": 0
           },
-          "aiDiagnosis": "Forensics show 14 trades with 42.9% winRate and 1.0 PF. The primary leak is 'Range Mean Reversion' (7 trades, 28.6% winRate, -1382.05 PnL) and 'SFP Sweep' (4 trades, 50% winRate, -734.27 PnL). 15m ORB Break is the strongest performer (100% winRate, 5 PF), while morning session (0915-0930) is heavily negative (-2253.37 PnL).",
+          "aiDiagnosis": "Forensic auto-diagnosis queued 3 repairs (LLM cooldown/offline)",
           "reason": "CE Option-First Smart-Money Lead (Vol>=1.5, Buy>=64%, ATM) (Vault +₹0 0T PF 0 · Recent ₹0)"
         },
         "peRule": {
@@ -314,7 +314,7 @@
           "profitFactor": 0.56,
           "netPnl": -1421.6
         },
-        "aiDiagnosis": "Forensics show 14 trades with 42.9% winRate and 1.0 PF. The primary leak is 'Range Mean Reversion' (7 trades, 28.6% winRate, -1382.05 PnL) and 'SFP Sweep' (4 trades, 50% winRate, -734.27 PnL). 15m ORB Break is the strongest performer (100% winRate, 5 PF), while morning session (0915-0930) is heavily negative (-2253.37 PnL).",
+        "aiDiagnosis": "Forensic auto-diagnosis queued 3 repairs (LLM cooldown/offline)",
         "reason": "Vault +₹-1421.6 (4T PF 0.56) | CE:+₹0 · PE:+₹-1421.6"
       },
       "EXPIRY": {
@@ -437,7 +437,7 @@
             "profitFactor": 0,
             "netPnl": -934.22
           },
-          "aiDiagnosis": "Forensics show 12 trades with a 50% win rate and a marginal 1.07 PF. The 'Pre-Move Coil' and 'Trend Pullback' setups are leaking capital (-1384.65 and -1245.05 netPnl respectively), while 'Range Mean Reversion' is the only high-conviction performer (3083.47 netPnl, 2.84 PF). Afternoon session concentration (1315-1525) is currently over-exposed to EOD volatility without adequate trailing stops.",
+          "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
           "reason": "CE Option-First Smart-Money Lead (Vol>=1.5, Buy>=64%, ATM) (Vault +₹-934.22 2T PF 0 · Recent ₹0)"
         },
         "peRule": {
@@ -524,7 +524,7 @@
           "profitFactor": 0.97,
           "netPnl": -1256.04
         },
-        "aiDiagnosis": "Forensics show 12 trades with a 50% win rate and a marginal 1.07 PF. The 'Pre-Move Coil' and 'Trend Pullback' setups are leaking capital (-1384.65 and -1245.05 netPnl respectively), while 'Range Mean Reversion' is the only high-conviction performer (3083.47 netPnl, 2.84 PF). Afternoon session concentration (1315-1525) is currently over-exposed to EOD volatility without adequate trailing stops.",
+        "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
         "reason": "Vault +₹-1256.04 (10T PF 0.97) | CE:+₹-934.22 · PE:+₹-321.82"
       },
       "RANGE": {
@@ -859,7 +859,7 @@
             "profitFactor": 0.01,
             "netPnl": -1487.04
           },
-          "aiDiagnosis": "Forensics reveal a catastrophic PF of 0.19 across 14 trades, primarily driven by EOD exits (8/14) and high-volatility loss averages (volRatio 1.29). The 1315-1525 session is a liquidity trap for CE buying, with a 35.7% win rate and net loss of -11620.57. Current setups like SFP Sweep and EMA VWAP Momentum are failing due to lack of volatility filtering and excessive holding times in mean-reverting regimes.",
+          "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
           "reason": "CE Option-First Smart-Money Lead (Vol>=1.5, Buy>=64%, ATM) (Vault +₹-1487.04 2T PF 0.01 · Recent ₹0)"
         },
         "peRule": {
@@ -946,7 +946,7 @@
           "profitFactor": 0.52,
           "netPnl": -1365.75
         },
-        "aiDiagnosis": "Forensics reveal a catastrophic PF of 0.19 across 14 trades, primarily driven by EOD exits (8/14) and high-volatility loss averages (volRatio 1.29). The 1315-1525 session is a liquidity trap for CE buying, with a 35.7% win rate and net loss of -11620.57. Current setups like SFP Sweep and EMA VWAP Momentum are failing due to lack of volatility filtering and excessive holding times in mean-reverting regimes.",
+        "aiDiagnosis": "Forensic auto-diagnosis queued 2 repairs (LLM cooldown/offline)",
         "reason": "Vault +₹-1365.75 (8T PF 0.52) | CE:+₹-1487.04 · PE:+₹121.29"
       },
       "TRENDING": {
@@ -3450,13 +3450,13 @@
     "vaultProgressPct": 100,
     "completedUnits": 263,
     "totalUnits": 263,
-    "strategyScanUnits": 20,
-    "strategyScanPct": 7.6,
+    "strategyScanUnits": 230,
+    "strategyScanPct": 87.5,
     "totalHistCandles": 1373997,
     "totalHistContracts": 2772,
     "totalHistTrades": 43306,
-    "lastTestedFactor": "22 Archetypes · SENSEX 2026-10-15",
-    "etaText": "R#480 LIVE (20/263)"
+    "lastTestedFactor": "22 Archetypes · SENSEX 2025-01-28",
+    "etaText": "R#480 LIVE (230/263)"
   },
   "aiResearchSummary": {
     "updatedAt": "22/12/2026, 12:59:01 am",
