@@ -13,10 +13,12 @@ import {
   applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   authorizePatchServiceCall,
+  buildAndSwapMainFrontend,
   buildDynamicExecutionPlan,
   callMcpTool,
   classifyEngineeringIntent,
   classifyPathRisk,
+  deployApprovedTask,
   enterPaperTrading,
   getFileDependencies,
   getLatestMlReport,
@@ -37,6 +39,7 @@ import {
   registerStrategyCandidate,
   requireOperatorAuth,
   resolveSafeRepoPath,
+  restorePreviousFrontendBuild,
   resumeEngineeringTask,
   rollbackChampionConfig,
   rollbackEngineeringTask,
@@ -50,22 +53,44 @@ import {
   appendToJsonShard,
 } from "../src/agent_platform/index.js";
 import {
+  cancelWorkforceJob,
   checkAndConsumeRoleBudget,
   checkRolePermission,
+  claimNextQueuedJob,
   dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  emergencyStopWorkforce,
   enqueueWorkforceJob,
   evaluateRiskOfficerVeto,
+  finalizeLossInvestigation,
+  getActiveMeetingRoomActivity,
   getCurrentMarketSessionPlan,
+  getFullStrategyRegistrySnapshot,
   getRegisteredAgentsSnapshot,
   getWorkforceJob,
   getWorkforceStorageMode,
+  handleTradeClosedWithLoss,
+  inferDeterministicRootCause,
+  isExecutionPausedFor,
+  listAgentMessages,
+  listLossInvestigations,
+  MESSAGE_TYPES,
   OFFICE_ROOMS,
+  pauseAllWorkforce,
+  pauseDepartment,
+  pauseEmployee,
+  pauseWorkforceJob,
   recoverInterruptedWorkforceJobs,
+  resumeAllWorkforce,
+  resumeDepartment,
+  resumeEmployee,
+  resumeWorkforceJob,
   retrieveWorkforceMemories,
   runOneWorkforceJob,
   saveWorkforceMemory,
+  sendAgentMessage,
   shouldRunHeavyStrategyCycle,
+  shouldTriggerImprovementCandidate,
   WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
 import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
@@ -252,7 +277,7 @@ test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> 
     assert.equal(fs.readFileSync(mainAbs, "utf8"), originalMain, "Main working tree MUST stay untouched before explicit approval!");
 
     // Unauthorized landing without operator token MUST be blocked
-    const blockedApprove = approveAndLandEngineeringTask(task.taskId, { operatorToken: null });
+    const blockedApprove = await approveAndLandEngineeringTask(task.taskId, { operatorToken: null });
     assert.equal(blockedApprove.ok, false);
     assert.equal(blockedApprove.blocked, true);
 
@@ -445,5 +470,147 @@ test("P0 Isolation, Chronological Splits, Workforce Core (20 Staff / 14 Rooms / 
     assert.ok(singleJob.jobId.startsWith("JOB-"));
   } finally {
     fs.rmSync(wfBudgetPath, { force: true });
+  }
+});
+
+test("Real Autonomous Workforce: Messaging, 3-Level Controls, Loss Investigation, Strategy Registry & Atomic Deployment", async () => {
+  // 1. Real Agent-to-Agent Messaging + Turn Cap + Meeting Room Gathering
+  const convId = `CONV-TEST-${Date.now()}`;
+  const m1 = sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "OPTIONS_FLOW_ANALYST", conversationId: convId, messageType: MESSAGE_TYPES.QUESTION, content: "Confirm whether OI walls support NIFTY breakout.", evidenceRefs: ["NIFTY:25500"] });
+  assert.equal(m1.ok, true);
+  const m2 = sendAgentMessage({ senderRoleId: "OPTIONS_FLOW_ANALYST", recipientRoleId: "MARKET_ANALYST", conversationId: convId, messageType: MESSAGE_TYPES.DISAGREEMENT, content: "OI walls diverge from spot move — call writing expanding.", parentMessageId: m1.message.messageId });
+  assert.equal(m2.ok, true);
+  const thread = listAgentMessages({ conversationId: convId });
+  assert.equal(thread.length, 2);
+  assert.equal(thread[0].status, "REPLIED");
+  const meeting = getActiveMeetingRoomActivity({ windowMs: 60_000 });
+  assert.equal(meeting.active, true);
+  assert.ok(meeting.participants.includes("MARKET_ANALYST"));
+  assert.ok(meeting.participants.includes("OPTIONS_FLOW_ANALYST"));
+
+  // Turn cap enforcement prevents infinite loops
+  const capConv = `CONV-CAP-${Date.now()}`;
+  assert.equal(sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "RISK_OFFICER", conversationId: capConv, content: "t1", maxTurns: 2 }).ok, true);
+  assert.equal(sendAgentMessage({ senderRoleId: "RISK_OFFICER", recipientRoleId: "MARKET_ANALYST", conversationId: capConv, content: "t2", maxTurns: 2 }).ok, true);
+  assert.equal(sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "RISK_OFFICER", conversationId: capConv, content: "t3", maxTurns: 2 }).limited, true);
+
+  // 2. 3-Level Pause / Resume / Emergency Stop — pending jobs MUST stay stopped while paused!
+  const jPausedTest = enqueueWorkforceJob({ workflow: "CTRL_TEST", roleId: "DATA_ENGINEER", title: "Should stay stopped when paused" });
+  pauseAllWorkforce("unit test pause");
+  try {
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    assert.equal(claimNextQueuedJob(), null, "Paused global workforce MUST NOT claim pending jobs!");
+
+    resumeAllWorkforce();
+    pauseDepartment("Data & Platform");
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    resumeDepartment("Data & Platform");
+
+    pauseEmployee("DATA_ENGINEER");
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    resumeEmployee("DATA_ENGINEER");
+
+    const pj = pauseWorkforceJob(jPausedTest.jobId, { stage: "TEST_CP", evidence: { cached: 1 } });
+    assert.equal(pj.ok, true);
+    assert.equal(pj.job.status, "PAUSED");
+    assert.equal(pj.job.pausedCheckpoint.stage, "TEST_CP");
+    const rj = resumeWorkforceJob(jPausedTest.jobId);
+    assert.equal(rj.ok, true);
+    assert.equal(rj.job.status, "QUEUED");
+    const cj = cancelWorkforceJob(jPausedTest.jobId);
+    assert.equal(cj.ok, true);
+    assert.equal(cj.job.status, "CANCELLED");
+
+    emergencyStopWorkforce("test stop");
+    assert.equal(isExecutionPausedFor("MARKET_ANALYST", "Market Intelligence").scope, "EMERGENCY");
+  } finally {
+    resumeAllWorkforce();
+  }
+
+  // 3. Automatic TRADE_CLOSED_WITH_LOSS investigation & anti-overfitting single-loss rule
+  const profitSkip = handleTradeClosedWithLoss({ id: "TRD_WIN", symbol: "NIFTY", netLotPnl: 1200 });
+  assert.equal(profitSkip.triggered, false);
+  const lossStrat = `TEST_LOSS_STRAT_${Date.now()}`;
+  const lossRes = handleTradeClosedWithLoss({
+    id: `TRD_L_${Date.now()}`,
+    symbol: "NIFTY",
+    strategyId: lossStrat,
+    lotPnl: -850,
+    netLotPnl: -935,
+    charges: 85,
+    status: "CLOSED_SL",
+    regime: "RANGE",
+    buyerPct: 48,
+  });
+  assert.equal(lossRes.triggered, true);
+  assert.equal(lossRes.jobs.length, 9); // 8 specialists + Astra final report
+  assert.equal(inferDeterministicRootCause({ status: "CLOSED_SL", regime: "RANGE", buyerPct: 55 }), "FALSE_BREAKOUT");
+  assert.ok(listLossInvestigations(10).some((x) => x.investigationId === lossRes.investigationId));
+  const finReport = finalizeLossInvestigation(lossRes.investigationId, { summary: "Single loss under range chop", rootCauseCategory: "FALSE_BREAKOUT" }, {});
+  assert.equal(finReport.decision, "MONITOR_ONLY_SINGLE_LOSS", "Single loss MUST NOT trigger automatic strategy mutation!");
+  // Cancel synthetic queued jobs from unit test so queue stays spotless
+  for (const j of lossRes.jobs) cancelWorkforceJob(j.jobId);
+
+  // 4. Full Strategy Registry covers all core archetypes & enforces single-loss guard
+  const reg = getFullStrategyRegistrySnapshot();
+  assert.ok(reg.totalStrategies >= 6);
+  const firstStrat = reg.strategies[0].strategyId;
+  assert.equal(shouldTriggerImprovementCandidate(firstStrat).allow, false);
+
+  // 5. Atomic Frontend Dist Swap, Rollback & Health-Verified Deployment Manager (in temp dir)
+  const os = await import("node:os");
+  const tmpDir = fs.mkdtempSync(path.join(os.default.tmpdir(), "nse-dep-test-"));
+  const activeBuildFile = path.resolve(process.cwd(), "data", "automation", "active_build.json");
+  const hadActiveBuild = fs.existsSync(activeBuildFile);
+  const prevActiveBuild = hadActiveBuild ? fs.readFileSync(activeBuildFile, "utf8") : null;
+  try {
+    const liveDir = path.join(tmpDir, "dist");
+    const stagingDir = path.join(tmpDir, "dist.staging");
+    const prevDir = path.join(tmpDir, "dist.prev");
+    fs.mkdirSync(liveDir, { recursive: true });
+    fs.writeFileSync(path.join(liveDir, "index.html"), "<html>v1</html>", "utf8");
+
+    const swapOk = buildAndSwapMainFrontend({
+      liveDir, stagingDir, prevDir,
+      customBuildFn: (outDir) => {
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(path.join(outDir, "index.html"), "<html>v2</html>", "utf8");
+      },
+    });
+    assert.equal(swapOk.ok, true);
+    assert.equal(fs.readFileSync(path.join(liveDir, "index.html"), "utf8"), "<html>v2</html>");
+    const rbOk = restorePreviousFrontendBuild({ liveDir, prevDir });
+    assert.equal(rbOk.ok, true);
+    assert.equal(fs.readFileSync(path.join(liveDir, "index.html"), "utf8"), "<html>v1</html>");
+
+    // Failed health check inside deployApprovedTask rolls back cleanly
+    const depFail = await deployApprovedTask({
+      taskId: "TASK-DEP-FAIL",
+      filesChanged: ["client/src/demo.jsx"],
+      runFrontendBuild: false,
+      runBackendTests: false,
+      runAudit: false,
+      triggerRestart: false,
+      healthCheckFn: async () => ({ ok: false, error: "simulated probe 500" }),
+    });
+    assert.equal(depFail.ok, false);
+    assert.equal(depFail.deployment.status, "ROLLED_BACK");
+
+    const depOk = await deployApprovedTask({
+      taskId: "TASK-DEP-OK",
+      filesChanged: ["docs/note.md"],
+      runFrontendBuild: false,
+      runBackendTests: false,
+      runAudit: false,
+      triggerRestart: false,
+      healthCheckFn: async () => ({ ok: true }),
+    });
+    assert.equal(depOk.ok, true);
+    assert.equal(depOk.deployment.status, "LIVE");
+    assert.ok(depOk.buildId.startsWith("build-"));
+  } finally {
+    if (hadActiveBuild) fs.writeFileSync(activeBuildFile, prevActiveBuild, "utf8");
+    else fs.rmSync(activeBuildFile, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

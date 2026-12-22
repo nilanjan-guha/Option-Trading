@@ -4,11 +4,15 @@
 
 export * from "./workforce_db.js";
 export * from "./memory_store.js";
+export * from "./workforce_controls.js";
+export * from "./message_bus.js";
 export * from "./agent_registry.js";
 export * from "./permissions.js";
 export * from "./budget_manager.js";
 export * from "./event_bus.js";
 export * from "./task_dispatcher.js";
 export * from "./scheduler.js";
+export * from "./trade_loss_investigator.js";
+export * from "./strategy_registry.js";
 export * from "./worker_runtime.js";
 export * from "./chief_orchestrator.js";

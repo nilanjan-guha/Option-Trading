@@ -207,12 +207,15 @@ export function classifyPathRisk(rawPath = "") {
     !rel ||
     rel.includes("..") ||
     rel.startsWith("/") ||
+    rel.startsWith(".git/") ||
+    rel === ".git" ||
     /^\.?env(\.|$)/i.test(path.basename(rel)) ||
+    /cookie|credential|broker_secret|operator_token/i.test(path.basename(rel)) ||
     rel.startsWith("data/") && !rel.endsWith("strategy_config.json") && !rel.endsWith("strategy_playbook.json") ||
     rel.startsWith("node_modules/") ||
     rel.startsWith("client/node_modules/") ||
     rel.startsWith("client/dist/") ||
-    /\.(pem|key|crt|p12)$/i.test(rel)
+    /\.(pem|key|crt|p12|pfx)$/i.test(rel)
   ) {
     return { rel, allowed: false, isProtected: true, riskLevel: "DENIED", requiresApproval: true, reason: "Path excluded by security policy" };
   }

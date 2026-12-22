@@ -3,10 +3,14 @@
  * (src/workforce/workforce_db.js)
  *
  * Stores transactional workforce state in `nse-dashboard/data/shards/workforce.db` (WAL mode):
- *   - wf_jobs        (durable queue, depends_on, leases, retries, crash recovery)
- *   - wf_events      (sequential SSE-ready audit ledger)
- *   - wf_memories    (shared company + per-employee personal memory)
- *   - wf_role_states (live 20-employee status & metrics)
+ *   - wf_jobs               (durable queue, depends_on, checkpoints, leases, retries, crash recovery)
+ *   - wf_events             (sequential SSE-ready audit ledger)
+ *   - wf_messages           (real structured agent-to-agent conversations & handoffs)
+ *   - wf_controls           (global, department & per-employee pause/stop controls)
+ *   - wf_loss_investigations(TRADE_CLOSED_WITH_LOSS evidence & root-cause reports)
+ *   - wf_deployments        (end-to-end build -> restart -> health -> rollback ledger)
+ *   - wf_memories           (shared company + per-employee personal memory)
+ *   - wf_role_states        (live 20-employee status & metrics)
  *
  * Automatically falls back to in-memory/JSON-safe mode if an older runtime lacks `node:sqlite`.
  */
@@ -21,6 +25,14 @@ export const WORKFORCE_DB_PATH = path.join(DB_DIR, "workforce.db");
 
 let _db = null;
 let _mode = "uninitialized"; // "sqlite" | "disabled"
+
+function tryAlterColumn(db, sql) {
+  try {
+    db.exec(sql);
+  } catch {
+    // column already exists
+  }
+}
 
 export function getWorkforceDb() {
   if (_mode === "sqlite") return _db;
@@ -54,6 +66,9 @@ export function getWorkforceDb() {
         output_json TEXT,
         error TEXT,
         provider_used TEXT,
+        conversation_id TEXT,
+        assigned_by_role_id TEXT,
+        paused_checkpoint_json TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -69,6 +84,63 @@ export function getWorkforceDb() {
         message TEXT DEFAULT '',
         meta_json TEXT DEFAULT '{}',
         ts TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_messages (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id TEXT UNIQUE NOT NULL,
+        conversation_id TEXT NOT NULL,
+        task_id TEXT,
+        sender_role_id TEXT NOT NULL,
+        recipient_role_id TEXT NOT NULL,
+        message_type TEXT NOT NULL,
+        content TEXT NOT NULL,
+        evidence_refs_json TEXT DEFAULT '[]',
+        parent_message_id TEXT,
+        reply_message_id TEXT,
+        status TEXT DEFAULT 'OPEN',
+        provider_used TEXT,
+        ts TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_controls (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_loss_investigations (
+        investigation_id TEXT PRIMARY KEY,
+        trade_id TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        strategy_id TEXT,
+        strategy_version TEXT,
+        net_pnl REAL NOT NULL,
+        root_cause_category TEXT,
+        status TEXT NOT NULL,
+        conversation_id TEXT,
+        trade_json TEXT DEFAULT '{}',
+        findings_json TEXT DEFAULT '{}',
+        report_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_deployments (
+        deployment_id TEXT PRIMARY KEY,
+        task_id TEXT,
+        branch_name TEXT,
+        commit_sha TEXT,
+        build_id TEXT,
+        diff_hash TEXT,
+        files_changed_json TEXT DEFAULT '[]',
+        stages_json TEXT DEFAULT '[]',
+        status TEXT NOT NULL,
+        health_json TEXT,
+        rollback_status TEXT,
+        test_report_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS wf_memories (
@@ -99,6 +171,11 @@ export function getWorkforceDb() {
         value TEXT NOT NULL
       );
     `);
+    // Safe forward migration for pre-existing workforce.db tables
+    tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN conversation_id TEXT;");
+    tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN assigned_by_role_id TEXT;");
+    tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN paused_checkpoint_json TEXT;");
+
     _mode = "sqlite";
     return _db;
   } catch {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
 import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
+import { ConversationsPanel, DeploymentsPanel, LossInvestigationsPanel, StrategyRegistryPanel, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
 import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
@@ -77,5 +78,29 @@ describe("Unified Engineering & Ops UI Components", () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it("renders Workforce controls bar, conversations, loss investigations, strategies & deployments panels", () => {
+    const onGlobal = vi.fn();
+    const onDept = vi.fn();
+    const { container } = render(
+      <div>
+        <WorkforceControlsBar controls={{ globalPaused: false, emergencyStopped: false, pausedDepartments: ["Quant Research"], activeInFlightCount: 1 }} busy={false} onGlobalAction={onGlobal} onToggleDept={onDept} />
+        <ConversationsPanel messages={[{ messageId: "M1", conversationId: "C1", senderRoleId: "MARKET_ANALYST", recipientRoleId: "OPTIONS_FLOW_ANALYST", messageType: "DISAGREEMENT", content: "OI diverges from spot", evidenceRefs: ["NIFTY"] }]} agents={[{ id: "MARKET_ANALYST", name: "Pulse" }, { id: "OPTIONS_FLOW_ANALYST", name: "Flow" }]} />
+        <LossInvestigationsPanel investigations={[{ investigationId: "LOSS-1", symbol: "NIFTY", strategyId: "ORB", netPnl: -850, rootCauseCategory: "FALSE_BREAKOUT", status: "COMPLETED", trade: { exitReason: "CLOSED_SL" }, report: { decision: "MONITOR_ONLY_SINGLE_LOSS", similarLossCount: 0, summary: "Single loss" } }]} />
+        <StrategyRegistryPanel registry={{ playbookVersion: 98, totalStrategies: 1, strategiesNeedingReview: 0, strategies: [{ strategyId: "TREND_SFP_RUNNER", label: "SFP Runner", version: "v98", owner: "Quanta", regimes: ["TRENDING"], promotionState: "BASELINE", repeatedLossCount: 0, shouldInvestigateImprovement: false }] }} />
+        <DeploymentsPanel activeBuild={{ buildId: "build-abc-123", commitSha: "abc123", status: "LIVE" }} deployments={[{ deploymentId: "DEP-1", buildId: "build-abc-123", status: "LIVE", branchName: "agent/task-1", filesChanged: ["client/src/App.jsx"], stages: [{ stage: "LIVE", ok: true }] }]} />
+      </div>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "PAUSE ALL" }));
+    expect(onGlobal).toHaveBeenCalledWith("pause-all");
+    fireEvent.click(screen.getByRole("button", { name: "EMERGENCY STOP" }));
+    expect(onGlobal).toHaveBeenCalledWith("emergency-stop");
+    expect(screen.getByText(/Pulse → Flow/i)).toBeInTheDocument();
+    expect(screen.getByText(/FALSE_BREAKOUT/i)).toBeInTheDocument();
+    expect(screen.getByText(/TREND_SFP_RUNNER/i)).toBeInTheDocument();
+    expect(screen.getByText(/ACTIVE BUILD: build-abc-123/i)).toBeInTheDocument();
+    expect(container.querySelectorAll("input").length).toBe(0);
+    expect(container.querySelectorAll("form").length).toBe(0);
   });
 });

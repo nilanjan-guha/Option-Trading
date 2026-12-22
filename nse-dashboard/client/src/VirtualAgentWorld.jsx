@@ -4,6 +4,13 @@ import { ApprovalCenter, CodeDiffViewer } from "./engineering/CodeDiffViewer.jsx
 import EngineeringStudioCanvas from "./engineering/EngineeringStudioCanvas.jsx";
 import TaskTimeline from "./engineering/TaskTimeline.jsx";
 import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "./engineering/authClient.js";
+import {
+  ConversationsPanel,
+  DeploymentsPanel,
+  LossInvestigationsPanel,
+  StrategyRegistryPanel,
+  WorkforceControlsBar,
+} from "./engineering/WorkforceCommandPanels.jsx";
 
 /**
  * Unified Autonomous Ops & Engineering Command Center (rendered inside LAB tab)
@@ -142,11 +149,26 @@ export default function VirtualAgentWorld({ learning = null }) {
             setWorkforce((prev) => {
               if (!prev) return prev;
               const prevEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
-              const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 60);
+              const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 80);
               const nextAgents = (prev.agents || []).map((a) =>
                 a.id === ev.roleId ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } } : a
               );
-              return { ...prev, recentEvents: nextEvs, agents: nextAgents };
+              let nextMessages = prev.messages || [];
+              if (ev.event === "AGENT_MESSAGE" && ev.meta?.messageId && !nextMessages.some((m) => m.messageId === ev.meta.messageId)) {
+                nextMessages = [...nextMessages, {
+                  messageId: ev.meta.messageId,
+                  conversationId: ev.meta.conversationId,
+                  taskId: ev.taskId,
+                  senderRoleId: ev.roleId,
+                  recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
+                  messageType: ev.meta.messageType || "FINDING",
+                  content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
+                  evidenceRefs: ev.meta.evidenceRefs || [],
+                  providerUsed: ev.meta.providerUsed || null,
+                  ts: ev.ts,
+                }].slice(-60);
+              }
+              return { ...prev, recentEvents: nextEvs, agents: nextAgents, messages: nextMessages };
             });
           } catch { /* ignore */ }
         });
@@ -434,6 +456,58 @@ export default function VirtualAgentWorld({ learning = null }) {
       const res = await operatorFetch(`/api/workforce/jobs/${encodeURIComponent(jobId)}/${action}`, { method: "POST" });
       const j = await res.json();
       if (j?.snapshot) setWorkforce(j.snapshot);
+      if (j?.error) setWfNotice(j.error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGlobalWorkforceAction = async (action) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/controls/${action}`, { method: "POST" });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Workforce: ${action.toUpperCase()}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleDepartment = async (dept, action) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/departments/${encodeURIComponent(dept)}/${action}`, { method: "POST" });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`${dept} -> ${action.toUpperCase()}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleControlRole = async (roleId, action) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/roles/${encodeURIComponent(roleId)}/${action}`, { method: "POST" });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`${roleId} -> ${action.toUpperCase()}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRollbackDeployment = async (deploymentId, taskId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/deployments/${encodeURIComponent(deploymentId)}/rollback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId }),
+      });
+      const j = await res.json();
+      setWfNotice(j?.ok ? `Rolled back ${deploymentId}` : `Rollback error: ${j?.error || "failed"}`);
     } finally {
       setBusy(false);
     }
@@ -474,7 +548,15 @@ export default function VirtualAgentWorld({ learning = null }) {
         onCancelTask={cancelTask}
       />
 
-      {/* Realistic 9-Room 15-Employee 3D AI Company Office (with click inspector & 2D fallback) */}
+      {/* 3-Level Real Workforce Execution Controls (Global + Department — separate from ANIM:ON/OFF!) */}
+      <WorkforceControlsBar
+        controls={workforce?.controls}
+        busy={busy}
+        onGlobalAction={handleGlobalWorkforceAction}
+        onToggleDept={handleToggleDepartment}
+      />
+
+      {/* Primary Full-Width 78vh 14-Room, 20-Employee Rigged 3D Corporate Office */}
       <EngineeringStudioCanvas
         task={activeTask}
         repoStats={overview?.repoIndex}
@@ -482,6 +564,7 @@ export default function VirtualAgentWorld({ learning = null }) {
         learning={learning}
         workforce={workforce}
         onAssignRoleJob={assignRoleJob}
+        onControlRole={handleControlRole}
         paused={paused}
       />
 
@@ -492,8 +575,12 @@ export default function VirtualAgentWorld({ learning = null }) {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
               {[
+                { k: "CONV", l: `TEAM CHAT (${(workforce?.messages || []).length})` },
+                { k: "QUEUE", l: `QUEUE (${(workforce?.jobs || []).length})` },
+                { k: "LOSSES", l: `LOSSES (${(workforce?.lossInvestigations || []).length})` },
+                { k: "STRATS", l: `STRATEGIES (${workforce?.strategyRegistry?.totalStrategies || 0})` },
                 { k: "TASKS", l: `TASKS & DIFF (${tasksList.length})` },
-                { k: "QUEUE", l: `AI QUEUE (${(workforce?.jobs || []).length})` },
+                { k: "DEPLOY", l: `DEPLOYS (${(workforce?.deployments || []).length})` },
                 { k: "LOG", l: `LIVE LOG (${(sent.recentEvents || []).length})` },
                 { k: "ISSUES", l: `ISSUES (${rag.openCount ?? 0}/${rag.fixedCount ?? 0})` },
                 { k: "PATCHES", l: `PATCHES (${patchSnap.total || 0})` },
@@ -598,6 +685,26 @@ export default function VirtualAgentWorld({ learning = null }) {
               </>
             )}
 
+            {leftTab === "CONV" && (
+              <ConversationsPanel messages={workforce?.messages || []} agents={workforce?.agents || []} />
+            )}
+
+            {leftTab === "LOSSES" && (
+              <LossInvestigationsPanel investigations={workforce?.lossInvestigations || []} />
+            )}
+
+            {leftTab === "STRATS" && (
+              <StrategyRegistryPanel registry={workforce?.strategyRegistry} />
+            )}
+
+            {leftTab === "DEPLOY" && (
+              <DeploymentsPanel
+                activeBuild={workforce?.buildInfo}
+                deployments={workforce?.deployments || []}
+                onRollback={handleRollbackDeployment}
+              />
+            )}
+
             {leftTab === "QUEUE" && (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", color: "#94a3b8", padding: "2px 4px" }}>
@@ -607,11 +714,17 @@ export default function VirtualAgentWorld({ learning = null }) {
                 {(workforce?.jobs || []).length ? (workforce.jobs || []).map((jb) => (
                   <div key={jb.jobId} style={{ background: "rgba(15,23,42,0.7)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 6, padding: "5px 7px", display: "flex", flexDirection: "column", gap: 3 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <strong style={{ color: jb.status === "COMPLETED" ? "#2dd4bf" : jb.status === "BLOCKED" || jb.status === "FAILED" ? "#fb7185" : jb.status === "RUNNING" ? "#facc15" : "#7dd3fc", fontSize: "0.65rem" }}>
+                      <strong style={{ color: jb.status === "COMPLETED" ? "#2dd4bf" : jb.status === "BLOCKED" || jb.status === "FAILED" ? "#fb7185" : jb.status === "RUNNING" || jb.status === "PAUSED" ? "#facc15" : "#7dd3fc", fontSize: "0.65rem" }}>
                         {jb.jobId} · {jb.roleId} ({jb.status})
                       </strong>
                       <div style={{ display: "flex", gap: 4 }}>
-                        {["QUEUED", "RUNNING"].includes(jb.status) && (
+                        {["QUEUED", "PENDING", "RUNNING"].includes(jb.status) && (
+                          <button type="button" onClick={() => controlJob(jb.jobId, "pause")} style={{ padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(245,158,11,0.5)", background: "transparent", color: "#fde68a", fontSize: "0.58rem", fontWeight: 900, cursor: "pointer" }}>PAUSE</button>
+                        )}
+                        {["PAUSED", "BLOCKED"].includes(jb.status) && (
+                          <button type="button" onClick={() => controlJob(jb.jobId, "resume")} style={{ padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(16,185,129,0.5)", background: "transparent", color: "#6ee7b7", fontSize: "0.58rem", fontWeight: 900, cursor: "pointer" }}>RESUME</button>
+                        )}
+                        {["QUEUED", "PENDING", "RUNNING", "PAUSED"].includes(jb.status) && (
                           <button type="button" onClick={() => controlJob(jb.jobId, "cancel")} style={{ padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(251,113,133,0.45)", background: "transparent", color: "#fb7185", fontSize: "0.58rem", fontWeight: 900, cursor: "pointer" }}>CANCEL</button>
                         )}
                         {["FAILED", "BLOCKED", "CANCELLED"].includes(jb.status) && (
@@ -627,7 +740,7 @@ export default function VirtualAgentWorld({ learning = null }) {
                     )}
                   </div>
                 )) : (
-                  <div style={{ color: "#64748b", textAlign: "center", padding: "30px 0" }}>No workforce jobs queued yet.</div>
+                  <div style={{ color: "#64748b", textAlign: "center", padding: "30px 0" }}>Queue empty — all employees remain IDLE (no fake calls).</div>
                 )}
               </>
             )}

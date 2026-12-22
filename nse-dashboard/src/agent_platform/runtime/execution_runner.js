@@ -17,6 +17,7 @@ import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository
 import { syncWorkforceFromEngineeringTask } from "../../workforce/chief_orchestrator.js";
 import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
 import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
+import { deployApprovedTask } from "../tools/deployment_manager.js";
 import { runAllowlistedAudit, runAllowlistedUnitTests } from "../tools/testing_tools.js";
 import { emitTaskEvent, loadTaskEvents } from "./event_manager.js";
 import { areStepDependenciesSatisfied, executeStepWithRecovery } from "./recovery_manager.js";
@@ -441,7 +442,14 @@ export async function handleTaskFollowupMessage(taskId, messageText, { operatorT
   return { ok: true, reply, task: getEngineeringTask(taskId), operatorTokenPresent: Boolean(operatorToken) };
 }
 
-export function approveAndLandEngineeringTask(taskId, { operatorToken = null } = {}) {
+export async function approveAndLandEngineeringTask(taskId, {
+  operatorToken = null,
+  autoDeploy = false,
+  runFrontendBuild = true,
+  runBackendTests = true,
+  runAudit = true,
+  triggerRestart = true,
+} = {}) {
   const task = getEngineeringTask(taskId);
   if (!task) return { ok: false, error: "Task not found" };
   if (!task.edits?.length) return { ok: false, error: "No pending edits on this task" };
@@ -458,23 +466,49 @@ export function approveAndLandEngineeringTask(taskId, { operatorToken = null } =
     return landed;
   }
 
+  let deployResult = null;
+  if (autoDeploy) {
+    deployResult = await deployApprovedTask({
+      taskId,
+      branchName: task.branchName || null,
+      diffHash: task.diffHash || null,
+      filesChanged: landed.filesChanged,
+      backups: landed.backups,
+      operatorToken,
+      runFrontendBuild,
+      runBackendTests,
+      runAudit,
+      triggerRestart,
+    });
+    if (!deployResult.ok) {
+      updateEngineeringTask(taskId, { status: TASK_STATES.ROLLED_BACK, error: deployResult.error, deployResult });
+      emitAndRecord(taskId, { agentId: "SYSTEM", event: "DEPLOY_ROLLED_BACK", status: TASK_STATES.ROLLED_BACK, message: deployResult.error });
+      return { ok: false, error: deployResult.error, task: getEngineeringTask(taskId), landed, deployResult };
+    }
+  }
+
   updateEngineeringTask(taskId, {
     status: TASK_STATES.COMPLETED,
     backups: landed.backups,
     filesChanged: landed.filesChanged,
+    buildId: deployResult?.buildId || null,
+    deploymentId: deployResult?.deployment?.deploymentId || null,
   });
+  const deployNote = deployResult
+    ? ` Build ${deployResult.buildId} status=${deployResult.deployment?.status}.`
+    : " Source landed (trigger rebuild/deploy to update running client/dist).";
   appendTaskMessage(taskId, {
     sender: "AGENT",
     agentId: "DEVELOPER",
-    text: `Approved & landed ${landed.filesChanged.length} file(s): ${landed.filesChanged.join(", ")}. Backups stored for instant Undo.`,
+    text: `Approved & landed ${landed.filesChanged.length} file(s): ${landed.filesChanged.join(", ")}.${deployNote} Backups stored for instant Undo.`,
   });
   emitAndRecord(taskId, {
     agentId: "SYSTEM",
     event: "TASK_LANDED",
     status: TASK_STATES.COMPLETED,
-    message: `Landed ${landed.filesChanged.join(", ")} with verified backups.`,
+    message: `Landed ${landed.filesChanged.join(", ")}.${deployNote}`,
   });
-  return { ok: true, task: getEngineeringTask(taskId), landed };
+  return { ok: true, task: getEngineeringTask(taskId), landed, deployResult };
 }
 
 export function rollbackEngineeringTask(taskId) {

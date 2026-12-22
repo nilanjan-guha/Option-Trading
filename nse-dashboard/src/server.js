@@ -69,12 +69,14 @@ import {
   applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   cancelEngineeringTask,
+  getActiveBuildInfo,
   getChampionSummary,
   getEngineeringTask,
   getGitContext,
   getLatestMlReport,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
+  listDeployments,
   listEngineeringTasks,
   listMcpTools,
   loadTaskEvents,
@@ -86,9 +88,11 @@ import {
   resumeEngineeringTask,
   retryFailedTaskStep,
   rollbackChampionConfig,
+  rollbackDeployment,
   rollbackEngineeringTask,
   startNewEngineeringTask,
   subscribeTaskSse,
+  verifyActiveDeploymentOnBoot,
   verifyOperatorTokenCandidate,
   verifySseEventToken,
 } from "./agent_platform/index.js";
@@ -97,12 +101,26 @@ import {
   dispatchHealthAuditWorkflow,
   dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  emergencyStopWorkforce,
   enqueueWorkforceJob,
+  getFullStrategyRegistrySnapshot,
   getRecentWorkforceEvents,
   getWorkforceSnapshot,
+  handleTradeClosedWithLoss,
+  listAgentMessages,
+  listLossInvestigations,
+  pauseAllWorkforce,
+  pauseDepartment,
+  pauseEmployee,
+  pauseWorkforceJob,
+  resumeAllWorkforce,
+  resumeDepartment,
+  resumeEmployee,
+  resumeWorkforceJob,
   retrieveWorkforceMemories,
   retryWorkforceJob,
   startWorkforceScheduler,
+  stopEmployeeActiveJobs,
   subscribeWorkforceSse,
 } from "./workforce/index.js";
 import {
@@ -1255,7 +1273,16 @@ function closeActiveTrade(existing, exitPrice, status, alertMsg) {
       symbol: existing.symbol || "",
       tradeId: existing.id || "",
     });
-  } catch { /* non-blocking paper challenger tracking */ }
+    if (netLotPnl < 0) {
+      handleTradeClosedWithLoss({
+        ...existing,
+        slippagePts: estSlipPts,
+        netLotPnl,
+        strategyId: existing.setup || existing.strategyId || "INTRADAY_PLAYBOOK",
+        strategyVersion: `v${loadStrategyPlaybook()?.version || 1}`,
+      });
+    }
+  } catch { /* non-blocking paper challenger & loss investigation tracking */ }
 }
 
 function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
@@ -2714,10 +2741,18 @@ app.post("/api/engineering/tasks/:taskId/message", requireOperatorAuth, async (r
   res.json({ success: Boolean(out.ok), ...out });
 });
 
-app.post("/api/engineering/tasks/:taskId/approve", requireOperatorAuth, (req, res) => {
+app.post("/api/engineering/tasks/:taskId/approve", requireOperatorAuth, async (req, res) => {
   const taskId = String(req.params.taskId || "");
   const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
-  const out = approveAndLandEngineeringTask(taskId, { operatorToken });
+  const autoDeploy = req.body?.autoDeploy !== false;
+  const out = await approveAndLandEngineeringTask(taskId, {
+    operatorToken,
+    autoDeploy,
+    runFrontendBuild: req.body?.runFrontendBuild !== false,
+    runBackendTests: req.body?.runBackendTests !== false,
+    runAudit: req.body?.runAudit !== false,
+    triggerRestart: req.body?.triggerRestart !== false,
+  });
   res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
 });
 
@@ -2818,6 +2853,16 @@ app.post("/api/workforce/jobs", requireOperatorAuth, (req, res) => {
   res.status(202).json({ success: true, job, snapshot: getWorkforceSnapshot() });
 });
 
+app.post("/api/workforce/jobs/:jobId/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
 app.post("/api/workforce/jobs/:jobId/cancel", requireOperatorAuth, (req, res) => {
   const out = cancelWorkforceJob(String(req.params.jobId || ""));
   res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
@@ -2826,6 +2871,95 @@ app.post("/api/workforce/jobs/:jobId/cancel", requireOperatorAuth, (req, res) =>
 app.post("/api/workforce/jobs/:jobId/retry", requireOperatorAuth, (req, res) => {
   const out = retryWorkforceJob(String(req.params.jobId || ""));
   res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+// 3-Level Real Workforce Execution Controls (Global / Department / Employee)
+app.post("/api/workforce/controls/pause-all", requireOperatorAuth, (req, res) => {
+  const out = pauseAllWorkforce(String(req.body?.reason || "Paused by operator"));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/controls/resume-all", requireOperatorAuth, (_req, res) => {
+  const out = resumeAllWorkforce();
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/controls/emergency-stop", requireOperatorAuth, (req, res) => {
+  const out = emergencyStopWorkforce(String(req.body?.reason || "Emergency Stop from UI"));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/departments/:dept/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseDepartment(decodeURIComponent(String(req.params.dept || "")));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/departments/:dept/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeDepartment(decodeURIComponent(String(req.params.dept || "")));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseEmployee(String(req.params.roleId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeEmployee(String(req.params.roleId || ""));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/stop", requireOperatorAuth, (req, res) => {
+  const rid = String(req.params.roleId || "");
+  pauseEmployee(rid);
+  const out = stopEmployeeActiveJobs(rid, "Stopped by operator");
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+// Structured Agent-to-Agent Conversations, Trade-Loss Investigations & Full Strategy Registry
+app.get("/api/workforce/messages", requireOperatorAuth, (req, res) => {
+  const conversationId = req.query?.conversationId ? String(req.query.conversationId) : null;
+  const taskId = req.query?.taskId ? String(req.query.taskId) : null;
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  const limit = Math.min(150, Math.max(1, Number(req.query?.limit || 60)));
+  res.json({ success: true, messages: listAgentMessages({ conversationId, taskId, roleId, limit }) });
+});
+
+app.get("/api/workforce/loss-investigations", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 30)));
+  res.json({ success: true, investigations: listLossInvestigations(limit) });
+});
+
+app.post("/api/workforce/loss-investigations/trigger", requireOperatorAuth, (req, res) => {
+  const out = handleTradeClosedWithLoss(req.body?.trade || req.body || {});
+  res.status(out.triggered ? 202 : 400).json({ success: Boolean(out.triggered), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/strategies", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getFullStrategyRegistrySnapshot() });
+});
+
+// Health Probe & Deployment Manager Pipeline Routes
+app.get("/api/health", (_req, res) => {
+  const build = getActiveBuildInfo();
+  res.json({ ok: true, ...build, uptimeSec: Math.round(process.uptime()), ts: new Date().toISOString() });
+});
+
+app.get("/api/deployments", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query?.limit || 20)));
+  res.json({ success: true, active: getActiveBuildInfo(), deployments: listDeployments(limit) });
+});
+
+app.get("/api/deployments/active", (_req, res) => {
+  res.json({ success: true, active: getActiveBuildInfo() });
+});
+
+app.post("/api/deployments/:deploymentId/rollback", requireOperatorAuth, (req, res) => {
+  const depId = String(req.params.deploymentId || "");
+  const taskId = req.body?.taskId ? String(req.body.taskId) : null;
+  const task = taskId ? getEngineeringTask(taskId) : null;
+  const out = rollbackDeployment(depId, { backups: task?.backups || [] });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
 app.post("/api/workforce/dispatch", requireOperatorAuth, (req, res) => {
@@ -2961,5 +3095,6 @@ const httpServer = app.listen(PORT, HOST, () => {
     }
   }, 3_000);
   startWorkforceScheduler();
+  try { verifyActiveDeploymentOnBoot(); } catch { /* ignore */ }
   startAutonomousLoop(getUpstoxToken);
 });
