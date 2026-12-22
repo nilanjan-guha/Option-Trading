@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { findOfficePath } from "./officeNav.js";
 
 /**
  * Distinct Rigged Skinned Humanoid Character System (`HumanoidRig.jsx`)
@@ -316,6 +317,8 @@ export default function HumanoidRig({
   homePos = [0, 0, 0],
   meetingPos = null,
   inMeeting = false,
+  latestSpeech = null,
+  onPositionUpdate = null,
   selected = false,
   onSelect,
   paused = false,
@@ -324,6 +327,8 @@ export default function HumanoidRig({
   const ringRef = useRef(null);
   const gltfSlotRef = useRef(null);
   const posRef = useRef(new THREE.Vector3(homePos[0], 0, homePos[2]));
+  const waypointsRef = useRef([]);
+  const lastGoalKeyRef = useRef("");
   const profile = AVATAR_PROFILES[agent.id] || AVATAR_PROFILES.CHIEF_ORCHESTRATOR;
 
   const built = useMemo(() => buildSkinnedHumanoid(profile), [profile]);
@@ -358,24 +363,37 @@ export default function HumanoidRig({
     if (!wrap) return;
 
     const targetArr = inMeeting && meetingPos ? meetingPos : homePos;
-    const dx = targetArr[0] - posRef.current.x;
-    const dz = targetArr[2] - posRef.current.z;
+    const goalKey = `${targetArr[0].toFixed(1)},${targetArr[2].toFixed(1)}`;
+    if (goalKey !== lastGoalKeyRef.current) {
+      lastGoalKeyRef.current = goalKey;
+      waypointsRef.current = findOfficePath([posRef.current.x, posRef.current.z], [targetArr[0], targetArr[2]]);
+    }
+
+    const activeWp = waypointsRef.current[0] || [targetArr[0], targetArr[2]];
+    const dx = activeWp[0] - posRef.current.x;
+    const dz = activeWp[1] - posRef.current.z;
     const dist = Math.hypot(dx, dz);
-    const walking = dist > 0.14 && !paused && status !== "PAUSED";
+    const totalRemaining = Math.hypot(targetArr[0] - posRef.current.x, targetArr[2] - posRef.current.z);
+    const walking = totalRemaining > 0.14 && !paused && status !== "PAUSED";
 
     if (walking) {
-      const step = Math.min(dist, dt * 1.9);
-      posRef.current.x += (dx / dist) * step;
-      posRef.current.z += (dz / dist) * step;
-      wrap.rotation.y = Math.atan2(dx, dz);
+      if (dist <= 0.18 && waypointsRef.current.length > 1) {
+        waypointsRef.current.shift();
+      } else if (dist > 0.01) {
+        const step = Math.min(dist, dt * 2.15);
+        posRef.current.x += (dx / dist) * step;
+        posRef.current.z += (dz / dist) * step;
+        wrap.rotation.y = Math.atan2(dx, dz);
+      }
     } else if (inMeeting && meetingPos) {
-      // Face Executive Conference Table centre (0, 0, 7.6)
+      waypointsRef.current = [];
       wrap.rotation.y = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
     } else {
-      // Face desk monitor (-z)
+      waypointsRef.current = [];
       wrap.rotation.y = Math.PI;
     }
     wrap.position.set(posRef.current.x, 0, posRef.current.z);
+    if (onPositionUpdate) onPositionUpdate(agent.id, posRef.current.x, posRef.current.z);
 
     if (paused) return;
     const t = clock.getElapsedTime();
@@ -481,18 +499,38 @@ export default function HumanoidRig({
       <primitive object={built.root} />
       <group ref={gltfSlotRef} />
       <Html position={[0, (profile.h || 1.76) + 0.28, 0]} center distanceFactor={17} style={{ pointerEvents: "none" }}>
-        <div style={{
-          fontFamily: "ui-monospace, monospace",
-          fontSize: 8.2,
-          fontWeight: 900,
-          color: selected ? "#060913" : ringColor,
-          background: selected ? "#facc15" : "rgba(2,6,18,0.9)",
-          border: `1px solid ${ringColor}99`,
-          padding: "1px 5px",
-          borderRadius: 4,
-          whiteSpace: "nowrap",
-        }}>
-          {agent.name} · {inMeeting ? "MEET" : status.slice(0, 4)}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+          {latestSpeech && (
+            <div style={{
+              fontFamily: "ui-monospace, monospace",
+              fontSize: 7.4,
+              maxWidth: 165,
+              color: "#0f172a",
+              background: "rgba(248,250,252,0.96)",
+              border: `1.5px solid ${ringColor}`,
+              borderRadius: 7,
+              padding: "3px 6px",
+              lineHeight: 1.25,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.45)",
+              whiteSpace: "normal",
+              textAlign: "center",
+            }}>
+              {String(latestSpeech).slice(0, 78)}
+            </div>
+          )}
+          <div style={{
+            fontFamily: "ui-monospace, monospace",
+            fontSize: 8.2,
+            fontWeight: 900,
+            color: selected ? "#060913" : ringColor,
+            background: selected ? "#facc15" : "rgba(2,6,18,0.9)",
+            border: `1px solid ${ringColor}99`,
+            padding: "1px 5px",
+            borderRadius: 4,
+            whiteSpace: "nowrap",
+          }}>
+            {agent.name} · {inMeeting ? "MEET" : status.slice(0, 4)}
+          </div>
         </div>
       </Html>
     </group>

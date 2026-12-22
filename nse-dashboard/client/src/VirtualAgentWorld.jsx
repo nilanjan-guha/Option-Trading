@@ -7,7 +7,9 @@ import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "./engineerin
 import {
   ConversationsPanel,
   DeploymentsPanel,
+  LearningPanel,
   LossInvestigationsPanel,
+  OfficeActivityBar,
   StrategyRegistryPanel,
   WorkforceControlsBar,
 } from "./engineering/WorkforceCommandPanels.jsx";
@@ -513,6 +515,49 @@ export default function VirtualAgentWorld({ learning = null }) {
     }
   };
 
+  const handleDispatchMeeting = async (meetingType) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/meetings/dispatch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meetingType }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Started ${meetingType} (${j?.jobs?.length || 0} jobs)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRunLearningCycle = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/learning/cycle`, { method: "POST" });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Learning cycle: +${j?.stats?.newlyProposed || 0} proposed`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLessonReview = async (lessonId, action) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/lessons/${encodeURIComponent(lessonId)}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewerRoleId: "INDEPENDENT_VALIDATOR" }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sent = snap?.sentinel || {};
   const rag = snap?.rag || {};
   const dlg = snap?.dialogue || { enabled: true, phase: "STANDBY", nextStepInSec: 0 };
@@ -556,6 +601,12 @@ export default function VirtualAgentWorld({ learning = null }) {
         onToggleDept={handleToggleDepartment}
       />
 
+      <OfficeActivityBar
+        counts={workforce?.activityCounts}
+        busy={busy}
+        onDispatchMeeting={handleDispatchMeeting}
+      />
+
       {/* Primary Full-Width 78vh 14-Room, 20-Employee Rigged 3D Corporate Office */}
       <EngineeringStudioCanvas
         task={activeTask}
@@ -576,6 +627,7 @@ export default function VirtualAgentWorld({ learning = null }) {
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
               {[
                 { k: "CONV", l: `TEAM CHAT (${(workforce?.messages || []).length})` },
+                { k: "LEARN", l: `LEARNING (${workforce?.learning?.totalLessons || 0})` },
                 { k: "QUEUE", l: `QUEUE (${(workforce?.jobs || []).length})` },
                 { k: "LOSSES", l: `LOSSES (${(workforce?.lossInvestigations || []).length})` },
                 { k: "STRATS", l: `STRATEGIES (${workforce?.strategyRegistry?.totalStrategies || 0})` },
@@ -687,6 +739,16 @@ export default function VirtualAgentWorld({ learning = null }) {
 
             {leftTab === "CONV" && (
               <ConversationsPanel messages={workforce?.messages || []} agents={workforce?.agents || []} />
+            )}
+
+            {leftTab === "LEARN" && (
+              <LearningPanel
+                learning={workforce?.learning}
+                busy={busy}
+                onRunCycle={handleRunLearningCycle}
+                onVerifyLesson={(id) => handleLessonReview(id, "verify")}
+                onRejectLesson={(id) => handleLessonReview(id, "reject")}
+              />
             )}
 
             {leftTab === "LOSSES" && (

@@ -57,8 +57,10 @@ import {
   checkAndConsumeRoleBudget,
   checkRolePermission,
   claimNextQueuedJob,
+  dispatchHealthAuditWorkflow,
   dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  dispatchTeamMeetingWorkflow,
   emergencyStopWorkforce,
   enqueueWorkforceJob,
   evaluateRiskOfficerVeto,
@@ -66,6 +68,7 @@ import {
   getActiveMeetingRoomActivity,
   getCurrentMarketSessionPlan,
   getFullStrategyRegistrySnapshot,
+  getLearningSnapshot,
   getRegisteredAgentsSnapshot,
   getWorkforceJob,
   getWorkforceStorageMode,
@@ -73,6 +76,7 @@ import {
   inferDeterministicRootCause,
   isExecutionPausedFor,
   listAgentMessages,
+  listEmployeeLessons,
   listLossInvestigations,
   MESSAGE_TYPES,
   OFFICE_ROOMS,
@@ -80,17 +84,21 @@ import {
   pauseDepartment,
   pauseEmployee,
   pauseWorkforceJob,
+  proposeEmployeeLesson,
   recoverInterruptedWorkforceJobs,
+  rejectOrCorrectLesson,
   resumeAllWorkforce,
   resumeDepartment,
   resumeEmployee,
   resumeWorkforceJob,
   retrieveWorkforceMemories,
+  runEvidenceBasedLearningCycle,
   runOneWorkforceJob,
   saveWorkforceMemory,
   sendAgentMessage,
   shouldRunHeavyStrategyCycle,
   shouldTriggerImprovementCandidate,
+  verifyEmployeeLesson,
   WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
 import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
@@ -613,4 +621,30 @@ test("Real Autonomous Workforce: Messaging, 3-Level Controls, Loss Investigation
     else fs.rmSync(activeBuildFile, { force: true });
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+
+  // 6. Evidence-Based Employee Learning (Peer Review, Versioned Corrections & Team Meetings)
+  assert.equal(proposeEmployeeLesson({ roleId: "MARKET_ANALYST", lessonText: "No evidence", evidenceRefs: [] }).ok, false);
+  const prop = proposeEmployeeLesson({ roleId: "MARKET_ANALYST", category: "REGIME", lessonText: "Avoid breakout buys when VIX jumps sharply in RANGE", evidenceRefs: ["EV-101"], confidence: 0.58 });
+  assert.equal(prop.ok, true);
+  assert.equal(prop.lesson.scope, "ROLE");
+  assert.equal(verifyEmployeeLesson(prop.lesson.lessonId, { reviewerRoleId: "MARKET_ANALYST" }).ok, false, "Author MUST NOT self-promote lessons to company knowledge");
+  const ver = verifyEmployeeLesson(prop.lesson.lessonId, { reviewerRoleId: "INDEPENDENT_VALIDATOR", confidence: 0.85 });
+  assert.equal(ver.ok, true);
+  assert.equal(ver.lesson.scope, "COMPANY");
+  assert.equal(ver.lesson.status, "VERIFIED");
+
+  const corr = rejectOrCorrectLesson(prop.lesson.lessonId, { reviewerRoleId: "RISK_OFFICER", correctionText: "Require OI divergence confirmation alongside VIX spike" });
+  assert.equal(corr.ok, true);
+  assert.equal(corr.status, "CORRECTED");
+  assert.equal(corr.replacement.version, 2);
+  assert.ok(listEmployeeLessons(20).some((l) => l.lessonId === corr.replacement.lessonId));
+
+  const cyc = runEvidenceBasedLearningCycle();
+  assert.equal(cyc.ok, true);
+  assert.ok(getLearningSnapshot().totalLessons >= 2);
+
+  const mtg = dispatchTeamMeetingWorkflow("STANDUP");
+  assert.equal(mtg.ok, true);
+  assert.ok(mtg.jobs.length >= 5);
+  for (const j of mtg.jobs) cancelWorkforceJob(j.jobId);
 });

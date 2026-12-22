@@ -14,5 +14,6 @@ export * from "./task_dispatcher.js";
 export * from "./scheduler.js";
 export * from "./trade_loss_investigator.js";
 export * from "./strategy_registry.js";
+export * from "./agent_learning.js";
 export * from "./worker_runtime.js";
 export * from "./chief_orchestrator.js";

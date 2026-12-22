@@ -10,6 +10,7 @@
 import { getAiRouterQueueMetrics } from "../ai_router.js";
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
 import { AGENT_STATES, getRegisteredAgentsSnapshot, OFFICE_ROOMS, updateAgentState } from "./agent_registry.js";
+import { getLearningSnapshot } from "./agent_learning.js";
 import { getBudgetSnapshot } from "./budget_manager.js";
 import { emitWorkforceEvent, getRecentWorkforceEvents, subscribeWorkforceEvents } from "./event_bus.js";
 import { retrieveWorkforceMemories } from "./memory_store.js";
@@ -88,17 +89,36 @@ export function dispatchHealthAuditWorkflow() {
 }
 
 export function getWorkforceSnapshot() {
+  const agents = getRegisteredAgentsSnapshot();
+  const activeMeetings = getActiveMeetingRoomActivity({ windowMs: 120_000 });
+  const meetingSet = new Set(activeMeetings?.participants || []);
+  const controls = getWorkforceControlsSnapshot();
+  const routerQueue = getAiRouterQueueMetrics();
+  const activityCounts = {
+    total: agents.length,
+    working: agents.filter((a) => ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(a.state?.status)).length,
+    idle: agents.filter((a) => (a.state?.status || "IDLE") === "IDLE").length,
+    inMeeting: meetingSet.size,
+    blocked: agents.filter((a) => a.state?.status === "BLOCKED").length,
+    learning: listWorkforceJobs(40).filter((j) => j.status === "RUNNING" && String(j.workflow || "").includes("LEARNING")).length,
+    waitingAiQuota: routerQueue?.queuedCalls || 0,
+    paused: agents.filter((a) =>
+      controls.globalPaused || controls.emergencyStopped || controls.pausedDepartments?.includes(a.department) || controls.pausedRoles?.includes(a.id) || a.state?.status === "PAUSED"
+    ).length,
+  };
   return {
     storageMode: getWorkforceStorageMode(),
-    controls: getWorkforceControlsSnapshot(),
+    controls,
+    activityCounts,
     rooms: Object.values(OFFICE_ROOMS),
-    agents: getRegisteredAgentsSnapshot(),
+    agents,
     sessionPlan: getCurrentMarketSessionPlan(),
     budgets: getBudgetSnapshot(),
-    routerQueue: getAiRouterQueueMetrics(),
+    routerQueue,
     jobs: listWorkforceJobs(45),
-    messages: listAgentMessages({ limit: 50 }),
-    activeMeetings: getActiveMeetingRoomActivity({ windowMs: 120_000 }),
+    messages: listAgentMessages({ limit: 60 }),
+    activeMeetings,
+    learning: getLearningSnapshot(),
     lossInvestigations: listLossInvestigations(20),
     strategyRegistry: getFullStrategyRegistrySnapshot(),
     deployments: listDeployments(15),

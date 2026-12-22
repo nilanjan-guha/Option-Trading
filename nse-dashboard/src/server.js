@@ -101,9 +101,11 @@ import {
   dispatchHealthAuditWorkflow,
   dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  dispatchTeamMeetingWorkflow,
   emergencyStopWorkforce,
   enqueueWorkforceJob,
   getFullStrategyRegistrySnapshot,
+  getLearningSnapshot,
   getRecentWorkforceEvents,
   getWorkforceSnapshot,
   handleTradeClosedWithLoss,
@@ -113,15 +115,18 @@ import {
   pauseDepartment,
   pauseEmployee,
   pauseWorkforceJob,
+  rejectOrCorrectLesson,
   resumeAllWorkforce,
   resumeDepartment,
   resumeEmployee,
   resumeWorkforceJob,
   retrieveWorkforceMemories,
   retryWorkforceJob,
+  runEvidenceBasedLearningCycle,
   startWorkforceScheduler,
   stopEmployeeActiveJobs,
   subscribeWorkforceSse,
+  verifyEmployeeLesson,
 } from "./workforce/index.js";
 import {
   generateDailyMarketBriefWithLLM,
@@ -2937,6 +2942,38 @@ app.post("/api/workforce/loss-investigations/trigger", requireOperatorAuth, (req
 
 app.get("/api/workforce/strategies", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, ...getFullStrategyRegistrySnapshot() });
+});
+
+// Measured Employee Learning, Peer-Reviewed Lessons & Structured Team Meetings
+app.get("/api/workforce/learning", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getLearningSnapshot() });
+});
+
+app.post("/api/workforce/learning/cycle", requireOperatorAuth, (_req, res) => {
+  const out = runEvidenceBasedLearningCycle();
+  res.json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/lessons/:lessonId/verify", requireOperatorAuth, (req, res) => {
+  const out = verifyEmployeeLesson(String(req.params.lessonId || ""), {
+    reviewerRoleId: String(req.body?.reviewerRoleId || "INDEPENDENT_VALIDATOR"),
+    confidence: Number(req.body?.confidence || 0.82),
+  });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/lessons/:lessonId/reject", requireOperatorAuth, (req, res) => {
+  const out = rejectOrCorrectLesson(String(req.params.lessonId || ""), {
+    reviewerRoleId: String(req.body?.reviewerRoleId || "INDEPENDENT_VALIDATOR"),
+    correctionText: req.body?.correctionText ? String(req.body.correctionText) : null,
+  });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/meetings/dispatch", requireOperatorAuth, (req, res) => {
+  const meetingType = String(req.body?.meetingType || "STANDUP").toUpperCase();
+  const out = dispatchTeamMeetingWorkflow(meetingType);
+  res.status(202).json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
 });
 
 // Health Probe & Deployment Manager Pipeline Routes

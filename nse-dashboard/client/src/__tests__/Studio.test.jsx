@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
 import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
-import { ConversationsPanel, DeploymentsPanel, LossInvestigationsPanel, StrategyRegistryPanel, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
+import { clampWalkthroughCamera, findOfficePath, isPointBlocked } from "../engineering/officeNav.js";
+import OfficeMinimap from "../engineering/OfficeMinimap.jsx";
+import { ConversationsPanel, DeploymentsPanel, LearningPanel, LossInvestigationsPanel, OfficeActivityBar, StrategyRegistryPanel, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
 import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
@@ -102,5 +104,34 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(screen.getByText(/ACTIVE BUILD: build-abc-123/i)).toBeInTheDocument();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
+  });
+
+  it("navigates corridors via A* pathfinding, blocks wall collisions, and renders activity/learning/minimap UI", () => {
+    // Path from Market Floor (-9.8, -6.5) to Executive HQ seat (-0.8, 6.4) routes through corridor & never hits blocked cells
+    const wp = findOfficePath([-9.8, -6.5], [-0.8, 6.4]);
+    expect(wp.length).toBeGreaterThanOrEqual(2);
+    for (const [x, z] of wp) {
+      expect(isPointBlocked(x, z)).toBe(false);
+    }
+    // Walkthrough camera MUST refuse entering the solid conference table core (0, 7.6)
+    const clamped = clampWalkthroughCamera([0, 7.6], [0, 5.8]);
+    expect(isPointBlocked(clamped[0], clamped[1])).toBe(false);
+
+    const onMeet = vi.fn();
+    const onCycle = vi.fn();
+    const onRoom = vi.fn();
+    render(
+      <div>
+        <OfficeActivityBar counts={{ total: 20, working: 2, idle: 18, inMeeting: 3, blocked: 0, learning: 1, waitingAiQuota: 0, paused: 0 }} busy={false} onDispatchMeeting={onMeet} />
+        <LearningPanel learning={{ totalLessons: 1, verifiedCount: 0, proposedCount: 1, rejectedCount: 0, note: "Persistent memory", lessons: [{ lessonId: "LSN-1", version: 1, roleId: "MARKET_ANALYST", scope: "ROLE", status: "PROPOSED", lessonText: "Verify OI before entry", confidence: 0.65, evidenceRefs: ["JOB-1"] }] }} busy={false} onRunCycle={onCycle} />
+        <OfficeMinimap agents={[{ id: "MARKET_ANALYST", name: "Pulse", room: "MARKET_FLOOR", offset: [0, 0.35], state: { status: "ANALYZING" } }]} focusRoomId="OVERVIEW" onSelectRoom={onRoom} />
+      </div>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "STAND-UP" }));
+    expect(onMeet).toHaveBeenCalledWith("STANDUP");
+    fireEvent.click(screen.getByRole("button", { name: "RUN LEARNING CYCLE" }));
+    expect(onCycle).toHaveBeenCalled();
+    expect(screen.getByText(/Verify OI before entry/i)).toBeInTheDocument();
+    expect(screen.getByText(/FLOOR PLAN/i)).toBeInTheDocument();
   });
 });
