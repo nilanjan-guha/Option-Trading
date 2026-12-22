@@ -71,9 +71,12 @@ export function checkWorkingTreeSafety(targetRelPaths = []) {
 
 export function captureBaseFileHashes(relPaths = [], baseDashboardRoot = DASHBOARD_ROOT) {
   const hashes = {};
+  const resolvedDash = path.resolve(baseDashboardRoot || DASHBOARD_ROOT);
+  const effectiveRepoRoot = path.basename(resolvedDash) === "nse-dashboard" ? path.dirname(resolvedDash) : REPO_ROOT;
   for (const raw of relPaths) {
     const rel = String(raw || "").replace(/\\/g, "/").replace(/^nse-dashboard\//, "");
-    const abs = path.resolve(baseDashboardRoot, rel);
+    const isRootScoped = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", "ml_service/", ".github/"].some((m) => rel.startsWith(m)) || rel === ".gitignore";
+    const abs = path.resolve(isRootScoped ? effectiveRepoRoot : resolvedDash, rel);
     if (!fs.existsSync(abs)) {
       hashes[rel] = "MISSING";
       continue;

@@ -86,16 +86,24 @@ export function runAllowlistedFrontendChecks({ cwd = DASHBOARD_ROOT, includeBuil
   }
 
   if (includeBuild) {
-    const viteBin = path.join(DASHBOARD_ROOT, "client", "node_modules", "vite", "bin", "vite.js");
+    const localVite = path.join(clientDir, "node_modules", "vite", "bin", "vite.js");
+    const sharedVite = path.join(DASHBOARD_ROOT, "client", "node_modules", "vite", "bin", "vite.js");
+    const viteBin = fs.existsSync(localVite) ? localVite : sharedVite;
     if (fs.existsSync(viteBin)) {
       try {
+        const sharedNodeModules = path.join(DASHBOARD_ROOT, "client", "node_modules");
+        const nodePathEnv = [
+          path.join(clientDir, "node_modules"),
+          sharedNodeModules,
+          process.env.NODE_PATH || "",
+        ].filter(Boolean).join(path.delimiter);
         const buildRes = execFileSync(process.execPath, [viteBin, "build", "--outDir", path.join(clientDir, "dist")], {
-          cwd: path.join(DASHBOARD_ROOT, "client"),
-          env: { ...process.env },
+          cwd: clientDir,
+          env: { ...process.env, NODE_PATH: nodePathEnv },
           stdio: "pipe",
           timeout: 45_000,
         }).toString("utf8");
-        out.push(`vite build PASS: ${buildRes.trim().slice(-240)}`);
+        out.push(`vite build PASS (cwd=${clientDir}): ${buildRes.trim().slice(-240)}`);
       } catch (err) {
         return { ok: false, output: `${err?.stdout?.toString("utf8") || ""}\n${err?.stderr?.toString("utf8") || ""}`, error: "vite build failed" };
       }

@@ -90,13 +90,20 @@ def build_causal_features(candles: List[Any]) -> pd.DataFrame:
     return feat
 
 
-def load_vault_chronological(symbol: str = "NIFTY", max_files: int = 24) -> Tuple[pd.DataFrame, int]:
+def load_vault_chronological(symbol: str = "NIFTY", max_files: int = 24) -> Tuple[pd.DataFrame, int, int]:
     if not VAULT_DIR.exists():
-        return pd.DataFrame(), 0
+        return pd.DataFrame(), 0, 0
     sym = symbol.upper().strip()
     files = sorted(VAULT_DIR.glob(f"{sym}_*.json"))
-    # Strictly exclude blind final holdout split (idx % 6 == 5)
-    usable = [f for idx, f in enumerate(files) if idx % 6 != 5][:max_files]
+    n = len(files)
+    if n == 0:
+        return pd.DataFrame(), 0, 0
+    # Forward-only chronological boundary: reserve newest 15% as untouched blind final holdout
+    blind_start = max(1, int(n * 0.85))
+    eligible = files[:blind_start]
+    # Take the most recent rolling window from eligible training/validation history (not oldest 24!)
+    usable = eligible[-max_files:] if len(eligible) > max_files else eligible
+    blind_excluded_count = n - len(eligible)
 
     frames = []
     for f in usable:
@@ -112,12 +119,12 @@ def load_vault_chronological(symbol: str = "NIFTY", max_files: int = 24) -> Tupl
             continue
 
     if not frames:
-        return pd.DataFrame(), 0
-    return pd.concat(frames, ignore_index=True), len(usable)
+        return pd.DataFrame(), 0, blind_excluded_count
+    return pd.concat(frames, ignore_index=True), len(usable), blind_excluded_count
 
 
 def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, Any]:
-    df, files_used = load_vault_chronological(symbol=symbol, max_files=max_files)
+    df, files_used, blind_excluded_count = load_vault_chronological(symbol=symbol, max_files=max_files)
     if len(df) < 120:
         return {"ok": False, "error": f"Insufficient training rows ({len(df)}) for {symbol}"}
 
@@ -156,7 +163,9 @@ def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, 
         "engine": "lightgbm" if HAS_LGBM else "sklearn-histgb",
         "symbol": symbol.upper(),
         "filesUsed": files_used,
+        "rollingNewestWindow": True,
         "blindHoldoutExcluded": True,
+        "blindHoldoutFilesCount": blind_excluded_count,
         "trainRows": int(len(train_df)),
         "valRows": int(len(val_df)),
         "valAccuracy": val_acc,

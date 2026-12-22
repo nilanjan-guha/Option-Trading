@@ -54,6 +54,11 @@ describe("Unified Engineering & Ops UI Components", () => {
     const toggleBtn = screen.getByRole("button", { name: /3D STUDIO|2D CLASSIC VIEW/i });
     fireEvent.click(toggleBtn);
     expect(screen.getByRole("button", { name: "2D CLASSIC VIEW" })).toBeInTheDocument();
+    expect(screen.getByText(/9 ROOMS · 15 AI STAFF/i)).toBeInTheDocument();
+    // Clicking an employee chip opens the real Inspector Drawer (including Risk Officer veto badge)
+    const riskChip = screen.getAllByRole("button", { name: /Risk/i })[0];
+    fireEvent.click(riskChip);
+    expect(screen.getByText("Risk Officer")).toBeInTheDocument();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
   });

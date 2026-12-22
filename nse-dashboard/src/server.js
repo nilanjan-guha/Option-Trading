@@ -15,6 +15,7 @@ import {
   loadStrategyConfig,
   precomputeIndicators,
   roundTick,
+  saveStrategyConfig,
 } from "./strategy.js";
 import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
 import { resolveIndexFuturesContracts } from "./futures_flow.js";
@@ -65,10 +66,13 @@ import {
   upsertMemoryItem,
 } from "./automation_agents/index.js";
 import {
+  applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   cancelEngineeringTask,
+  getChampionSummary,
   getEngineeringTask,
   getGitContext,
+  getLatestMlReport,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   listEngineeringTasks,
@@ -76,15 +80,25 @@ import {
   loadTaskEvents,
   mintSseEventToken,
   pauseEngineeringTask,
+  prepareFeatureBranchPr,
+  recordLivePaperOutcomeForActiveChallengers,
   registerTradingRuntimeAccessors,
   resumeEngineeringTask,
   retryFailedTaskStep,
+  rollbackChampionConfig,
   rollbackEngineeringTask,
   startNewEngineeringTask,
   subscribeTaskSse,
   verifyOperatorTokenCandidate,
   verifySseEventToken,
 } from "./agent_platform/index.js";
+import {
+  dispatchHealthAuditWorkflow,
+  dispatchStrategyDiscoveryWorkflow,
+  getRecentWorkforceEvents,
+  getWorkforceSnapshot,
+  startWorkforceScheduler,
+} from "./workforce/index.js";
 import {
   generateDailyMarketBriefWithLLM,
   getAiResearchSnapshot,
@@ -1227,6 +1241,15 @@ function closeActiveTrade(existing, exitPrice, status, alertMsg) {
     list.unshift({ ...existing });
   }
   recordLiveTradeMemory({ ...existing });
+  try {
+    const estSlipPts = Math.abs(Number(existing.slippagePts ?? (existing.entry * (cfg.slippagePct ?? 0.0025))));
+    recordLivePaperOutcomeForActiveChallengers({
+      pnl: netLotPnl,
+      slippagePts: estSlipPts,
+      symbol: existing.symbol || "",
+      tradeId: existing.id || "",
+    });
+  } catch { /* non-blocking paper challenger tracking */ }
 }
 
 function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
@@ -2295,7 +2318,7 @@ app.get("/api/stream", (req, res) => {
 });
 
 app.get("/api/scanner", (_req, res) => {
-  res.json({ success: true, ..._scannerState, orderFlowIntel: _orderFlowIntelBySymbol });
+  res.json({ success: true, ..._scannerState, orderFlowIntel: _orderFlowIntelBySymbol, mlAdvisory: getLatestMlReport() });
 });
 
 app.get("/api/orderflow", async (req, res) => {
@@ -2734,6 +2757,58 @@ app.get("/api/mcp/tools", requireOperatorAuth, async (_req, res) => {
   res.json({ success: true, count: tools.length, tools });
 });
 
+app.post("/api/engineering/tasks/:taskId/prepare-pr", requireOperatorAuth, (req, res) => {
+  const task = getEngineeringTask(String(req.params.taskId || ""));
+  if (!task) return res.status(404).json({ success: false, error: "Task not found" });
+  const pushRemote = Boolean(req.body?.pushRemote);
+  const operatorToken = String(req.headers["x-agent-token"] || "").trim();
+  const out = prepareFeatureBranchPr({
+    taskId: task.taskId,
+    worktreePath: task.worktreePath,
+    branchName: task.branchName,
+    title: task.userRequest,
+    summary: task.reviewVerdict?.summary || task.contract?.summary || "",
+    pushRemote,
+    operatorToken,
+  });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
+});
+
+// --- AI Workforce Core (15 Specialist Roles across 6 Departments) & Champion Promotion Routes ---
+app.get("/api/workforce/snapshot", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getWorkforceSnapshot(), champion: getChampionSummary() });
+});
+
+app.get("/api/workforce/events", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 40)));
+  res.json({ success: true, events: getRecentWorkforceEvents(limit) });
+});
+
+app.post("/api/workforce/dispatch", requireOperatorAuth, (req, res) => {
+  const workflow = String(req.body?.workflow || "STRATEGY_DISCOVERY").toUpperCase();
+  const jobs = workflow === "PLATFORM_HEALTH"
+    ? dispatchHealthAuditWorkflow()
+    : dispatchStrategyDiscoveryWorkflow();
+  res.status(202).json({ success: true, workflow, jobs, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/champion/apply", requireOperatorAuth, (req, res) => {
+  const candidateId = String(req.body?.candidateId || "");
+  const operatorApproved = Boolean(req.body?.operatorApproved);
+  const out = applyApprovedChampionConfig(candidateId, {
+    currentConfig: loadStrategyConfig(),
+    saveConfigFn: saveStrategyConfig,
+    operatorApproved,
+  });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
+});
+
+app.post("/api/champion/rollback", requireOperatorAuth, (req, res) => {
+  const operatorApproved = Boolean(req.body?.operatorApproved);
+  const out = rollbackChampionConfig({ saveConfigFn: saveStrategyConfig, operatorApproved });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
+});
+
 app.post("/api/ai/research/run", async (_req, res) => {
   if (researchState.isResearching) {
     return res.json({ success: true, alreadyRunning: true, message: "AI Strategy Research cycle already active" });
@@ -2834,5 +2909,6 @@ const httpServer = app.listen(PORT, HOST, () => {
       runScanner();
     }
   }, 3_000);
+  startWorkforceScheduler();
   startAutonomousLoop(getUpstoxToken);
 });

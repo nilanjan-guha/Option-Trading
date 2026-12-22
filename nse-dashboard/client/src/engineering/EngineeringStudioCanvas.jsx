@@ -1,31 +1,61 @@
 import { Component, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
-import * as THREE from "three";
 
 /**
- * Unified 3D Autonomous AI Engineering & Market Control Studio (EngineeringStudioCanvas.jsx)
+ * Full 9-Room, 15-Employee 3D AI Company Office (EngineeringStudioCanvas.jsx)
  *
- * Powered by Three.js + @react-three/fiber + @react-three/drei (with automatic WebGL
- * ErrorBoundary + 2D Isometric fallback & Reduced-Motion toggle).
- *
- * 5 Working Areas driven strictly by live Sentinel telemetry, Market Snapshot,
- * Strategy Learning state, and Engineering Task SSE events:
- *   1. Market Control Wall     (NIFTY / BANKNIFTY / SENSEX + ROI / Vault progress)
- *   2. Research & Repo Bay     (Whole-repo index racks + JSON Shards + Web/Docs Search)
- *   3. Developer Rig & WT Pod  (Agent B terminal + glowing isolated Git Worktree Pod)
- *   4. Testing & Audit Lab     (Automated unit / oxlint / Vite / system_audit racks)
- *   5. Glass Review War-Room   (Agent A <-> Agent B handoff & approval hologram table)
+ * Driven strictly by real backend Workforce Registry statuses, Sentinel telemetry,
+ * Market Snapshot, Strategy Learning state, and Engineering Task SSE events:
+ *   - 9 Architectural Rooms: Executive Floor, Market Floor, Research Library, Quant Lab,
+ *     Risk Control Room, Data Centre, Developer Floor (+ Isolated Worktree Pod), QA Lab, Review Room.
+ *   - 15 Articulated 3D Employee Avatars mapped to real live role statuses:
+ *     IDLE | RESEARCHING | ANALYZING | CODING | BACKTESTING | REVIEWING | BLOCKED | COMPLETED.
+ *   - Click any 3D avatar or employee chip to inspect its real task, status, tools, budget & findings.
+ *   - Automatic WebGL ErrorBoundary + 2D Classic View fallback + Reduced-Motion toggle.
  */
 
-const STATIONS = {
-  MARKET_WALL: { x: -5.4, z: -3.2, lookAt: [0, 0.2, 0] },
-  RESEARCH_BAY: { x: -5.0, z: 2.8, lookAt: [-5.4, 0.8, 3.2] },
-  DEV_DESK: { x: 5.0, z: -2.6, lookAt: [5.6, 0.9, -2.6] },
-  WORKTREE_POD: { x: 5.4, z: 2.9, lookAt: [6.0, 0.8, 3.1] },
-  TEST_LAB: { x: 0.0, z: -4.0, lookAt: [0, 1.0, -4.6] },
-  REVIEW_TABLE: { x: 0.0, z: 1.0, lookAt: [0, 0.7, 0.2] },
-  LEAD_DESK: { x: -2.2, z: -0.6, lookAt: [-2.6, 0.8, -0.6] },
+const ROOM_LAYOUT = [
+  { id: "EXECUTIVE", label: "1. Executive Floor", pos: [0, 0, 5.2], size: [5.4, 3.2], color: "#f59e0b" },
+  { id: "MARKET_FLOOR", label: "2. Market Floor", pos: [-7.4, 0, -4.5], size: [5.6, 3.6], color: "#38bdf8" },
+  { id: "RESEARCH_LIBRARY", label: "3. Research Library", pos: [-7.4, 0, 0.3], size: [5.2, 3.2], color: "#60a5fa" },
+  { id: "QUANT_LAB", label: "4. Quant Lab", pos: [-7.4, 0, 5.2], size: [5.6, 3.4], color: "#a78bfa" },
+  { id: "RISK_CONTROL", label: "5. Risk Control", pos: [0, 0, -4.6], size: [4.8, 3.2], color: "#fb7185" },
+  { id: "DATA_CENTRE", label: "6. Data Centre", pos: [7.4, 0, -4.5], size: [5.4, 3.6], color: "#2dd4bf" },
+  { id: "DEV_FLOOR", label: "7. Developer Floor", pos: [7.4, 0, 0.3], size: [5.6, 3.4], color: "#10b981" },
+  { id: "QA_LAB", label: "8. QA Laboratory", pos: [7.4, 0, 5.2], size: [5.2, 3.2], color: "#c084fc" },
+  { id: "REVIEW_ROOM", label: "9. Review Room", pos: [0, 0, 0.2], size: [5.0, 3.4], color: "#facc15" },
+];
+
+const ROOM_BY_ID = Object.fromEntries(ROOM_LAYOUT.map((r) => [r.id, r]));
+
+const DEFAULT_ROLES = [
+  { id: "CHIEF_ORCHESTRATOR", name: "Chief AI Orchestrator", department: "Executive Office", room: "EXECUTIVE", coatColor: "#b45309", accentColor: "#f59e0b", offset: [0, 0.1] },
+  { id: "MARKET_ANALYST", name: "Market Analyst", department: "Market Intelligence", room: "MARKET_FLOOR", coatColor: "#0369a1", accentColor: "#38bdf8", offset: [-1.4, 0.3] },
+  { id: "MACRO_NEWS_ANALYST", name: "Macro & FII/DII Analyst", department: "Market Intelligence", room: "MARKET_FLOOR", coatColor: "#0284c7", accentColor: "#7dd3fc", offset: [0, 0.9] },
+  { id: "OPTIONS_FLOW_ANALYST", name: "Options Flow & OI Analyst", department: "Market Intelligence", room: "MARKET_FLOOR", coatColor: "#0c4a6e", accentColor: "#0ea5e9", offset: [1.4, 0.3] },
+  { id: "STRATEGY_RESEARCHER", name: "Strategy Researcher", department: "Quant Research", room: "RESEARCH_LIBRARY", coatColor: "#1d4ed8", accentColor: "#60a5fa", offset: [0, 0.2] },
+  { id: "BACKTEST_ENGINEER", name: "Backtest Engineer", department: "Quant Research", room: "QUANT_LAB", coatColor: "#5b21b6", accentColor: "#a78bfa", offset: [-1.5, 0.2] },
+  { id: "ML_SCIENTIST", name: "ML Scientist", department: "Quant Research", room: "QUANT_LAB", coatColor: "#6d28d9", accentColor: "#c4b5fd", offset: [0, 0.85] },
+  { id: "INDEPENDENT_VALIDATOR", name: "Independent Validator", department: "Quant Research", room: "QUANT_LAB", coatColor: "#4c1d95", accentColor: "#8b5cf6", offset: [1.5, 0.2] },
+  { id: "RISK_OFFICER", name: "Risk Officer", department: "Risk Management", room: "RISK_CONTROL", coatColor: "#be123c", accentColor: "#fb7185", offset: [0, 0.4] },
+  { id: "DATA_ENGINEER", name: "Data Engineer", department: "Data & Platform", room: "DATA_CENTRE", coatColor: "#0f766e", accentColor: "#2dd4bf", offset: [-1.0, 0.4] },
+  { id: "SRE_MONITOR", name: "SRE / API Monitor", department: "Data & Platform", room: "DATA_CENTRE", coatColor: "#115e59", accentColor: "#5eead4", offset: [1.0, 0.4] },
+  { id: "SOFTWARE_ARCHITECT", name: "Software Architect", department: "Engineering", room: "REVIEW_ROOM", coatColor: "#1e3a8a", accentColor: "#facc15", offset: [-1.1, 0.1] },
+  { id: "BACKEND_DEVELOPER", name: "Backend Developer", department: "Engineering", room: "DEV_FLOOR", coatColor: "#047857", accentColor: "#10b981", offset: [-1.0, 0.25] },
+  { id: "FRONTEND_DEVELOPER", name: "Frontend Developer", department: "Engineering", room: "DEV_FLOOR", coatColor: "#059669", accentColor: "#34d399", offset: [1.0, 0.25] },
+  { id: "QA_SECURITY_REVIEWER", name: "QA & Security Reviewer", department: "Engineering", room: "QA_LAB", coatColor: "#7e22ce", accentColor: "#c084fc", offset: [0, 0.2] },
+];
+
+const STATUS_COLORS = {
+  IDLE: "#64748b",
+  RESEARCHING: "#60a5fa",
+  ANALYZING: "#38bdf8",
+  CODING: "#10b981",
+  BACKTESTING: "#a78bfa",
+  REVIEWING: "#facc15",
+  BLOCKED: "#fb7185",
+  COMPLETED: "#2dd4bf",
 };
 
 class WebGLErrorBoundary extends Component {
@@ -45,611 +75,406 @@ class WebGLErrorBoundary extends Component {
   }
 }
 
-function resolveAgentTargets({ task, events, dialogue, sentinel }) {
-  const tStatus = task?.status || "";
-  const latestEv = events?.length ? events[events.length - 1] : null;
-  const dlgPhase = dialogue?.phase || "";
-  const latestOp = (sentinel?.recentEvents || [])[0] || null;
-
-  let leadKey = "LEAD_DESK";
-  let devKey = "DEV_DESK";
-  let packet = null;
-
-  if (tStatus === "ANALYZING" || dlgPhase === "READING_ERRORS") {
-    leadKey = "MARKET_WALL";
-    devKey = "RESEARCH_BAY";
-    if (latestEv?.event === "MARKET_CONTEXT") leadKey = "MARKET_WALL";
-    else if (["REPO_SEARCH", "FILE_READ", "DOCS_SEARCH"].includes(latestEv?.event)) leadKey = "RESEARCH_BAY";
-    packet = { from: "MARKET_WALL", to: "LEAD_DESK", color: "#38bdf8" };
-  } else if (tStatus === "PLAN_READY") {
-    leadKey = "REVIEW_TABLE";
-    devKey = "REVIEW_TABLE";
-    packet = { from: "LEAD_DESK", to: "DEV_DESK", color: "#60a5fa" };
-  } else if (tStatus === "IMPLEMENTING" || dlgPhase === "SOLVER_PATCHING") {
-    leadKey = "LEAD_DESK";
-    devKey = task?.worktreePath || latestEv?.event === "WORKTREE" ? "WORKTREE_POD" : "DEV_DESK";
-    packet = { from: "DEV_DESK", to: "WORKTREE_POD", color: "#10b981" };
-  } else if (tStatus === "TESTING" || latestEv?.event === "TEST_RUN") {
-    leadKey = "LEAD_DESK";
-    devKey = "TEST_LAB";
-    packet = { from: "WORKTREE_POD", to: "TEST_LAB", color: "#a78bfa" };
-  } else if (tStatus === "REVIEWING" || tStatus === "AWAITING_APPROVAL") {
-    leadKey = "REVIEW_TABLE";
-    devKey = "REVIEW_TABLE";
-    packet = { from: "TEST_LAB", to: "REVIEW_TABLE", color: "#facc15" };
-  } else if (dlgPhase === "WEB_SEARCHING") {
-    leadKey = "MARKET_WALL";
-    devKey = "RESEARCH_BAY";
-    packet = { from: "RESEARCH_BAY", to: "DEV_DESK", color: "#f472b6" };
-  } else if (latestOp && !latestOp.ok) {
-    leadKey = "TEST_LAB";
-    devKey = "RESEARCH_BAY";
-    packet = { from: "TEST_LAB", to: "RESEARCH_BAY", color: "#fb7185" };
-  }
-
-  return {
-    lead: STATIONS[leadKey] || STATIONS.LEAD_DESK,
-    dev: STATIONS[devKey] || STATIONS.DEV_DESK,
-    leadZone: leadKey,
-    devZone: devKey,
-    packet,
-  };
-}
-
-function ArticulatedEngineer({
-  target,
-  offsetX = 0,
-  offsetZ = 0,
-  coatColor,
-  accentColor,
-  label,
-  speech,
-  busy,
-  paused,
-}) {
+function EmployeeAvatar({ agent, selected, onSelect, paused }) {
   const rootRef = useRef(null);
   const leftArmRef = useRef(null);
   const rightArmRef = useRef(null);
-  const leftLegRef = useRef(null);
-  const rightLegRef = useRef(null);
-  const headRef = useRef(null);
-  const posRef = useRef(new THREE.Vector3((target?.x || 0) + offsetX, 0, (target?.z || 0) + offsetZ));
+  const ringRef = useRef(null);
 
-  useFrame(({ clock }, delta) => {
-    if (!rootRef.current) return;
-    const t = clock.getElapsedTime();
-    const goalX = (target?.x || 0) + offsetX;
-    const goalZ = (target?.z || 0) + offsetZ;
-
-    if (!paused) {
-      const alpha = Math.min(1, delta * 2.6);
-      posRef.current.x = THREE.MathUtils.lerp(posRef.current.x, goalX, alpha);
-      posRef.current.z = THREE.MathUtils.lerp(posRef.current.z, goalZ, alpha);
-    }
-
-    const dx = goalX - posRef.current.x;
-    const dz = goalZ - posRef.current.z;
-    const dist = Math.hypot(dx, dz);
-    const walking = dist > 0.14 && !paused;
-
-    rootRef.current.position.set(posRef.current.x, walking ? Math.abs(Math.sin(t * 10)) * 0.08 : 0, posRef.current.z);
-    if (walking) {
-      rootRef.current.rotation.y = Math.atan2(dx, dz);
-    }
-
-    const swing = walking ? Math.sin(t * 10) * 0.55 : busy && !paused ? Math.sin(t * 9) * 0.28 : 0;
-    if (leftArmRef.current) leftArmRef.current.rotation.x = walking ? -swing : busy && !paused ? -0.55 + swing : -0.15;
-    if (rightArmRef.current) rightArmRef.current.rotation.x = walking ? swing : busy && !paused ? -0.55 - swing : -0.15;
-    if (leftLegRef.current) leftLegRef.current.rotation.x = walking ? swing : 0;
-    if (rightLegRef.current) rightLegRef.current.rotation.x = walking ? -swing : 0;
-    if (headRef.current && !paused) {
-      headRef.current.rotation.y = Math.sin(t * 1.4) * 0.16;
-    }
-  });
+  const room = ROOM_BY_ID[agent.room] || ROOM_BY_ID.REVIEW_ROOM;
+  const x = room.pos[0] + (agent.offset?.[0] ?? 0);
+  const z = room.pos[2] + (agent.offset?.[1] ?? 0);
+  const status = agent.state?.status || "IDLE";
+  const isBusy = ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(status);
+  const ringColor = selected ? "#ffffff" : (STATUS_COLORS[status] || agent.accentColor || "#64748b");
 
   useEffect(() => {
-    if (rootRef.current) {
-      rootRef.current.position.set(posRef.current.x, 0, posRef.current.z);
-    }
-  }, []);
+    if (rootRef.current) rootRef.current.position.set(x, 0, z);
+  }, [x, z]);
 
-  return (
-    <group ref={rootRef}>
-      {/* Shadow ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[0.32, 0.44, 24]} />
-        <meshBasicMaterial color={accentColor} transparent opacity={0.45} />
-      </mesh>
-
-      {/* Legs */}
-      <group ref={leftLegRef} position={[-0.14, 0.46, 0]}>
-        <mesh position={[0, -0.22, 0]} castShadow>
-          <boxGeometry args={[0.16, 0.46, 0.18]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.6} />
-        </mesh>
-      </group>
-      <group ref={rightLegRef} position={[0.14, 0.46, 0]}>
-        <mesh position={[0, -0.22, 0]} castShadow>
-          <boxGeometry args={[0.16, 0.46, 0.18]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.6} />
-        </mesh>
-      </group>
-
-      {/* Torso */}
-      <mesh position={[0, 0.82, 0]} castShadow>
-        <boxGeometry args={[0.46, 0.56, 0.28]} />
-        <meshStandardMaterial color={coatColor} roughness={0.45} metalness={0.2} />
-      </mesh>
-      {/* Accent badge / tie */}
-      <mesh position={[0, 0.86, 0.15]}>
-        <boxGeometry args={[0.11, 0.28, 0.03]} />
-        <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.45} />
-      </mesh>
-
-      {/* Arms */}
-      <group ref={leftArmRef} position={[-0.31, 0.98, 0]}>
-        <mesh position={[0, -0.2, 0]} castShadow>
-          <boxGeometry args={[0.13, 0.42, 0.14]} />
-          <meshStandardMaterial color={coatColor} roughness={0.5} />
-        </mesh>
-      </group>
-      <group ref={rightArmRef} position={[0.31, 0.98, 0]}>
-        <mesh position={[0, -0.2, 0]} castShadow>
-          <boxGeometry args={[0.13, 0.42, 0.14]} />
-          <meshStandardMaterial color={coatColor} roughness={0.5} />
-        </mesh>
-      </group>
-
-      {/* Head & visor */}
-      <group ref={headRef} position={[0, 1.28, 0]}>
-        <mesh castShadow>
-          <sphereGeometry args={[0.2, 20, 20]} />
-          <meshStandardMaterial color="#eab38f" roughness={0.55} />
-        </mesh>
-        <mesh position={[0, 0.11, -0.02]}>
-          <sphereGeometry args={[0.205, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-          <meshStandardMaterial color="#0b1322" roughness={0.7} />
-        </mesh>
-        <mesh position={[0, 0.01, 0.17]}>
-          <boxGeometry args={[0.24, 0.06, 0.06]} />
-          <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={0.85} />
-        </mesh>
-      </group>
-
-      <Html position={[0, 1.72, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, fontFamily: "ui-monospace, monospace" }}>
-          {speech && (
-            <div style={{
-              maxWidth: 180,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              background: "rgba(5,10,22,0.92)",
-              border: `1px solid ${accentColor}`,
-              color: "#f8fafc",
-              borderRadius: 6,
-              padding: "2px 6px",
-              fontSize: 9,
-              fontWeight: 700,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.45)",
-            }}>
-              {speech}
-            </div>
-          )}
-          <span style={{
-            background: "rgba(2,6,18,0.85)",
-            border: `1px solid ${accentColor}66`,
-            color: accentColor,
-            borderRadius: 4,
-            padding: "1px 5px",
-            fontSize: 8.5,
-            fontWeight: 900,
-          }}>
-            {label}
-          </span>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-function DataPacketBeam({ packet, paused }) {
-  const ref = useRef(null);
   useFrame(({ clock }) => {
-    if (!ref.current || !packet || paused) return;
-    const a = STATIONS[packet.from] || STATIONS.LEAD_DESK;
-    const b = STATIONS[packet.to] || STATIONS.REVIEW_TABLE;
-    const p = (clock.getElapsedTime() * 0.75) % 1;
-    ref.current.position.set(
-      THREE.MathUtils.lerp(a.x, b.x, p),
-      1.25 + Math.sin(p * Math.PI) * 0.7,
-      THREE.MathUtils.lerp(a.z, b.z, p)
-    );
-  });
-  if (!packet) return null;
-  return (
-    <mesh ref={ref}>
-      <sphereGeometry args={[0.13, 14, 14]} />
-      <meshStandardMaterial color={packet.color} emissive={packet.color} emissiveIntensity={1.6} />
-    </mesh>
-  );
-}
-
-function WorktreePod({ active, branchName, paused }) {
-  const ringRef = useRef(null);
-  useFrame((_, delta) => {
-    if (ringRef.current && active && !paused) {
-      ringRef.current.rotation.y += delta * 1.3;
+    if (!rootRef.current) return;
+    const t = clock.getElapsedTime();
+    if (!paused) {
+      rootRef.current.position.y = isBusy ? Math.abs(Math.sin(t * 4.5 + x)) * 0.04 : Math.sin(t * 1.4 + z) * 0.015;
+      const swing = isBusy ? Math.sin(t * 8 + x) * 0.34 : 0;
+      if (leftArmRef.current) leftArmRef.current.rotation.x = isBusy ? -0.5 + swing : -0.1;
+      if (rightArmRef.current) rightArmRef.current.rotation.x = isBusy ? -0.5 - swing : -0.1;
+      if (ringRef.current) {
+        const s = status === "BLOCKED" ? 1 + Math.sin(t * 8) * 0.16 : isBusy ? 1 + Math.sin(t * 3) * 0.08 : 1;
+        ringRef.current.scale.set(s, s, 1);
+      }
     }
   });
-  const col = active ? "#2dd4bf" : "#475569";
+
+  const shortTag = agent.name.split(" ")[0].toUpperCase();
+
   return (
-    <group position={[5.9, 0, 3.1]}>
-      <mesh position={[0, 0.14, 0]} receiveShadow>
-        <cylinderGeometry args={[1.05, 1.15, 0.28, 28]} />
-        <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.3} />
+    <group
+      ref={rootRef}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(agent.id);
+      }}
+    >
+      {/* Status base ring */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+        <ringGeometry args={[0.3, 0.44, 24]} />
+        <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.95 : isBusy ? 0.8 : 0.42} />
       </mesh>
-      <mesh position={[0, 1.15, 0]}>
-        <cylinderGeometry args={[0.88, 0.88, 1.9, 28, 1, true]} />
-        <meshStandardMaterial color={col} transparent opacity={active ? 0.22 : 0.1} side={THREE.DoubleSide} />
+      {/* Desk pad */}
+      <mesh position={[0, 0.24, -0.46]} castShadow>
+        <boxGeometry args={[0.78, 0.44, 0.4]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.6} />
       </mesh>
-      <mesh ref={ringRef} position={[0, 1.95, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.92, 0.04, 12, 36]} />
-        <meshStandardMaterial color={col} emissive={col} emissiveIntensity={active ? 1.1 : 0.2} />
+      <mesh position={[0, 0.62, -0.46]}>
+        <boxGeometry args={[0.46, 0.26, 0.04]} />
+        <meshStandardMaterial color="#0b1220" emissive={isBusy ? ringColor : "#1e293b"} emissiveIntensity={isBusy ? 0.75 : 0.2} />
       </mesh>
-      <Html position={[0, 2.35, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-        <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: active ? "#5eead4" : "#94a3b8", background: "rgba(3,7,18,0.86)", padding: "2px 6px", borderRadius: 4, border: `1px solid ${col}66`, whiteSpace: "nowrap" }}>
-          {active ? `WORKTREE · ${String(branchName || "").replace("agent/", "")}` : "ISOLATED WORKTREE POD"}
+      {/* Legs */}
+      <mesh position={[-0.1, 0.24, 0]} castShadow>
+        <boxGeometry args={[0.13, 0.46, 0.14]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.7} />
+      </mesh>
+      <mesh position={[0.1, 0.24, 0]} castShadow>
+        <boxGeometry args={[0.13, 0.46, 0.14]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.7} />
+      </mesh>
+      {/* Torso */}
+      <mesh position={[0, 0.74, 0]} castShadow>
+        <boxGeometry args={[0.4, 0.52, 0.24]} />
+        <meshStandardMaterial color={agent.coatColor || "#1d4ed8"} roughness={0.45} metalness={0.2} />
+      </mesh>
+      {/* Arms */}
+      <group ref={leftArmRef} position={[-0.27, 0.9, 0]}>
+        <mesh position={[0, -0.18, 0]} castShadow>
+          <boxGeometry args={[0.11, 0.36, 0.12]} />
+          <meshStandardMaterial color={agent.coatColor || "#1d4ed8"} roughness={0.5} />
+        </mesh>
+      </group>
+      <group ref={rightArmRef} position={[0.27, 0.9, 0]}>
+        <mesh position={[0, -0.18, 0]} castShadow>
+          <boxGeometry args={[0.11, 0.36, 0.12]} />
+          <meshStandardMaterial color={agent.coatColor || "#1d4ed8"} roughness={0.5} />
+        </mesh>
+      </group>
+      {/* Head + Visor */}
+      <mesh position={[0, 1.18, 0]} castShadow>
+        <sphereGeometry args={[0.17, 16, 16]} />
+        <meshStandardMaterial color="#eab38f" roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 1.19, 0.14]}>
+        <boxGeometry args={[0.2, 0.055, 0.05]} />
+        <meshStandardMaterial color={ringColor} emissive={ringColor} emissiveIntensity={isBusy ? 1.0 : 0.4} />
+      </mesh>
+
+      <Html position={[0, 1.56, 0]} center distanceFactor={13} style={{ pointerEvents: "none" }}>
+        <div style={{
+          fontFamily: "ui-monospace, monospace",
+          fontSize: 8,
+          fontWeight: 900,
+          color: selected ? "#060913" : ringColor,
+          background: selected ? "#facc15" : "rgba(2,6,18,0.86)",
+          border: `1px solid ${ringColor}88`,
+          padding: "1px 5px",
+          borderRadius: 4,
+          whiteSpace: "nowrap",
+        }}>
+          {shortTag} · {status === "IDLE" ? "IDLE" : status.slice(0, 4)}
         </div>
       </Html>
     </group>
   );
 }
 
-function StudioScene({ task, events, repoStats, dialogue, sentinel, marketSnap, learning, paused }) {
-  const { lead, dev, leadZone, devZone, packet } = useMemo(
-    () => resolveAgentTargets({ task, events, dialogue, sentinel }),
-    [task, events, dialogue, sentinel]
-  );
-
+function CompanyFloorScene({
+  agents,
+  selectedId,
+  onSelect,
+  task,
+  repoStats,
+  marketSnap,
+  learning,
+  paused,
+}) {
   const indices = Array.isArray(marketSnap?.data) ? marketSnap.data : [];
-  const nifty = indices.find((x) => x.symbol === "NIFTY") || indices[0];
-  const bn = indices.find((x) => x.symbol === "BANKNIFTY") || indices[1];
-  const sx = indices.find((x) => x.symbol === "SENSEX") || indices[2];
-
+  const nifty = indices.find((i) => i.symbol === "NIFTY") || indices[0];
+  const bn = indices.find((i) => i.symbol === "BANKNIFTY") || indices[1];
   const roi = learning?.state?.bestRoiPct;
-  const vaultPct = learning?.vault?.manifest?.vaultProgressPct;
-
-  const lastMsgs = dialogue?.messages || [];
-  const taskMsgs = (task?.messages || []).filter((m) => m.sender !== "USER");
-  const lastLeadText = [...taskMsgs].reverse().find((m) => m.agentId === "LEAD_ENGINEER")?.text
-    || [...lastMsgs].reverse().find((m) => m.sender === "SENTINEL")?.text
-    || null;
-  const lastDevText = [...taskMsgs].reverse().find((m) => m.agentId === "DEVELOPER")?.text
-    || [...lastMsgs].reverse().find((m) => m.sender === "SOLVER")?.text
-    || null;
-
-  const testOk = task?.testResults?.ok;
-  const hasTests = task?.testResults != null;
-  const testColor = !hasTests ? "#a78bfa" : testOk ? "#10b981" : "#f43f5e";
-  const holoColor = task?.status === "AWAITING_APPROVAL" ? "#facc15" : task?.status === "COMPLETED" ? "#10b981" : "#38bdf8";
+  const hasWt = Boolean(task?.worktreePath);
+  const holoCol = task?.status === "AWAITING_APPROVAL" ? "#facc15" : task?.status === "COMPLETED" ? "#10b981" : "#38bdf8";
 
   return (
     <>
-      <color attach="background" args={["#050a16"]} />
-      <fog attach="fog" args={["#050a16", 14, 34]} />
-      <ambientLight intensity={0.75} />
-      <directionalLight position={[8, 14, 8]} intensity={1.35} castShadow />
-      <pointLight position={[-5.4, 3.2, -3.2]} intensity={1.2} color="#38bdf8" distance={10} />
-      <pointLight position={[5.4, 3.0, -2.5]} intensity={1.1} color="#10b981" distance={9} />
-      <pointLight position={[0, 3.0, 0.2]} intensity={0.9} color={holoColor} distance={8} />
+      <color attach="background" args={["#040814"]} />
+      <fog attach="fog" args={["#040814", 20, 42]} />
+      <ambientLight intensity={0.8} />
+      <directionalLight position={[10, 18, 12]} intensity={1.3} castShadow />
+      <pointLight position={[-7.4, 3.6, -4.5]} intensity={1.0} color="#38bdf8" distance={10} />
+      <pointLight position={[7.4, 3.6, 0.3]} intensity={1.0} color="#10b981" distance={10} />
+      <pointLight position={[0, 3.2, 0.2]} intensity={1.0} color={holoCol} distance={10} />
 
-      {/* Studio Raised Architectural Floor & Zone Pads */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <boxGeometry args={[15.5, 11.5, 0.08]} />
-        <meshStandardMaterial color="#0b1222" roughness={0.75} metalness={0.18} />
+      {/* Main Architectural Slab */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0.2]} receiveShadow>
+        <boxGeometry args={[22.5, 16.0, 0.1]} />
+        <meshStandardMaterial color="#0a1020" roughness={0.78} metalness={0.18} />
       </mesh>
-      <gridHelper args={[15, 15, "#1e293b", "#131c2e"]} position={[0, 0.01, 0]} />
+      <gridHelper args={[22, 22, "#1e293b", "#121a2b"]} position={[0, 0.01, 0.2]} />
 
-      {/* AREA 1: Market Control Room Wall */}
-      <group position={[-5.6, 0, -4.1]}>
-        <mesh position={[0, 1.35, 0]} castShadow>
-          <boxGeometry args={[3.4, 2.5, 0.22]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.45} />
-        </mesh>
-        <mesh position={[0, 1.4, 0.13]}>
-          <planeGeometry args={[3.1, 2.0]} />
-          <meshStandardMaterial color="#031226" emissive="#0284c7" emissiveIntensity={0.35} />
-        </mesh>
-        <Html position={[0, 1.45, 0.16]} center distanceFactor={10} style={{ pointerEvents: "none" }}>
-          <div style={{ width: 175, fontFamily: "ui-monospace, monospace", fontSize: 8.5, color: "#e2e8f0", background: "rgba(2,8,20,0.86)", padding: "5px 7px", borderRadius: 5, border: "1px solid rgba(56,189,248,0.45)" }}>
-            <div style={{ color: "#38bdf8", fontWeight: 900, marginBottom: 3 }}>1. MARKET CONTROL WALL</div>
-            <div>NIFTY: <b>{nifty?.last ? `₹${nifty.last}` : "--"}</b> <span style={{ color: (nifty?.pChange || 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>{nifty?.pChange != null ? `${nifty.pChange > 0 ? "+" : ""}${Number(nifty.pChange).toFixed(2)}%` : ""}</span></div>
-            <div>BNKNF: <b>{bn?.last ? `₹${bn.last}` : "--"}</b> <span style={{ color: (bn?.pChange || 0) >= 0 ? "#00D68F" : "#FF6B6B" }}>{bn?.pChange != null ? `${bn.pChange > 0 ? "+" : ""}${Number(bn.pChange).toFixed(2)}%` : ""}</span></div>
-            <div>SNSX: <b>{sx?.last ? `₹${sx.last}` : "--"}</b> · ROI {roi != null ? `${roi}%` : "--"} · V:{vaultPct != null ? `${Number(vaultPct).toFixed(0)}%` : "--"}</div>
-          </div>
-        </Html>
-      </group>
+      {/* 9 Department Rooms */}
+      {ROOM_LAYOUT.map((rm) => (
+        <group key={rm.id} position={rm.pos}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.018, 0]} receiveShadow>
+            <planeGeometry args={rm.size} />
+            <meshStandardMaterial color={rm.color} transparent opacity={0.09} />
+          </mesh>
+          <mesh position={[0, 0.04, -rm.size[1] / 2]}>
+            <boxGeometry args={[rm.size[0], 0.08, 0.08]} />
+            <meshStandardMaterial color={rm.color} emissive={rm.color} emissiveIntensity={0.45} />
+          </mesh>
+          <Html position={[0, 0.12, -rm.size[1] / 2 + 0.1]} center distanceFactor={15} style={{ pointerEvents: "none" }}>
+            <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: rm.color, background: "rgba(3,7,18,0.88)", padding: "1px 6px", borderRadius: 4, border: `1px solid ${rm.color}55`, whiteSpace: "nowrap" }}>
+              {rm.label}
+              {rm.id === "MARKET_FLOOR" && nifty?.last ? ` · N ${nifty.last}` : ""}
+              {rm.id === "MARKET_FLOOR" && bn?.last ? ` · BN ${bn.last}` : ""}
+              {rm.id === "DATA_CENTRE" ? ` · ${repoStats?.fileCount ?? 0}F` : ""}
+              {rm.id === "QUANT_LAB" && roi != null ? ` · ROI ${roi}%` : ""}
+            </div>
+          </Html>
+        </group>
+      ))}
 
-      {/* AREA 2: Research & Whole-Repo Bay (3 Racks + Multi-JSON Shard Telemetry) */}
-      <group position={[-5.6, 0, 3.0]}>
-        {[-0.9, 0, 0.9].map((dx, idx) => (
-          <group key={idx} position={[dx, 0, 0]}>
-            <mesh position={[0, 1.05, 0]} castShadow>
-              <boxGeometry args={[0.72, 2.1, 0.72]} />
-              <meshStandardMaterial color="#111827" roughness={0.4} metalness={0.5} />
-            </mesh>
-            <mesh position={[0, 1.65, 0.37]}>
-              <boxGeometry args={[0.52, 0.14, 0.04]} />
-              <meshStandardMaterial
-                color={dialogue?.phase === "WEB_SEARCHING" ? "#f472b6" : "#38bdf8"}
-                emissive={dialogue?.phase === "WEB_SEARCHING" ? "#f472b6" : "#38bdf8"}
-                emissiveIntensity={0.9}
-              />
-            </mesh>
-          </group>
-        ))}
-        <Html position={[0, 2.45, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: "#7dd3fc", background: "rgba(3,7,18,0.88)", padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(56,189,248,0.45)", whiteSpace: "nowrap" }}>
-            2. REPO &amp; SHARD BAY ({repoStats?.fileCount ?? 0}F / {repoStats?.chunkCount ?? 0}C)
-          </div>
-        </Html>
-      </group>
-
-      {/* AREA 3: Developer Desk + Isolated Worktree Pod */}
-      <group position={[5.6, 0, -2.9]}>
-        <mesh position={[0, 0.45, 0]} castShadow>
-          <boxGeometry args={[2.1, 0.9, 1.0]} />
-          <meshStandardMaterial color="#2c1d18" roughness={0.65} />
-        </mesh>
-        <mesh position={[-0.42, 1.25, -0.2]}>
-          <boxGeometry args={[0.75, 0.48, 0.07]} />
-          <meshStandardMaterial color="#022c22" emissive="#10b981" emissiveIntensity={0.65} />
-        </mesh>
-        <mesh position={[0.42, 1.25, -0.2]}>
-          <boxGeometry args={[0.75, 0.48, 0.07]} />
-          <meshStandardMaterial color="#022c22" emissive="#34d399" emissiveIntensity={0.65} />
-        </mesh>
-        <Html position={[0, 1.85, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: "#6ee7b7", background: "rgba(3,7,18,0.88)", padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(16,185,129,0.45)", whiteSpace: "nowrap" }}>
-            3. DEVELOPER RIG ({devZone})
-          </div>
-        </Html>
-      </group>
-      <WorktreePod active={Boolean(task?.worktreePath)} branchName={task?.branchName} paused={paused} />
-
-      {/* AREA 4: Testing & Verification Lab */}
-      <group position={[0, 0, -4.6]}>
-        <mesh position={[-0.65, 1.0, 0]} castShadow>
-          <boxGeometry args={[0.95, 2.0, 0.78]} />
-          <meshStandardMaterial color="#171530" roughness={0.45} metalness={0.4} />
-        </mesh>
-        <mesh position={[0.65, 1.0, 0]} castShadow>
-          <boxGeometry args={[0.95, 2.0, 0.78]} />
-          <meshStandardMaterial color="#171530" roughness={0.45} metalness={0.4} />
-        </mesh>
-        <mesh position={[0, 2.15, 0.25]}>
-          <sphereGeometry args={[0.16, 16, 16]} />
-          <meshStandardMaterial color={testColor} emissive={testColor} emissiveIntensity={1.2} />
-        </mesh>
-        <Html position={[0, 2.55, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: testColor, background: "rgba(3,7,18,0.88)", padding: "2px 6px", borderRadius: 4, border: `1px solid ${testColor}66`, whiteSpace: "nowrap" }}>
-            4. TEST &amp; AUDIT LAB {hasTests ? (testOk ? "· PASS" : "· FAIL") : ""}
-          </div>
-        </Html>
-      </group>
-
-      {/* AREA 5: Lead Workstation + Glass Review War-Room Table */}
-      <group position={[-2.6, 0, -0.6]}>
-        <mesh position={[0, 0.42, 0]} castShadow>
-          <boxGeometry args={[1.6, 0.84, 0.85]} />
-          <meshStandardMaterial color="#2f221b" roughness={0.65} />
-        </mesh>
-        <mesh position={[0, 1.15, -0.15]}>
-          <boxGeometry args={[1.05, 0.5, 0.08]} />
-          <meshStandardMaterial color="#0c1b33" emissive="#38bdf8" emissiveIntensity={0.65} />
-        </mesh>
-      </group>
-
+      {/* Central Review Hologram Table */}
       <group position={[0, 0, 0.2]}>
-        <mesh position={[0, 0.36, 0]} castShadow>
-          <cylinderGeometry args={[0.55, 0.7, 0.72, 24]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.4} roughness={0.4} />
+        <mesh position={[0, 0.34, 0]}>
+          <cylinderGeometry args={[0.55, 0.72, 0.68, 24]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.45} roughness={0.35} />
         </mesh>
-        <mesh position={[0, 0.75, 0]} receiveShadow>
-          <cylinderGeometry args={[1.55, 1.55, 0.08, 32]} />
-          <meshStandardMaterial color={holoColor} transparent opacity={0.28} metalness={0.5} roughness={0.2} />
+        <mesh position={[0, 0.72, 0]}>
+          <cylinderGeometry args={[1.45, 1.45, 0.07, 32]} />
+          <meshStandardMaterial color={holoCol} transparent opacity={0.28} />
         </mesh>
-        <mesh position={[0, 1.12, 0]} rotation={[0.4, 0.6, 0]}>
-          <boxGeometry args={[0.38, 0.38, 0.38]} />
-          <meshStandardMaterial color={holoColor} emissive={holoColor} emissiveIntensity={0.75} wireframe />
+        <mesh position={[0, 1.15, 0]} rotation={[0.45, 0.65, 0]}>
+          <boxGeometry args={[0.42, 0.42, 0.42]} />
+          <meshStandardMaterial color={holoCol} emissive={holoCol} emissiveIntensity={0.8} wireframe />
         </mesh>
-        <Html position={[0, 1.58, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}>
-          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 8.5, fontWeight: 900, color: holoColor, background: "rgba(3,7,18,0.88)", padding: "2px 7px", borderRadius: 4, border: `1px solid ${holoColor}66`, whiteSpace: "nowrap" }}>
-            5. WAR-ROOM TABLE · {task?.status === "AWAITING_APPROVAL" ? "DIFF READY FOR APPROVAL" : leadZone}
-          </div>
-        </Html>
       </group>
 
-      <DataPacketBeam packet={packet} paused={paused} />
+      {/* Isolated Git Worktree Pod beside Developer Floor */}
+      <group position={[9.4, 0, 2.2]}>
+        <mesh position={[0, 0.12, 0]}>
+          <cylinderGeometry args={[0.7, 0.78, 0.24, 24]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+        <mesh position={[0, 0.9, 0]}>
+          <cylinderGeometry args={[0.62, 0.62, 1.4, 20, 1, true]} />
+          <meshStandardMaterial color={hasWt ? "#2dd4bf" : "#475569"} transparent opacity={hasWt ? 0.26 : 0.1} />
+        </mesh>
+      </group>
 
-      <ArticulatedEngineer
-        target={lead}
-        offsetX={-0.38}
-        offsetZ={0.18}
-        coatColor="#1d4ed8"
-        accentColor="#38bdf8"
-        label="LEAD · SENTINEL"
-        speech={lastLeadText ? lastLeadText.slice(0, 48) : null}
-        busy={["ANALYZING", "REVIEWING"].includes(task?.status || "")}
-        paused={paused}
-      />
-
-      <ArticulatedEngineer
-        target={dev}
-        offsetX={0.38}
-        offsetZ={0.18}
-        coatColor="#047857"
-        accentColor="#34d399"
-        label="DEV · SOLVER"
-        speech={lastDevText ? lastDevText.slice(0, 48) : null}
-        busy={["IMPLEMENTING", "TESTING"].includes(task?.status || "")}
-        paused={paused}
-      />
+      {/* All 15 Registered Specialist AI Employees */}
+      {agents.map((ag) => (
+        <EmployeeAvatar
+          key={ag.id}
+          agent={ag}
+          selected={selectedId === ag.id}
+          onSelect={onSelect}
+          paused={paused}
+        />
+      ))}
 
       <OrbitControls
-        enablePan={false}
-        maxPolarAngle={Math.PI / 2.25}
-        minPolarAngle={0.35}
-        minDistance={6}
-        maxDistance={19}
-        target={[0, 0.7, -0.4]}
+        enablePan
+        maxPolarAngle={Math.PI / 2.2}
+        minPolarAngle={0.28}
+        minDistance={8}
+        maxDistance={28}
+        target={[0, 0.6, 0.3]}
       />
     </>
   );
 }
 
-/** Lightweight classic 2D Isometric fallback when 3D WebGL is disabled or toggled off */
-function Studio2DFallback({ task, events, repoStats, dialogue, paused }) {
-  const canvasRef = useRef(null);
-  const stateRef = useRef({ task, events, repoStats, dialogue, paused });
-
-  useEffect(() => {
-    stateRef.current = { task, events, repoStats, dialogue, paused };
-  }, [task, events, repoStats, dialogue, paused]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-    let raf = 0;
-    const draw = (ms) => {
-      raf = requestAnimationFrame(draw);
-      const dpr = window.devicePixelRatio || 1;
-      const w = canvas.clientWidth || 720;
-      const h = canvas.clientHeight || 325;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#060c1a";
-      ctx.fillRect(0, 0, w, h);
-
-      const st = stateRef.current;
-      const zones = [
-        { k: "1. MARKET WALL", x: w * 0.17, y: h * 0.24, c: "#38bdf8" },
-        { k: "2. REPO & SHARDS", x: w * 0.17, y: h * 0.72, c: "#60a5fa" },
-        { k: "4. TEST LAB", x: w * 0.5, y: h * 0.2, c: "#a78bfa" },
-        { k: "5. REVIEW TABLE", x: w * 0.5, y: h * 0.56, c: "#facc15" },
-        { k: "3. DEV + WORKTREE", x: w * 0.83, y: h * 0.45, c: "#10b981" },
-      ];
-      for (const z of zones) {
-        ctx.strokeStyle = `${z.c}66`;
-        ctx.fillStyle = `${z.c}14`;
-        ctx.beginPath();
-        ctx.roundRect(z.x - 75, z.y - 26, 150, 52, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = z.c;
-        ctx.font = "800 10px ui-monospace, monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(z.k, z.x, z.y + 4);
-      }
-
-      const sec = st.paused ? 0 : ms / 1000;
-      const lx = w * 0.36 + Math.sin(sec * 1.1) * 14;
-      const dx = w * 0.64 - Math.sin(sec * 1.1) * 14;
-      for (const ag of [
-        { x: lx, y: h * 0.56, c: "#38bdf8", l: "LEAD" },
-        { x: dx, y: h * 0.56, c: "#34d399", l: "DEV" },
-      ]) {
-        ctx.fillStyle = ag.c;
-        ctx.beginPath();
-        ctx.arc(ag.x, ag.y, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "900 9px ui-monospace, monospace";
-        ctx.fillText(ag.l, ag.x, ag.y - 16);
-      }
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "700 10px ui-monospace, monospace";
-      ctx.textAlign = "left";
-      ctx.fillText(
-        `2D SAFE MODE · ${st.task?.taskId || "STANDBY"} (${st.task?.status || st.dialogue?.phase || "IDLE"}) · ${st.repoStats?.fileCount ?? 0}F`,
-        14,
-        h - 12
-      );
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  return <canvas ref={canvasRef} style={{ width: "100%", height: 340, borderRadius: 10, display: "block" }} />;
+function Studio2DFallback({ agents, selectedId, onSelect }) {
+  return (
+    <div style={{ width: "100%", height: 380, overflowY: "auto", padding: 10, background: "#060c1a", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7, boxSizing: "border-box" }}>
+      {ROOM_LAYOUT.map((rm) => {
+        const roomAgents = agents.filter((a) => a.room === rm.id);
+        return (
+          <div key={rm.id} style={{ border: `1px solid ${rm.color}55`, background: `${rm.color}10`, borderRadius: 7, padding: 6 }}>
+            <div style={{ color: rm.color, fontSize: "0.66rem", fontWeight: 900, marginBottom: 4 }}>{rm.label}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {roomAgents.map((a) => {
+                const st = a.state?.status || "IDLE";
+                const col = STATUS_COLORS[st] || "#64748b";
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => onSelect(a.id)}
+                    style={{
+                      padding: "2px 6px", borderRadius: 4, fontSize: "0.62rem", fontWeight: 800, cursor: "pointer",
+                      border: `1px solid ${selectedId === a.id ? "#facc15" : col}`,
+                      background: selectedId === a.id ? "rgba(250,204,21,0.2)" : "rgba(2,6,18,0.85)",
+                      color: col, fontFamily: "ui-monospace, monospace",
+                    }}
+                  >
+                    {a.name.split(" ")[0]} · {st}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function EngineeringStudioCanvas({
   task,
-  events,
   repoStats,
-  dialogue,
-  sentinel,
   marketSnap,
   learning,
+  workforce,
   paused,
 }) {
-  const [viewMode, setViewMode] = useState("3D"); // "3D" | "2D"
+  const [viewMode, setViewMode] = useState("3D");
   const [webglFailed, setWebglFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
 
-  const fallbackEl = (
-    <Studio2DFallback task={task} events={events} repoStats={repoStats} dialogue={dialogue} paused={paused} />
-  );
+  const agents = useMemo(() => {
+    if (Array.isArray(workforce?.agents) && workforce.agents.length) return workforce.agents;
+    return DEFAULT_ROLES.map((r) => ({
+      ...r,
+      tools: [],
+      permissions: [],
+      state: { status: "IDLE", lastAction: "Waiting for workforce snapshot" },
+    }));
+  }, [workforce]);
+
+  const selectedAgent = agents.find((a) => a.id === selectedId) || null;
+  const selectedBudget = selectedAgent ? workforce?.budgets?.roles?.[selectedAgent.id] : null;
+  const selectedEvents = selectedAgent
+    ? (workforce?.recentEvents || []).filter((ev) => ev.roleId === selectedAgent.id).slice(0, 4)
+    : [];
+
+  const activeCount = agents.filter((a) => !["IDLE", "COMPLETED"].includes(a.state?.status || "IDLE")).length;
+  const sessionLabel = workforce?.sessionPlan?.label || "Session Syncing";
+
+  const fallbackEl = <Studio2DFallback agents={agents} selectedId={selectedId} onSelect={setSelectedId} />;
 
   return (
-    <div style={{ position: "relative", width: "100%", height: 340, borderRadius: 10, border: "1px solid rgba(56,189,248,0.28)", overflow: "hidden", background: "#050a16" }}>
-      <div style={{ position: "absolute", top: 8, right: 8, zIndex: 20, display: "flex", gap: 6 }}>
-        <button
-          onClick={() => setViewMode((m) => (m === "3D" ? "2D" : "3D"))}
-          style={{
-            padding: "3px 9px",
-            borderRadius: 6,
-            border: "1px solid rgba(56,189,248,0.45)",
-            background: "rgba(5,10,22,0.86)",
-            color: "#38bdf8",
-            fontSize: "0.68rem",
-            fontWeight: 900,
-            cursor: "pointer",
-            fontFamily: "ui-monospace, monospace",
-          }}
-        >
-          {viewMode === "3D" && !webglFailed ? "3D STUDIO · DRAG TO ORBIT" : "2D CLASSIC VIEW"}
-        </button>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ position: "relative", width: "100%", height: 380, borderRadius: 10, border: "1px solid rgba(56,189,248,0.28)", overflow: "hidden", background: "#040814" }}>
+        {/* Top HUD Strip */}
+        <div style={{ position: "absolute", top: 8, left: 8, right: 8, zIndex: 20, display: "flex", justifyContent: "space-between", alignItems: "center", pointerEvents: "none", gap: 6, flexWrap: "wrap" }}>
+          <div style={{ pointerEvents: "auto", background: "rgba(4,8,20,0.88)", border: "1px solid rgba(56,189,248,0.35)", borderRadius: 6, padding: "3px 9px", fontSize: "0.66rem", fontWeight: 900, color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
+            9 ROOMS · {agents.length} AI STAFF ({activeCount} ACTIVE) · {sessionLabel}
+          </div>
+          <button
+            type="button"
+            onClick={() => setViewMode((m) => (m === "3D" ? "2D" : "3D"))}
+            style={{
+              pointerEvents: "auto", padding: "3px 9px", borderRadius: 6,
+              border: "1px solid rgba(56,189,248,0.45)", background: "rgba(5,10,22,0.88)",
+              color: "#38bdf8", fontSize: "0.66rem", fontWeight: 900, cursor: "pointer",
+              fontFamily: "ui-monospace, monospace",
+            }}
+          >
+            {viewMode === "3D" && !webglFailed ? "3D STUDIO · DRAG/ZOOM" : "2D CLASSIC VIEW"}
+          </button>
+        </div>
+
+        {/* Clickable Employee Inspector Drawer */}
+        {selectedAgent && (
+          <div style={{
+            position: "absolute", right: 10, bottom: 10, zIndex: 25, width: 280, maxWidth: "calc(100% - 20px)",
+            background: "rgba(4,9,20,0.96)", border: "1px solid rgba(250,204,21,0.5)", borderRadius: 9,
+            padding: 10, fontFamily: "ui-monospace, monospace", color: "#e2e8f0", boxShadow: "0 8px 28px rgba(0,0,0,0.65)",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+              <strong style={{ color: selectedAgent.accentColor || "#facc15", fontSize: "0.74rem" }}>{selectedAgent.name}</strong>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                style={{ background: "transparent", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "0.76rem", fontWeight: 900 }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ fontSize: "0.64rem", color: "#94a3b8", marginBottom: 5 }}>
+              {selectedAgent.department} · {selectedAgent.room}
+              {selectedAgent.canVetoCandidate && <span style={{ color: "#fb7185", fontWeight: 900 }}> · VETO POWER</span>}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.66rem", marginBottom: 4 }}>
+              <span>STATUS: <b style={{ color: STATUS_COLORS[selectedAgent.state?.status] || "#cbd5e1" }}>{selectedAgent.state?.status || "IDLE"}</b></span>
+              {selectedBudget && <span>BUDGET: {selectedBudget.usedCalls}/{selectedBudget.limitCalls}</span>}
+            </div>
+            <div style={{ fontSize: "0.64rem", color: "#cbd5e1", background: "rgba(255,255,255,0.04)", borderRadius: 5, padding: "4px 6px", marginBottom: 5 }}>
+              {selectedAgent.state?.lastAction || "Idle"}
+            </div>
+            {Array.isArray(selectedAgent.tools) && selectedAgent.tools.length > 0 && (
+              <div style={{ fontSize: "0.61rem", color: "#7dd3fc", marginBottom: 4 }}>
+                Tools: {selectedAgent.tools.join(", ")}
+              </div>
+            )}
+            {selectedEvents.length > 0 && (
+              <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
+                {selectedEvents.map((ev) => (
+                  <div key={ev.id} style={{ fontSize: "0.6rem", color: "#94a3b8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    [{ev.event}] {ev.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {viewMode === "2D" || webglFailed ? (
+          fallbackEl
+        ) : (
+          <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
+            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 12.5, 16.5], fov: 45 }} gl={{ antialias: true }}>
+              <CompanyFloorScene
+                agents={agents}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                task={task}
+                repoStats={repoStats}
+                marketSnap={marketSnap}
+                learning={learning}
+                paused={paused}
+              />
+            </Canvas>
+          </WebGLErrorBoundary>
+        )}
       </div>
 
-      {viewMode === "2D" || webglFailed ? (
-        fallbackEl
-      ) : (
-        <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
-          <Canvas
-            shadows
-            dpr={[1, 1.5]}
-            camera={{ position: [0, 7.6, 9.6], fov: 44 }}
-            gl={{ antialias: true, powerPreference: "high-performance" }}
-          >
-            <StudioScene
-              task={task}
-              events={events}
-              repoStats={repoStats}
-              dialogue={dialogue}
-              sentinel={sentinel}
-              marketSnap={marketSnap}
-              learning={learning}
-              paused={paused}
-            />
-          </Canvas>
-        </WebGLErrorBoundary>
-      )}
+      {/* Compact 15-Employee Quick Inspector Strip (Zero text inputs!) */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+        {agents.map((ag) => {
+          const st = ag.state?.status || "IDLE";
+          const col = STATUS_COLORS[st] || "#64748b";
+          const isSel = selectedId === ag.id;
+          return (
+            <button
+              key={ag.id}
+              type="button"
+              onClick={() => setSelectedId(isSel ? null : ag.id)}
+              title={`${ag.name} (${ag.department}) — ${ag.state?.lastAction || "Idle"}`}
+              style={{
+                padding: "2px 7px", borderRadius: 5, fontSize: "0.6rem", fontWeight: 800, cursor: "pointer",
+                border: `1px solid ${isSel ? "#facc15" : `${col}55`}`,
+                background: isSel ? "rgba(250,204,21,0.16)" : "rgba(6,9,19,0.8)",
+                color: isSel ? "#fde047" : col, fontFamily: "ui-monospace, monospace",
+              }}
+            >
+              {ag.name.split(" ")[0]}:{st.slice(0, 4)}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

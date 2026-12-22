@@ -24,4 +24,5 @@ export * from "./data_store/champion_manager.js";
 export * from "./tools/market_context_tools.js";
 export * from "./tools/research_tools.js";
 export * from "./tools/ml_bridge.js";
+export * from "./tools/git_release_tools.js";
 export * from "./tools/mcp_tools.js";

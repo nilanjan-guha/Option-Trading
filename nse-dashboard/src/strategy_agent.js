@@ -1021,9 +1021,10 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
         const testedBlind = summarizeHoldoutEvaluation(blindVault, candCfgFull);
         const baseBlind = summarizeHoldoutEvaluation(blindVault, cfgWithPlaybook);
 
-        const vaultImproves = !vaultPortfolioSummary || !testedHoldout || testedHoldout.netPnl >= vaultPortfolioSummary.netPnl;
-        const blindOk = !baseBlind || !testedBlind || (testedBlind.netPnl >= baseBlind.netPnl && testedBlind.pf >= 1.0);
-        if (vaultImproves && blindOk && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
+        const vaultImproves = Boolean(testedHoldout) && (!vaultPortfolioSummary || testedHoldout.netPnl >= vaultPortfolioSummary.netPnl);
+        const blindMissing = !testedBlind || !testedBlind.trades;
+        const blindOk = !blindMissing && (!baseBlind || testedBlind.netPnl >= baseBlind.netPnl) && testedBlind.pf >= 1.0;
+        if (vaultImproves && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
           const cid = `META_V${(bestCfg.version || 1) + 1}_${Date.now().toString(36)}`;
           registerStrategyCandidate({
             candidateId: cid,
@@ -1031,17 +1032,25 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
             source: "portfolio-meta-research",
           });
           const btStep = advanceToBacktested(cid, testedRecent.totals);
-          const hoStep = btStep.ok
+          // Strict evidence rule: NEVER substitute fabricated { netPnl: 1, pf: 1.1 } metrics!
+          const hoStep = btStep.ok && testedHoldout && !blindMissing && blindOk
             ? advanceToHoldoutPassed(cid, {
-                validationMetrics: testedHoldout || { netPnl: 1, pf: 1.1 },
-                blindHoldoutMetrics: testedBlind || testedHoldout || { netPnl: 1, pf: 1.1 },
+                validationMetrics: testedHoldout,
+                blindHoldoutMetrics: testedBlind,
               })
             : null;
           if (hoStep?.ok) {
             enterPaperTrading(cid);
-            addLog(`[PAPER GATE] Registered ${cid} into PAPER_TRADING (Recent ROI ${testedRecent.totals.roiPct}%, Blind PF ${testedBlind?.pf ?? "--"}) — awaiting paper trades before Champion promotion.`);
+            addLog(`[PAPER GATE] Registered ${cid} into PAPER_TRADING (Recent ROI ${testedRecent.totals.roiPct}%, Blind PF ${testedBlind.pf}) — awaiting paper trades before Champion promotion.`);
           } else {
-            addLog(`[PAPER GATE] Candidate ${cid} rejected before Paper Trading: ${btStep?.reason || hoStep?.reason || "gate failed"}`);
+            const missReason = !testedHoldout
+              ? "Missing chronological validation holdout evidence"
+              : blindMissing
+              ? "Missing untouched final blind holdout evidence"
+              : !blindOk
+              ? `Final blind holdout failed (netPnl ₹${testedBlind?.netPnl}, PF ${testedBlind?.pf})`
+              : (btStep?.reason || hoStep?.reason || "gate failed");
+            addLog(`[PAPER GATE] Candidate ${cid} REJECTED (no fake fallback): ${missReason}`);
           }
         }
       }

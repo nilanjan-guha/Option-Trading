@@ -14,6 +14,7 @@ import { classifyEngineeringIntent, INTENTS } from "../planner/intent_classifier
 import { STEP_STATES, TASK_STATES } from "../planner/task_contracts.js";
 import { searchWholeRepository } from "../repository/code_search.js";
 import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository/git_manager.js";
+import { syncWorkforceFromEngineeringTask } from "../../workforce/chief_orchestrator.js";
 import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
 import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
 import { runAllowlistedAudit, runAllowlistedUnitTests } from "../tools/testing_tools.js";
@@ -112,7 +113,8 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
       : step.action === "RUN_TESTS" ? TASK_STATES.TESTING
       : step.action === "INDEPENDENT_REVIEW" ? TASK_STATES.REVIEWING
       : TASK_STATES.ANALYZING;
-    updateEngineeringTask(taskId, { status: stepState, activeStepId: step.id, steps: task.steps });
+    const updatedStepTask = updateEngineeringTask(taskId, { status: stepState, activeStepId: step.id, steps: task.steps });
+    syncWorkforceFromEngineeringTask(updatedStepTask);
     emitAndRecord(taskId, { agentId: step.owner, event: "STEP_STARTED", status: stepState, message: step.name });
 
     const res = await executeStepWithRecovery(step, async () => {
@@ -257,7 +259,8 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
 
   const hasPendingEdits = Boolean((getEngineeringTask(taskId)?.edits || []).length);
   const finalStatus = hasPendingEdits ? TASK_STATES.AWAITING_APPROVAL : TASK_STATES.COMPLETED;
-  updateEngineeringTask(taskId, { status: finalStatus });
+  const finalTask = updateEngineeringTask(taskId, { status: finalStatus });
+  syncWorkforceFromEngineeringTask(finalTask);
   emitAndRecord(taskId, {
     agentId: "LEAD_ENGINEER",
     event: finalStatus === TASK_STATES.AWAITING_APPROVAL ? "AWAITING_APPROVAL" : "TASK_COMPLETED",

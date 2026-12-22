@@ -21,6 +21,7 @@ import {
 import { resolveIndexConstituents } from "./constituents.js";
 import { getPlaybookRule, resolveRuleForDirection } from "./strategy_library.js";
 import { chatWithFreeLLM } from "./ai_router.js";
+import { shouldRunHeavyStrategyCycle } from "./workforce/scheduler.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LEARNED_FILE = path.join(__dirname, "..", "data", "learned_patterns.json");
@@ -1307,12 +1308,17 @@ export function startAutonomousLoop(getTokenFn) {
   if (_loopActive) return;
   _loopActive = true;
   learnerState.loopActive = true;
+  let lastHeavyRunMs = 0;
 
   const tick = async () => {
     while (_loopActive) {
-      await runDeepLearningCycle(getTokenFn);
+      const gate = shouldRunHeavyStrategyCycle({ lastRunMs: lastHeavyRunMs, force: lastHeavyRunMs === 0 });
+      if (gate.run) {
+        await runDeepLearningCycle(getTokenFn);
+        lastHeavyRunMs = Date.now();
+      }
       const rateWait = _rateLimitUntil > Date.now() ? _rateLimitUntil - Date.now() + 1000 : 0;
-      const delayMs = Math.max(rateWait, learnerState.targetAchieved ? 60_000 : 25_000);
+      const delayMs = Math.max(rateWait, gate.waitMs ? Math.min(gate.waitMs, 60_000) : (learnerState.targetAchieved ? 60_000 : 45_000));
       await new Promise((r) => setTimeout(r, delayMs));
     }
   };

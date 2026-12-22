@@ -10,6 +10,7 @@ import { test } from "node:test";
 import {
   advanceToBacktested,
   advanceToHoldoutPassed,
+  applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   authorizePatchServiceCall,
   buildDynamicExecutionPlan,
@@ -23,17 +24,21 @@ import {
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   isAllowedOrigin,
+  isProtectedBranch,
   listMcpTools,
   mintSseEventToken,
   partitionVaultFilesDisjoint,
   pauseEngineeringTask,
+  prepareFeatureBranchPr,
   queryJsonShard,
   readRepoFile,
   recordDatasetVersion,
   recordPaperTradeOutcome,
   registerStrategyCandidate,
   requireOperatorAuth,
+  resolveSafeRepoPath,
   resumeEngineeringTask,
+  rollbackChampionConfig,
   rollbackEngineeringTask,
   searchExternalDocumentation,
   searchWholeRepository,
@@ -44,6 +49,17 @@ import {
   verifySseEventToken,
   appendToJsonShard,
 } from "../src/agent_platform/index.js";
+import {
+  checkAndConsumeRoleBudget,
+  checkRolePermission,
+  dispatchStrategyDiscoveryWorkflow,
+  evaluateRiskOfficerVeto,
+  getCurrentMarketSessionPlan,
+  getRegisteredAgentsSnapshot,
+  runOneWorkforceJob,
+  shouldRunHeavyStrategyCycle,
+  WORKFORCE_ROLES,
+} from "../src/workforce/index.js";
 import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
 import { getAiRouterConfigSummary } from "../src/ai_router.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
@@ -316,9 +332,82 @@ test("Stage 7 Holdout Isolation & Champion Paper-Trading Lifecycle", () => {
     const rej = recordPaperTradeOutcome(driftId, { pnl: -1800, slippagePts: 1.2 });
     assert.equal(rej.rejected, true);
     assert.equal(rej.candidate.stage, "REJECTED");
+
+    // Missing holdout evidence MUST strictly reject (never fake { netPnl: 1, pf: 1.1 }!)
+    const missId = `TEST_MISS_${Date.now()}`;
+    registerStrategyCandidate({ candidateId: missId, config: { minScore: 7 } });
+    advanceToBacktested(missId, { trades: 15, netPnl: 5000, profitFactor: 1.5 });
+    const missOut = advanceToHoldoutPassed(missId, { validationMetrics: null, blindHoldoutMetrics: null });
+    assert.equal(missOut.ok, false);
+    assert.equal(missOut.candidate.stage, "REJECTED");
+
+    // Champion config apply/rollback MUST block without explicit operator approval
+    assert.equal(applyApprovedChampionConfig(goodId, { operatorApproved: false }).blocked, true);
+    assert.equal(rollbackChampionConfig({ operatorApproved: false }).blocked, true);
   } finally {
     if (hadLifecycle) fs.writeFileSync(lifecyclePath, prevLifecycle, "utf8");
     else fs.rmSync(lifecyclePath, { force: true });
     if (!hadProm) fs.rmSync(promDir, { recursive: true, force: true });
+  }
+});
+
+test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Branch PR Guard", async () => {
+  // 1. Root-level module paths resolve inside the WORKTREE root, NEVER original REPO_ROOT!
+  const fakeWtDash = path.resolve(process.cwd(), ".agent_worktrees", "TEST-WT", "nse-dashboard");
+  const resolvedMl = resolveSafeRepoPath("ml_service/trainer.py", fakeWtDash);
+  assert.equal(resolvedMl.ok, true);
+  assert.equal(resolvedMl.rootUsed, path.dirname(fakeWtDash));
+  assert.ok(resolvedMl.absPath.startsWith(path.dirname(fakeWtDash) + path.sep));
+  const stats = getWholeProjectIndexStats();
+  assert.ok((stats.byModule?.ml_service || 0) >= 1, "ml_service must be indexed in project_indexer");
+
+  // 2. Forward-only chronological Vault split strictly enforces TRAIN < VAL < BLIND
+  const chronoFiles = Array.from({ length: 20 }, (_, i) => `NIFTY_2025-01-${String(i + 1).padStart(2, "0")}.json`);
+  const cs = partitionVaultFilesDisjoint(chronoFiles);
+  assert.ok(cs.trainFiles.at(-1) < cs.valHoldoutFiles[0]);
+  assert.ok(cs.valHoldoutFiles.at(-1) < cs.blindHoldoutFiles[0]);
+
+  // 3. Feature-branch PR guard MUST refuse protected branches (main / master)
+  assert.equal(isProtectedBranch("main"), true);
+  assert.equal(isProtectedBranch("master"), true);
+  const blockedPr = prepareFeatureBranchPr({ taskId: "TASK-TEST", worktreePath: fakeWtDash, branchName: "main" });
+  assert.equal(blockedPr.ok, false);
+  assert.equal(blockedPr.blocked, true);
+
+  // 4. Workforce Core: 15 distinct specialist roles, permissions, Risk Officer veto & session scheduler
+  assert.equal(WORKFORCE_ROLES.length, 15);
+  assert.equal(getRegisteredAgentsSnapshot().length, 15);
+  assert.equal(checkRolePermission("RISK_OFFICER", "veto_candidate").allowed, true);
+  assert.equal(checkRolePermission("MARKET_ANALYST", "edit_worktree").allowed, false);
+  const vetoBad = evaluateRiskOfficerVeto({
+    candidateConfig: { slAtrMult: 4.5, minScore: 2 },
+    backtestMetrics: { trades: 4 },
+    validationMetrics: null,
+    blindHoldoutMetrics: null,
+  });
+  assert.equal(vetoBad.vetoed, true);
+  assert.ok(vetoBad.reasons.length >= 3);
+
+  const plan = getCurrentMarketSessionPlan(new Date("2026-12-22T05:00:00Z")); // 10:30 AM IST Tue
+  assert.equal(plan.session, "MARKET_HOURS");
+  assert.equal(shouldRunHeavyStrategyCycle({ lastRunMs: Date.now() - 5000, nowMs: Date.now() }).run, false);
+
+  const wfStatePath = path.resolve(process.cwd(), "data", "shards", "workforce_state.json");
+  const wfQueuePath = path.resolve(process.cwd(), "data", "shards", "workforce_jobs_queue.json");
+  const wfBudgetPath = path.resolve(process.cwd(), "data", "shards", "workforce_budgets.json");
+  const wfEventsDir = path.resolve(process.cwd(), "data", "shards", "workforce_events");
+  const hadEv = fs.existsSync(wfEventsDir);
+  try {
+    const budgetOk = checkAndConsumeRoleBudget("MARKET_ANALYST", { calls: 1, tokens: 100 });
+    assert.equal(budgetOk.allowed, true);
+    const jobs = dispatchStrategyDiscoveryWorkflow();
+    assert.equal(jobs.length, 6);
+    const runOut = await runOneWorkforceJob();
+    assert.equal(runOut.ran, true);
+  } finally {
+    fs.rmSync(wfStatePath, { force: true });
+    fs.rmSync(wfQueuePath, { force: true });
+    fs.rmSync(wfBudgetPath, { force: true });
+    if (!hadEv) fs.rmSync(wfEventsDir, { recursive: true, force: true });
   }
 });

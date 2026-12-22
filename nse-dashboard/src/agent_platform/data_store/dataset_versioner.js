@@ -16,17 +16,14 @@ const INDEX_FILE = path.join(DASHBOARD_ROOT, "data", "shards", "dataset_versions
 
 export function partitionVaultFilesDisjoint(symFiles = []) {
   const sorted = [...symFiles].sort();
-  const trainFiles = [];
-  const valHoldoutFiles = [];
-  const blindHoldoutFiles = [];
-
-  for (let idx = 0; idx < sorted.length; idx += 1) {
-    const mod = idx % 6;
-    if (mod === 5) blindHoldoutFiles.push(sorted[idx]);
-    else if (mod === 1 || mod === 3) valHoldoutFiles.push(sorted[idx]);
-    else trainFiles.push(sorted[idx]);
-  }
-  return { trainFiles, valHoldoutFiles, blindHoldoutFiles };
+  const n = sorted.length;
+  const trainEnd = Math.max(1, Math.floor(n * 0.65));
+  const valEnd = Math.max(trainEnd + (n >= 3 ? 1 : 0), Math.floor(n * 0.85));
+  return {
+    trainFiles: sorted.slice(0, trainEnd),
+    valHoldoutFiles: sorted.slice(trainEnd, valEnd),
+    blindHoldoutFiles: sorted.slice(valEnd),
+  };
 }
 
 export function verifyDatasetSplitIntegrity(trainFiles = [], valHoldoutFiles = [], blindHoldoutFiles = []) {

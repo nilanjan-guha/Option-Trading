@@ -65,7 +65,7 @@ const SUBMODULE_SKIP_DIRS = new Set([
   "playwright-report",
   ".next",
 ]);
-const SUBMODULE_DIRS = ["freellmapi", "Moneycontrol_api", "fii-dii-activity-api", "nse-mcp"];
+const SUBMODULE_DIRS = ["freellmapi", "Moneycontrol_api", "fii-dii-activity-api", "nse-mcp", "ml_service"];
 const CHUNK_LINES = 50;
 const CHUNK_STRIDE = 38;
 

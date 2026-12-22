@@ -28,6 +28,17 @@ jobs:
         working-directory: nse-dashboard/client
         run: npm ci
 
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python ML dependencies & run ML service tests
+        working-directory: .
+        run: |
+          pip install -r ml_service/requirements.txt
+          python -m unittest discover -s ml_service/tests -v
+
       - name: Run engineering agent unit & security tests
         run: npm test
 

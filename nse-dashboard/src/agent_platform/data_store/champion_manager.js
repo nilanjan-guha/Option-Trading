@@ -128,7 +128,7 @@ export function advanceToBacktested(candidateId, backtestMetrics = {}) {
   return { ok: true, candidate: c };
 }
 
-export function advanceToHoldoutPassed(candidateId, { validationMetrics = {}, blindHoldoutMetrics = {} } = {}) {
+export function advanceToHoldoutPassed(candidateId, { validationMetrics = null, blindHoldoutMetrics = null } = {}) {
   const st = loadChampionLifecycleState();
   const c = st.candidates[candidateId];
   if (!c) return { ok: false, error: "Candidate not found" };
@@ -136,8 +136,11 @@ export function advanceToHoldoutPassed(candidateId, { validationMetrics = {}, bl
     return { ok: false, error: `Candidate must be BACKTESTED first (current: ${c.stage})` };
   }
 
-  const valOk = Number(validationMetrics.netPnl || 0) > 0 && Number(validationMetrics.pf ?? validationMetrics.profitFactor ?? 0) >= 1.0;
-  const blindOk = Number(blindHoldoutMetrics.netPnl || 0) > 0 && Number(blindHoldoutMetrics.pf ?? blindHoldoutMetrics.profitFactor ?? 0) >= 1.0;
+  // Strictly reject when real validation or blind holdout evidence is missing (never substitute defaults!)
+  const hasVal = Boolean(validationMetrics && typeof validationMetrics === "object" && validationMetrics.netPnl != null);
+  const hasBlind = Boolean(blindHoldoutMetrics && typeof blindHoldoutMetrics === "object" && blindHoldoutMetrics.netPnl != null);
+  const valOk = hasVal && Number(validationMetrics.netPnl) > 0 && Number(validationMetrics.pf ?? validationMetrics.profitFactor ?? 0) >= 1.0;
+  const blindOk = hasBlind && Number(blindHoldoutMetrics.netPnl) > 0 && Number(blindHoldoutMetrics.pf ?? blindHoldoutMetrics.profitFactor ?? 0) >= 1.0;
 
   c.validationMetrics = validationMetrics;
   c.blindHoldoutMetrics = blindHoldoutMetrics;
@@ -145,7 +148,7 @@ export function advanceToHoldoutPassed(candidateId, { validationMetrics = {}, bl
   if (!valOk || !blindOk) {
     const prev = c.stage;
     c.stage = PROMOTION_STAGES.REJECTED;
-    c.rejectionReason = `Holdout gate failed (valOk=${valOk}, blindHoldoutOk=${blindOk})`;
+    c.rejectionReason = `Holdout gate failed (hasVal=${hasVal}, valOk=${valOk}, hasBlind=${hasBlind}, blindHoldoutOk=${blindOk})`;
     saveState(st);
     logTransition(c, prev, PROMOTION_STAGES.REJECTED, c.rejectionReason);
     return { ok: false, candidate: c, reason: c.rejectionReason };
@@ -243,11 +246,86 @@ export function recordPaperTradeOutcome(candidateId, { pnl = 0, slippagePts = 0 
   return { ok: true, promoted, rejected: false, driftRatio, candidate: c };
 }
 
+export function recordLivePaperOutcomeForActiveChallengers({ pnl = 0, slippagePts = 0, symbol = "", tradeId = "" } = {}) {
+  const st = loadChampionLifecycleState();
+  const results = [];
+  const activeIds = Object.values(st.candidates || {})
+    .filter((c) => c.stage === PROMOTION_STAGES.PAPER_TRADING || c.stage === PROMOTION_STAGES.CHAMPION)
+    .map((c) => c.candidateId);
+  for (const cid of activeIds) {
+    const r = recordPaperTradeOutcome(cid, { pnl, slippagePts });
+    results.push({ candidateId: cid, ok: r.ok, promoted: Boolean(r.promoted), rejected: Boolean(r.rejected), reason: r.reason || null });
+  }
+  if (activeIds.length || tradeId) {
+    appendToJsonShard("strategy_promotions", "paper_trades", {
+      id: tradeId || `PT_${Date.now()}`,
+      symbol,
+      pnl: Number(pnl || 0),
+      slippagePts: Number(slippagePts || 0),
+      evaluatedCandidates: activeIds.length,
+      ts: new Date().toISOString(),
+    });
+  }
+  return { evaluated: results.length, results };
+}
+
+const CHAMPION_BACKUP_FILE = path.join(DASHBOARD_ROOT, "data", "shards", "champion_config_backup.json");
+
+export function applyApprovedChampionConfig(candidateId, { currentConfig = null, saveConfigFn = null, operatorApproved = false } = {}) {
+  if (!operatorApproved) {
+    return { ok: false, blocked: true, error: "Explicit operator approval required to promote Champion into live strategy config" };
+  }
+  const st = loadChampionLifecycleState();
+  const c = st.candidates[candidateId];
+  if (!c || c.stage !== PROMOTION_STAGES.CHAMPION) {
+    return { ok: false, error: `Candidate ${candidateId} is not a verified CHAMPION (current: ${c?.stage || "missing"})` };
+  }
+  if (currentConfig) {
+    writeJsonAtomic(CHAMPION_BACKUP_FILE, { backedUpAt: new Date().toISOString(), candidateId, previousConfig: currentConfig });
+  }
+  const nextCfg = {
+    ...(currentConfig || {}),
+    ...(c.config || {}),
+    pairs: currentConfig?.pairs || c.config?.pairs,
+    championId: c.candidateId,
+    version: (Number(currentConfig?.version || 1) + 1),
+    promotedAt: new Date().toISOString(),
+  };
+  if (typeof saveConfigFn === "function") saveConfigFn(nextCfg);
+  st.appliedChampionId = c.candidateId;
+  st.appliedAt = new Date().toISOString();
+  saveState(st);
+  logTransition(c, PROMOTION_STAGES.CHAMPION, PROMOTION_STAGES.CHAMPION, `Applied verified CHAMPION ${c.candidateId} to live config v${nextCfg.version}`);
+  return { ok: true, appliedChampionId: c.candidateId, config: nextCfg };
+}
+
+export function rollbackChampionConfig({ saveConfigFn = null, operatorApproved = false } = {}) {
+  if (!operatorApproved) {
+    return { ok: false, blocked: true, error: "Explicit operator approval required to rollback live Champion config" };
+  }
+  const backup = readJsonSafe(CHAMPION_BACKUP_FILE, null);
+  if (!backup?.previousConfig) return { ok: false, error: "No Champion backup config available" };
+  if (typeof saveConfigFn === "function") saveConfigFn(backup.previousConfig);
+  const st = loadChampionLifecycleState();
+  st.appliedChampionId = null;
+  st.rolledBackAt = new Date().toISOString();
+  saveState(st);
+  appendToJsonShard("strategy_promotions", "history", {
+    candidateId: backup.candidateId,
+    fromStage: "CHAMPION_APPLIED",
+    toStage: "ROLLED_BACK",
+    reason: "Operator rolled back live config to previous backup",
+    ts: new Date().toISOString(),
+  });
+  return { ok: true, restoredVersion: backup.previousConfig.version || null, config: backup.previousConfig };
+}
+
 export function getChampionSummary() {
   const st = loadChampionLifecycleState();
   const list = Object.values(st.candidates || {});
   return {
     championId: st.championId,
+    appliedChampionId: st.appliedChampionId || null,
     championConfig: st.championConfig,
     totalCandidates: list.length,
     inPaperTrading: list.filter((c) => c.stage === PROMOTION_STAGES.PAPER_TRADING).map((c) => ({

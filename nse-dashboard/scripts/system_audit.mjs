@@ -279,13 +279,22 @@ const ocRows = [24900, 24950, 25000, 25050, 25100].map((strike) => ({
 }));
 const optMap = { "25000|CE": optCandles, "25050|CE": optCandles, "24950|CE": optCandles, "25000|PE": optCandles };
 
-const sigN = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {});
-const sigOpp = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {
-  orderFlowIntel: { NIFTY: { verdict: "EARLY_BOOM_DOWN", netScore: -52, futDepth: { wallEvent: { type: "BID_WALL_EATEN_BREAKDOWN" } }, futFootprint5m: { signalBias: "BEARISH" }, ceDepth: { bookBias: "HEAVY_SELLERS" } } },
-});
-const sigConf = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {
-  orderFlowIntel: { NIFTY: { verdict: "EARLY_BOOM_UP", netScore: 44, futDepth: { wallEvent: { type: "ASK_WALL_EATEN_BREAKOUT" } }, futFootprint5m: { signalBias: "BULLISH" }, ceFootprint5m: { signalBias: "BULLISH" } } },
-});
+const realDateNow = Date.now;
+let sigN; let sigOpp; let sigConf;
+try {
+  // Pin synthetic audit clock to 10:02 IST so the 09:55 breakout bar is always fresh & outside skipHour13
+  const pinnedMs = new Date(`${istToday}T10:02:00+05:30`).getTime();
+  Date.now = () => pinnedMs;
+  sigN = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {});
+  sigOpp = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {
+    orderFlowIntel: { NIFTY: { verdict: "EARLY_BOOM_DOWN", netScore: -52, futDepth: { wallEvent: { type: "BID_WALL_EATEN_BREAKDOWN" } }, futFootprint5m: { signalBias: "BEARISH" }, ceDepth: { bookBias: "HEAVY_SELLERS" } } },
+  });
+  sigConf = analyzeIntradaySignal("NIFTY", candles, ocRows, candles, optMap, {
+    orderFlowIntel: { NIFTY: { verdict: "EARLY_BOOM_UP", netScore: 44, futDepth: { wallEvent: { type: "ASK_WALL_EATEN_BREAKOUT" } }, futFootprint5m: { signalBias: "BULLISH" }, ceFootprint5m: { signalBias: "BULLISH" } } },
+  });
+} finally {
+  Date.now = realDateNow;
+}
 
 assert(sigN.has_trade === true, "Baseline ORB breakout signal fires", `score=${sigN.score}`);
 assert(sigOpp.has_trade === false && String(sigOpp.confidence).includes("ORDERFLOW"), "L2/5m opposing flow blocks fake breakout", sigOpp.action);
@@ -413,6 +422,9 @@ assert(
     fs.existsSync(path.join(SRC, "agent_platform", "data_store", "champion_manager.js")) &&
     fs.existsSync(path.join(SRC, "agent_platform", "data_store", "dataset_versioner.js")) &&
     fs.existsSync(path.join(SRC, "agent_platform", "tools", "ml_bridge.js")) &&
+    fs.existsSync(path.join(SRC, "agent_platform", "tools", "git_release_tools.js")) &&
+    fs.existsSync(path.join(SRC, "workforce", "agent_registry.js")) &&
+    fs.existsSync(path.join(SRC, "workforce", "chief_orchestrator.js")) &&
     fs.existsSync(path.join(ROOT, "..", "ml_service", "trainer.py")) &&
     fs.existsSync(path.join(ROOT, "..", "ml_service", "app.py")) &&
     fs.existsSync(path.join(ROOT, "client", "src", "__tests__", "Studio.test.jsx")) &&

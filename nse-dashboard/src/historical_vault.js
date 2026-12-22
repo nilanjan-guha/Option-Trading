@@ -338,17 +338,23 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
 
   for (const p of activePairs) {
     const sym = p.symbol;
-    const symFiles = allDirFiles.filter((f) => f.startsWith(`${sym}_`));
+    const symFiles = allDirFiles.filter((f) => f.startsWith(`${sym}_`)).sort();
+    // Forward-only strict chronological split:
+    //   oldest 65%  -> TRAIN_EVEN / TRAIN_CHRONO (research & parameter evolution)
+    //   next 20%    -> HOLDOUT_ODD / VAL_CHRONO (out-of-sample validation)
+    //   newest 15%  -> HOLDOUT_FINAL_BLIND (untouched future-only final gate!)
+    const n = symFiles.length;
+    const trainEnd = Math.max(1, Math.floor(n * 0.65));
+    const valEnd = Math.max(trainEnd + (n >= 3 ? 1 : 0), Math.floor(n * 0.85));
     let pool = symFiles;
-    if (mode === "TRAIN_EVEN") {
-      pool = symFiles.filter((_, idx) => idx % 2 === 0);
-    } else if (mode === "HOLDOUT_ODD") {
-      pool = symFiles.filter((_, idx) => idx % 6 === 1 || idx % 6 === 3);
-      if (!pool.length) pool = symFiles.filter((_, idx) => idx % 2 === 1);
-    } else if (mode === "HOLDOUT_FINAL_BLIND") {
-      pool = symFiles.filter((_, idx) => idx % 6 === 5);
+    if (mode === "TRAIN_EVEN" || mode === "TRAIN_CHRONO") {
+      pool = symFiles.slice(0, trainEnd);
+    } else if (mode === "HOLDOUT_ODD" || mode === "VAL_CHRONO") {
+      pool = symFiles.slice(trainEnd, valEnd);
+    } else if (mode === "HOLDOUT_FINAL_BLIND" || mode === "BLIND_CHRONO") {
+      pool = symFiles.slice(valEnd);
     }
-    if (!pool.length) pool = symFiles;
+    if (!pool.length) pool = mode === "HOLDOUT_FINAL_BLIND" ? [] : symFiles.slice(0, trainEnd);
     const chosen = selectEvenlySpaced(pool, filesPerSym);
 
     const symItems = [];

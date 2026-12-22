@@ -64,10 +64,10 @@ export async function runDeveloperImplementation({
     return { ok: false, error: `Isolated worktree creation failed: ${wt.error}` };
   }
 
-  // Read full/multi-range content across ALL affected files inside isolated worktree (no 4-file/160-line hard limit!)
+  // Read full/large bounded slices across ALL affected files inside isolated worktree
   const worktreeSlices = [];
   for (const rel of targetRelPaths) {
-    const slice = readRepoFile(rel, { startLine: 1, endLine: 450, baseRoot: wt.dashboardPath });
+    const slice = readRepoFile(rel, { startLine: 1, endLine: 750, baseRoot: wt.dashboardPath });
     if (slice.ok) {
       worktreeSlices.push(slice);
       emit({ agentId: "DEVELOPER", event: "FILE_READ", file: rel, message: `Opened ${rel}:${slice.startLine}-${slice.endLine} (${slice.totalLines}L) in isolated worktree.` });
@@ -110,7 +110,7 @@ export async function runDeveloperImplementation({
         userPrompt: JSON.stringify({
           contract,
           previousFailure: lastError,
-          files: worktreeSlices.map((s) => ({ relPath: s.relPath, totalLines: s.totalLines, content: s.content.slice(0, 3200) })),
+          files: worktreeSlices.map((s) => ({ relPath: s.relPath, totalLines: s.totalLines, content: s.content.slice(0, 12000) })),
         }),
       });
 

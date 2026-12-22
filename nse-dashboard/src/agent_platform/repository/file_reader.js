@@ -8,21 +8,26 @@ import path from "path";
 import { classifyPathRisk, normalizeDashboardRelPath } from "../policy_engine.js";
 import { buildWholeProjectIndex, DASHBOARD_ROOT, REPO_ROOT } from "./project_indexer.js";
 
-const ROOT_LEVEL_MODULES = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", ".github/"];
+const ROOT_LEVEL_MODULES = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", "ml_service/", ".github/"];
 
 export function resolveSafeRepoPath(rawPath = "", baseRoot = DASHBOARD_ROOT) {
   const norm = normalizeDashboardRelPath(rawPath);
   const risk = classifyPathRisk(norm);
   if (!risk.allowed) return { ok: false, error: risk.reason, risk };
 
-  // Root-level modules & .github/ live directly under REPO_ROOT rather than nse-dashboard/
+  // Root-level modules, ml_service/ & .github/ live directly under the effective repo/worktree root
+  // (NEVER leaking back to original REPO_ROOT when operating inside an isolated Git worktree!)
   const isRootScoped = ROOT_LEVEL_MODULES.some((m) => norm.startsWith(m)) || norm === ".gitignore";
-  const root = isRootScoped ? REPO_ROOT : baseRoot;
+  const resolvedBase = path.resolve(baseRoot || DASHBOARD_ROOT);
+  const effectiveRepoRoot = path.basename(resolvedBase) === "nse-dashboard"
+    ? path.dirname(resolvedBase)
+    : REPO_ROOT;
+  const root = isRootScoped ? effectiveRepoRoot : resolvedBase;
   const abs = path.resolve(root, norm);
   if (!abs.startsWith(root + path.sep) && abs !== root) {
     return { ok: false, error: "Path escapes repository root boundary", risk };
   }
-  return { ok: true, relPath: norm, absPath: abs, risk };
+  return { ok: true, relPath: norm, absPath: abs, risk, rootUsed: root };
 }
 
 export function listRepoTree({ prefix = "", kind = null, limit = 150 } = {}) {

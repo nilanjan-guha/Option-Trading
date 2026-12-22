@@ -18,6 +18,7 @@ export default function VirtualAgentWorld({ learning = null }) {
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
+  const [workforce, setWorkforce] = useState(null);
   const [marketSnap, setMarketSnap] = useState(null);
   const [activeTask, setActiveTask] = useState(null);
   const [events, setEvents] = useState([]);
@@ -31,6 +32,7 @@ export default function VirtualAgentWorld({ learning = null }) {
   const [busy, setBusy] = useState(false);
   const [patchBusyId, setPatchBusyId] = useState(null);
   const [evalBusy, setEvalBusy] = useState(false);
+  const [wfNotice, setWfNotice] = useState(null);
 
   const loadTask = useCallback(async (taskId) => {
     if (!taskId) return;
@@ -48,15 +50,21 @@ export default function VirtualAgentWorld({ learning = null }) {
     let alive = true;
     const pullAll = async () => {
       try {
-        const [sRes, oRes] = await Promise.all([
+        const [sRes, oRes, wRes] = await Promise.all([
           operatorFetch(`/api/sentinel/status?limit=120`),
           operatorFetch(`/api/engineering/overview`),
+          operatorFetch(`/api/workforce/snapshot`),
         ]);
         if (!sRes.ok) throw new Error(`HTTP ${sRes.status}`);
-        const [sJson, oJson] = await Promise.all([sRes.json(), oRes.json().catch(() => null)]);
+        const [sJson, oJson, wJson] = await Promise.all([
+          sRes.json(),
+          oRes.json().catch(() => null),
+          wRes.json().catch(() => null),
+        ]);
         if (!alive) return;
         setReconnecting(false);
         if (sJson?.ok) setSnap(sJson);
+        if (wJson?.success) setWorkforce(wJson);
         if (oJson?.success) {
           setOverview(oJson);
           setActiveTask((prev) => {
@@ -346,6 +354,37 @@ export default function VirtualAgentWorld({ learning = null }) {
     }
   };
 
+  const dispatchWorkforce = async (workflow) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/dispatch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workflow }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Queued ${j?.jobs?.length || 0} jobs (${workflow})`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const preparePr = async (taskId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/engineering/tasks/${encodeURIComponent(taskId)}/prepare-pr`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pushRemote: false }),
+      });
+      const j = await res.json();
+      setWfNotice(j?.ok ? `Feature branch commit ${j.commitSha} ready (${j.branchName})` : `PR prep: ${j?.error || "failed"}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sent = snap?.sentinel || {};
   const rag = snap?.rag || {};
   const dlg = snap?.dialogue || { enabled: true, phase: "STANDBY", nextStepInSec: 0 };
@@ -381,15 +420,13 @@ export default function VirtualAgentWorld({ learning = null }) {
         onCancelTask={cancelTask}
       />
 
-      {/* Realistic 3D Three.js + React Three Fiber Engineering & Market Studio (with 2D fallback) */}
+      {/* Realistic 9-Room 15-Employee 3D AI Company Office (with click inspector & 2D fallback) */}
       <EngineeringStudioCanvas
         task={activeTask}
-        events={events}
         repoStats={overview?.repoIndex}
-        dialogue={dlg}
-        sentinel={sent}
         marketSnap={marketSnap}
         learning={learning}
+        workforce={workforce}
         paused={paused}
       />
 
@@ -462,6 +499,35 @@ export default function VirtualAgentWorld({ learning = null }) {
                     ))}
                   </div>
                 )}
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => dispatchWorkforce("STRATEGY_DISCOVERY")}
+                    style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(167,139,250,0.45)", background: "rgba(167,139,250,0.14)", color: "#c4b5fd", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    DISPATCH QUANT TEAM
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => dispatchWorkforce("PLATFORM_HEALTH")}
+                    style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(45,212,191,0.45)", background: "rgba(45,212,191,0.14)", color: "#5eead4", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    HEALTH AUDIT
+                  </button>
+                  {activeTask?.worktreePath && activeTask?.edits?.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => preparePr(activeTask.taskId)}
+                      style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(250,204,21,0.45)", background: "rgba(250,204,21,0.14)", color: "#fde047", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+                    >
+                      PREPARE FEATURE PR
+                    </button>
+                  )}
+                  {wfNotice && <span style={{ color: "#7dd3fc", fontSize: "0.63rem" }}>{wfNotice}</span>}
+                </div>
                 <TaskTimeline task={activeTask} events={events} />
                 <CodeDiffViewer task={activeTask} />
                 <ApprovalCenter task={activeTask} busy={busy} onApprove={approveTask} onRollback={rollbackTask} />

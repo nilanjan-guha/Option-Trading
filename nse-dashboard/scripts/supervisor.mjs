@@ -20,6 +20,7 @@ const RESTART_EXIT_CODE = 42;
 
 let child = null;
 let ollamaProc = null;
+let mlProc = null;
 let shuttingDown = false;
 const unexpectedCrashes = [];
 
@@ -47,6 +48,25 @@ async function ensureLocalOllamaRunning() {
     ollamaProc.on("exit", () => { ollamaProc = null; });
   } catch {
     ollamaProc = null;
+  }
+}
+
+async function ensurePythonMlServiceRunning() {
+  if (process.env.ML_AUTO_START === "false") return;
+  const alreadyUp = await checkTcpPort("127.0.0.1", 8010, 700);
+  if (alreadyUp) return;
+  const repoRoot = path.resolve(ROOT, "..");
+  try {
+    mlProc = spawn("python", ["-m", "uvicorn", "ml_service.app:app", "--host", "127.0.0.1", "--port", "8010"], {
+      cwd: repoRoot,
+      stdio: "ignore",
+      detached: false,
+      windowsHide: true,
+    });
+    mlProc.on("error", () => { mlProc = null; });
+    mlProc.on("exit", () => { mlProc = null; });
+  } catch {
+    mlProc = null;
   }
 }
 
@@ -92,9 +112,12 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
     if (ollamaProc) {
       try { ollamaProc.kill(); } catch { /* ignore */ }
     }
+    if (mlProc) {
+      try { mlProc.kill(); } catch { /* ignore */ }
+    }
     if (child) child.kill(sig);
     else process.exit(0);
   });
 }
 
-ensureLocalOllamaRunning().finally(launchServer);
+Promise.allSettled([ensureLocalOllamaRunning(), ensurePythonMlServiceRunning()]).finally(launchServer);
