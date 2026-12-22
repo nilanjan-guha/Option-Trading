@@ -57,6 +57,20 @@ const GROQ_MODELS = [
   "openai/gpt-oss-20b",
 ];
 
+const CEREBRAS_MODELS = [
+  "llama-3.3-70b",
+  "qwen-3-32b",
+  "llama3.1-8b",
+];
+
+const OLLAMA_MODEL_PRIORITY = [
+  "qwen2.5:7b",
+  "qwen2.5:3b",
+  "qwen2.5:1.5b",
+  "llama3.2",
+  "llama3.1",
+];
+
 function inferTaskTier(purpose = "", explicitTier = null) {
   if (explicitTier === "fast" || explicitTier === "research" || explicitTier === "deep") {
     return explicitTier;
@@ -68,12 +82,25 @@ function inferTaskTier(purpose = "", explicitTier = null) {
 }
 
 function getEndpointTimeoutMs(epName, model) {
+  if (epName === "ollama-local") return 45000;
   if (epName === "openrouter-direct") return 34000;
   if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
   return DEFAULT_TIMEOUT_MS;
 }
 
 let _researchTurnCounter = 0;
+
+function parseEnvKeyList(singleVarName, multiVarName = "") {
+  const raw = [getEnvVar(singleVarName, ""), multiVarName ? getEnvVar(multiVarName, "") : ""]
+    .filter(Boolean)
+    .join(",");
+  const keys = [];
+  for (const part of raw.split(/[\s,;]+/)) {
+    const clean = part.trim();
+    if (clean && !keys.includes(clean)) keys.push(clean);
+  }
+  return keys;
+}
 
 function readEnvFileMap() {
   const map = {};
@@ -112,19 +139,22 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
     };
   }
 
-  // Direct Google AI Studio / Gemini OpenAI-compat endpoint (verified HTTP 200, 0.85s–1.96s)
-  const geminiKey = getEnvVar("GEMINI_API_KEY");
-  if (geminiKey) {
-    byName["gemini-direct"] = {
-      name: "gemini-direct",
-      label: "GEMINI",
+  // Direct Google AI Studio / Gemini OpenAI-compat endpoint(s): supports 1+ comma-separated keys across projects
+  const geminiKeys = parseEnvKeyList("GEMINI_API_KEY", "GEMINI_API_KEYS");
+  const geminiNames = [];
+  geminiKeys.forEach((gKey, idx) => {
+    const epName = idx === 0 ? "gemini-direct" : `gemini-key-${idx + 1}`;
+    geminiNames.push(epName);
+    byName[epName] = {
+      name: epName,
+      label: idx === 0 ? "GEMINI" : `GEMINI#${idx + 1}`,
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-      apiKey: geminiKey,
+      apiKey: gKey,
       models: tier === "fast" ? GEMINI_FAST_MODELS : GEMINI_DEEP_MODELS,
       allKnownModels: [...new Set([...GEMINI_DEEP_MODELS, ...GEMINI_FAST_MODELS])],
       priority: 1,
     };
-  }
+  });
 
   // Direct Cloudflare Workers AI OpenAI-compat endpoint (verified HTTP 200, free @cf/* models only)
   const cfAcct = getEnvVar("CLOUDFLARE_ACCOUNT_ID");
@@ -142,6 +172,20 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
     };
   }
 
+  // Official Cerebras OpenAI-compat high-speed failover (set CEREBRAS_API_KEY in .env)
+  const cerebrasKey = getEnvVar("CEREBRAS_API_KEY");
+  if (cerebrasKey) {
+    byName["cerebras-direct"] = {
+      name: "cerebras-direct",
+      label: "CEREBRAS",
+      baseUrl: "https://api.cerebras.ai/v1",
+      apiKey: cerebrasKey,
+      models: CEREBRAS_MODELS,
+      allKnownModels: CEREBRAS_MODELS,
+      priority: 3,
+    };
+  }
+
   // Direct Groq OpenAI-compat fast failover (auto-activates when valid key is set; cools 30m on 401)
   const groqKey = getEnvVar("GROQ_API_KEY");
   if (groqKey) {
@@ -152,7 +196,7 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
       apiKey: groqKey,
       models: GROQ_MODELS,
       allKnownModels: GROQ_MODELS,
-      priority: 3,
+      priority: 4,
     };
   }
 
@@ -166,30 +210,59 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
       apiKey: openRouterKey,
       models: OPENROUTER_MODELS,
       allKnownModels: OPENROUTER_MODELS,
-      priority: 4,
+      priority: 5,
     };
   }
 
   // Local unified freellmapi router (also powers free keyless /v1/search & /v1/usage)
   const freeUrl = getEnvVar("FREELLMAPI_URL", "http://127.0.0.1:3001/v1").replace(/\/+$/, "");
   const freeKey = getEnvVar("FREELLMAPI_API_KEY", "freellmapi-local");
-  byName["freellmapi-3001"] = {
-    name: "freellmapi-3001",
-    label: "FREELLM",
-    baseUrl: freeUrl,
-    apiKey: freeKey,
-    models: null,
-    priority: 5,
-  };
+  if (freeKey) {
+    byName["freellmapi-3001"] = {
+      name: "freellmapi-3001",
+      label: "FREELLM",
+      baseUrl: freeUrl,
+      apiKey: freeKey,
+      models: null,
+      priority: 6,
+    };
+  }
+
+  // Local Ollama OpenAI-compatible runtime (zero quota limits automatic failover when cloud APIs hit 429)
+  if (getEnvVar("OLLAMA_ENABLED", "true").toLowerCase() !== "false") {
+    const ollamaUrl = getEnvVar("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1").replace(/\/+$/, "");
+    const ollamaExplicit = getEnvVar("OLLAMA_MODEL", "");
+    byName["ollama-local"] = {
+      name: "ollama-local",
+      label: "OLLAMA",
+      baseUrl: ollamaUrl,
+      apiKey: "ollama",
+      models: ollamaExplicit ? [ollamaExplicit] : null,
+      allKnownModels: ollamaExplicit ? [ollamaExplicit, ...OLLAMA_MODEL_PRIORITY] : OLLAMA_MODEL_PRIORITY,
+      priority: 7,
+      isLocalZeroLimit: true,
+    };
+  }
 
   // For strategy research cycles, alternate Gemini <-> Cloudflare as primary brain so BOTH
-  // independent model families invent/critique strategies and share daily free quotas evenly.
+  // independent model families invent/critique strategies and share daily free quotas evenly,
+  // with Cerebras, Groq, OpenRouter, freellmapi, and zero-limit local Ollama behind them.
   const order =
     tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
-      ? ["custom", "cloudflare-direct", "gemini-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"]
-      : ["custom", "gemini-direct", "cloudflare-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"];
+      ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"]
+      : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"];
 
   return order.map((name) => byName[name]).filter(Boolean);
+}
+
+export function getAiRouterConfigSummary() {
+  return buildEndpoints("fast", false).map((ep) => ({
+    name: ep.name,
+    label: ep.label,
+    priority: ep.priority,
+    isLocalZeroLimit: Boolean(ep.isLocalZeroLimit),
+    modelCount: (ep.allKnownModels || ep.models || []).length,
+  }));
 }
 
 const SCHEMA_ECHO_PATTERNS = [
@@ -426,10 +499,12 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
 /**
  * Fetch freellmapi monthly usage stats (GET /v1/usage) when unified key is configured.
  */
-const DIRECT_CHAT_ONLY = new Set(["groq-direct", "gemini-direct", "openrouter-direct", "cloudflare-direct"]);
+function isDirectChatOnly(epName = "") {
+  return /^(gemini-direct|gemini-key-\d+|groq-direct|cerebras-direct|openrouter-direct|cloudflare-direct|ollama-local)$/.test(epName);
+}
 
 export async function getFreeLLMUsage() {
-  const endpoints = buildEndpoints("fast").filter((ep) => !DIRECT_CHAT_ONLY.has(ep.name));
+  const endpoints = buildEndpoints("fast").filter((ep) => !isDirectChatOnly(ep.name));
   for (const ep of endpoints) {
     try {
       const res = await fetchJsonWithTimeout(
@@ -519,8 +594,13 @@ export async function getAiRouterStatus(force = false) {
           markProviderStatus(ep.name, false, { errText: "401 Invalid API Key (30m)", status: "AUTH_ERR" });
         }
         const fetchedModels = Array.isArray(res.data?.data) ? res.data.data.map((m) => m.id) : [];
-        const models = ep.allKnownModels?.length ? ep.allKnownModels : fetchedModels;
-        const activeConfigured = ep.allKnownModels?.length
+        const isLocal = Boolean(ep.isLocalZeroLimit);
+        const models = isLocal && fetchedModels.length
+          ? fetchedModels
+          : (ep.allKnownModels?.length ? ep.allKnownModels : fetchedModels);
+        const activeConfigured = isLocal && fetchedModels.length
+          ? fetchedModels
+          : ep.allKnownModels?.length
           ? ep.allKnownModels
           : FAST_MODEL_PRIORITY.filter((m) => m === "auto" || fetchedModels.includes(m)).slice(0, 6);
         return {
@@ -528,8 +608,8 @@ export async function getAiRouterStatus(force = false) {
           label: ep.label || ep.name,
           priority: ep.priority ?? 9,
           baseUrl: ep.baseUrl,
-          hasKey: Boolean(ep.apiKey && ep.apiKey !== "freellmapi-local"),
-          keyStatus: ep.name === "freellmapi-3001" ? "LOCAL" : (ep.apiKey ? (res.status === 401 ? "INVALID" : "SET") : "MISSING"),
+          hasKey: isLocal || Boolean(ep.apiKey && ep.apiKey !== "freellmapi-local"),
+          keyStatus: isLocal ? "LOCAL" : (ep.name === "freellmapi-3001" ? "LOCAL" : (ep.apiKey ? (res.status === 401 ? "INVALID" : "SET") : "MISSING")),
           online: res.ok,
           status: res.status,
           coolingSecondsLeft: getEndpointCoolingSeconds(ep.name),
@@ -584,7 +664,7 @@ export async function searchWithFreeLLM(query, { maxResults = 5, topic = "genera
   }
 
   _telemetry.totalSearchCalls += 1;
-  const endpoints = buildEndpoints().filter((ep) => !DIRECT_CHAT_ONLY.has(ep.name));
+  const endpoints = buildEndpoints().filter((ep) => !isDirectChatOnly(ep.name));
   const errors = [];
 
   for (const ep of endpoints) {
@@ -639,6 +719,24 @@ function buildModelCandidatePoolForEndpoint(ep, requestedModel = null, bypassCoo
     return [];
   }
   const activeModels = Array.isArray(ep.models) ? ep.models : null;
+  if (ep.name === "ollama-local") {
+    const activeProv = _aiRouterCache.status?.providers?.find((p) => p.name === ep.name);
+    if (activeProv && !activeProv.online) return [];
+    const avail = Array.isArray(activeProv?.allModels) ? activeProv.allModels : [];
+    const orderedOllama = [];
+    const envMdl = getEnvVar("OLLAMA_MODEL", "");
+    if (envMdl) orderedOllama.push(envMdl);
+    for (const m of OLLAMA_MODEL_PRIORITY) {
+      if (avail.includes(m) && !orderedOllama.includes(m)) orderedOllama.push(m);
+    }
+    for (const m of avail) {
+      if (!orderedOllama.includes(m)) orderedOllama.push(m);
+    }
+    if (!orderedOllama.length) orderedOllama.push("qwen2.5:1.5b");
+    return orderedOllama
+      .filter((m) => bypassCooldown || Date.now() >= (_modelCooldownUntil.get(`${ep.name}:${m}`) || 0))
+      .slice(0, 2);
+  }
   if (activeModels && activeModels.length > 0) {
     const pick = [];
     if (requestedModel && requestedModel !== "auto" && activeModels.includes(requestedModel)) {

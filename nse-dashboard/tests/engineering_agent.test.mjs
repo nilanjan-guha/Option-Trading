@@ -45,6 +45,7 @@ import {
   appendToJsonShard,
 } from "../src/agent_platform/index.js";
 import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
+import { getAiRouterConfigSummary } from "../src/ai_router.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
 import { invokeTool } from "../src/agent_platform/tool_registry.js";
 
@@ -163,6 +164,20 @@ test("Stage 2 Repository & Multi-JSON Shards: Submodules, shard append/query & d
 });
 
 test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool calls", async () => {
+  const prevMulti = process.env.GEMINI_API_KEYS;
+  const prevCer = process.env.CEREBRAS_API_KEY;
+  process.env.GEMINI_API_KEYS = "test-gem-key-a,test-gem-key-b";
+  process.env.CEREBRAS_API_KEY = "test-cerebras-key";
+  try {
+    const routerCfg = getAiRouterConfigSummary();
+    assert.ok(routerCfg.some((p) => p.name === "ollama-local" && p.isLocalZeroLimit));
+    assert.ok(routerCfg.some((p) => p.name === "cerebras-direct"));
+    assert.ok(routerCfg.filter((p) => p.name === "gemini-direct" || p.name.startsWith("gemini-key-")).length >= 2);
+  } finally {
+    if (prevMulti === undefined) delete process.env.GEMINI_API_KEYS; else process.env.GEMINI_API_KEYS = prevMulti;
+    if (prevCer === undefined) delete process.env.CEREBRAS_API_KEY; else process.env.CEREBRAS_API_KEY = prevCer;
+  }
+
   const mcpList = await listMcpTools();
   assert.ok(Array.isArray(mcpList));
   assert.ok(mcpList.some((t) => t.name === "getMarketSnapshot"));

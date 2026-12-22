@@ -178,12 +178,14 @@ for (const [sym, b] of Object.entries(tj.normalBaselines || {})) {
 }
 assert(badBuyerPcts.length === 0, "timing_flow_journal buyer% bounds", badBuyerPcts.join(", ") || "all 0..100%");
 
-// 8. 5m Footprint aggregation unit check
+// 8. 5m Footprint aggregation unit check (use dynamic IST today/prev dates so audit stays evergreen)
+const istToday = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const istPrev = new Date(Date.now() - 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const raw1m = [];
 for (let i = 0; i < 35; i++) {
   const hh = 14 + Math.floor((30 + i) / 60);
   const mm = (30 + i) % 60;
-  raw1m.push([`2026-12-21T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, 100 + i * 0.5, 102 + i * 0.5, 99 + i * 0.5, 101.5 + i * 0.5, 1000 + i * 50, 50000 + i * 20]);
+  raw1m.push([`${istToday}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, 100 + i * 0.5, 102 + i * 0.5, 99 + i * 0.5, 101.5 + i * 0.5, 1000 + i * 50, 50000 + i * 20]);
 }
 raw1m.reverse();
 const b5 = aggregate1mTo5mBars(raw1m);
@@ -248,7 +250,7 @@ const candles = [];
 for (let i = 0; i < 28; i++) {
   const hh = 13 + Math.floor((i * 5) / 60);
   const mm = (i * 5) % 60;
-  candles.push({ ts: `2026-12-18T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, o: 24998, h: 25005, l: 24992, c: 25000, v: 40000, oi: 1000000 });
+  candles.push({ ts: `${istPrev}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, o: 24998, h: 25005, l: 24992, c: 25000, v: 40000, oi: 1000000 });
 }
 const todayBars = [
   [9, 15, 25000, 25012, 24995, 25008, 60000],
@@ -262,7 +264,7 @@ const todayBars = [
   [9, 55, 25012, 25022, 25011, 25021, 145000],
 ];
 for (const [hh, mm, o, h, l, c, v] of todayBars) {
-  candles.push({ ts: `2026-12-21T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, o, h, l, c, v, oi: 1050000 });
+  candles.push({ ts: `${istToday}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`, o, h, l, c, v, oi: 1050000 });
 }
 const optCandles = candles.map((c, idx) => {
   const isHot = idx >= candles.length - 3;
