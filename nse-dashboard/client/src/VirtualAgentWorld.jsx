@@ -3,7 +3,7 @@ import AgentStatusPanel from "./engineering/AgentStatusPanel.jsx";
 import { ApprovalCenter, CodeDiffViewer } from "./engineering/CodeDiffViewer.jsx";
 import EngineeringStudioCanvas from "./engineering/EngineeringStudioCanvas.jsx";
 import TaskTimeline from "./engineering/TaskTimeline.jsx";
-import { mintTaskSseUrl, operatorFetch } from "./engineering/authClient.js";
+import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "./engineering/authClient.js";
 
 /**
  * Unified Autonomous Ops & Engineering Command Center (rendered inside LAB tab)
@@ -127,6 +127,33 @@ export default function VirtualAgentWorld({ learning = null }) {
       setSseConnected(false);
     };
   }, [activeTask?.taskId, loadTask]);
+
+  // Persistent authenticated Workforce SSE stream for live 20-employee events
+  useEffect(() => {
+    let closed = false;
+    let es = null;
+    mintWorkforceSseUrl()
+      .then((sseUrl) => {
+        if (closed) return;
+        es = new EventSource(sseUrl);
+        es.addEventListener("workforce_event", (msg) => {
+          try {
+            const ev = JSON.parse(msg.data);
+            setWorkforce((prev) => {
+              if (!prev) return prev;
+              const prevEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
+              const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 60);
+              const nextAgents = (prev.agents || []).map((a) =>
+                a.id === ev.roleId ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } } : a
+              );
+              return { ...prev, recentEvents: nextEvs, agents: nextAgents };
+            });
+          } catch { /* ignore */ }
+        });
+      })
+      .catch(() => {});
+    return () => { closed = true; es?.close(); };
+  }, []);
 
   const opsMessages = snap?.dialogue?.messages || [];
   const taskMessages = activeTask?.messages || [];
@@ -385,6 +412,33 @@ export default function VirtualAgentWorld({ learning = null }) {
     }
   };
 
+  const assignRoleJob = async (roleId, title) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roleId, title }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Assigned ${j?.job?.jobId || "job"} -> ${roleId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const controlJob = async (jobId, action) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/jobs/${encodeURIComponent(jobId)}/${action}`, { method: "POST" });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sent = snap?.sentinel || {};
   const rag = snap?.rag || {};
   const dlg = snap?.dialogue || { enabled: true, phase: "STANDBY", nextStepInSec: 0 };
@@ -427,6 +481,7 @@ export default function VirtualAgentWorld({ learning = null }) {
         marketSnap={marketSnap}
         learning={learning}
         workforce={workforce}
+        onAssignRoleJob={assignRoleJob}
         paused={paused}
       />
 
@@ -438,6 +493,7 @@ export default function VirtualAgentWorld({ learning = null }) {
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
               {[
                 { k: "TASKS", l: `TASKS & DIFF (${tasksList.length})` },
+                { k: "QUEUE", l: `AI QUEUE (${(workforce?.jobs || []).length})` },
                 { k: "LOG", l: `LIVE LOG (${(sent.recentEvents || []).length})` },
                 { k: "ISSUES", l: `ISSUES (${rag.openCount ?? 0}/${rag.fixedCount ?? 0})` },
                 { k: "PATCHES", l: `PATCHES (${patchSnap.total || 0})` },
@@ -503,10 +559,18 @@ export default function VirtualAgentWorld({ learning = null }) {
                   <button
                     type="button"
                     disabled={busy}
+                    onClick={() => dispatchWorkforce("MARKET_INTELLIGENCE")}
+                    style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(56,189,248,0.45)", background: "rgba(56,189,248,0.14)", color: "#7dd3fc", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    MARKET INTEL
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
                     onClick={() => dispatchWorkforce("STRATEGY_DISCOVERY")}
                     style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(167,139,250,0.45)", background: "rgba(167,139,250,0.14)", color: "#c4b5fd", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
                   >
-                    DISPATCH QUANT TEAM
+                    STRATEGY CYCLE
                   </button>
                   <button
                     type="button"
@@ -514,7 +578,7 @@ export default function VirtualAgentWorld({ learning = null }) {
                     onClick={() => dispatchWorkforce("PLATFORM_HEALTH")}
                     style={{ padding: "2px 8px", borderRadius: 5, border: "1px solid rgba(45,212,191,0.45)", background: "rgba(45,212,191,0.14)", color: "#5eead4", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
                   >
-                    HEALTH AUDIT
+                    HEALTH &amp; SEC
                   </button>
                   {activeTask?.worktreePath && activeTask?.edits?.length > 0 && (
                     <button
@@ -531,6 +595,40 @@ export default function VirtualAgentWorld({ learning = null }) {
                 <TaskTimeline task={activeTask} events={events} />
                 <CodeDiffViewer task={activeTask} />
                 <ApprovalCenter task={activeTask} busy={busy} onApprove={approveTask} onRollback={rollbackTask} />
+              </>
+            )}
+
+            {leftTab === "QUEUE" && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", color: "#94a3b8", padding: "2px 4px" }}>
+                  <span>Storage: <b style={{ color: "#2dd4bf" }}>{workforce?.storageMode || "SQLite"}</b></span>
+                  <span>Queue: {workforce?.routerQueue?.activeCalls ?? 0}/{workforce?.routerQueue?.maxConcurrent ?? 2} LLM · {workforce?.routerQueue?.queuedCalls ?? 0} waiting</span>
+                </div>
+                {(workforce?.jobs || []).length ? (workforce.jobs || []).map((jb) => (
+                  <div key={jb.jobId} style={{ background: "rgba(15,23,42,0.7)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 6, padding: "5px 7px", display: "flex", flexDirection: "column", gap: 3 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <strong style={{ color: jb.status === "COMPLETED" ? "#2dd4bf" : jb.status === "BLOCKED" || jb.status === "FAILED" ? "#fb7185" : jb.status === "RUNNING" ? "#facc15" : "#7dd3fc", fontSize: "0.65rem" }}>
+                        {jb.jobId} · {jb.roleId} ({jb.status})
+                      </strong>
+                      <div style={{ display: "flex", gap: 4 }}>
+                        {["QUEUED", "RUNNING"].includes(jb.status) && (
+                          <button type="button" onClick={() => controlJob(jb.jobId, "cancel")} style={{ padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(251,113,133,0.45)", background: "transparent", color: "#fb7185", fontSize: "0.58rem", fontWeight: 900, cursor: "pointer" }}>CANCEL</button>
+                        )}
+                        {["FAILED", "BLOCKED", "CANCELLED"].includes(jb.status) && (
+                          <button type="button" onClick={() => controlJob(jb.jobId, "retry")} style={{ padding: "1px 5px", borderRadius: 4, border: "1px solid rgba(56,189,248,0.45)", background: "transparent", color: "#7dd3fc", fontSize: "0.58rem", fontWeight: 900, cursor: "pointer" }}>RETRY</button>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ color: "#e2e8f0", fontSize: "0.64rem" }}>{jb.title}{jb.dependsOn?.length ? ` [deps: ${jb.dependsOn.join(",")}]` : ""}</div>
+                    {(jb.resultSummary || jb.error) && (
+                      <div style={{ color: jb.error ? "#fca5a5" : "#94a3b8", fontSize: "0.61rem" }}>
+                        {jb.error || jb.resultSummary}{jb.providerUsed ? ` · ${jb.providerUsed}` : ""}
+                      </div>
+                    )}
+                  </div>
+                )) : (
+                  <div style={{ color: "#64748b", textAlign: "center", padding: "30px 0" }}>No workforce jobs queued yet.</div>
+                )}
               </>
             )}
 

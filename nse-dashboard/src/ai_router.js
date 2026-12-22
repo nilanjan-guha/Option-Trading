@@ -247,12 +247,139 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
   // For strategy research cycles, alternate Gemini <-> Cloudflare as primary brain so BOTH
   // independent model families invent/critique strategies and share daily free quotas evenly,
   // with Cerebras, Groq, OpenRouter, freellmapi, and zero-limit local Ollama behind them.
-  const order =
-    tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
+  const freeOnlyLocal = getEnvVar("FREE_ONLY_LOCAL", "false").toLowerCase() === "true";
+  const ollamaPrimary = getEnvVar("OLLAMA_PRIMARY", "true").toLowerCase() !== "false";
+
+  let order;
+  if (freeOnlyLocal) {
+    order = ["custom", "ollama-local"];
+  } else if (ollamaPrimary) {
+    order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
+      ? ["custom", "ollama-local", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "freellmapi-3001"]
+      : ["custom", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"];
+  } else {
+    order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
       ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"]
       : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"];
+  }
 
   return order.map((name) => byName[name]).filter(Boolean);
+}
+
+// --- Concurrency Queue (max 2 concurrent workers) & Per-Provider Circuit Breaker ---
+const MAX_CONCURRENT_LLM = Math.max(1, Number(process.env.LLM_MAX_CONCURRENT || 2));
+let _activeLlmCalls = 0;
+const _llmWaitQueue = [];
+const _circuitBreaker = new Map(); // epName -> { fails, openUntil }
+
+function acquireLlmSlot(priority = 5, signal = null) {
+  if (signal?.aborted) {
+    return Promise.reject(new Error("LLM request cancelled before start"));
+  }
+  if (_activeLlmCalls < MAX_CONCURRENT_LLM) {
+    _activeLlmCalls += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const waiter = { priority: Number(priority || 5), resolve, reject, aborted: false };
+    const onAbort = () => {
+      waiter.aborted = true;
+      const idx = _llmWaitQueue.indexOf(waiter);
+      if (idx >= 0) _llmWaitQueue.splice(idx, 1);
+      reject(new Error("LLM request cancelled while queued"));
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    waiter.cleanup = () => { if (signal) signal.removeEventListener("abort", onAbort); };
+    _llmWaitQueue.push(waiter);
+    _llmWaitQueue.sort((a, b) => a.priority - b.priority);
+  });
+}
+
+function releaseLlmSlot() {
+  _activeLlmCalls = Math.max(0, _activeLlmCalls - 1);
+  while (_activeLlmCalls < MAX_CONCURRENT_LLM && _llmWaitQueue.length) {
+    const next = _llmWaitQueue.shift();
+    if (!next || next.aborted) continue;
+    next.cleanup?.();
+    _activeLlmCalls += 1;
+    next.resolve();
+  }
+}
+
+function isCircuitOpen(epName) {
+  const cb = _circuitBreaker.get(epName);
+  if (!cb) return false;
+  if (cb.openUntil && Date.now() < cb.openUntil) return true;
+  if (cb.openUntil && Date.now() >= cb.openUntil) {
+    _circuitBreaker.set(epName, { fails: 0, openUntil: 0 });
+  }
+  return false;
+}
+
+function recordCircuitSuccess(epName) {
+  _circuitBreaker.delete(epName);
+}
+
+function recordCircuitFailure(epName) {
+  const prev = _circuitBreaker.get(epName) || { fails: 0, openUntil: 0 };
+  const fails = prev.fails + 1;
+  _circuitBreaker.set(epName, {
+    fails,
+    openUntil: fails >= 3 ? Date.now() + 60_000 : 0,
+  });
+}
+
+export function getAiRouterQueueMetrics() {
+  return {
+    activeCalls: _activeLlmCalls,
+    maxConcurrent: MAX_CONCURRENT_LLM,
+    queuedCalls: _llmWaitQueue.length,
+    freeOnlyLocal: getEnvVar("FREE_ONLY_LOCAL", "false").toLowerCase() === "true",
+    ollamaPrimary: getEnvVar("OLLAMA_PRIMARY", "true").toLowerCase() !== "false",
+    openCircuits: [..._circuitBreaker.entries()]
+      .filter(([, v]) => v.openUntil > Date.now())
+      .map(([name, v]) => ({ provider: name, fails: v.fails, openSecondsLeft: Math.ceil((v.openUntil - Date.now()) / 1000) })),
+  };
+}
+
+export async function benchmarkLocalOllama() {
+  const url = getEnvVar("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1").replace(/\/+$/, "");
+  const t0 = Date.now();
+  try {
+    const modelsRes = await fetchJsonWithTimeout(`${url}/models`, { method: "GET" }, 3000);
+    if (!modelsRes.ok) return { ok: false, error: `Ollama /models HTTP ${modelsRes.status}` };
+    const installed = (modelsRes.data?.data || []).map((m) => m.id);
+    if (!installed.length) return { ok: false, error: "No Ollama models installed" };
+    const model = installed.find((m) => OLLAMA_MODEL_PRIORITY.includes(m)) || installed[0];
+    const t1 = Date.now();
+    const chatRes = await fetchJsonWithTimeout(
+      `${url}/chat/completions`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer ollama" },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: 'Return ONLY valid JSON: {"status":"OK"}' }],
+          max_tokens: 30,
+          temperature: 0.0,
+        }),
+      },
+      30_000
+    );
+    const txt = String(chatRes.data?.choices?.[0]?.message?.content || "").trim();
+    const parsed = extractJsonFromLLM(txt);
+    return {
+      ok: Boolean(chatRes.ok),
+      model,
+      installedModels: installed,
+      latencyMs: Date.now() - t1,
+      discoveryMs: t1 - t0,
+      jsonValid: Boolean(parsed && parsed.status),
+      sample: txt.slice(0, 80),
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Ollama unreachable" };
+  }
 }
 
 export function getAiRouterConfigSummary() {
@@ -261,6 +388,7 @@ export function getAiRouterConfigSummary() {
     label: ep.label,
     priority: ep.priority,
     isLocalZeroLimit: Boolean(ep.isLocalZeroLimit),
+    circuitOpen: isCircuitOpen(ep.name),
     modelCount: (ep.allKnownModels || ep.models || []).length,
   }));
 }
@@ -786,6 +914,8 @@ export async function chatWithFreeLLM({
   tier = null,
   jsonMode = false,
   bypassCooldown = false,
+  priority = 5,
+  signal = null,
 } = {}) {
   if (!userPrompt || typeof userPrompt !== "string") {
     return { ok: false, reason: "userPrompt is required" };
@@ -800,11 +930,19 @@ export async function chatWithFreeLLM({
     };
   }
 
+  try {
+    await acquireLlmSlot(priority, signal);
+  } catch (err) {
+    return { ok: false, cancelled: true, reason: err?.message || "Cancelled" };
+  }
+
+  try {
   if (!_aiRouterCache.status) {
     await getAiRouterStatus().catch(() => null);
   }
   const effectiveTier = inferTaskTier(purpose, tier);
-  let endpoints = buildEndpoints(effectiveTier, effectiveTier === "research" && !model);
+  let endpoints = buildEndpoints(effectiveTier, effectiveTier === "research" && !model)
+    .filter((ep) => bypassCooldown || !isCircuitOpen(ep.name));
   // If caller requested an explicit model owned by a specific provider, try that provider first
   // (while keeping every other provider behind it for seamless failover).
   if (model && model !== "auto") {
@@ -823,6 +961,9 @@ export async function chatWithFreeLLM({
   _telemetry.totalChatCalls += 1;
 
   for (const ep of endpoints) {
+    if (signal?.aborted) {
+      return { ok: false, cancelled: true, reason: "LLM request cancelled by caller" };
+    }
     const modelCandidates = buildModelCandidatePoolForEndpoint(ep, model, bypassCooldown, effectiveTier);
     if (!modelCandidates.length) continue;
 
@@ -903,6 +1044,7 @@ export async function chatWithFreeLLM({
           const cTok = Number(usage.completion_tokens || 0);
           const tTok = Number(usage.total_tokens || pTok + cTok || 0);
           clearGlobalRateLimitCooldown();
+          recordCircuitSuccess(ep.name);
           markModelStatus(mdl, true, elapsedMs);
           markProviderStatus(ep.name, true, { model: res.data.model || mdl, latencyMs: elapsedMs, tokens: tTok, status: "OK" });
           _telemetry.successfulChatCalls += 1;
@@ -997,6 +1139,7 @@ export async function chatWithFreeLLM({
       } catch (err) {
         const isTimeout = err?.name === "AbortError";
         const errTxt = isTimeout ? `timeout (${timeoutMs}ms)` : err?.message || "failed";
+        recordCircuitFailure(ep.name);
         _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 45_000);
         markModelStatus(mdl, false, Date.now() - t0, errTxt, isTimeout ? "TIMEOUT" : "COOLING");
         markProviderStatus(ep.name, false, { errText: errTxt, status: isTimeout ? "TIMEOUT" : "COOLING", isTimeout });
@@ -1032,6 +1175,9 @@ export async function chatWithFreeLLM({
       : errors[0] || "No LLM provider is currently reachable.",
     errors,
   };
+  } finally {
+    releaseLlmSlot();
+  }
 }
 
 /**
@@ -1082,6 +1228,8 @@ export async function chatJsonWithFreeLLM({
   purpose = "json-research",
   tier = null,
   bypassCooldown = false,
+  priority = 5,
+  signal = null,
 }) {
   const sys = `${systemPrompt}\nCRITICAL: Respond with ONLY valid JSON (no markdown, no explanation outside JSON). Never copy placeholder descriptions or example labels verbatim; write real data-grounded values.`;
   const res = await chatWithFreeLLM({
@@ -1094,6 +1242,8 @@ export async function chatJsonWithFreeLLM({
     tier,
     jsonMode: true,
     bypassCooldown,
+    priority,
+    signal,
   });
   if (!res.ok) return { ok: false, rateLimited: res.rateLimited, data: null, raw: null, error: res.reason };
 

@@ -51,14 +51,15 @@ describe("Unified Engineering & Ops UI Components", () => {
     );
 
     // Trigger explicit toggle to 2D Classic fallback (handles headless jsdom cleanly without WebGL context)
-    const toggleBtn = screen.getByRole("button", { name: /3D STUDIO|2D CLASSIC VIEW/i });
+    const toggleBtn = screen.getByRole("button", { name: /3D STUDIO · DRAG\/ZOOM|2D CLASSIC VIEW/i });
     fireEvent.click(toggleBtn);
     expect(screen.getByRole("button", { name: "2D CLASSIC VIEW" })).toBeInTheDocument();
-    expect(screen.getByText(/9 ROOMS · 15 AI STAFF/i)).toBeInTheDocument();
-    // Clicking an employee chip opens the real Inspector Drawer (including Risk Officer veto badge)
-    const riskChip = screen.getAllByRole("button", { name: /Risk/i })[0];
+    expect(screen.getByText(/14 ROOMS · 20 AI STAFF/i)).toBeInTheDocument();
+    // Clicking Guardian (Chief Risk Officer) opens the real Inspector Drawer with VETO POWER badge
+    const riskChip = screen.getAllByRole("button", { name: /Guardian/i })[0];
     fireEvent.click(riskChip);
-    expect(screen.getByText("Risk Officer")).toBeInTheDocument();
+    expect(screen.getByText(/Guardian —/i)).toBeInTheDocument();
+    expect(screen.getByText(/VETO POWER/i)).toBeInTheDocument();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
   });

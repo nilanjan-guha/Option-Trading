@@ -1,5 +1,5 @@
 /**
- * Workforce Role Permissions & Risk Officer Veto Enforcement (src/workforce/permissions.js)
+ * Workforce Role Permissions & Risk/Security Veto Enforcement (src/workforce/permissions.js)
  */
 
 import { getRoleById } from "./agent_registry.js";
@@ -22,8 +22,8 @@ export function checkRolePermission(roleId, permission) {
 }
 
 /**
- * Risk Officer independent veto gate: blocks any strategy candidate with missing holdout evidence,
- * excessive stop-loss / drawdown risk, or poor profit factor BEFORE it reaches Champion status.
+ * Guardian (Chief Risk Officer) independent veto gate: blocks any strategy candidate with
+ * missing holdout evidence, excessive stop-loss / drawdown risk, or poor profit factor.
  */
 export function evaluateRiskOfficerVeto({
   candidateConfig = null,

@@ -1,7 +1,9 @@
 /**
- * Unified AI Workforce Core Barrel Exports (src/workforce/index.js)
+ * Unified 20-Employee AI Company Workforce Exports (src/workforce/index.js)
  */
 
+export * from "./workforce_db.js";
+export * from "./memory_store.js";
 export * from "./agent_registry.js";
 export * from "./permissions.js";
 export * from "./budget_manager.js";

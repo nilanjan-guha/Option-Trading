@@ -47,3 +47,10 @@ export async function mintTaskSseUrl(taskId) {
   if (!j?.ok || !j.sseToken) throw new Error(j?.error || "Failed to acquire task SSE token");
   return `${API_BASE}/api/engineering/tasks/${encodeURIComponent(taskId)}/events?sseToken=${encodeURIComponent(j.sseToken)}`;
 }
+
+export async function mintWorkforceSseUrl() {
+  const res = await operatorFetch(`/api/workforce/sse-token`, { method: "POST" });
+  const j = await res.json();
+  if (!j?.ok || !j.sseToken) throw new Error(j?.error || "Failed to acquire workforce SSE token");
+  return `${API_BASE}/api/workforce/events/stream?sseToken=${encodeURIComponent(j.sseToken)}`;
+}

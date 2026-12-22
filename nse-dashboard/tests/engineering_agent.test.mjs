@@ -52,16 +52,24 @@ import {
 import {
   checkAndConsumeRoleBudget,
   checkRolePermission,
+  dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  enqueueWorkforceJob,
   evaluateRiskOfficerVeto,
   getCurrentMarketSessionPlan,
   getRegisteredAgentsSnapshot,
+  getWorkforceJob,
+  getWorkforceStorageMode,
+  OFFICE_ROOMS,
+  recoverInterruptedWorkforceJobs,
+  retrieveWorkforceMemories,
   runOneWorkforceJob,
+  saveWorkforceMemory,
   shouldRunHeavyStrategyCycle,
   WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
 import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
-import { getAiRouterConfigSummary } from "../src/ai_router.js";
+import { getAiRouterConfigSummary, getAiRouterQueueMetrics } from "../src/ai_router.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
 import { invokeTool } from "../src/agent_platform/tool_registry.js";
 
@@ -351,7 +359,7 @@ test("Stage 7 Holdout Isolation & Champion Paper-Trading Lifecycle", () => {
   }
 });
 
-test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Branch PR Guard", async () => {
+test("P0 Isolation, Chronological Splits, Workforce Core (20 Staff / 14 Rooms / SQLite) & Free-First Router", async () => {
   // 1. Root-level module paths resolve inside the WORKTREE root, NEVER original REPO_ROOT!
   const fakeWtDash = path.resolve(process.cwd(), ".agent_worktrees", "TEST-WT", "nse-dashboard");
   const resolvedMl = resolveSafeRepoPath("ml_service/trainer.py", fakeWtDash);
@@ -374,9 +382,15 @@ test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Br
   assert.equal(blockedPr.ok, false);
   assert.equal(blockedPr.blocked, true);
 
-  // 4. Workforce Core: 15 distinct specialist roles, permissions, Risk Officer veto & session scheduler
-  assert.equal(WORKFORCE_ROLES.length, 15);
-  assert.equal(getRegisteredAgentsSnapshot().length, 15);
+  // 4. Workforce Core: 20 distinct named employees across 14 rooms, permissions, Risk Officer veto, SQLite persistence & dependencies
+  assert.equal(WORKFORCE_ROLES.length, 20);
+  assert.equal(Object.keys(OFFICE_ROOMS).length, 14);
+  assert.equal(getRegisteredAgentsSnapshot().length, 20);
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Apex" && r.id === "SMC_ANALYST"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Tuner" && r.id === "STRATEGY_OPTIMIZER"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Vault" && r.id === "PAPER_TRADING_SUPERVISOR"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Cipher" && r.id === "SECURITY_AUDITOR"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Shipper" && r.id === "GITOPS_RELEASE_ENGINEER"));
   assert.equal(checkRolePermission("RISK_OFFICER", "veto_candidate").allowed, true);
   assert.equal(checkRolePermission("MARKET_ANALYST", "edit_worktree").allowed, false);
   const vetoBad = evaluateRiskOfficerVeto({
@@ -392,22 +406,44 @@ test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Br
   assert.equal(plan.session, "MARKET_HOURS");
   assert.equal(shouldRunHeavyStrategyCycle({ lastRunMs: Date.now() - 5000, nowMs: Date.now() }).run, false);
 
-  const wfStatePath = path.resolve(process.cwd(), "data", "shards", "workforce_state.json");
-  const wfQueuePath = path.resolve(process.cwd(), "data", "shards", "workforce_jobs_queue.json");
+  // Free-first router: FREE_ONLY_LOCAL=true MUST exclude external cloud endpoints
+  const prevFreeOnly = process.env.FREE_ONLY_LOCAL;
+  process.env.FREE_ONLY_LOCAL = "true";
+  try {
+    const freeCfg = getAiRouterConfigSummary();
+    assert.ok(freeCfg.some((p) => p.name === "ollama-local"));
+    assert.equal(freeCfg.some((p) => p.name === "gemini-direct"), false);
+    assert.equal(getAiRouterQueueMetrics().freeOnlyLocal, true);
+    assert.ok(getAiRouterQueueMetrics().maxConcurrent >= 1);
+  } finally {
+    if (prevFreeOnly === undefined) delete process.env.FREE_ONLY_LOCAL; else process.env.FREE_ONLY_LOCAL = prevFreeOnly;
+  }
+
+  // SQLite/memory persistence, dependent workflows & crash recovery
+  const storageMode = getWorkforceStorageMode();
+  assert.ok(storageMode.includes("sqlite") || storageMode.includes("json"));
   const wfBudgetPath = path.resolve(process.cwd(), "data", "shards", "workforce_budgets.json");
-  const wfEventsDir = path.resolve(process.cwd(), "data", "shards", "workforce_events");
-  const hadEv = fs.existsSync(wfEventsDir);
   try {
     const budgetOk = checkAndConsumeRoleBudget("MARKET_ANALYST", { calls: 1, tokens: 100 });
     assert.equal(budgetOk.allowed, true);
-    const jobs = dispatchStrategyDiscoveryWorkflow();
-    assert.equal(jobs.length, 6);
-    const runOut = await runOneWorkforceJob();
+    saveWorkforceMemory({ scope: "COMPANY", roleId: "MARKET_ANALYST", category: "TEST", content: "Unit test memory verified" });
+    const mems = retrieveWorkforceMemories({ roleId: "MARKET_ANALYST", query: "memory verified", limit: 3 });
+    assert.ok(mems.some((m) => m.content.includes("Unit test memory verified")));
+
+    const miJobs = dispatchMarketIntelligenceWorkflow();
+    assert.equal(miJobs.length, 7);
+    assert.equal(miJobs[4].dependsOn.length, 4); // Quanta waits on Pulse + Atlas + Flow + Apex
+    const sdJobs = dispatchStrategyDiscoveryWorkflow();
+    assert.equal(sdJobs.length, 8);
+    const runOut = await runOneWorkforceJob({ skipLlm: true });
     assert.equal(runOut.ran, true);
+    const doneJob = getWorkforceJob(runOut.jobId);
+    assert.equal(doneJob.status, "COMPLETED");
+    const recIds = recoverInterruptedWorkforceJobs();
+    assert.ok(Array.isArray(recIds));
+    const singleJob = enqueueWorkforceJob({ workflow: "UNIT_TEST", roleId: "SECURITY_AUDITOR", title: "Verify secret hygiene" });
+    assert.ok(singleJob.jobId.startsWith("JOB-"));
   } finally {
-    fs.rmSync(wfStatePath, { force: true });
-    fs.rmSync(wfQueuePath, { force: true });
     fs.rmSync(wfBudgetPath, { force: true });
-    if (!hadEv) fs.rmSync(wfEventsDir, { recursive: true, force: true });
   }
 });

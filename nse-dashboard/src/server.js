@@ -28,7 +28,7 @@ import {
 import { loadStrategyPlaybook } from "./strategy_library.js";
 import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
 import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
-import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./ai_router.js";
+import { benchmarkLocalOllama, chatWithFreeLLM, getAiRouterQueueMetrics, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./ai_router.js";
 import {
   applyPatchById,
   askAutomationAgent,
@@ -93,11 +93,17 @@ import {
   verifySseEventToken,
 } from "./agent_platform/index.js";
 import {
+  cancelWorkforceJob,
   dispatchHealthAuditWorkflow,
+  dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  enqueueWorkforceJob,
   getRecentWorkforceEvents,
   getWorkforceSnapshot,
+  retrieveWorkforceMemories,
+  retryWorkforceJob,
   startWorkforceScheduler,
+  subscribeWorkforceSse,
 } from "./workforce/index.js";
 import {
   generateDailyMarketBriefWithLLM,
@@ -2774,22 +2780,67 @@ app.post("/api/engineering/tasks/:taskId/prepare-pr", requireOperatorAuth, (req,
   res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
-// --- AI Workforce Core (15 Specialist Roles across 6 Departments) & Champion Promotion Routes ---
+// --- AI Workforce Core (20 Named Employees across 6 Departments & 14 Rooms) & Champion Routes ---
 app.get("/api/workforce/snapshot", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, ...getWorkforceSnapshot(), champion: getChampionSummary() });
 });
 
 app.get("/api/workforce/events", requireOperatorAuth, (req, res) => {
-  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 40)));
-  res.json({ success: true, events: getRecentWorkforceEvents(limit) });
+  const limit = Math.min(120, Math.max(1, Number(req.query?.limit || 50)));
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  res.json({ success: true, events: getRecentWorkforceEvents(limit, { roleId }) });
+});
+
+app.post("/api/workforce/sse-token", requireOperatorAuth, (_req, res) => {
+  const sseToken = mintSseEventToken("WORKFORCE", 300_000);
+  res.json({ ok: Boolean(sseToken), sseToken, expiresInMs: 300_000 });
+});
+
+app.get("/api/workforce/events/stream", (req, res) => {
+  const headerTok = String(req.headers["x-agent-token"] || "").trim();
+  const sseTok = String(req.query?.sseToken || "").trim();
+  const allowed = verifySseEventToken(sseTok, "WORKFORCE") || verifyOperatorTokenCandidate(headerTok);
+  if (!allowed) return res.status(401).json({ success: false, error: "Unauthorized SSE stream" });
+  return subscribeWorkforceSse(req, res);
+});
+
+app.get("/api/workforce/memory", requireOperatorAuth, (req, res) => {
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  const query = req.query?.q ? String(req.query.q) : "";
+  const limit = Math.min(50, Math.max(1, Number(req.query?.limit || 20)));
+  res.json({ success: true, memories: retrieveWorkforceMemories({ roleId, query, limit }) });
+});
+
+app.post("/api/workforce/jobs", requireOperatorAuth, (req, res) => {
+  const roleId = String(req.body?.roleId || "CHIEF_ORCHESTRATOR");
+  const title = String(req.body?.title || "On-demand specialist review").slice(0, 140);
+  const job = enqueueWorkforceJob({ workflow: "ON_DEMAND", roleId, title, priority: 1 });
+  res.status(202).json({ success: true, job, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/cancel", requireOperatorAuth, (req, res) => {
+  const out = cancelWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/retry", requireOperatorAuth, (req, res) => {
+  const out = retryWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
 });
 
 app.post("/api/workforce/dispatch", requireOperatorAuth, (req, res) => {
   const workflow = String(req.body?.workflow || "STRATEGY_DISCOVERY").toUpperCase();
   const jobs = workflow === "PLATFORM_HEALTH"
     ? dispatchHealthAuditWorkflow()
+    : workflow === "MARKET_INTELLIGENCE"
+    ? dispatchMarketIntelligenceWorkflow()
     : dispatchStrategyDiscoveryWorkflow();
   res.status(202).json({ success: true, workflow, jobs, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/ai/ollama-benchmark", requireOperatorAuth, async (_req, res) => {
+  const bench = await benchmarkLocalOllama();
+  res.json({ success: Boolean(bench.ok), queue: getAiRouterQueueMetrics(), benchmark: bench });
 });
 
 app.post("/api/champion/apply", requireOperatorAuth, (req, res) => {
