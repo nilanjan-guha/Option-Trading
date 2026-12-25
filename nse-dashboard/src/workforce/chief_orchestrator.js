@@ -19,6 +19,8 @@ import { getCurrentMarketSessionPlan } from "./scheduler.js";
 import { getFullStrategyRegistrySnapshot } from "./strategy_registry.js";
 import { enqueueWorkforceJob, listWorkforceJobs, recoverInterruptedWorkforceJobs } from "./task_dispatcher.js";
 import { finalizeLossInvestigation, listLossInvestigations } from "./trade_loss_investigator.js";
+import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
+import { getOfficeHuddleStatus } from "./office_huddle.js";
 import { getWorkforceControlsSnapshot, isExecutionPausedFor } from "./workforce_controls.js";
 import { getWorkforceStorageMode } from "./workforce_db.js";
 import { runOneWorkforceJob } from "./worker_runtime.js";
@@ -123,6 +125,8 @@ export function getWorkforceSnapshot() {
     strategyRegistry: getFullStrategyRegistrySnapshot(),
     deployments: listDeployments(15),
     buildInfo: getActiveBuildInfo(),
+    huddle: getOfficeHuddleStatus(),
+    gitSync: getGitSyncStatus(),
     recentEvents: getRecentWorkforceEvents(60),
     memories: retrieveWorkforceMemories({ limit: 18 }),
     updatedAt: new Date().toISOString(),

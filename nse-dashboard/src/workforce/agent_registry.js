@@ -336,6 +336,8 @@ export function getRegisteredAgentsSnapshot() {
     accentColor: r.accentColor,
     personality: r.personality,
     objective: r.objective,
+    responsibility: r.objective,
+    tagline: r.personality,
     tools: r.tools,
     permissions: r.permissions,
     dailyCallBudget: r.dailyCallBudget,

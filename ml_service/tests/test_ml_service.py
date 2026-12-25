@@ -64,6 +64,35 @@ class TestMlService(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["service"], "ml_service")
 
+    def test_quant_signal_and_loss_analyzer(self):
+        from ml_service import quant_signal_engine as qse
+
+        # Uptrending synthetic candles for technical scoring
+        candles = [
+            {"o": 24000 + i * 10, "h": 24015 + i * 10, "l": 23992 + i * 10, "c": 24012 + i * 10, "v": 1000 + i * 50}
+            for i in range(30)
+        ]
+        sig = qse.compute_quant_signal(candles, symbol="NIFTY")
+        self.assertTrue(sig["ok"])
+        self.assertEqual(sig["symbol"], "NIFTY")
+        self.assertEqual(sig["bias"], "BULLISH")
+        self.assertGreater(sig["techScore"], 20)
+
+        # Gross positive trade turned negative by charges -> HIGH_SPREAD_OR_SLIPPAGE
+        loss_fee = qse.analyze_trade_loss(
+            {"entryPrice": 100, "exitPrice": 101, "qty": 65, "grossPnl": 65, "netPnl": -32, "fees": 97, "exitReason": "CLOSED_SL"}
+        )
+        self.assertTrue(loss_fee["ok"])
+        self.assertEqual(loss_fee["rootCauseCategory"], "HIGH_SPREAD_OR_SLIPPAGE")
+        self.assertTrue(loss_fee["summaryHinglish"])
+
+        # Counter-global CE trade -> WRONG_MARKET_REGIME
+        loss_global = qse.analyze_trade_loss(
+            {"entryPrice": 120, "exitPrice": 98, "qty": 65, "optionType": "CE", "entryBuyerPct": 60, "exitReason": "CLOSED_SL"},
+            global_score=-45,
+        )
+        self.assertEqual(loss_global["rootCauseCategory"], "WRONG_MARKET_REGIME")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,9 @@
  * repeatable historical/out-of-sample evidence warrants investigation.
  */
 
+import { searchTechnicalWeb } from "../automation_agents/agent_dialogue.js";
 import { emitWorkforceEvent } from "./event_bus.js";
+import { getGlobalMarketScan, runPythonLossAnalysis } from "./global_signal_engine.js";
 import { saveWorkforceMemory } from "./memory_store.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
 import { enqueueWorkforceJob } from "./task_dispatcher.js";
@@ -206,6 +208,11 @@ export function handleTradeClosedWithLoss(tradeEvent = {}) {
     tags: [symbol, strategyId, "LOSS"],
   });
 
+  // Asynchronous deep enrichment: web search + Python quant analyzer + Hinglish debrief
+  setImmediate(() => {
+    enrichLossInvestigationAsync(investigationId, conversationId, safeTrade, initialCause, similarPrior).catch(() => {});
+  });
+
   return {
     triggered: true,
     investigationId,
@@ -213,6 +220,57 @@ export function handleTradeClosedWithLoss(tradeEvent = {}) {
     initialRootCause: initialCause,
     jobs: [jPulse, jAtlas, jFlow, jQuanta, jForge, jNeuron, jProof, jGuard, jAstra],
   };
+}
+
+async function enrichLossInvestigationAsync(investigationId, conversationId, safeTrade, initialCause, similarPrior) {
+  const [globalScan, webRes] = await Promise.all([
+    getGlobalMarketScan({ force: false }).catch(() => null),
+    searchTechnicalWeb(`NIFTY options ${safeTrade.strategyId} ${initialCause} avoid fakeout filter`, 3).catch(() => null),
+  ]);
+  const pyLoss = await runPythonLossAnalysis(safeTrade, globalScan?.globalScore ?? null).catch(() => null);
+  const topcause = pyLoss?.rootCauseCategory && ROOT_CAUSE_CATEGORIES.includes(pyLoss.rootCauseCategory)
+    ? pyLoss.rootCauseCategory
+    : initialCause;
+  const webLinks = (webRes?.results || []).slice(0, 3).map((r) => ({ title: r.title, url: r.url }));
+  const hinglishSummary = pyLoss?.summaryHinglish
+    || `Loss debrief: ${safeTrade.symbol} ${safeTrade.strategyId} ₹${safeTrade.netPnl} (${topcause}). ${similarPrior >= 1 ? "Repeated loss pattern — strategy filter tune karne ka proposal ready karo!" : "Single loss hai — abhi sirf monitor & evidence log rakho."}`;
+
+  const db = getWorkforceDb();
+  const enrichment = {
+    pythonAnalysis: pyLoss || null,
+    globalScoreAtStudy: globalScan?.globalScore ?? null,
+    globalRegimeAtStudy: globalScan?.regime || null,
+    webFindings: webLinks,
+    hinglishDebrief: hinglishSummary,
+    enrichedAt: new Date().toISOString(),
+  };
+
+  if (db) {
+    try {
+      const row = db.prepare("SELECT findings_json FROM wf_loss_investigations WHERE investigation_id = ?").get(investigationId);
+      let prev = {};
+      try { prev = JSON.parse(row?.findings_json || "{}"); } catch { prev = {}; }
+      db.prepare("UPDATE wf_loss_investigations SET root_cause_category = ?, findings_json = ?, updated_at = ? WHERE investigation_id = ?")
+        .run(topcause, JSON.stringify({ ...prev, enrichment }), new Date().toISOString(), investigationId);
+    } catch { /* ignore */ }
+  } else {
+    const rec = _memInvestigations.find((i) => i.investigationId === investigationId);
+    if (rec) {
+      rec.rootCauseCategory = topcause;
+      rec.findings = { ...(rec.findings || {}), enrichment };
+    }
+  }
+
+  sendAgentMessage({
+    senderRoleId: "STRATEGY_RESEARCHER",
+    recipientRoleId: "RISK_OFFICER",
+    taskId: investigationId,
+    conversationId,
+    messageType: MESSAGE_TYPES.FINDING,
+    content: `${hinglishSummary}${webLinks.length ? ` (Web research: ${webLinks.length} source mile)` : ""}`,
+    evidenceRefs: [investigationId, safeTrade.tradeId, ...webLinks.map((w) => w.url)],
+    providerUsed: pyLoss?.ok ? "python-quant+web" : "node-study+web",
+  });
 }
 
 export function finalizeLossInvestigation(investigationId, astraOutput = {}, upstreamOutputs = {}) {

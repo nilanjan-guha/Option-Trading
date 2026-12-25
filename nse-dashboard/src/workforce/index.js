@@ -17,3 +17,5 @@ export * from "./strategy_registry.js";
 export * from "./agent_learning.js";
 export * from "./worker_runtime.js";
 export * from "./chief_orchestrator.js";
+export * from "./global_signal_engine.js";
+export * from "./office_huddle.js";

@@ -134,4 +134,22 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(screen.getByText(/Verify OI before entry/i)).toBeInTheDocument();
     expect(screen.getByText(/FLOOR PLAN/i)).toBeInTheDocument();
   });
+
+  it("VirtualAgentWorld renders 5 clean accessible AI Hub tabs and switches cleanly", () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, json: async () => ({ ok: true, token: "t", success: true, data: [] }) }));
+    try {
+      render(<VirtualAgentWorld />);
+      expect(screen.getByRole("tab", { name: /3D Office & Chat/i })).toHaveAttribute("aria-selected", "true");
+      const sigTab = screen.getByRole("tab", { name: /Signals & Global/i });
+      fireEvent.click(sigTab);
+      expect(sigTab).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText(/End-to-End Best Trade Signal/i)).toBeInTheDocument();
+      const teamTab = screen.getByRole("tab", { name: /Team & System/i });
+      fireEvent.click(teamTab);
+      expect(screen.getByText(/Workforce Job Queue/i)).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

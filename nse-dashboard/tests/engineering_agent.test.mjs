@@ -648,3 +648,37 @@ test("Real Autonomous Workforce: Messaging, 3-Level Controls, Loss Investigation
   assert.ok(mtg.jobs.length >= 5);
   for (const j of mtg.jobs) cancelWorkforceJob(j.jobId);
 });
+
+test("Hinglish Office Huddle, End-to-End Global Signals, Git Sync & Shard Hygiene", async () => {
+  const { getGitSyncStatus } = await import("../src/agent_platform/tools/git_sync_service.js");
+  const { getEndToEndSignalSnapshot, getGlobalMarketScan } = await import("../src/workforce/global_signal_engine.js");
+  const { getOfficeHuddleStatus, runOfficeHuddleRound } = await import("../src/workforce/office_huddle.js");
+
+  // 1. Safe Git Sync status returns real branch & commit list
+  const git = getGitSyncStatus({ force: true });
+  assert.equal(git.ok, true);
+  assert.ok(git.branch);
+  assert.ok(Array.isArray(git.recentCommits));
+
+  // 2. End-to-end signal snapshot produces all 3 indices + 7 pillars + bestSignal
+  const gScan = await getGlobalMarketScan({ force: false });
+  assert.ok(typeof gScan.globalScore === "number");
+  assert.ok(Array.isArray(gScan.instruments));
+
+  const e2e = await getEndToEndSignalSnapshot({ forceGlobal: false });
+  assert.equal(e2e.ok, true);
+  assert.equal(e2e.signals.length, 3);
+  assert.ok(e2e.bestSignal?.action);
+  assert.ok(e2e.bestSignal.pillars.length >= 6);
+  assert.ok(e2e.bestSignal.reasonHinglish.length > 10);
+
+  // 3. Hinglish Office Huddle emits grounded team messages without crashing
+  const hud = await runOfficeHuddleRound({ force: true, topic: "Unit test standup check" });
+  assert.equal(hud.ok, true);
+  assert.ok(hud.messagesPosted >= 3);
+  assert.ok(getOfficeHuddleStatus().cycleCount >= 1);
+
+  // 4. Corrupt objectObject.json shard files MUST NOT exist
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "strategy_promotions", "objectObject.json")), false);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "dataset_versions", "objectObject.json")), false);
+});

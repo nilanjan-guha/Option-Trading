@@ -48,7 +48,8 @@ function saveState(st) {
 }
 
 function logTransition(candidate, fromStage, toStage, reason) {
-  appendToJsonShard("strategy_promotions", {
+  appendToJsonShard("strategy_promotions", "transitions", {
+    id: `${candidate.candidateId}_${Date.now()}`,
     candidateId: candidate.candidateId,
     fromStage,
     toStage,

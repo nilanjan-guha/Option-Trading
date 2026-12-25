@@ -218,10 +218,15 @@ export default function OfficeArchitecture({
   hasWorktree,
   roofVisible = false,
   showExterior = true,
+  signalBundle = null,
 }) {
   const indices = Array.isArray(marketSnap?.data) ? marketSnap.data : [];
   const nifty = indices.find((i) => i.symbol === "NIFTY") || indices[0];
   const roi = learning?.state?.bestRoiPct;
+  const gScore = signalBundle?.globalScan?.globalScore;
+  const gRegime = signalBundle?.globalScan?.regime || "MIXED";
+  const bestSig = signalBundle?.bestSignal || null;
+  const activeStaffCount = agents.filter((a) => ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(a.state?.status)).length;
 
   const treeCoords = [
     [-22, 0, -14], [-24, 0, -4], [-22, 0, 8], [-20, 0, 17],
@@ -304,8 +309,8 @@ export default function OfficeArchitecture({
               </mesh>
             ))}
             <Html position={[0, 3.65, 12.8]} center distanceFactor={28} style={{ pointerEvents: "none" }}>
-              <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, fontWeight: 900, letterSpacing: "0.09em", color: "#f8fafc", background: "rgba(2,6,23,0.92)", padding: "3px 10px", borderRadius: 5, border: "1px solid #38bdf8", whiteSpace: "nowrap" }}>
-                OPTION TRADING · AI COMPANY HQ
+              <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 10, fontWeight: 900, letterSpacing: "0.09em", color: "#f8fafc", background: "rgba(2,6,23,0.94)", padding: "3px 11px", borderRadius: 6, border: "1px solid #38bdf8", boxShadow: "0 0 18px rgba(56,189,248,0.35)", whiteSpace: "nowrap" }}>
+                AI TRADING &amp; ENGINEERING HQ · 20 AGENTS
               </div>
             </Html>
           </group>
@@ -406,15 +411,45 @@ export default function OfficeArchitecture({
                   <boxGeometry args={[2.0, 0.7, 0.55]} />
                   <meshStandardMaterial color="#111827" roughness={0.5} metalness={0.4} />
                 </mesh>
-                {/* Wall presentation screen on south glass backdrop */}
+                {/* Live Holographic Table Ring during meetings/huddles */}
+                {meetingInfo?.active && (
+                  <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.77, 0]}>
+                    <ringGeometry args={[0.38, 0.56, 32]} />
+                    <meshBasicMaterial color="#38bdf8" transparent opacity={0.75} />
+                  </mesh>
+                )}
+                {/* Wall presentation screen on south glass backdrop showing LIVE Global & Signal state */}
                 <mesh position={[0, 1.42, d / 2 - 0.16]}>
-                  <boxGeometry args={[2.8, 1.12, 0.06]} />
-                  <meshStandardMaterial color="#020617" metalness={0.6} roughness={0.25} />
+                  <boxGeometry args={[3.1, 1.24, 0.06]} />
+                  <meshStandardMaterial color="#020617" metalness={0.65} roughness={0.22} />
                 </mesh>
                 <mesh position={[0, 1.42, d / 2 - 0.2]} rotation={[0, Math.PI, 0]}>
-                  <planeGeometry args={[2.62, 0.96]} />
-                  <meshStandardMaterial color="#071324" emissive={meetingInfo?.active ? "#38bdf8" : "#1e293b"} emissiveIntensity={meetingInfo?.active ? 0.9 : 0.25} side={2} />
+                  <planeGeometry args={[2.9, 1.06]} />
+                  <meshStandardMaterial color="#071324" emissive={meetingInfo?.active ? "#38bdf8" : "#0ea5e9"} emissiveIntensity={meetingInfo?.active ? 0.95 : 0.35} side={2} />
                 </mesh>
+                <Html position={[0, 1.44, d / 2 - 0.23]} center distanceFactor={14} style={{ pointerEvents: "none" }}>
+                  <div style={{
+                    fontFamily: "ui-monospace, monospace",
+                    fontSize: 7.5,
+                    color: "#e2e8f0",
+                    background: "rgba(2,8,23,0.9)",
+                    border: "1px solid rgba(56,189,248,0.55)",
+                    borderRadius: 5,
+                    padding: "4px 7px",
+                    textAlign: "center",
+                    lineHeight: 1.32,
+                    minWidth: 118,
+                  }}>
+                    <div style={{ color: "#38bdf8", fontWeight: 900 }}>LIVE WAR-ROOM</div>
+                    <div>{nifty?.last ? `NIFTY ₹${nifty.last}` : "SCANNING LIVE"}</div>
+                    <div style={{ color: gScore > 12 ? "#34d399" : gScore < -12 ? "#fb7185" : "#fde68a" }}>
+                      GLOBAL {gRegime} {gScore != null ? `${gScore >= 0 ? "+" : ""}${gScore}` : "--"}
+                    </div>
+                    <div style={{ color: bestSig?.action?.startsWith("BUY") ? "#34d399" : "#94a3b8", fontWeight: 800 }}>
+                      {bestSig ? `${bestSig.symbol} ${bestSig.action}` : `${activeStaffCount}/20 ACTIVE`}
+                    </div>
+                  </div>
+                </Html>
                 <Planter pos={[-w / 2 + 0.4, 0, d / 2 - 0.42]} />
                 <Planter pos={[w / 2 - 0.4, 0, d / 2 - 0.42]} />
               </group>

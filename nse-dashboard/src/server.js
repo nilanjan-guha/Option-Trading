@@ -73,6 +73,7 @@ import {
   getChampionSummary,
   getEngineeringTask,
   getGitContext,
+  getGitSyncStatus,
   getLatestMlReport,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
@@ -90,6 +91,7 @@ import {
   rollbackChampionConfig,
   rollbackDeployment,
   rollbackEngineeringTask,
+  safeGitFetch,
   startNewEngineeringTask,
   subscribeTaskSse,
   verifyActiveDeploymentOnBoot,
@@ -105,7 +107,10 @@ import {
   emergencyStopWorkforce,
   enqueueWorkforceJob,
   getFullStrategyRegistrySnapshot,
+  getGlobalMarketScan,
+  getEndToEndSignalSnapshot,
   getLearningSnapshot,
+  getOfficeHuddleStatus,
   getRecentWorkforceEvents,
   getWorkforceSnapshot,
   handleTradeClosedWithLoss,
@@ -123,6 +128,9 @@ import {
   retrieveWorkforceMemories,
   retryWorkforceJob,
   runEvidenceBasedLearningCycle,
+  runOfficeHuddleRound,
+  setOfficeHuddleEnabled,
+  startOfficeHuddleScheduler,
   startWorkforceScheduler,
   stopEmployeeActiveJobs,
   subscribeWorkforceSse,
@@ -2976,6 +2984,49 @@ app.post("/api/workforce/meetings/dispatch", requireOperatorAuth, (req, res) => 
   res.status(202).json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
 });
 
+// Live Hinglish Office Huddle, End-to-End Global Signals & Safe Git Sync
+app.get("/api/workforce/huddle", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, huddle: getOfficeHuddleStatus(), messages: listAgentMessages({ limit: 60 }) });
+});
+
+app.post("/api/workforce/huddle/run", requireOperatorAuth, async (req, res) => {
+  const topic = req.body?.topic ? String(req.body.topic).slice(0, 160) : null;
+  const out = await runOfficeHuddleRound({ force: true, topic });
+  res.json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/huddle/toggle", requireOperatorAuth, (req, res) => {
+  const status = setOfficeHuddleEnabled(req.body?.enabled !== false);
+  res.json({ success: true, huddle: status, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/global-markets/scan", async (req, res) => {
+  const force = req.query?.force === "true" || req.query?.force === "1";
+  const data = await getGlobalMarketScan({ force });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.get("/api/signals/end-to-end", async (req, res) => {
+  const forceGlobal = req.query?.force === "true" || req.query?.force === "1";
+  const data = await getEndToEndSignalSnapshot({ forceGlobal });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.post("/api/signals/end-to-end/scan", requireOperatorAuth, async (_req, res) => {
+  const data = await getEndToEndSignalSnapshot({ forceGlobal: true });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.get("/api/git/status", requireOperatorAuth, (req, res) => {
+  const force = req.query?.force === "true";
+  res.json({ success: true, git: getGitSyncStatus({ force }) });
+});
+
+app.post("/api/git/fetch", requireOperatorAuth, (_req, res) => {
+  const out = safeGitFetch();
+  res.status(out.ok ? 200 : 500).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
 // Health Probe & Deployment Manager Pipeline Routes
 app.get("/api/health", (_req, res) => {
   const build = getActiveBuildInfo();
@@ -3132,6 +3183,7 @@ const httpServer = app.listen(PORT, HOST, () => {
     }
   }, 3_000);
   startWorkforceScheduler();
+  startOfficeHuddleScheduler();
   try { verifyActiveDeploymentOnBoot(); } catch { /* ignore */ }
   startAutonomousLoop(getUpstoxToken);
 });

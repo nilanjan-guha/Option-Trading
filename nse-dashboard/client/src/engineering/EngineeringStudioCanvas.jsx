@@ -182,7 +182,7 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
 }
 
 function CompanyFloorScene({
-  agents, selectedId, onSelect, task, repoStats, marketSnap, learning,
+  agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle,
   cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole,
   livePositionsRef, camResetKey,
 }) {
@@ -223,6 +223,7 @@ function CompanyFloorScene({
         hasWorktree={Boolean(task?.worktreePath)}
         roofVisible={roofVisible}
         showExterior
+        signalBundle={signalBundle}
       />
 
       {agents.map((ag) => {
@@ -304,7 +305,7 @@ function Studio2DFallback({ agents, selectedId, onSelect, heightPx = 560 }) {
 }
 
 export default function EngineeringStudioCanvas({
-  task, repoStats, marketSnap, learning, workforce, onAssignRoleJob, onControlRole, paused,
+  task, repoStats, marketSnap, learning, workforce, signalBundle = null, onAssignRoleJob, onControlRole, paused,
 }) {
   const [viewMode, setViewMode] = useState("3D");
   const [webglFailed, setWebglFailed] = useState(false);
@@ -316,34 +317,37 @@ export default function EngineeringStudioCanvas({
   const [camResetKey, setCamResetKey] = useState(0);
   const livePositionsRef = useRef({});
   const [minimapPos, setMinimapPos] = useState({});
+  const [speechCutoffMs, setSpeechCutoffMs] = useState(0);
 
   const agents = useMemo(() => {
     if (Array.isArray(workforce?.agents) && workforce.agents.length) return workforce.agents;
     return DEFAULT_ROLES.map((r) => ({ ...r, tools: [], permissions: [], state: { status: "IDLE", lastAction: "Standing by for real task" } }));
   }, [workforce]);
 
-  // Periodically sample live character coordinates for the Floor-Plan Mini-Map (no re-render per frame!)
+  // Periodically sample live character coordinates & speech recency cutoff (keeps render pure!)
   useEffect(() => {
-    const t = setInterval(() => {
+    const syncTick = () => {
+      setSpeechCutoffMs(Date.now() - 240_000);
       if (Object.keys(livePositionsRef.current).length) {
         setMinimapPos({ ...livePositionsRef.current });
       }
-    }, 650);
-    return () => clearInterval(t);
+    };
+    const init = setTimeout(syncTick, 0);
+    const t = setInterval(syncTick, 900);
+    return () => { clearTimeout(init); clearInterval(t); };
   }, []);
 
-  // Derive real latest speech bubbles only from recent `wf_messages` (<= 2 minutes old, zero fake dialogue!)
+  // Derive real latest speech bubbles only from recent `wf_messages` (<= 4 minutes old, zero fake dialogue!)
   const latestSpeechByRole = useMemo(() => {
     const out = {};
-    const cutoff = Date.now() - 120_000;
     for (const m of (workforce?.messages || [])) {
       const ts = Date.parse(m.ts || "") || 0;
-      if (ts >= cutoff && m.senderRoleId && m.content) {
-        out[m.senderRoleId] = m.content;
+      if (speechCutoffMs === 0 || ts >= speechCutoffMs) {
+        if (m.senderRoleId && m.content) out[m.senderRoleId] = m.content;
       }
     }
     return out;
-  }, [workforce?.messages]);
+  }, [workforce?.messages, speechCutoffMs]);
 
   const meetingInfo = workforce?.activeMeetings || { active: false, participants: [], conversations: [] };
   const controls = workforce?.controls || { globalPaused: false, emergencyStopped: false, pausedDepartments: [], pausedRoles: [] };
@@ -359,8 +363,8 @@ export default function EngineeringStudioCanvas({
 
   const activeCount = agents.filter((a) => ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(a.state?.status || "IDLE")).length;
   const storageLabel = workforce?.storageMode || "SQLite";
-  const officeHeight = theatre ? "100vh" : "clamp(540px, 78vh, 880px)";
-  const fallbackEl = <Studio2DFallback agents={agents} selectedId={selectedId} onSelect={setSelectedId} heightPx={theatre ? 820 : 620} />;
+  const officeHeight = theatre ? "100vh" : "clamp(500px, 64vh, 720px)";
+  const fallbackEl = <Studio2DFallback agents={agents} selectedId={selectedId} onSelect={setSelectedId} heightPx={theatre ? 820 : 520} />;
 
   const switchMode = (m) => {
     setCameraMode(m);
@@ -409,9 +413,10 @@ export default function EngineeringStudioCanvas({
             {[
               { k: "EXTERIOR", l: "EXTERIOR" },
               { k: "ARCH", l: "ARCH VIEW" },
+              { k: "MEETING", l: "WAR ROOM" },
               { k: "WALK", l: "WALK WASD" },
             ].map((cm) => (
-              <button key={cm.k} type="button" onClick={() => switchMode(cm.k)} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${cameraMode === cm.k ? "#38bdf8" : "rgba(255,255,255,0.2)"}`, background: cameraMode === cm.k ? "rgba(56,189,248,0.24)" : "rgba(5,10,22,0.92)", color: cameraMode === cm.k ? "#7dd3fc" : "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+              <button key={cm.k} type="button" onClick={() => { if (cm.k === "MEETING") jumpToRoom("MEETING"); else switchMode(cm.k); }} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${cameraMode === cm.k || (cm.k === "MEETING" && focusRoomId === "MEETING") ? "#38bdf8" : "rgba(255,255,255,0.2)"}`, background: cameraMode === cm.k || (cm.k === "MEETING" && focusRoomId === "MEETING") ? "rgba(56,189,248,0.24)" : "rgba(5,10,22,0.92)", color: cameraMode === cm.k || (cm.k === "MEETING" && focusRoomId === "MEETING") ? "#7dd3fc" : "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
                 {cm.l}
               </button>
             ))}
@@ -538,6 +543,7 @@ export default function EngineeringStudioCanvas({
                 repoStats={repoStats}
                 marketSnap={marketSnap}
                 learning={learning}
+                signalBundle={signalBundle}
                 cameraMode={cameraMode}
                 focusRoomId={focusRoomId}
                 roofVisible={roofVisible}

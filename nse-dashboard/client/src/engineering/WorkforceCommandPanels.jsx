@@ -111,30 +111,46 @@ export function ConversationsPanel({ messages = [], agents = [] }) {
 
 export function LossInvestigationsPanel({ investigations = [] }) {
   if (!investigations.length) {
-    return <div style={{ color: "#64748b", textAlign: "center", padding: "32px 10px" }}>No TRADE_CLOSED_WITH_LOSS investigations yet. Any tracked trade closing with net P&amp;L &lt; ₹0 automatically dispatches Pulse, Atlas, Flow, Quanta, Forge, Neuron, Proof, Guardian &amp; Astra.</div>;
+    return <div style={{ color: "#64748b", textAlign: "center", padding: "32px 10px" }}>No TRADE_CLOSED_WITH_LOSS investigations yet. Any tracked trade closing with net P&amp;L &lt; ₹0 automatically dispatches Pulse, Atlas, Flow, Quanta, Forge, Neuron, Proof, Guardian &amp; Astra + Web Research + Python Quant Post-Mortem.</div>;
   }
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-      {investigations.map((inv) => (
-        <div key={inv.investigationId} style={{ background: "rgba(127,29,29,0.14)", border: "1px solid rgba(251,113,133,0.4)", borderRadius: 7, padding: "7px 9px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <strong style={{ color: "#fda4af", fontSize: "0.67rem" }}>
-              {inv.investigationId} · {inv.symbol} {inv.strategyId} (₹{inv.netPnl})
-            </strong>
-            <span style={{ padding: "1px 6px", borderRadius: 4, fontSize: "0.58rem", fontWeight: 900, background: "rgba(255,255,255,0.08)", color: inv.status === "COMPLETED" ? "#2dd4bf" : "#fde047" }}>
-              {inv.status}
-            </span>
-          </div>
-          <div style={{ fontSize: "0.63rem", color: "#f8fafc", marginTop: 2 }}>
-            Root Cause: <b style={{ color: "#fde68a" }}>{inv.rootCauseCategory}</b> · Exit: {inv.trade?.exitReason || "--"}
-          </div>
-          {inv.report && (
-            <div style={{ fontSize: "0.61rem", color: "#cbd5e1", marginTop: 3 }}>
-              Decision: <b>{inv.report.decision}</b> (similar prior: {inv.report.similarLossCount}) — {inv.report.summary}
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {investigations.map((inv) => {
+        const enrich = inv.findings?.enrichment || null;
+        return (
+          <div key={inv.investigationId} style={{ background: "rgba(127,29,29,0.14)", border: "1px solid rgba(251,113,133,0.4)", borderRadius: 9, padding: "9px 11px", display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <strong style={{ color: "#fda4af", fontSize: "0.78rem" }}>
+                {inv.investigationId} · {inv.symbol} {inv.strategyId} (₹{inv.netPnl})
+              </strong>
+              <span style={{ padding: "2px 7px", borderRadius: 999, fontSize: "0.64rem", fontWeight: 900, background: "rgba(255,255,255,0.08)", color: inv.status === "COMPLETED" ? "#2dd4bf" : "#fde047" }}>
+                {inv.status}
+              </span>
             </div>
-          )}
-        </div>
-      ))}
+            <div style={{ fontSize: "0.74rem", color: "#f8fafc" }}>
+              Root Cause: <b style={{ color: "#fde68a" }}>{inv.rootCauseCategory}</b> · Exit: {inv.trade?.exitReason || "--"}
+              {enrich?.globalScoreAtStudy != null && <span style={{ color: "#7dd3fc" }}> · Global at loss: {enrich.globalScoreAtStudy >= 0 ? "+" : ""}{enrich.globalScoreAtStudy} ({enrich.globalRegimeAtStudy})</span>}
+            </div>
+            {enrich?.hinglishDebrief && (
+              <div style={{ fontSize: "0.76rem", color: "#e2e8f0", background: "rgba(2,6,23,0.55)", padding: "6px 8px", borderRadius: 6, lineHeight: 1.45 }}>
+                {enrich.hinglishDebrief}
+              </div>
+            )}
+            {enrich?.webFindings?.length > 0 && (
+              <div style={{ fontSize: "0.7rem", color: "#f472b6" }}>
+                Web Learnings: {enrich.webFindings.map((w, i) => (
+                  <a key={i} href={w.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", marginInlineEnd: 8 }}>{w.title}</a>
+                ))}
+              </div>
+            )}
+            {inv.report && (
+              <div style={{ fontSize: "0.71rem", color: "#cbd5e1" }}>
+                Decision: <b>{inv.report.decision}</b> (similar prior: {inv.report.similarLossCount}) — {inv.report.summary}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

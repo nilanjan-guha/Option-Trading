@@ -579,7 +579,7 @@ export default function App() {
                 fontFamily: "monospace",
               }}
             >
-              LAB {learning.state?.isRunning ? "●" : ""}
+              AI HUB {learning.state?.isRunning ? "●" : ""}
             </button>
             <button
               onClick={() => setActiveTab("aibot")}
