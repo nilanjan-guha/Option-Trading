@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { findOfficePath } from "./officeNav.js";
-import { getFabricTexture, getFaceTexture, getHairTexture, getSkinTexture } from "./officeTextures.js";
+import { getFabricTexture, getFaceTexture, getHairTexture, getLabelBadgeTexture, getSkinTexture } from "./officeTextures.js";
 
 /**
- * Lifelike Sculpted Skinned Humanoid Character System (`HumanoidRig.jsx`)
+ * Lifelike Articulated Humanoid Character System (`HumanoidRig.jsx`)
  *
- * - Builds 20 distinct anatomical corporate human professionals with sculpted head/jaw/nose,
- *   front-mapped realistic facial features (almond eyes, catchlights, eyebrows, sculpted lips,
- *   natural beard shading), layered hair textures, tapered muscular limbs, 5-digit curved hands,
- *   tailored jackets/collars, and contoured leather shoes.
- * - Uses THREE.Bone + THREE.Skeleton + THREE.SkinnedMesh torso binding (zero boxy stick robots!).
- * - Supports optional studio-authored CC0/MIT .glb/.gltf overrides in `client/public/models/`.
- * - Animations reflect real backend status strictly (calm READY breathing when idle).
+ * Key upgrades:
+ *   - Cleanly articulated pelvis / waist / chest / collar / open-front blazer anatomy attached
+ *     directly to bone nodes (fixes the SkinnedMesh bind-matrix wrapping/explosion bug over heads).
+ *   - True seated chair alignment (hips y=0.49 matching chair seat top) with natural knee bend.
+ *   - Expressive 4-beat conversational talking & body-language gestures (upper arms, forearms,
+ *     hands/wrists, spine lean, chest/neck turn toward audience, head nods/tilts, talking mouth).
+ *   - Lightweight cached 3D Sprite nameplate for idle unselected staff (reduces Drei <Html> DOM
+ *     portals from 20 to only active speakers / selected / busy agents for smooth 60fps rendering).
+ *   - Wrapped in React.memo for minimal re-renders.
  */
 
 const STATUS_COLORS = {
@@ -115,34 +117,25 @@ function loadModelsManifestOnce() {
   return _manifestPromise;
 }
 
-/**
- * Anatomically tapered muscle-contoured limb geometry (bottom-to-top LatheGeometry).
- */
-function buildTaperedLimbGeometry(profilePairs, radialSegs = 14) {
+function buildTaperedLimbGeometry(profilePairs, radialSegs = 12) {
   const pts = profilePairs.map(([r, y]) => new THREE.Vector2(r, y));
   const geo = new THREE.LatheGeometry(pts, radialSegs);
   geo.computeVertexNormals();
   return geo;
 }
 
-/**
- * Sculpted anatomical human head geometry with UV seam hidden at back (-Z),
- * gentle cheekbones, tapered jaw/chin, subtle eye sockets & organic 3D nose bridge.
- */
 function buildSculptedHeadGeometry(isFemale = false) {
-  const geo = new THREE.SphereGeometry(0.118, 28, 24, -Math.PI / 2, Math.PI * 2);
+  const geo = new THREE.SphereGeometry(0.118, 24, 20, -Math.PI / 2, Math.PI * 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    // Cranial & vertical human proportions
     x *= isFemale ? 0.83 : 0.86;
     y *= 1.09;
     z *= 0.96;
 
-    // Gentle lower jawline taper & subtle forward chin
     if (y < 0.01) {
       const t = Math.min(1, Math.abs(y) / 0.128);
       const jawTaper = isFemale ? 0.72 : 0.79;
@@ -151,20 +144,17 @@ function buildSculptedHeadGeometry(isFemale = false) {
       else z *= 1 - t * 0.18;
     }
 
-    // Smooth cheekbones
     if (y > -0.028 && y < 0.02 && z > 0.02) {
       const cheek = Math.exp(-Math.pow((y + 0.005) / 0.026, 2)) * Math.exp(-Math.pow((Math.abs(x) - 0.048) / 0.032, 2));
       z += cheek * 0.008;
       x *= 1 + cheek * 0.04;
     }
 
-    // Subtle sculpted eye sockets for natural light falloff
     if (y > 0.002 && y < 0.036 && z > 0.04) {
       const sock = Math.exp(-Math.pow((y - 0.019) / 0.016, 2)) * Math.exp(-Math.pow((Math.abs(x) - 0.035) / 0.02, 2));
       z -= sock * 0.0065;
     }
 
-    // Organic sculpted 3D nose bridge + soft rounded tip (zero cone geometry!)
     if (z > 0.06 && y > -0.034 && y < 0.028 && Math.abs(x) < 0.026) {
       const nx = Math.exp(-Math.pow(x / 0.013, 2));
       const ny = Math.exp(-Math.pow((y + 0.008) / 0.022, 2));
@@ -178,178 +168,130 @@ function buildSculptedHeadGeometry(isFemale = false) {
   return geo;
 }
 
-/**
- * Smooth organically-lofted torso with realistic shoulder slope, waist taper & pelvis skinning.
- */
-function buildSculptedTorsoGeometry(build = 1.0, isFemale = false) {
-  const wScale = isFemale ? 0.90 : 1.0;
-  const pts = [
-    new THREE.Vector2(0.01, -0.01),
-    new THREE.Vector2(0.145 * build * (isFemale ? 1.03 : 0.98), 0.02),
-    new THREE.Vector2(0.156 * build * (isFemale ? 1.04 : 0.99), 0.12),
-    new THREE.Vector2(0.126 * build * (isFemale ? 0.87 : 0.94), 0.27),
-    new THREE.Vector2(0.158 * build * wScale, 0.41),
-    new THREE.Vector2(0.194 * build * wScale, 0.56),
-    new THREE.Vector2(0.146 * build * wScale, 0.65),
-    new THREE.Vector2(0.056, 0.68),
-  ];
-  const geo = new THREE.LatheGeometry(pts, 22);
-  geo.scale(1.13, 1.0, isFemale ? 0.66 : 0.63);
-  const pos = geo.attributes.position;
-  const skinIndices = [];
-  const skinWeights = [];
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    if (y < 0.2) {
-      const t = Math.max(0, Math.min(1, y / 0.2));
-      skinIndices.push(0, 1, 0, 0);
-      skinWeights.push(1 - t, t, 0, 0);
-    } else if (y < 0.46) {
-      const t = Math.max(0, Math.min(1, (y - 0.2) / 0.26));
-      skinIndices.push(1, 2, 0, 0);
-      skinWeights.push(1 - t, t, 0, 0);
-    } else {
-      skinIndices.push(2, 0, 0, 0);
-      skinWeights.push(1, 0, 0, 0);
-    }
-  }
-  geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndices, 4));
-  geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeights, 4));
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function buildLayeredHairGroup(profile, hairMat) {
   const g = new THREE.Group();
   const hs = profile.hairStyle || "short_fade";
 
-  // Natural crown cap hugging cranium smoothly
-  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.123, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.123, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
   crown.scale.set(profile.gender === "F" ? 0.87 : 0.90, 1.06, 0.99);
-  crown.position.set(0, 0.097, -0.008);
+  crown.position.set(0, 0.092, -0.008);
   crown.castShadow = true;
   g.add(crown);
 
-  // Subtle tapered back/nape coverage so no bald seam shows from behind
-  const nape = new THREE.Mesh(new THREE.SphereGeometry(0.106, 16, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.34, Math.PI * 0.52), hairMat);
+  const nape = new THREE.Mesh(new THREE.SphereGeometry(0.106, 14, 10, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.34, Math.PI * 0.52), hairMat);
   nape.scale.set(0.88, 1.02, 0.94);
-  nape.position.set(0, 0.088, -0.014);
+  nape.position.set(0, 0.082, -0.014);
   nape.rotation.y = Math.PI / 2;
   g.add(nape);
 
   if (hs === "ponytail") {
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.007, 6, 14), new THREE.MeshStandardMaterial({ color: "#27272a", roughness: 0.5 }));
-    tie.position.set(0, 0.11, -0.108); tie.rotation.x = 0.5;
-    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.16, 8, 12), hairMat);
-    tail.position.set(0, 0.035, -0.132); tail.rotation.x = 0.28; tail.scale.set(1.05, 1, 0.86);
-    tail.castShadow = true;
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.007, 6, 12), new THREE.MeshStandardMaterial({ color: "#27272a", roughness: 0.5 }));
+    tie.position.set(0, 0.105, -0.108); tie.rotation.x = 0.5;
+    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.16, 6, 10), hairMat);
+    tail.position.set(0, 0.03, -0.132); tail.rotation.x = 0.28; tail.scale.set(1.05, 1, 0.86);
     g.add(tie, tail);
-    // Soft face-framing side strands
     [-0.082, 0.082].forEach((sx) => {
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.09, 6, 8), hairMat);
-      lock.position.set(sx, 0.08, 0.035); lock.rotation.z = sx < 0 ? 0.18 : -0.18;
+      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.09, 5, 8), hairMat);
+      lock.position.set(sx, 0.075, 0.035); lock.rotation.z = sx < 0 ? 0.18 : -0.18;
       g.add(lock);
     });
   } else if (hs === "bun") {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 14), hairMat);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), hairMat);
     bun.scale.set(1.08, 0.94, 0.95);
-    bun.position.set(0, 0.155, -0.108);
-    bun.castShadow = true;
+    bun.position.set(0, 0.15, -0.108);
     g.add(bun);
   } else if (hs === "bob" || hs === "layered_mid") {
     const len = hs === "layered_mid" ? 0.21 : 0.145;
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.116, len, 18, 1, false, -Math.PI * 0.72, Math.PI * 1.44), hairMat);
+    const back = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.116, len, 14, 1, false, -Math.PI * 0.72, Math.PI * 1.44), hairMat);
     back.rotation.y = Math.PI;
-    back.position.set(0, hs === "layered_mid" ? 0.038 : 0.068, -0.02);
-    back.castShadow = true;
+    back.position.set(0, hs === "layered_mid" ? 0.033 : 0.063, -0.02);
     g.add(back);
     [-0.088, 0.088].forEach((sx) => {
-      const side = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, len * 0.62, 6, 10), hairMat);
-      side.position.set(sx, hs === "layered_mid" ? 0.035 : 0.065, 0.018);
+      const side = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, len * 0.62, 5, 8), hairMat);
+      side.position.set(sx, hs === "layered_mid" ? 0.03 : 0.06, 0.018);
       g.add(side);
     });
   } else if (hs === "swept_wave" || hs === "executive_part" || hs === "side_part") {
-    const sweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.105, 8, 12), hairMat);
-    sweep.position.set(0.014, 0.19, 0.04);
+    const sweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.105, 6, 10), hairMat);
+    sweep.position.set(0.014, 0.184, 0.04);
     sweep.rotation.z = Math.PI / 2 - 0.18;
     sweep.scale.set(0.95, 1.0, 0.85);
     g.add(sweep);
-    // Subtle tapered sideburns
     [-0.09, 0.09].forEach((sx) => {
       const sb = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.058, 0.024), hairMat);
-      sb.position.set(sx, 0.09, 0.022);
+      sb.position.set(sx, 0.085, 0.022);
       g.add(sb);
     });
   } else if (hs === "curly_crop") {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), hairMat);
-      puff.position.set(Math.cos(a) * 0.056, 0.18 + (i % 2) * 0.009, Math.sin(a) * 0.048 - 0.008);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), hairMat);
+      puff.position.set(Math.cos(a) * 0.056, 0.175 + (i % 2) * 0.009, Math.sin(a) * 0.048 - 0.008);
       g.add(puff);
     }
   } else if (hs === "short_fade") {
-    const crest = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), hairMat);
+    const crest = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), hairMat);
     crest.scale.set(1.22, 0.52, 1.15);
-    crest.position.set(0, 0.188, 0.018);
+    crest.position.set(0, 0.183, 0.018);
     g.add(crest);
   }
   return g;
 }
 
 function buildSculptedHand(hBone, skinMat, isLeft) {
-  // Rounded anatomical palm (zero boxy rectangle!)
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), skinMat);
-  palm.scale.set(0.88, 1.25, 0.48);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.029, 10, 8), skinMat);
+  palm.scale.set(0.9, 1.24, 0.5);
   palm.position.set(0, -0.032, 0);
   hBone.add(palm);
 
-  // 4 slender rounded individual fingers with gentle ergonomic curl
   const fingerOffsets = [-0.017, -0.0055, 0.006, 0.017];
-  const fingerLens = [0.038, 0.046, 0.043, 0.034];
+  const fingerLens = [0.037, 0.045, 0.042, 0.033];
   fingerOffsets.forEach((fx, i) => {
-    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, fingerLens[i], 4, 6), skinMat);
-    f.position.set(fx, -0.068 - fingerLens[i] * 0.35, 0.006);
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, fingerLens[i], 3, 5), skinMat);
+    f.position.set(fx, -0.068 - fingerLens[i] * 0.35, 0.007);
     f.rotation.x = 0.24 + i * 0.03;
     hBone.add(f);
   });
 
-  // Opposable angled thumb
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0062, 0.028, 4, 6), skinMat);
-  thumb.position.set(isLeft ? 0.025 : -0.025, -0.042, 0.011);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0062, 0.027, 3, 5), skinMat);
+  thumb.position.set(isLeft ? 0.025 : -0.025, -0.042, 0.012);
   thumb.rotation.z = isLeft ? -0.48 : 0.48;
-  thumb.rotation.x = 0.2;
+  thumb.rotation.x = 0.22;
   hBone.add(thumb);
 }
 
-function buildSkinnedHumanoid(profile) {
+/**
+ * Cleanly articulated corporate human anatomy — zero SkinnedMesh inverse-bind wrapping bugs!
+ * Pelvis/belt live on `hips`, waist lives on `spine`, broad chest/shoulders/lapels live on `chest`.
+ */
+function buildArticulatedHumanoid(profile) {
   const isF = profile.gender === "F";
   const bScale = profile.build || 1.0;
   const hScale = (profile.h || 1.76) / 1.76;
-  const shHalf = (isF ? 0.196 : 0.218) * bScale;
-  const hipHalf = (isF ? 0.106 : 0.102) * bScale;
+  const shHalf = (isF ? 0.194 : 0.214) * bScale;
+  const hipHalf = (isF ? 0.104 : 0.100) * bScale;
 
-  // 17-bone anatomical hierarchy
-  const hips = new THREE.Bone(); hips.name = "hips"; hips.position.set(0, 0.90, 0);
-  const spine = new THREE.Bone(); spine.name = "spine"; spine.position.set(0, 0.16, 0);
-  const chest = new THREE.Bone(); chest.name = "chest"; chest.position.set(0, 0.24, 0);
-  const neck = new THREE.Bone(); neck.name = "neck"; neck.position.set(0, 0.26, 0);
-  const head = new THREE.Bone(); head.name = "head"; head.position.set(0, 0.12, 0);
+  const hips = new THREE.Group(); hips.name = "hips"; hips.position.set(0, 0.90, 0);
+  const spine = new THREE.Group(); spine.name = "spine"; spine.position.set(0, 0.14, 0);
+  const chest = new THREE.Group(); chest.name = "chest"; chest.position.set(0, 0.19, 0);
+  const neck = new THREE.Group(); neck.name = "neck"; neck.position.set(0, 0.23, 0);
+  const head = new THREE.Group(); head.name = "head"; head.position.set(0, 0.088, 0);
 
-  const lUpperArm = new THREE.Bone(); lUpperArm.name = "lUpperArm"; lUpperArm.position.set(-shHalf, 0.205, 0);
-  const lForearm = new THREE.Bone(); lForearm.name = "lForearm"; lForearm.position.set(0, -0.27, 0);
-  const lHand = new THREE.Bone(); lHand.name = "lHand"; lHand.position.set(0, -0.25, 0);
+  const lUpperArm = new THREE.Group(); lUpperArm.name = "lUpperArm"; lUpperArm.position.set(-shHalf, 0.175, 0);
+  const lForearm = new THREE.Group(); lForearm.name = "lForearm"; lForearm.position.set(0, -0.255, 0);
+  const lHand = new THREE.Group(); lHand.name = "lHand"; lHand.position.set(0, -0.235, 0);
 
-  const rUpperArm = new THREE.Bone(); rUpperArm.name = "rUpperArm"; rUpperArm.position.set(shHalf, 0.205, 0);
-  const rForearm = new THREE.Bone(); rForearm.name = "rForearm"; rForearm.position.set(0, -0.27, 0);
-  const rHand = new THREE.Bone(); rHand.name = "rHand"; rHand.position.set(0, -0.25, 0);
+  const rUpperArm = new THREE.Group(); rUpperArm.name = "rUpperArm"; rUpperArm.position.set(shHalf, 0.175, 0);
+  const rForearm = new THREE.Group(); rForearm.name = "rForearm"; rForearm.position.set(0, -0.255, 0);
+  const rHand = new THREE.Group(); rHand.name = "rHand"; rHand.position.set(0, -0.235, 0);
 
-  const lThigh = new THREE.Bone(); lThigh.name = "lThigh"; lThigh.position.set(-hipHalf, -0.02, 0);
-  const lCalf = new THREE.Bone(); lCalf.name = "lCalf"; lCalf.position.set(0, -0.43, 0);
-  const lFoot = new THREE.Bone(); lFoot.name = "lFoot"; lFoot.position.set(0, -0.41, 0.04);
+  const lThigh = new THREE.Group(); lThigh.name = "lThigh"; lThigh.position.set(-hipHalf, -0.02, 0);
+  const lCalf = new THREE.Group(); lCalf.name = "lCalf"; lCalf.position.set(0, -0.42, 0);
+  const lFoot = new THREE.Group(); lFoot.name = "lFoot"; lFoot.position.set(0, -0.40, 0.035);
 
-  const rThigh = new THREE.Bone(); rThigh.name = "rThigh"; rThigh.position.set(hipHalf, -0.02, 0);
-  const rCalf = new THREE.Bone(); rCalf.name = "rCalf"; rCalf.position.set(0, -0.43, 0);
-  const rFoot = new THREE.Bone(); rFoot.name = "rFoot"; rFoot.position.set(0, -0.41, 0.04);
+  const rThigh = new THREE.Group(); rThigh.name = "rThigh"; rThigh.position.set(hipHalf, -0.02, 0);
+  const rCalf = new THREE.Group(); rCalf.name = "rCalf"; rCalf.position.set(0, -0.42, 0);
+  const rFoot = new THREE.Group(); rFoot.name = "rFoot"; rFoot.position.set(0, -0.40, 0.035);
 
   hips.add(spine, lThigh, rThigh);
   spine.add(chest);
@@ -373,7 +315,7 @@ function buildSkinnedHumanoid(profile) {
 
   const skinMat = new THREE.MeshStandardMaterial({ color: skinTex ? "#ffffff" : profile.skin, map: skinTex || null, roughness: 0.56, metalness: 0.01 });
   const faceMat = new THREE.MeshStandardMaterial({ color: faceTex ? "#ffffff" : profile.skin, map: faceTex || skinTex || null, roughness: 0.54, metalness: 0.01 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairTex ? "#ffffff" : profile.hair, map: hairTex || null, roughness: 0.68, metalness: 0.06 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairTex ? "#ffffff" : profile.hair, map: hairTex || null, roughness: 0.68, metalness: 0.05 });
   const suitMat = new THREE.MeshStandardMaterial({ color: suitTex ? "#ffffff" : profile.suit, map: suitTex || null, roughness: 0.72, metalness: 0.05 });
   const shirtMat = new THREE.MeshStandardMaterial({ color: profile.shirt, roughness: 0.74, metalness: 0.02 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsTex ? "#ffffff" : profile.pants, map: pantsTex || null, roughness: 0.8, metalness: 0.02 });
@@ -381,132 +323,194 @@ function buildSkinnedHumanoid(profile) {
 
   const disposables = [];
 
-  // Skinned anatomical torso bound to [hips, spine, chest]
-  const torsoGeo = buildSculptedTorsoGeometry(bScale, isF);
-  disposables.push(torsoGeo);
-  const torsoSkel = new THREE.Skeleton([hips, spine, chest]);
-  const torsoMesh = new THREE.SkinnedMesh(torsoGeo, suitMat);
-  torsoMesh.castShadow = true;
-  torsoMesh.receiveShadow = true;
-  torsoMesh.position.set(0, -0.02, 0);
-  hips.add(torsoMesh);
-  torsoMesh.bind(torsoSkel);
+  // 1. Pelvis & tailored belt (on hips bone)
+  const pelvisGeo = buildTaperedLimbGeometry([
+    [0.132 * bScale * (isF ? 1.04 : 0.99), -0.05],
+    [0.150 * bScale * (isF ? 1.06 : 1.00), 0.03],
+    [0.146 * bScale * (isF ? 1.02 : 0.98), 0.11],
+    [0.132 * bScale * (isF ? 0.95 : 0.96), 0.15],
+  ], 16);
+  pelvisGeo.scale(1.12, 1.0, isF ? 0.68 : 0.66);
+  disposables.push(pelvisGeo);
+  const pelvisMesh = new THREE.Mesh(pelvisGeo, pantsMat);
+  pelvisMesh.castShadow = true;
+  pelvisMesh.receiveShadow = true;
+  hips.add(pelvisMesh);
 
-  // Tailored shirt collar, smooth rounded lapels & subtle tie
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.082, 0.065, 16), shirtMat);
-  collar.position.set(0, 0.242, 0.01);
+  [-hipHalf * 0.94, hipHalf * 0.94].forEach((hx) => {
+    const hipCap = new THREE.Mesh(new THREE.SphereGeometry(0.082 * bScale, 10, 8), pantsMat);
+    hipCap.scale.set(1.0, 0.92, 0.96);
+    hipCap.position.set(hx, -0.015, 0);
+    hips.add(hipCap);
+  });
+
+  const belt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.142 * bScale * (isF ? 0.99 : 0.97), 0.145 * bScale * (isF ? 1.01 : 0.98), 0.032, 16),
+    new THREE.MeshStandardMaterial({ color: "#1c1917", roughness: 0.38, metalness: 0.22 })
+  );
+  belt.scale.set(1.12, 1, 0.68);
+  belt.position.set(0, 0.12, 0);
+  hips.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.03, 0.014), new THREE.MeshStandardMaterial({ color: "#d4af37", metalness: 0.8, roughness: 0.25 }));
+  buckle.position.set(0, 0.12, 0.098 * bScale);
+  hips.add(buckle);
+
+  // 2. Sculpted tapered waist / mid-torso (on spine bone)
+  const waistGeo = buildTaperedLimbGeometry([
+    [0.130 * bScale * (isF ? 0.93 : 0.96), -0.03],
+    [0.126 * bScale * (isF ? 0.88 : 0.95), 0.09],
+    [0.148 * bScale * (isF ? 0.92 : 0.99), 0.21],
+  ], 16);
+  waistGeo.scale(1.13, 1.0, isF ? 0.66 : 0.64);
+  disposables.push(waistGeo);
+  const isOpenJacket = profile.outfit === "blazer" || profile.outfit === "labcoat" || profile.outfit === "cardigan";
+  const waistMesh = new THREE.Mesh(waistGeo, isOpenJacket ? shirtMat : suitMat);
+  waistMesh.castShadow = true;
+  waistMesh.receiveShadow = true;
+  spine.add(waistMesh);
+
+  if (isOpenJacket) {
+    // Open tailored jacket side panels framing the crisp shirt front
+    [-0.088, 0.088].forEach((jx) => {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.115 * bScale, 0.24, 0.18 * bScale), suitMat);
+      panel.position.set(jx * bScale, 0.09, -0.012);
+      panel.castShadow = true;
+      spine.add(panel);
+    });
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.28 * bScale, 0.24, 0.07 * bScale), suitMat);
+    backPanel.position.set(0, 0.09, -0.068 * bScale);
+    spine.add(backPanel);
+  }
+
+  // 3. Broad sculpted upper chest & ribcage (on chest bone)
+  const wScale = isF ? 0.91 : 1.0;
+  const chestGeo = buildTaperedLimbGeometry([
+    [0.144 * bScale * wScale, -0.03],
+    [0.168 * bScale * wScale, 0.08],
+    [0.190 * bScale * wScale, 0.18],
+    [0.152 * bScale * wScale, 0.23],
+    [0.062, 0.255],
+  ], 18);
+  chestGeo.scale(1.14, 1.0, isF ? 0.68 : 0.65);
+  disposables.push(chestGeo);
+  const chestMesh = new THREE.Mesh(chestGeo, suitMat);
+  chestMesh.castShadow = true;
+  chestMesh.receiveShadow = true;
+  chest.add(chestMesh);
+
+  // Rounded deltoid shoulder caps bridging seamlessly into upper arms
+  [-shHalf * 0.92, shHalf * 0.92].forEach((sx) => {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.062 * bScale, 10, 8), suitMat);
+    cap.scale.set(1.05, 0.92, 0.96);
+    cap.position.set(sx, 0.17, 0);
+    chest.add(cap);
+  });
+
+  // Crisp shirt collar, tailored lapels & tie cleanly positioned on chest front
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.078, 0.056, 14), shirtMat);
+  collar.position.set(0, 0.232, 0.006);
   chest.add(collar);
-  if (profile.outfit === "blazer" || profile.outfit === "labcoat") {
-    const vShirt = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.21, 10), shirtMat);
+  if (isOpenJacket) {
+    const vShirt = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.22, 8), shirtMat);
     vShirt.rotation.x = Math.PI;
-    vShirt.scale.set(0.95, 1, 0.28);
-    vShirt.position.set(0, 0.145, 0.096);
-    const lapelL = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.18, 6, 8), suitMat);
-    lapelL.position.set(-0.044, 0.135, 0.098); lapelL.rotation.z = -0.24; lapelL.scale.set(1.2, 1, 0.45);
-    const lapelR = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.18, 6, 8), suitMat);
-    lapelR.position.set(0.044, 0.135, 0.098); lapelR.rotation.z = 0.24; lapelR.scale.set(1.2, 1, 0.45);
+    vShirt.scale.set(1.0, 1, 0.30);
+    vShirt.position.set(0, 0.125, 0.106 * bScale);
+    const lapelL = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.185, 5, 8), suitMat);
+    lapelL.position.set(-0.048 * bScale, 0.118, 0.108 * bScale); lapelL.rotation.z = -0.24; lapelL.scale.set(1.2, 1, 0.48);
+    const lapelR = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.185, 5, 8), suitMat);
+    lapelR.position.set(0.048 * bScale, 0.118, 0.108 * bScale); lapelR.rotation.z = 0.24; lapelR.scale.set(1.2, 1, 0.48);
     chest.add(vShirt, lapelL, lapelR);
     if (profile.tie) {
-      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshStandardMaterial({ color: profile.tie, roughness: 0.38 }));
-      knot.position.set(0, 0.208, 0.104);
-      const tie = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.19, 6), new THREE.MeshStandardMaterial({ color: profile.tie, roughness: 0.42 }));
+      const tieMat = new THREE.MeshStandardMaterial({ color: profile.tie, roughness: 0.4 });
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), tieMat);
+      knot.position.set(0, 0.195, 0.116 * bScale);
+      const tie = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.21, 6), tieMat);
       tie.scale.set(1, 1, 0.32);
-      tie.position.set(0, 0.11, 0.106);
+      tie.position.set(0, 0.085, 0.118 * bScale);
       chest.add(knot, tie);
     }
   }
   if (profile.lanyard) {
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.0055, 6, 20, Math.PI), new THREE.MeshStandardMaterial({ color: "#38bdf8" }));
-    strap.position.set(0, 0.21, 0.048); strap.rotation.x = 0.62;
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.056, 0.005), new THREE.MeshStandardMaterial({ color: "#f8fafc" }));
-    badge.position.set(0.032, 0.055, 0.108);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.0052, 5, 18, Math.PI), new THREE.MeshStandardMaterial({ color: "#38bdf8" }));
+    strap.position.set(0, 0.20, 0.055); strap.rotation.x = 0.62;
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.054, 0.005), new THREE.MeshStandardMaterial({ color: "#f8fafc" }));
+    badge.position.set(0.036, 0.045, 0.115 * bScale);
     chest.add(strap, badge);
   }
 
-  // Smooth belt at waistline
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.146 * bScale * (isF ? 1.0 : 0.98), 0.148 * bScale * (isF ? 1.02 : 0.98), 0.032, 20), new THREE.MeshStandardMaterial({ color: "#1c1917", roughness: 0.38, metalness: 0.22 }));
-  belt.scale.set(1.13, 1, 0.66);
-  belt.position.set(0, 0.025, 0);
-  hips.add(belt);
-
-  // Smooth tapered human neck
-  const neckGeo = buildTaperedLimbGeometry([[0.056, 0], [0.048, 0.045], [0.044, 0.095], [0.052, 0.13]], 14);
+  // 4. Clean human neck & sculpted head fully above collar/shoulders
+  const neckGeo = buildTaperedLimbGeometry([[0.054, 0], [0.046, 0.04], [0.044, 0.08], [0.050, 0.11]], 12);
   disposables.push(neckGeo);
   const neckMesh = new THREE.Mesh(neckGeo, skinMat);
-  neckMesh.position.set(0, -0.005, 0);
+  neckMesh.position.set(0, -0.004, 0);
   neck.add(neckMesh);
 
-  // Sculpted anatomical head with front-mapped realistic face texture
   const headGeo = buildSculptedHeadGeometry(isF);
   disposables.push(headGeo);
   const headMesh = new THREE.Mesh(headGeo, faceMat);
-  headMesh.position.set(0, 0.09, 0);
+  headMesh.position.set(0, 0.085, 0);
   headMesh.castShadow = true;
   head.add(headMesh);
 
-  // Contoured human ears
-  const earGeo = new THREE.SphereGeometry(0.022, 10, 10);
+  const earGeo = new THREE.SphereGeometry(0.021, 8, 8);
   disposables.push(earGeo);
-  const lEar = new THREE.Mesh(earGeo, skinMat); lEar.position.set(isF ? -0.092 : -0.096, 0.086, -0.004); lEar.scale.set(0.45, 1.05, 0.72);
-  const rEar = new THREE.Mesh(earGeo, skinMat); rEar.position.set(isF ? 0.092 : 0.096, 0.086, -0.004); rEar.scale.set(0.45, 1.05, 0.72);
+  const lEar = new THREE.Mesh(earGeo, skinMat); lEar.position.set(isF ? -0.092 : -0.096, 0.082, -0.004); lEar.scale.set(0.45, 1.05, 0.72);
+  const rEar = new THREE.Mesh(earGeo, skinMat); rEar.position.set(isF ? 0.092 : 0.096, 0.082, -0.004); rEar.scale.set(0.45, 1.05, 0.72);
   head.add(lEar, rEar);
 
-  // Thin curved natural blinking eyelid shells (sit flush over eye texture!)
+  // Blinking eyelid shells
   const lids = [];
   [-0.036, 0.036].forEach((ex) => {
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), skinMat);
-    lid.position.set(ex, 0.104, 0.103);
-    lid.scale.set(1.0, 0.06, 0.36);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), skinMat);
+    lid.position.set(ex, 0.099, 0.103);
+    lid.scale.set(1.0, 0.05, 0.36);
     lids.push(lid);
     head.add(lid);
   });
   bones.lLid = lids[0];
   bones.rLid = lids[1];
 
-  // Subtle curved talking mouth mesh (visible gently only while actively speaking!)
-  const talkMouth = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshStandardMaterial({ color: "#4a1f1c", roughness: 0.7 }));
-  talkMouth.position.set(0, 0.044, 0.108);
-  talkMouth.scale.set(1.3, 0.02, 0.25);
+  // Expressive talking mouth (clearly visible lip/jaw opening while speaking)
+  const talkMouth = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), new THREE.MeshStandardMaterial({ color: "#4a1b18", roughness: 0.72 }));
+  talkMouth.position.set(0, 0.038, 0.109);
+  talkMouth.scale.set(1.38, 0.04, 0.32);
   head.add(talkMouth);
   bones.mouth = talkMouth;
 
-  // Optional slim modern glasses & headset
   if (profile.glasses) {
     const frameMat = new THREE.MeshStandardMaterial({ color: "#1c222d", metalness: 0.75, roughness: 0.22 });
-    const lRim = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0024, 6, 18), frameMat); lRim.position.set(-0.036, 0.104, 0.111);
-    const rRim = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0024, 6, 18), frameMat); rRim.position.set(0.036, 0.104, 0.111);
+    const lRim = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0024, 5, 16), frameMat); lRim.position.set(-0.036, 0.099, 0.112);
+    const rRim = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0024, 5, 16), frameMat); rRim.position.set(0.036, 0.099, 0.112);
     const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.026, 6), frameMat);
-    bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 0.106, 0.112);
+    bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 0.101, 0.113);
     head.add(lRim, rRim, bridge);
   }
   if (profile.headset) {
     const hsMat = new THREE.MeshStandardMaterial({ color: "#0f172a", metalness: 0.55, roughness: 0.32 });
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.113, 0.0075, 6, 22, Math.PI), hsMat);
-    arc.position.set(0, 0.115, -0.005);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.113, 0.0075, 5, 18, Math.PI), hsMat);
+    arc.position.set(0, 0.110, -0.005);
     const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.088, 6), hsMat);
-    mic.position.set(-0.078, 0.052, 0.068); mic.rotation.z = 1.1; mic.rotation.y = 0.6;
+    mic.position.set(-0.078, 0.047, 0.068); mic.rotation.z = 1.1; mic.rotation.y = 0.6;
     head.add(arc, mic);
   }
 
-  // Layered hair geometry with anisotropic strand texture
   head.add(buildLayeredHairGroup(profile, hairMat));
 
-  // Anatomically tapered sculpted arms + 5-digit curved human hands
+  // 5. Tapered muscular arms + 5-digit curved human hands
   const uArmGeo = buildTaperedLimbGeometry([
-    [0.039 * bScale, -0.27],
-    [0.044 * bScale, -0.18],
-    [0.049 * bScale, -0.09],
-    [0.057 * bScale, -0.015],
-    [0.051 * bScale, 0.035],
-    [0.018 * bScale, 0.058],
-  ], 14);
+    [0.038 * bScale, -0.255],
+    [0.043 * bScale, -0.17],
+    [0.048 * bScale, -0.085],
+    [0.055 * bScale, -0.015],
+    [0.048 * bScale, 0.032],
+  ], 12);
   const fArmGeo = buildTaperedLimbGeometry([
-    [0.027 * bScale, -0.25],
-    [0.031 * bScale, -0.19],
-    [0.040 * bScale, -0.09],
-    [0.041 * bScale, -0.02],
-    [0.035 * bScale, 0.018],
-  ], 14);
+    [0.026 * bScale, -0.235],
+    [0.030 * bScale, -0.18],
+    [0.039 * bScale, -0.085],
+    [0.040 * bScale, -0.02],
+    [0.034 * bScale, 0.016],
+  ], 12);
   disposables.push(uArmGeo, fArmGeo);
 
   const addArm = (uBone, fBone, hBone, isLeft) => {
@@ -514,16 +518,15 @@ function buildSkinnedHumanoid(profile) {
     uMesh.castShadow = true; uBone.add(uMesh);
     const fMesh = new THREE.Mesh(fArmGeo, profile.outfit === "polo" ? skinMat : suitMat);
     fMesh.castShadow = true; fBone.add(fMesh);
-    // Natural skin wrist bridge
-    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * bScale, 0.023 * bScale, 0.032, 10), skinMat);
-    wrist.position.set(0, -0.242, 0); fBone.add(wrist);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.024 * bScale, 0.022 * bScale, 0.03, 10), skinMat);
+    wrist.position.set(0, -0.228, 0); fBone.add(wrist);
     if (profile.outfit === "blazer" || profile.outfit === "labcoat" || profile.outfit === "jacket") {
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * bScale, 0.031 * bScale, 0.028, 12), shirtMat);
-      cuff.position.set(0, -0.226, 0); fBone.add(cuff);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031 * bScale, 0.030 * bScale, 0.026, 10), shirtMat);
+      cuff.position.set(0, -0.212, 0); fBone.add(cuff);
     }
     if (profile.watch && isLeft) {
-      const watch = new THREE.Mesh(new THREE.TorusGeometry(0.027 * bScale, 0.0055, 6, 16), new THREE.MeshStandardMaterial({ color: "#d4af37", metalness: 0.78, roughness: 0.24 }));
-      watch.position.set(0, -0.236, 0); watch.rotation.x = Math.PI / 2; fBone.add(watch);
+      const watch = new THREE.Mesh(new THREE.TorusGeometry(0.026 * bScale, 0.0052, 5, 14), new THREE.MeshStandardMaterial({ color: "#d4af37", metalness: 0.78, roughness: 0.24 }));
+      watch.position.set(0, -0.222, 0); watch.rotation.x = Math.PI / 2; fBone.add(watch);
     }
     buildSculptedHand(hBone, skinMat, isLeft);
   };
@@ -531,26 +534,26 @@ function buildSkinnedHumanoid(profile) {
   addArm(rUpperArm, rForearm, rHand, false);
 
   if (profile.tablet) {
-    const tab = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.125, 0.009), new THREE.MeshStandardMaterial({ color: "#0f172a", emissive: "#0284c7", emissiveIntensity: 0.35 }));
-    tab.position.set(0, -0.048, 0.078); tab.rotation.x = -0.8;
-    rHand.add(tab);
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.118, 0.009), new THREE.MeshStandardMaterial({ color: "#0f172a", emissive: "#0284c7", emissiveIntensity: 0.35 }));
+    tab.position.set(0, -0.045, 0.072); tab.rotation.x = -0.82;
+    lHand.add(tab); // hold tablet naturally in left hand so right hand stays free to gesture!
   }
 
-  // Anatomically tapered legs (quadricep -> knee -> calf curve -> slender ankle -> tailored shoe)
+  // 6. Tapered sculpted legs + contoured leather shoes
   const thighGeo = buildTaperedLimbGeometry([
-    [0.056 * bScale, -0.43],
-    [0.064 * bScale, -0.32],
-    [0.078 * bScale, -0.15],
-    [0.084 * bScale, -0.02],
-    [0.076 * bScale, 0.03],
-  ], 14);
+    [0.055 * bScale, -0.42],
+    [0.064 * bScale, -0.31],
+    [0.076 * bScale, -0.15],
+    [0.082 * bScale, -0.02],
+    [0.074 * bScale, 0.03],
+  ], 12);
   const calfGeo = buildTaperedLimbGeometry([
-    [0.036 * bScale, -0.41],
-    [0.042 * bScale, -0.32],
-    [0.057 * bScale, -0.18],
-    [0.058 * bScale, -0.08],
-    [0.053 * bScale, 0.015],
-  ], 14);
+    [0.035 * bScale, -0.40],
+    [0.042 * bScale, -0.31],
+    [0.056 * bScale, -0.17],
+    [0.057 * bScale, -0.075],
+    [0.052 * bScale, 0.015],
+  ], 12);
   disposables.push(thighGeo, calfGeo);
 
   const addLeg = (tBone, cBone, fBone) => {
@@ -558,12 +561,11 @@ function buildSkinnedHumanoid(profile) {
     tMesh.castShadow = true; tBone.add(tMesh);
     const cMesh = new THREE.Mesh(calfGeo, pantsMat);
     cMesh.castShadow = true; cBone.add(cMesh);
-    // Contoured leather shoe (heel + vamp + rounded toe)
-    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.033, 0.115, 6, 12), shoeMat);
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.11, 5, 10), shoeMat);
     shoe.rotation.x = Math.PI / 2;
-    shoe.scale.set(1.18, 1.0, 0.82);
+    shoe.scale.set(1.16, 1.0, 0.82);
     shoe.position.set(0, -0.016, 0.046); shoe.castShadow = true; fBone.add(shoe);
-    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.018, 0.044), new THREE.MeshStandardMaterial({ color: "#0b0d12", roughness: 0.55 }));
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.017, 0.042), new THREE.MeshStandardMaterial({ color: "#0b0d12", roughness: 0.55 }));
     heel.position.set(0, -0.032, -0.012); fBone.add(heel);
   };
   addLeg(lThigh, lCalf, lFoot);
@@ -572,11 +574,12 @@ function buildSkinnedHumanoid(profile) {
   return { root, bones, disposables };
 }
 
-export default function HumanoidRig({
+function HumanoidRigInner({
   agent,
   homePos = [0, 0, 0],
   meetingPos = null,
   collaboratePos = null,
+  talkTargetPos = null,
   inMeeting = false,
   latestSpeech = null,
   onPositionUpdate = null,
@@ -602,10 +605,18 @@ export default function HumanoidRig({
     }
   }, [agent?.id, agent?.isDynamic, agent?.spawnedAt]);
 
-  const built = useMemo(() => buildSkinnedHumanoid(profile), [profile]);
+  const built = useMemo(() => buildArticulatedHumanoid(profile), [profile]);
   const status = agent.state?.status || "IDLE";
-  const ringColor = selected ? "#ffffff" : (STATUS_COLORS[status] || agent.accentColor || "#64748b");
+  const ringColor = selected ? "#facc15" : (STATUS_COLORS[status] || agent.accentColor || "#64748b");
   const isBusy = ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(status);
+  const isSpeaking = Boolean(latestSpeech) && !paused && status !== "PAUSED";
+  const useDomBadge = selected || Boolean(latestSpeech) || inMeeting || isBusy;
+
+  const spriteBadge = useMemo(() => {
+    if (useDomBadge) return null;
+    const label = `${agent.name}${agent.isDynamic ? " · NEW" : ""}`;
+    return getLabelBadgeTexture(label, ringColor, "rgba(15,23,42,0.82)");
+  }, [useDomBadge, agent.name, agent.isDynamic, ringColor]);
 
   useEffect(() => {
     bonesRef.current = built.bones;
@@ -655,6 +666,7 @@ export default function HumanoidRig({
     const totalRemaining = Math.hypot(targetArr[0] - posRef.current.x, targetArr[2] - posRef.current.z);
     const walking = totalRemaining > 0.14 && !paused && status !== "PAUSED";
 
+    let bodyTargetYaw = Math.PI;
     if (walking) {
       if (dist <= 0.18 && waypointsRef.current.length > 1) {
         waypointsRef.current.shift();
@@ -662,135 +674,207 @@ export default function HumanoidRig({
         const step = Math.min(dist, dt * 2.15);
         posRef.current.x += (dx / dist) * step;
         posRef.current.z += (dz / dist) * step;
-        const targetYaw = Math.atan2(dx, dz);
-        wrap.rotation.y += Math.atan2(Math.sin(targetYaw - wrap.rotation.y), Math.cos(targetYaw - wrap.rotation.y)) * 0.16;
+        bodyTargetYaw = Math.atan2(dx, dz);
+        wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.16;
       }
+    } else if (isSpeaking && talkTargetPos) {
+      waypointsRef.current = [];
+      bodyTargetYaw = Math.atan2(talkTargetPos[0] - posRef.current.x, talkTargetPos[1] - posRef.current.z);
+      wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.1;
     } else if (inMeeting && meetingPos) {
       waypointsRef.current = [];
-      const meetYaw = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
-      wrap.rotation.y += Math.atan2(Math.sin(meetYaw - wrap.rotation.y), Math.cos(meetYaw - wrap.rotation.y)) * 0.12;
+      bodyTargetYaw = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
+      wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.12;
+    } else if (isSpeaking) {
+      waypointsRef.current = [];
+      // Slightly open posture toward front/room center when broadcasting
+      bodyTargetYaw = Math.atan2(-posRef.current.x * 0.25, 1.0);
+      wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.06;
     } else {
       waypointsRef.current = [];
       wrap.rotation.y += Math.atan2(Math.sin(Math.PI - wrap.rotation.y), Math.cos(Math.PI - wrap.rotation.y)) * 0.1;
     }
+
     wrap.position.set(posRef.current.x, 0, posRef.current.z);
     if (onPositionUpdate) onPositionUpdate(agent.id, posRef.current.x, posRef.current.z);
 
     if (paused) return;
     const t = clock.getElapsedTime();
-    const { hips, spine, chest, head, lUpperArm, lForearm, rUpperArm, rForearm, lThigh, lCalf, rThigh, rCalf, lFoot, rFoot } = bones;
+    const { hips, spine, chest, neck, head, lUpperArm, lForearm, lHand, rUpperArm, rForearm, rHand, lThigh, lCalf, rThigh, rCalf, lFoot, rFoot } = bones;
     const atDesk = !walking && !inMeeting && !collaboratePos && agent.room !== "EXECUTIVE_HQ";
     const phase = homePos[0] * 0.73 + homePos[2] * 0.41;
 
+    // Chair seat top in OfficeArchitecture is y=0.472 -> seated hips y=0.49 fits cleanly!
+    const seatedY = 0.49;
     let tHipsY = 0.90;
+    let tHipsRotY = 0;
     let tHipsRotZ = 0;
     let tSpineX = 0;
+    let tSpineY = 0;
     let tChestX = 0;
+    let tChestY = 0;
+    let tNeckX = 0;
+    let tNeckY = 0;
+    let tNeckZ = 0;
     let tHeadX = 0;
     let tHeadY = 0;
+    let tHeadZ = 0;
     let tLThighX = 0;
     let tRThighX = 0;
     let tLCalfX = 0;
     let tRCalfX = 0;
     let tLFootX = 0;
     let tRFootX = 0;
-    let tLUAX = -0.04;
-    let tLUAY = 0;
-    let tLUAZ = 0.06;
-    let tRUAX = -0.04;
-    let tRUAY = 0;
-    let tRUAZ = -0.06;
-    let tLFX = -0.12;
-    let tRFX = -0.12;
+    let tLUAX = -0.04, tLUAY = 0, tLUAZ = 0.08;
+    let tRUAX = -0.04, tRUAY = 0, tRUAZ = -0.08;
+    let tLFX = -0.14, tLFZ = 0;
+    let tRFX = -0.14, tRFZ = 0;
+    let tLHX = 0, tLHY = 0, tLHZ = 0;
+    let tRHX = 0, tRHY = 0, tRHZ = 0;
 
     if (status === "PAUSED") {
       if (atDesk) {
-        tHipsY = 0.57;
-        tLThighX = -1.45; tRThighX = -1.45;
-        tLCalfX = 1.42; tRCalfX = 1.42;
+        tHipsY = seatedY;
+        tLThighX = -1.42; tRThighX = -1.42;
+        tLCalfX = 1.38; tRCalfX = 1.38;
       }
-      tLUAX = -0.12; tLUAZ = 0.08;
-      tRUAX = -0.12; tRUAZ = -0.08;
-      tLFX = -0.35; tRFX = -0.35;
+      tLUAX = -0.18; tLUAZ = 0.08;
+      tRUAX = -0.18; tRUAZ = -0.08;
+      tLFX = -0.45; tRFX = -0.45;
     } else if (walking) {
       const w = Math.sin(t * 7.2);
-      tHipsY = 0.90 + Math.abs(Math.cos(t * 7.2)) * 0.032;
-      tHipsRotZ = Math.cos(t * 7.2) * 0.035;
-      tLThighX = w * 0.45; tLCalfX = Math.max(0, -w * 0.42); tLFootX = w * 0.14;
-      tRThighX = -w * 0.45; tRCalfX = Math.max(0, w * 0.42); tRFootX = -w * 0.14;
-      tLUAX = -w * 0.34; tLUAZ = 0.06;
-      tRUAX = w * 0.34; tRUAZ = -0.06;
-      tLFX = -0.25 - Math.max(0, w) * 0.16;
-      tRFX = -0.25 - Math.max(0, -w) * 0.16;
+      const cw = Math.cos(t * 7.2);
+      tHipsY = 0.90 + Math.abs(cw) * 0.032;
+      tHipsRotY = w * 0.08;
+      tHipsRotZ = cw * 0.032;
+      tChestY = -w * 0.11;
+      tLThighX = w * 0.44; tLCalfX = Math.max(0, -w * 0.46); tLFootX = w * 0.16;
+      tRThighX = -w * 0.44; tRCalfX = Math.max(0, w * 0.46); tRFootX = -w * 0.16;
+      tLUAX = -w * 0.36; tLUAZ = 0.08;
+      tRUAX = w * 0.36; tRUAZ = -0.08;
+      tLFX = -0.26 - Math.max(0, w) * 0.18;
+      tRFX = -0.26 - Math.max(0, -w) * 0.18;
+      tLHX = -0.08; tRHX = -0.08;
+    } else if (isSpeaking) {
+      // Expressive 4-beat asymmetric conversational gestures (works standing, collaborating, meeting, OR seated at desk!)
+      if (atDesk) {
+        tHipsY = seatedY;
+        tLThighX = -1.42; tRThighX = -1.42;
+        tLCalfX = 1.38; tRCalfX = 1.38;
+      }
+      const cycle = (t * 0.48 + Math.abs(phase)) % 4;
+      const beat = Math.floor(cycle);
+      const g1 = Math.sin(t * 3.1 + phase);
+      const g2 = Math.cos(t * 2.4 + phase * 1.3);
+      const nod = Math.sin(t * 4.6 + phase);
+
+      tSpineX = 0.08 + g2 * 0.025;
+      tSpineY = g1 * 0.06;
+      tChestX = Math.sin(t * 1.6 + phase) * 0.022;
+      tChestY = -g2 * 0.08;
+      tNeckX = nod * 0.04;
+      tHeadX = 0.04 + nod * 0.09;
+      tHeadY = g1 * 0.16;
+      tHeadZ = g2 * 0.07;
+
+      if (beat === 0) {
+        // Beat 1: Right open-palm explanation
+        tLUAX = -0.34; tLUAY = 0.12; tLUAZ = 0.12; tLFX = -0.68; tLFZ = 0.08; tLHY = 0.15;
+        tRUAX = -0.82 + g1 * 0.14; tRUAY = -0.18; tRUAZ = -0.22; tRFX = -0.95 + g2 * 0.18; tRFZ = -0.12;
+        tRHX = -0.32 + g1 * 0.18; tRHY = -0.35; tRHZ = -0.18;
+      } else if (beat === 1) {
+        // Beat 2: Two-hand emphasis framing
+        tLUAX = -0.74 + g1 * 0.1; tLUAY = 0.16; tLUAZ = 0.22; tLFX = -0.92 + g2 * 0.14; tLFZ = 0.12;
+        tRUAX = -0.76 - g1 * 0.1; tRUAY = -0.16; tRUAZ = -0.22; tRFX = -0.94 - g2 * 0.14; tRFZ = -0.12;
+        tLHX = -0.25; tLHY = 0.42; tRHX = -0.25; tRHY = -0.42;
+      } else if (beat === 2) {
+        // Beat 3: Left-hand point / count with right poised
+        tLUAX = -0.90 + g2 * 0.14; tLUAY = 0.12; tLUAZ = 0.16; tLFX = -0.84 + g1 * 0.18; tLFZ = 0.06;
+        tLHX = -0.38; tLHY = 0.28; tLHZ = 0.16;
+        tRUAX = -0.44; tRUAY = -0.08; tRUAZ = -0.12; tRFX = -0.76; tRHY = -0.12;
+      } else {
+        // Beat 4: Thoughtful lean-in & gentle palm lift
+        tSpineX = 0.11;
+        tLUAX = -0.58 + g1 * 0.08; tLUAZ = 0.16; tLFX = -0.88 + g1 * 0.1; tLHY = 0.32;
+        tRUAX = -0.68 + g2 * 0.12; tRUAZ = -0.16; tRFX = -1.04 + g2 * 0.12; tRHX = -0.22; tRHY = -0.32;
+      }
     } else if (inMeeting) {
-      const g = Math.sin(t * 2.5 + phase);
+      // Attentive listening posture with periodic agreeing nods
+      const agree = Math.max(0, Math.sin(t * 0.9 + phase)) > 0.72 ? Math.sin(t * 5.2 + phase) * 0.11 : 0;
       tSpineX = 0.04;
-      tChestX = Math.sin(t * 1.4 + phase) * 0.025;
-      tHeadY = Math.sin(t * 1.3 + phase) * 0.28;
-      tHeadX = Math.sin(t * 2.1 + phase) * 0.06;
-      tLUAX = -0.48 + g * 0.18; tLUAZ = 0.15;
-      tRUAX = -0.68 - g * 0.22; tRUAZ = -0.14;
-      tLFX = -0.72 + g * 0.14; tRFX = -0.82;
+      tChestX = Math.sin(t * 1.25 + phase) * 0.018;
+      tHeadY = Math.sin(t * 0.7 + phase) * 0.18;
+      tHeadX = agree + Math.sin(t * 1.1 + phase) * 0.03;
+      tLUAX = -0.26; tLUAZ = 0.12; tLFX = -0.62;
+      tRUAX = -0.32; tRUAZ = -0.12; tRFX = -0.68;
     } else if (status === "CODING") {
-      tHipsY = 0.56;
-      tLThighX = -1.48; tRThighX = -1.48;
-      tLCalfX = 1.44; tRCalfX = 1.44;
-      tSpineX = 0.13;
-      tChestX = Math.sin(t * 1.5 + phase) * 0.015;
-      tHeadX = 0.08 + Math.sin(t * 0.9 + phase) * 0.025;
-      tHeadY = Math.sin(t * 0.8 + phase) * 0.18;
-      tLUAX = -0.76; tLUAY = 0.16; tLUAZ = 0.08;
-      tRUAX = -0.76; tRUAY = -0.16; tRUAZ = -0.08;
-      tLFX = -0.88 + Math.sin(t * 11.2 + phase) * 0.065;
-      tRFX = -0.88 + Math.cos(t * 12.1 + phase) * 0.065;
+      tHipsY = seatedY;
+      tLThighX = -1.42; tRThighX = -1.42;
+      tLCalfX = 1.38; tRCalfX = 1.38;
+      tSpineX = 0.14;
+      tChestX = Math.sin(t * 1.4 + phase) * 0.015;
+      tHeadX = 0.09 + Math.sin(t * 0.8 + phase) * 0.025;
+      tHeadY = Math.sin(t * 0.65 + phase) * 0.16;
+      tLUAX = -0.84; tLUAY = 0.16; tLUAZ = 0.08;
+      tRUAX = -0.84; tRUAY = -0.16; tRUAZ = -0.08;
+      tLFX = -0.78 + Math.sin(t * 12.0 + phase) * 0.045;
+      tRFX = -0.78 + Math.cos(t * 13.0 + phase) * 0.045;
+      tLHX = Math.sin(t * 15.0 + phase) * 0.14;
+      tRHX = Math.cos(t * 14.0 + phase) * 0.14;
     } else if (status === "RESEARCHING" || status === "BACKTESTING" || status === "ANALYZING") {
-      tHipsY = 0.56;
-      tLThighX = -1.48; tRThighX = -1.48;
-      tLCalfX = 1.44; tRCalfX = 1.44;
+      tHipsY = seatedY;
+      tLThighX = -1.42; tRThighX = -1.42;
+      tLCalfX = 1.38; tRCalfX = 1.38;
       tSpineX = 0.09;
-      tChestX = Math.sin(t * 1.3 + phase) * 0.015;
-      tHeadY = Math.sin(t * 1.0 + phase) * 0.24;
+      tChestX = Math.sin(t * 1.25 + phase) * 0.015;
+      tHeadY = Math.sin(t * 0.9 + phase) * 0.24;
       tHeadX = 0.05;
-      tLUAX = -0.66; tLUAY = 0.1; tLUAZ = 0.09;
-      tRUAX = -0.72; tRUAY = -0.14; tRUAZ = -0.08;
-      tLFX = -0.76;
-      tRFX = -0.80 + Math.sin(t * 2.2 + phase) * 0.045;
+      tLUAX = -0.72; tLUAY = 0.1; tLUAZ = 0.09;
+      tRUAX = -0.78; tRUAY = -0.14; tRUAZ = -0.08;
+      tLFX = -0.74;
+      tRFX = -0.78 + Math.sin(t * 2.4 + phase) * 0.05;
+      tRHX = Math.sin(t * 2.4 + phase) * 0.08;
     } else if (status === "REVIEWING") {
       tHeadX = 0.14;
-      tHeadY = Math.sin(t * 0.7 + phase) * 0.12;
-      tChestX = Math.sin(t * 1.3 + phase) * 0.018;
-      tLUAX = -0.18; tLUAZ = 0.09;
-      tRUAX = -0.76; tRUAY = -0.15; tRUAZ = -0.11;
-      tRFX = -0.9; tLFX = -0.22;
+      tHeadY = Math.sin(t * 0.65 + phase) * 0.14;
+      tChestX = Math.sin(t * 1.2 + phase) * 0.018;
+      tLUAX = -0.22; tLUAZ = 0.1; tLFX = -0.35;
+      tRUAX = -0.78; tRUAY = -0.18; tRUAZ = -0.12; tRFX = -0.96; tRHX = -0.2;
     } else if (status === "BLOCKED") {
-      tLUAX = -0.38; tLUAY = 0.34; tLUAZ = 0.12;
-      tRUAX = -0.38; tRUAY = -0.34; tRUAZ = -0.12;
-      tLFX = -1.08; tRFX = -1.08;
-      tHeadY = Math.sin(t * 2.8) * 0.15;
+      tLUAX = -0.42; tLUAY = 0.34; tLUAZ = 0.14; tLFX = -1.12;
+      tRUAX = -0.42; tRUAY = -0.34; tRUAZ = -0.14; tRFX = -1.12;
+      tHeadY = Math.sin(t * 2.8) * 0.18;
+      tHeadZ = Math.sin(t * 1.6) * 0.06;
     } else if (atDesk) {
-      // Calm seated breathing & subtle gaze (honest READY state)
-      tHipsY = 0.57;
-      tLThighX = -1.45; tRThighX = -1.45;
-      tLCalfX = 1.42; tRCalfX = 1.42;
-      tSpineX = 0.035;
+      tHipsY = seatedY;
+      tLThighX = -1.42; tRThighX = -1.42;
+      tLCalfX = 1.38; tRCalfX = 1.38;
+      tSpineX = 0.04;
       tChestX = Math.sin(t * 1.15 + phase) * 0.018;
-      tHeadY = Math.sin(t * 0.38 + phase) * 0.1;
-      tHeadX = Math.sin(t * 0.55 + phase) * 0.02;
-      tLUAX = -0.5; tLUAY = 0.05; tLUAZ = 0.07;
-      tRUAX = -0.5; tRUAY = -0.05; tRUAZ = -0.07;
-      tLFX = -0.66; tRFX = -0.66;
+      tHeadY = Math.sin(t * 0.36 + phase) * 0.1;
+      tHeadX = Math.sin(t * 0.5 + phase) * 0.02;
+      tLUAX = -0.58; tLUAY = 0.06; tLUAZ = 0.08;
+      tRUAX = -0.58; tRUAY = -0.06; tRUAZ = -0.08;
+      tLFX = -0.68; tRFX = -0.68;
     } else {
       tChestX = Math.sin(t * 1.25 + phase) * 0.02;
-      tHeadY = Math.sin(t * 0.4 + phase) * 0.1;
+      tHeadY = Math.sin(t * 0.38 + phase) * 0.12;
     }
 
     const k = 1 - Math.exp(-10 * dt);
     hips.position.y = THREE.MathUtils.lerp(hips.position.y, tHipsY, k);
+    hips.rotation.y = THREE.MathUtils.lerp(hips.rotation.y, tHipsRotY, k);
     hips.rotation.z = THREE.MathUtils.lerp(hips.rotation.z, tHipsRotZ, k);
     spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, tSpineX, k);
+    spine.rotation.y = THREE.MathUtils.lerp(spine.rotation.y, tSpineY, k);
     chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, tChestX, k);
+    chest.rotation.y = THREE.MathUtils.lerp(chest.rotation.y, tChestY, k);
+    neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, tNeckX, k);
+    neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, tNeckY, k);
+    neck.rotation.z = THREE.MathUtils.lerp(neck.rotation.z, tNeckZ, k);
     head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, tHeadX, k);
     head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, tHeadY, k);
+    head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, tHeadZ, k);
     lThigh.rotation.x = THREE.MathUtils.lerp(lThigh.rotation.x, tLThighX, k);
     rThigh.rotation.x = THREE.MathUtils.lerp(rThigh.rotation.x, tRThighX, k);
     lCalf.rotation.x = THREE.MathUtils.lerp(lCalf.rotation.x, tLCalfX, k);
@@ -804,20 +888,29 @@ export default function HumanoidRig({
     rUpperArm.rotation.y = THREE.MathUtils.lerp(rUpperArm.rotation.y, tRUAY, k);
     rUpperArm.rotation.z = THREE.MathUtils.lerp(rUpperArm.rotation.z, tRUAZ, k);
     lForearm.rotation.x = THREE.MathUtils.lerp(lForearm.rotation.x, tLFX, k);
+    lForearm.rotation.z = THREE.MathUtils.lerp(lForearm.rotation.z, tLFZ, k);
     rForearm.rotation.x = THREE.MathUtils.lerp(rForearm.rotation.x, tRFX, k);
+    rForearm.rotation.z = THREE.MathUtils.lerp(rForearm.rotation.z, tRFZ, k);
+    lHand.rotation.x = THREE.MathUtils.lerp(lHand.rotation.x, tLHX, k);
+    lHand.rotation.y = THREE.MathUtils.lerp(lHand.rotation.y, tLHY, k);
+    lHand.rotation.z = THREE.MathUtils.lerp(lHand.rotation.z, tLHZ, k);
+    rHand.rotation.x = THREE.MathUtils.lerp(rHand.rotation.x, tRHX, k);
+    rHand.rotation.y = THREE.MathUtils.lerp(rHand.rotation.y, tRHY, k);
+    rHand.rotation.z = THREE.MathUtils.lerp(rHand.rotation.z, tRHZ, k);
 
-    // Natural human blinking & gentle speaking lip motion
+    // Natural human blinking & clear syllable-driven talking mouth
     const blinkPhase = (t + Math.abs(phase) * 1.9) % 4.4;
     const lidScale = blinkPhase > 4.26 ? 0.92 : 0.04;
     if (bones.lLid) bones.lLid.scale.y = THREE.MathUtils.lerp(bones.lLid.scale.y, lidScale, 0.45);
     if (bones.rLid) bones.rLid.scale.y = THREE.MathUtils.lerp(bones.rLid.scale.y, lidScale, 0.45);
     if (bones.mouth) {
-      const talkY = latestSpeech && status !== "PAUSED" ? 0.12 + Math.abs(Math.sin(t * 13)) * 0.42 : 0.02;
-      bones.mouth.scale.y = THREE.MathUtils.lerp(bones.mouth.scale.y, talkY, 0.38);
+      const syllable = Math.abs(Math.sin(t * 14.5 + phase)) * 0.65 + Math.abs(Math.cos(t * 7.8)) * 0.35;
+      const talkY = isSpeaking ? 0.16 + syllable * 0.56 : 0.03;
+      bones.mouth.scale.y = THREE.MathUtils.lerp(bones.mouth.scale.y, talkY, 0.42);
     }
 
     if (ringRef.current) {
-      const s = status === "BLOCKED" ? 1 + Math.sin(t * 7) * 0.14 : isBusy ? 1 + Math.sin(t * 2.5) * 0.07 : 1;
+      const s = status === "BLOCKED" ? 1 + Math.sin(t * 7) * 0.14 : isSpeaking ? 1 + Math.sin(t * 4.5) * 0.1 : isBusy ? 1 + Math.sin(t * 2.5) * 0.06 : 1;
       ringRef.current.scale.set(s, s, 1);
     }
   });
@@ -825,6 +918,7 @@ export default function HumanoidRig({
   const compactSpeech = latestSpeech
     ? (String(latestSpeech).trim().length > 52 ? `${String(latestSpeech).trim().slice(0, 51)}…` : String(latestSpeech).trim())
     : null;
+  const labelY = (profile.h || 1.76) + 0.24;
 
   return (
     <group
@@ -836,69 +930,100 @@ export default function HumanoidRig({
       }}
     >
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
-        <circleGeometry args={[0.31, 20]} />
+        <circleGeometry args={[0.31, 16]} />
         <meshBasicMaterial color="#020617" transparent opacity={0.34} depthWrite={false} />
       </mesh>
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
-        <ringGeometry args={[0.32, 0.45, 28]} />
-        <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.96 : isBusy || inMeeting ? 0.8 : 0.28} />
+        <ringGeometry args={[0.32, 0.45, 24]} />
+        <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.96 : isSpeaking ? 0.9 : isBusy || inMeeting ? 0.78 : 0.26} />
       </mesh>
       <primitive object={built.root} />
       <group ref={gltfSlotRef} />
-      <Html position={[0, (profile.h || 1.76) + 0.24, 0]} center distanceFactor={14} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-          {compactSpeech && (
-            <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center" }}>
-              <div style={{
-                fontFamily: "Inter, system-ui, -apple-system, sans-serif",
-                fontSize: 6.2,
-                fontWeight: 600,
-                maxWidth: 126,
-                color: "#f8fafc",
-                background: "rgba(15,23,42,0.88)",
-                backdropFilter: "blur(6px)",
-                border: `1px solid ${ringColor}99`,
-                borderRadius: 10,
-                padding: "2px 6px",
-                lineHeight: 1.24,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.38)",
-                whiteSpace: "normal",
-                textAlign: "center",
-                display: "flex",
-                alignItems: "center",
-                gap: 3,
-              }}>
-                <span style={{ width: 4, height: 4, borderRadius: "50%", background: ringColor, flexShrink: 0 }} />
-                <span>{compactSpeech}</span>
+
+      {/* Fast zero-DOM 3D Sprite nameplate for idle unselected staff */}
+      {!useDomBadge && spriteBadge && (
+        <sprite position={[0, labelY, 0]} scale={[1.18, 1.18 / spriteBadge.aspect, 1]}>
+          <spriteMaterial map={spriteBadge.texture} transparent depthWrite={false} />
+        </sprite>
+      )}
+
+      {/* Rich HTML badge only for active speakers / busy / meeting / selected agents */}
+      {useDomBadge && (
+        <Html position={[0, labelY, 0]} center distanceFactor={14} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+            {compactSpeech && (
+              <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                <div style={{
+                  fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+                  fontSize: 6.2,
+                  fontWeight: 600,
+                  maxWidth: 128,
+                  color: "#f8fafc",
+                  background: "rgba(15,23,42,0.92)",
+                  border: `1px solid ${ringColor}`,
+                  borderRadius: 10,
+                  padding: "2px 6px",
+                  lineHeight: 1.24,
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.38)",
+                  whiteSpace: "normal",
+                  textAlign: "center",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 3,
+                }}>
+                  <span style={{ width: 4, height: 4, borderRadius: "50%", background: ringColor, flexShrink: 0 }} />
+                  <span>{compactSpeech}</span>
+                </div>
+                <div style={{ width: 0, height: 0, borderLeft: "3px solid transparent", borderRight: "3px solid transparent", borderTop: `3.5px solid ${ringColor}` }} />
               </div>
-              <div style={{ width: 0, height: 0, borderLeft: "3px solid transparent", borderRight: "3px solid transparent", borderTop: `3.5px solid ${ringColor}99` }} />
+            )}
+            <div style={{
+              fontFamily: "Inter, system-ui, sans-serif",
+              fontSize: 6.6,
+              fontWeight: 800,
+              color: selected ? "#060913" : "#f1f5f9",
+              background: selected ? "#facc15" : "rgba(15,23,42,0.86)",
+              border: selected ? "1px solid #fde047" : `1px solid ${ringColor}99`,
+              padding: "1px 5px",
+              borderRadius: 999,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 3,
+              whiteSpace: "nowrap",
+            }}>
+              <span style={{ width: 4, height: 4, borderRadius: "50%", background: selected ? "#060913" : ringColor, flexShrink: 0 }} />
+              <span>
+                {agent.name} · {formatStatusBadge(status, inMeeting)}
+                {agent.isDynamic ? " · NEW" : ""}
+              </span>
             </div>
-          )}
-          <div style={{
-            fontFamily: "Inter, system-ui, sans-serif",
-            fontSize: 6.6,
-            fontWeight: selected || isBusy || inMeeting ? 800 : 700,
-            opacity: selected || isBusy || inMeeting || compactSpeech ? 1 : 0.78,
-            color: selected ? "#060913" : "#f1f5f9",
-            background: selected ? "#facc15" : "rgba(15,23,42,0.78)",
-            backdropFilter: "blur(4px)",
-            border: selected ? "1px solid #fde047" : `1px solid ${isBusy || inMeeting ? `${ringColor}88` : "rgba(255,255,255,0.14)"}`,
-            padding: "1px 5px",
-            borderRadius: 999,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 3,
-            whiteSpace: "nowrap",
-          }}>
-            <span style={{ width: 4, height: 4, borderRadius: "50%", background: selected ? "#060913" : ringColor, flexShrink: 0 }} />
-            <span>
-              {agent.name}
-              {(selected || isBusy || inMeeting || compactSpeech) ? ` · ${formatStatusBadge(status, inMeeting)}` : ""}
-              {agent.isDynamic ? " · NEW" : ""}
-            </span>
           </div>
-        </div>
-      </Html>
+        </Html>
+      )}
     </group>
   );
 }
+
+const HumanoidRig = memo(HumanoidRigInner, (prev, next) => (
+  prev.agent?.id === next.agent?.id &&
+  prev.agent?.name === next.agent?.name &&
+  prev.agent?.room === next.agent?.room &&
+  prev.agent?.state?.status === next.agent?.state?.status &&
+  prev.agent?.isDynamic === next.agent?.isDynamic &&
+  prev.selected === next.selected &&
+  prev.inMeeting === next.inMeeting &&
+  prev.paused === next.paused &&
+  prev.latestSpeech === next.latestSpeech &&
+  prev.homePos?.[0] === next.homePos?.[0] &&
+  prev.homePos?.[2] === next.homePos?.[2] &&
+  prev.meetingPos?.[0] === next.meetingPos?.[0] &&
+  prev.meetingPos?.[2] === next.meetingPos?.[2] &&
+  prev.collaboratePos?.[0] === next.collaboratePos?.[0] &&
+  prev.collaboratePos?.[2] === next.collaboratePos?.[2] &&
+  prev.talkTargetPos?.[0] === next.talkTargetPos?.[0] &&
+  prev.talkTargetPos?.[1] === next.talkTargetPos?.[1] &&
+  prev.onSelect === next.onSelect &&
+  prev.onPositionUpdate === next.onPositionUpdate
+));
+
+export default HumanoidRig;

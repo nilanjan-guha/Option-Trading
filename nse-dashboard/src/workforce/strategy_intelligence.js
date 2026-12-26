@@ -178,6 +178,13 @@ export function selectBestStrategyForMarket({
     }
     const isRegimeFit = preferredCategories.has(s.category);
     const validated = s.backtestStatus === "VALIDATED";
+    const lastHist = Array.isArray(s.performanceHistory) && s.performanceHistory.length
+      ? s.performanceHistory[s.performanceHistory.length - 1]
+      : null;
+    const histPf = Number(lastHist?.metrics?.profitFactor ?? 0);
+    const histNet = Number(lastHist?.metrics?.netPnl ?? 0);
+    const pfBonus = histPf >= 1.6 ? 5 : histPf >= 1.25 ? 3 : 0;
+    const lossPenalty = lastHist && histNet < 0 ? -3 : 0;
     const entry = {
       strategyId: s.strategyId,
       name: s.name,
@@ -190,12 +197,26 @@ export function selectBestStrategyForMarket({
       invalidation: s.invalidation,
       isRegimeFit,
       validated,
+      historicalPf: lastHist ? Number(histPf.toFixed(2)) : null,
+      historicalNetPnl: lastHist ? Number(histNet.toFixed(2)) : null,
       backtestStatus: s.backtestStatus,
-      rankScore: (validated ? 10 : 0) + (isRegimeFit ? 5 : 0),
+      rankScore: (validated ? 10 : 0) + (isRegimeFit ? 5 : 0) + pfBonus + lossPenalty,
     };
     if (sig.side === "LONG") longSignals.push(entry);
     else if (sig.side === "SHORT") shortSignals.push(entry);
   }
+
+  const regimeDiagnostics = {
+    movePct: regimeInfo.movePct ?? null,
+    atrPct: regimeInfo.atrPct ?? null,
+    sessionBucket: regimeInfo.sessionBucket ?? null,
+    evaluatedCount: catalog.length,
+    alignedCount: longSignals.length + shortSignals.length,
+    topCandidates: [...longSignals, ...shortSignals]
+      .sort((a, b) => b.rankScore - a.rankScore)
+      .slice(0, 4)
+      .map((x) => ({ strategyId: x.strategyId, side: x.side, rankScore: x.rankScore, validated: x.validated, historicalPf: x.historicalPf })),
+  };
 
   // Conflict rule: NEVER average opposing directional triggers — return WAIT!
   if (longSignals.length > 0 && shortSignals.length > 0) {
@@ -203,6 +224,7 @@ export function selectBestStrategyForMarket({
       ...baseResponse,
       decision: "WAIT",
       selectedStrategy: null,
+      regimeDiagnostics,
       reason: `Directional conflict: ${longSignals.length} LONG vs ${shortSignals.length} SHORT strategies triggered simultaneously.`,
       longSignals,
       shortSignals,
@@ -216,6 +238,7 @@ export function selectBestStrategyForMarket({
       ...baseResponse,
       decision: "WAIT",
       selectedStrategy: null,
+      regimeDiagnostics,
       reason: `No enabled strategy triggered for ${regimeInfo.regime} regime.`,
       longSignals,
       shortSignals,
@@ -229,10 +252,12 @@ export function selectBestStrategyForMarket({
     ...baseResponse,
     decision: "SELECT",
     selectedStrategy: best,
+    regimeDiagnostics,
     supportingEvidence: [
       `Market regime: ${regimeInfo.regime}`,
       `Matched ${active.length} non-conflicting ${best.side} strategy signal(s).`,
       best.validated ? "Strategy has validated walk-forward + blind holdout history." : "Caution: strategy is not yet blind-holdout validated.",
+      ...(best.historicalPf ? [`Recorded backtest PF=${best.historicalPf} (Net ₹${best.historicalNetPnl})`] : []),
       ...(mlQuantSignal?.fresh ? [`Fresh ML directional probUp=${Number(mlQuantSignal.probUp).toFixed(3)}`] : ["No fresh ML directional prediction attached — probability omitted."]),
     ],
     riskAssessment: {

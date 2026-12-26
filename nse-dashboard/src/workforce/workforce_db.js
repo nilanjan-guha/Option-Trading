@@ -192,6 +192,73 @@ export function getWorkforceDb() {
         avatar_json TEXT DEFAULT '{}',
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS wf_intelligence_ledger (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_id TEXT UNIQUE NOT NULL,
+        category TEXT NOT NULL,
+        symbol TEXT DEFAULT '',
+        role_id TEXT DEFAULT 'CHIEF_ORCHESTRATOR',
+        title TEXT NOT NULL,
+        summary TEXT DEFAULT '',
+        status TEXT DEFAULT 'RECORDED',
+        score REAL,
+        dedupe_key TEXT DEFAULT '',
+        evidence_refs_json TEXT DEFAULT '[]',
+        meta_json TEXT DEFAULT '{}',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_wf_intel_cat_ts ON wf_intelligence_ledger(category, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_wf_intel_dedupe ON wf_intelligence_ledger(dedupe_key, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS wf_shadow_trades (
+        trade_id TEXT PRIMARY KEY,
+        symbol TEXT NOT NULL,
+        action TEXT NOT NULL,
+        contract TEXT NOT NULL,
+        strategy_id TEXT DEFAULT 'E2E_SIGNAL',
+        regime TEXT DEFAULT 'UNKNOWN',
+        lot_size INTEGER NOT NULL,
+        entry_price REAL NOT NULL,
+        current_price REAL NOT NULL,
+        stop_loss REAL NOT NULL,
+        target1 REAL NOT NULL,
+        target2 REAL NOT NULL,
+        exit_price REAL,
+        exit_reason TEXT,
+        gross_pnl REAL DEFAULT 0,
+        charges_rs REAL DEFAULT 0,
+        net_pnl REAL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        paper_only INTEGER NOT NULL DEFAULT 1,
+        opened_at TEXT NOT NULL,
+        closed_at TEXT,
+        meta_json TEXT DEFAULT '{}'
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_signal_outcomes (
+        outcome_id TEXT PRIMARY KEY,
+        symbol TEXT NOT NULL,
+        action TEXT NOT NULL,
+        contract TEXT DEFAULT '',
+        regime TEXT DEFAULT 'UNKNOWN',
+        strategy_id TEXT DEFAULT '',
+        entry_spot REAL,
+        entry_option_ltp REAL,
+        stop_loss REAL,
+        target1 REAL,
+        conviction REAL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        grade TEXT DEFAULT 'PENDING',
+        spot_at_grade REAL,
+        option_ltp_at_grade REAL,
+        move_pct REAL,
+        rag_chunk_ids_json TEXT DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        grade_after_ms INTEGER NOT NULL,
+        graded_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_wf_sig_out_status ON wf_signal_outcomes(status, grade_after_ms);
     `);
     // Safe forward migration for pre-existing workforce.db tables
     tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN conversation_id TEXT;");

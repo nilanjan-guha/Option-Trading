@@ -7,9 +7,11 @@
  * repeatable historical/out-of-sample evidence warrants investigation.
  */
 
+import { upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import { searchTechnicalWeb } from "../automation_agents/agent_dialogue.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { getGlobalMarketScan, runPythonLossAnalysis } from "./global_signal_engine.js";
+import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
 import { saveWorkforceMemory } from "./memory_store.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
 import { enqueueWorkforceJob } from "./task_dispatcher.js";
@@ -32,6 +34,85 @@ export const ROOT_CAUSE_CATEGORIES = [
 ];
 
 const _memInvestigations = [];
+
+function enqueuePriorityResearchTopic(query, goalContext, investigationId) {
+  const db = getWorkforceDb();
+  if (!db) return;
+  try {
+    const row = db.prepare("SELECT value FROM wf_meta WHERE key = 'priority_research_queue'").get();
+    let list = [];
+    try { list = JSON.parse(row?.value || "[]"); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (!list.some((x) => x.query === query)) {
+      list.unshift({
+        query: String(query).slice(0, 180),
+        goalContext: String(goalContext || "").slice(0, 160),
+        investigationId,
+        queuedAt: new Date().toISOString(),
+      });
+      db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('priority_research_queue', ?)")
+        .run(JSON.stringify(list.slice(0, 10)));
+    }
+  } catch { /* non-blocking */ }
+}
+
+/**
+ * Promote a distilled mistake-prevention guard rule directly into verified RAG knowledge
+ * and the unified intelligence tracker so live signal checks & agents remember it.
+ */
+export function persistMistakeGuardToRagAndTracker({
+  investigationId,
+  trade = {},
+  rootCauseCategory = "INSUFFICIENT_EVIDENCE",
+  summary = "",
+  similarCount = 1,
+} = {}) {
+  const sym = String(trade?.symbol || "NIFTY").toUpperCase();
+  const regime = String(trade?.regime || "UNKNOWN").toUpperCase();
+  const strat = String(trade?.strategyId || "UNKNOWN");
+  const severity = Number(similarCount || 0) >= 2 ? "HIGH" : "NORMAL";
+  const cleanSummary = String(summary || `${rootCauseCategory} loss on ${sym} ${strat}`).replace(/\s+/g, " ").trim().slice(0, 260);
+  const text = `MISTAKE GUARD [${sym} · ${regime} · ${strat}] Root Cause: ${rootCauseCategory} (occurrences: ${similarCount}, severity: ${severity}). Avoid repeating: ${cleanSummary}. Checklist before next ${sym} entry: verify 5m structure, spread/liquidity, VIX, and counter-trend/sweep confirmation.`;
+
+  try {
+    upsertKnowledgeDocument({
+      id: `guard_${investigationId}`,
+      namespace: "verified_knowledge",
+      sourcePath: `workforce/loss_guard/${investigationId}`,
+      kind: "MISTAKE_GUARD",
+      text,
+      meta: {
+        investigationId,
+        symbol: sym,
+        strategyId: strat,
+        regime,
+        rootCauseCategory,
+        severity,
+        similarCount: Number(similarCount || 1),
+      },
+      verified: severity === "HIGH" || rootCauseCategory !== "INSUFFICIENT_EVIDENCE",
+      qualityScore: severity === "HIGH" ? 0.95 : 0.82,
+    });
+  } catch { /* non-blocking */ }
+
+  try {
+    recordIntelligenceEntry({
+      category: TRACKER_CATEGORIES.MISTAKE_GUARD,
+      symbol: sym,
+      roleId: "RISK_OFFICER",
+      title: `Guard: ${sym} ${strat} (${rootCauseCategory})`,
+      summary: text.slice(0, 320),
+      status: severity,
+      score: Number(similarCount || 1),
+      dedupeKey: `guard:${investigationId}`,
+      dedupeWindowMs: 3_600_000,
+      evidenceRefs: [investigationId, trade?.tradeId || strat].filter(Boolean),
+      meta: { investigationId, strategyId: strat, regime, rootCauseCategory, severity, similarCount },
+    });
+  } catch { /* non-blocking */ }
+
+  return { ok: true, severity, text };
+}
 
 function hydrateInvestigation(row) {
   if (!row) return null;
@@ -271,6 +352,15 @@ async function enrichLossInvestigationAsync(investigationId, conversationId, saf
     evidenceRefs: [investigationId, safeTrade.tradeId, ...webLinks.map((w) => w.url)],
     providerUsed: pyLoss?.ok ? "python-quant+web" : "node-study+web",
   });
+
+  // Immediately persist async enriched mistake-prevention guard into RAG + Tracker
+  persistMistakeGuardToRagAndTracker({
+    investigationId,
+    trade: safeTrade,
+    rootCauseCategory: topcause,
+    summary: hinglishSummary,
+    similarCount: Math.max(1, Number(similarPrior || 0) + 1),
+  });
 }
 
 export function finalizeLossInvestigation(investigationId, astraOutput = {}, upstreamOutputs = {}) {
@@ -300,17 +390,60 @@ export function finalizeLossInvestigation(investigationId, astraOutput = {}, ups
   const now = new Date().toISOString();
   const db = getWorkforceDb();
   if (db) {
+    // Preserve async enrichment data rather than overwriting findings_json
+    let prevFindings = {};
+    try {
+      const row = db.prepare("SELECT findings_json FROM wf_loss_investigations WHERE investigation_id = ?").get(investigationId);
+      prevFindings = JSON.parse(row?.findings_json || "{}");
+    } catch { prevFindings = {}; }
+    const mergedFindings = { ...prevFindings, specialistSummaries: report.specialistSummaries };
     db.prepare(`
       UPDATE wf_loss_investigations
       SET root_cause_category = ?, status = 'COMPLETED', findings_json = ?, report_json = ?, updated_at = ?
       WHERE investigation_id = ?
-    `).run(rootCauseCategory, JSON.stringify(report.specialistSummaries), JSON.stringify(report), now, investigationId);
+    `).run(rootCauseCategory, JSON.stringify(mergedFindings), JSON.stringify(report), now, investigationId);
   } else {
     existing.rootCauseCategory = rootCauseCategory;
     existing.status = "COMPLETED";
-    existing.findings = report.specialistSummaries;
+    existing.findings = { ...(existing.findings || {}), specialistSummaries: report.specialistSummaries };
     existing.report = report;
     existing.updatedAt = now;
+  }
+
+  // Persist finalized mistake-prevention guard into verified RAG + unified tracker
+  persistMistakeGuardToRagAndTracker({
+    investigationId,
+    trade: existing.trade || { symbol: existing.symbol, strategyId: existing.strategyId },
+    rootCauseCategory,
+    summary: report.summary,
+    similarCount,
+  });
+
+  // Closed loop: when repeated losses hit threshold, auto-enqueue bounded hypothesis work + priority web research
+  if (recommendCandidate) {
+    try {
+      enqueueWorkforceJob({
+        workflow: "STRATEGY_DISCOVERY",
+        roleId: "STRATEGY_RESEARCHER",
+        title: `Hypothesis from repeated loss: ${existing.symbol} ${existing.strategyId} (${rootCauseCategory})`,
+        payload: {
+          trigger: "REPEATED_LOSS",
+          investigationId,
+          strategyId: existing.strategyId,
+          symbol: existing.symbol,
+          rootCauseCategory,
+          allowFollowup: false,
+        },
+        priority: 2,
+        conversationId: existing.conversationId || `CONV-HYP-${investigationId}`,
+        assignedByRoleId: "CHIEF_ORCHESTRATOR",
+      });
+    } catch { /* non-blocking */ }
+    enqueuePriorityResearchTopic(
+      `NSE ${existing.symbol} options ${existing.strategyId} ${rootCauseCategory} false breakout filter intraday`,
+      `Repeated loss (${similarCount}x) on ${existing.symbol} ${existing.strategyId}`,
+      investigationId
+    );
   }
 
   emitWorkforceEvent({

@@ -117,16 +117,21 @@ This restores your `.env`, databases, and historical vault into the new clone an
 
 ## 5. Daily Run Commands on the New Laptop
 
-**Terminal 1 — Main App, 3D Office, Signals & Full Autopilot:**
+**Single Command — Auto-Starts Everything:**
 ```powershell
 cd Option-Trading/nse-dashboard
 npm start
 ```
+The supervisor (`scripts/supervisor.mjs`) automatically starts and manages:
+- **Main Dashboard, 3D Office, Signals & Full Autopilot** (`http://localhost:5002`)
+- **Python ML `/quant-signal` sidecar** (`http://127.0.0.1:8010`, disable with `ML_AUTO_START=false` in `.env`)
+- **`nse-mcp` market data bridge** (auto-started on demand by `server.js` once built)
+- **Optional local Ollama** (`127.0.0.1:11434`, if installed) & **`freellmapi`** (`127.0.0.1:3001`, if built)
 
-**Terminal 2 *(optional — live Python ML `/quant-signal` sidecar)*:**
+**Optional — Run Python ML sidecar manually (from repo root):**
 ```powershell
-cd Option-Trading/ml_service
-python -m uvicorn main:app --host 127.0.0.1 --port 8001
+cd Option-Trading
+python -m uvicorn ml_service.app:app --host 127.0.0.1 --port 8010
 ```
 
 Open **`http://localhost:5002`** in Chrome or Edge.

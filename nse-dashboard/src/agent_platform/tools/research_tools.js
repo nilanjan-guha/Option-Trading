@@ -12,6 +12,8 @@ import crypto from "crypto";
 import path from "path";
 import { searchTechnicalWeb } from "../../automation_agents/agent_dialogue.js";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "../../automation_agents/redactor.js";
+import { chatWithFreeLLM, isLlmInCooldown } from "../../core/ai_router.js";
+import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "../../workforce/intelligence_tracker.js";
 import { enforceMissionScope, isAllowedResearchUrl } from "../../workforce/mission_charter.js";
 import { sanitizeUntrustedContent } from "../policy_engine.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
@@ -173,6 +175,125 @@ export async function searchExternalDocumentation({ query, officialOnly = false,
 }
 
 /**
+ * Distill fetched trusted web sources into a concise, actionable, evidence-cited RAG knowledge card.
+ * Uses LLM synthesis when online & not rate-limited; otherwise falls back to deterministic extraction.
+ */
+export async function synthesizeResearchIntoKnowledgeCard({
+  query,
+  citations = [],
+  fetchedPages = [],
+  roleId = "MACRO_NEWS_ANALYST",
+  goalContext = "",
+  offline = false,
+} = {}) {
+  if (!Array.isArray(citations) || !citations.length) {
+    return { ok: false, error: "No citations to synthesize" };
+  }
+
+  const officialCount = citations.filter((c) => c.isOfficialSpec).length;
+  const sourceHosts = [...new Set(citations.map((c) => c.host).filter(Boolean))];
+  const rawMaterial = citations.slice(0, 3).map((c, idx) => {
+    const pageHit = fetchedPages.find((p) => p.url === c.url);
+    const excerpt = String(pageHit?.text || c.excerpt || "").replace(/\s+/g, " ").trim().slice(0, 900);
+    return `[${idx + 1}] ${c.title} (${c.host}, ${c.authority}): ${excerpt}`;
+  }).join("\n");
+
+  let takeaways = [];
+  let summary = "";
+  let synthesizedByLlm = false;
+
+  if (!offline && !isLlmInCooldown() && rawMaterial.length > 40) {
+    try {
+      const llm = await chatWithFreeLLM({
+        systemPrompt:
+          "You are a Quant & Engineering Research Synthesizer for an Indian NSE index options research desk. " +
+          "Extract 3 to 5 concise, actionable bullet takeaways strictly from the supplied source excerpts. " +
+          "Do NOT invent statistics, prices, or claims not present in the excerpts. Keep each bullet under 26 words.",
+        userPrompt: `TOPIC: ${query}${goalContext ? `\nGOAL CONTEXT: ${goalContext}` : ""}\n\nSOURCE EXCERPTS:\n${rawMaterial}`,
+        maxTokens: 320,
+        temperature: 0.15,
+        purpose: "research_synthesis",
+      });
+      if (llm?.ok && String(llm.content || "").trim().length >= 30) {
+        const lines = String(llm.content)
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
+          .filter((l) => l.length >= 16)
+          .slice(0, 5);
+        if (lines.length) {
+          takeaways = lines;
+          summary = lines.join(" | ").slice(0, 420);
+          synthesizedByLlm = true;
+        }
+      }
+    } catch { /* fallback to deterministic distillation */ }
+  }
+
+  if (!takeaways.length) {
+    takeaways = citations.slice(0, 3).map((c) => {
+      const pageHit = fetchedPages.find((p) => p.url === c.url);
+      const snippet = String(pageHit?.text || c.excerpt || c.title).replace(/\s+/g, " ").trim();
+      const firstSentence = snippet.split(/(?<=[.!?])\s+/)[0] || snippet;
+      return `${c.title} (${c.host}): ${firstSentence.slice(0, 140)}`;
+    });
+    summary = takeaways.join(" | ").slice(0, 420);
+  }
+
+  const namespace = officialCount >= 1 && citations.length >= 2 ? "verified_knowledge" : "internet_research";
+  const cardId = `synth_${crypto.createHash("sha256").update(String(query || "")).digest("hex").slice(0, 14)}`;
+  const cardText = [
+    `RESEARCH SYNTHESIS: ${query}`,
+    goalContext ? `Goal: ${goalContext}` : "",
+    `Sources (${sourceHosts.join(", ")}, official=${officialCount}):`,
+    ...takeaways.map((t) => `- ${t}`),
+  ].filter(Boolean).join("\n");
+
+  const up = upsertKnowledgeDocument({
+    id: cardId,
+    namespace,
+    sourcePath: citations[0]?.url || "internet/synthesis",
+    kind: "RESEARCH_SYNTHESIS",
+    text: cardText,
+    meta: {
+      roleId,
+      query,
+      goalContext,
+      officialCount,
+      sourceHosts,
+      synthesizedByLlm,
+      retrievedAt: new Date().toISOString(),
+    },
+    verified: namespace === "verified_knowledge",
+    qualityScore: synthesizedByLlm ? 0.9 : 0.78,
+  });
+
+  try {
+    recordIntelligenceEntry({
+      category: TRACKER_CATEGORIES.RESEARCH_SYNTHESIS,
+      roleId,
+      title: `Research: ${String(query).slice(0, 100)}`,
+      summary,
+      status: namespace === "verified_knowledge" ? "VERIFIED" : "INDEXED",
+      score: citations.length,
+      evidenceRefs: sourceHosts.slice(0, 4),
+      meta: { query, goalContext, officialCount, synthesizedByLlm, namespace, cardId },
+    });
+  } catch { /* non-blocking */ }
+
+  return {
+    ok: true,
+    id: cardId,
+    namespace,
+    summary,
+    takeaways,
+    sourceHosts,
+    officialCount,
+    synthesizedByLlm,
+    ingested: Boolean(up?.ok && !up?.skipped),
+  };
+}
+
+/**
  * Mission-scoped deep internet research that safely fetches trusted pages and
  * permanently ingests verified excerpts into the Hybrid Vector + BM25 RAG database.
  */
@@ -182,6 +303,8 @@ export async function deepDomainInternetResearch({
   maxSources = 3,
   fetchPages = true,
   offline = false,
+  synthesize = true,
+  goalContext = "",
 } = {}) {
   const scopeCheck = enforceMissionScope(query, { context: "internet_research", actorRoleId: roleId });
   if (!scopeCheck.allowed) {
@@ -216,6 +339,19 @@ export async function deepDomainInternetResearch({
     if (up.ok && !up.skipped) ingestedCount += 1;
   }
 
+  let knowledgeCard = null;
+  if (synthesize && citations.length > 0) {
+    knowledgeCard = await synthesizeResearchIntoKnowledgeCard({
+      query,
+      citations,
+      fetchedPages,
+      roleId,
+      goalContext,
+      offline,
+    });
+    if (knowledgeCard?.ingested) ingestedCount += 1;
+  }
+
   return {
     ok: searchOut.ok,
     offline: Boolean(offline),
@@ -226,6 +362,7 @@ export async function deepDomainInternetResearch({
     citations,
     fetchedCount: fetchedPages.length,
     ingestedCount,
+    knowledgeCard,
   };
 }
 

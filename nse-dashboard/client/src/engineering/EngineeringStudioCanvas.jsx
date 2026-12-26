@@ -285,9 +285,34 @@ function getStudioLighting(studioTheme = "CORPORATE_DAYLIGHT", lightingMode = "A
   return { sky: "#8bb4d6", amb: 0.85, dir: 2.1, dirCol: "#fff6e8", hemiSky: "#f0f7ff", hemiGround: "#786b5c", hemiInt: 0.92, envInt: 0.65, fogFar: 108 };
 }
 
+function LiveOfficeMinimap({ agents, livePositionsRef, focusRoomId, onSelectRoom, meetingParticipants }) {
+  const [minimapPos, setMinimapPos] = useState({});
+  useEffect(() => {
+    const syncTick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (Object.keys(livePositionsRef.current).length) {
+        setMinimapPos({ ...livePositionsRef.current });
+      }
+    };
+    const init = setTimeout(syncTick, 0);
+    const t = setInterval(syncTick, 1200);
+    return () => { clearTimeout(init); clearInterval(t); };
+  }, [livePositionsRef]);
+
+  return (
+    <OfficeMinimap
+      agents={agents}
+      livePositions={minimapPos}
+      focusRoomId={focusRoomId}
+      onSelectRoom={onSelectRoom}
+      meetingParticipants={meetingParticipants}
+    />
+  );
+}
+
 function CompanyFloorScene({
   agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary, officeStudio,
-  cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole, collaboratePosByRole,
+  cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole, collaboratePosByRole, talkTargetByRole,
   liveBeams, livePositionsRef, camResetKey,
 }) {
   const controlsRef = useRef(null);
@@ -297,6 +322,19 @@ function CompanyFloorScene({
     (meetingInfo?.participants || []).forEach((rid, idx) => { m[rid] = idx; });
     return m;
   }, [meetingInfo]);
+
+  const homePosByRole = useMemo(() => {
+    const map = {};
+    for (const ag of agents) {
+      const room = ROOM_BY_ID[ag.room] || ROOM_BY_ID.EXECUTIVE_HQ;
+      map[ag.id] = [
+        room.pos[0] + (ag.offset?.[0] ?? 0),
+        0,
+        room.pos[2] + (ag.offset?.[1] ?? (ag.room === "EXECUTIVE_HQ" ? 0.9 : 0.35)),
+      ];
+    }
+    return map;
+  }, [agents]);
 
   const handlePos = useCallback((roleId, x, z) => {
     livePositionsRef.current[roleId] = [x, z];
@@ -311,24 +349,23 @@ function CompanyFloorScene({
       <color attach="background" args={[skyColor]} />
       <fog attach="fog" args={[skyColor, isExterior ? 46 : 38, isExterior ? 116 : lit.fogFar]} />
       <StudioEnvironment intensity={lit.envInt} />
-      <ambientLight intensity={isExterior ? 0.92 : lit.amb} />
+      <ambientLight intensity={isExterior ? 0.95 : lit.amb + 0.08} />
       <directionalLight
         color={lit.dirCol}
         position={[22, 32, 24]}
         intensity={isExterior ? 2.2 : lit.dir}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
-        shadow-camera-left={-22}
-        shadow-camera-right={22}
-        shadow-camera-top={22}
-        shadow-camera-bottom={-22}
+        shadow-camera-left={-20}
+        shadow-camera-right={20}
+        shadow-camera-top={20}
+        shadow-camera-bottom={-20}
       />
       <hemisphereLight args={[isExterior ? "#f0f7ff" : lit.hemiSky, isExterior ? "#62735c" : lit.hemiGround, isExterior ? 0.95 : lit.hemiInt]} />
-      <pointLight position={[-9.8, 3.8, -6.5]} intensity={0.45} color="#fff4e0" distance={16} />
-      <pointLight position={[9.8, 3.8, 3.2]} intensity={0.45} color="#fff4e0" distance={16} />
-      <pointLight position={[0, 3.8, 7.6]} intensity={0.65} color="#ffecc8" distance={16} />
+      <pointLight position={[0, 3.8, 7.6]} intensity={0.65} color="#ffecc8" distance={18} />
+      <pointLight position={[0, 3.8, -5.0]} intensity={0.42} color="#fff4e0" distance={18} />
 
       <OfficeArchitecture
         rooms={ROOM_LAYOUT}
@@ -348,12 +385,7 @@ function CompanyFloorScene({
       />
 
       {agents.map((ag) => {
-        const room = ROOM_BY_ID[ag.room] || ROOM_BY_ID.EXECUTIVE_HQ;
-        const homePos = [
-          room.pos[0] + (ag.offset?.[0] ?? 0),
-          0,
-          room.pos[2] + (ag.offset?.[1] ?? (ag.room === "EXECUTIVE_HQ" ? 0.9 : 0.35)),
-        ];
+        const homePos = homePosByRole[ag.id] || [0, 0, 0];
         const inMeeting = Boolean(meetingInfo?.active && participantSet.has(ag.id));
         const seatIdx = participantIndex[ag.id] ?? 0;
         const meetingPos = MEETING_SEATS[seatIdx % MEETING_SEATS.length];
@@ -364,6 +396,7 @@ function CompanyFloorScene({
             homePos={homePos}
             meetingPos={meetingPos}
             collaboratePos={collaboratePosByRole?.[ag.id] || null}
+            talkTargetPos={talkTargetByRole?.[ag.id] || null}
             inMeeting={inMeeting}
             latestSpeech={latestSpeechByRole[ag.id] || null}
             onPositionUpdate={handlePos}
@@ -442,7 +475,8 @@ export default function EngineeringStudioCanvas({
   const [autoCam, setAutoCam] = useState(false);
   const [camResetKey, setCamResetKey] = useState(0);
   const livePositionsRef = useRef({});
-  const [minimapPos, setMinimapPos] = useState({});
+  const stageRef = useRef(null);
+  const [canvasActive, setCanvasActive] = useState(true);
   const [speechCutoffMs, setSpeechCutoffMs] = useState(0);
 
   const agents = useMemo(() => {
@@ -450,16 +484,47 @@ export default function EngineeringStudioCanvas({
     return DEFAULT_ROLES.map((r) => ({ ...r, tools: [], permissions: [], state: { status: "IDLE", lastAction: "Standing by for real task" } }));
   }, [workforce]);
 
-  // Periodically sample live character coordinates & speech recency cutoff (keeps render pure!)
+  // Pause WebGL when off-screen or tab is hidden (contentvisibilityautostatechange + visibilitychange + IO fallback)
+  useEffect(() => {
+    const el = stageRef.current;
+    let skipped = false;
+    const syncActive = () => {
+      const hiddenTab = typeof document !== "undefined" && document.hidden;
+      setCanvasActive(!hiddenTab && !skipped);
+    };
+    const onVis = () => syncActive();
+    document.addEventListener("visibilitychange", onVis);
+
+    let io = null;
+    const onCv = (ev) => {
+      skipped = Boolean(ev?.skipped);
+      syncActive();
+    };
+    const hasCv = typeof document !== "undefined" && "contentVisibility" in document.documentElement.style;
+    if (el && hasCv) {
+      el.addEventListener("contentvisibilityautostatechange", onCv);
+    } else if (el && typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver((entries) => {
+        skipped = !entries.some((e) => e.isIntersecting);
+        syncActive();
+      }, { rootMargin: "120px" });
+      io.observe(el);
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (el && hasCv) el.removeEventListener("contentvisibilityautostatechange", onCv);
+      io?.disconnect();
+    };
+  }, []);
+
+  // Refresh speech recency cutoff calmly every 4s (skips hidden tabs — zero minimap re-renders!)
   useEffect(() => {
     const syncTick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       setSpeechCutoffMs(Date.now() - 22_000);
-      if (Object.keys(livePositionsRef.current).length) {
-        setMinimapPos({ ...livePositionsRef.current });
-      }
     };
     const init = setTimeout(syncTick, 0);
-    const t = setInterval(syncTick, 900);
+    const t = setInterval(syncTick, 4000);
     return () => { clearTimeout(init); clearInterval(t); };
   }, []);
 
@@ -500,37 +565,47 @@ export default function EngineeringStudioCanvas({
     return out;
   }, [workforce?.messages, speechCutoffMs, agents]);
 
-  // Live animated communication beams derived strictly from recent real wf_messages (<= 45s, max 5 beams)
-  const liveBeams = useMemo(() => {
+  // Live animated communication beams & audience facing targets derived from recent wf_messages
+  const { liveBeams, talkTargetByRole } = useMemo(() => {
     const cutoff = speechCutoffMs > 0 ? speechCutoffMs - 23_000 : 0;
     const msgs = [...(workforce?.messages || [])].reverse();
     const out = [];
+    const talkTargets = {};
     const seenPairs = new Set();
     for (const m of msgs) {
-      if (!m?.senderRoleId || !m?.recipientRoleId || m.recipientRoleId === "BROADCAST") continue;
+      if (!m?.senderRoleId || !m?.recipientRoleId) continue;
       const ts = Date.parse(m.ts || "") || 0;
       if (cutoff > 0 && ts < cutoff) continue;
-      const pairKey = `${m.senderRoleId}->${m.recipientRoleId}`;
-      if (seenPairs.has(pairKey)) continue;
       const sender = agents.find((a) => a.id === m.senderRoleId);
-      const recip = agents.find((a) => a.id === m.recipientRoleId);
-      if (!sender || !recip) continue;
+      if (!sender) continue;
       const sr = ROOM_BY_ID[sender.room];
+      if (!sr) continue;
+      if (m.recipientRoleId === "BROADCAST") {
+        if (!talkTargets[sender.id]) talkTargets[sender.id] = [0, 7.6];
+        continue;
+      }
+      const recip = agents.find((a) => a.id === m.recipientRoleId);
+      if (!recip) continue;
       const rr = ROOM_BY_ID[recip.room];
-      if (!sr || !rr) continue;
+      if (!rr) continue;
+      const rPos = [rr.pos[0] + (recip.offset?.[0] ?? 0), rr.pos[2] + (recip.offset?.[1] ?? 0.35)];
+      if (!talkTargets[sender.id]) talkTargets[sender.id] = rPos;
+      if (!talkTargets[recip.id]) {
+        talkTargets[recip.id] = [sr.pos[0] + (sender.offset?.[0] ?? 0), sr.pos[2] + (sender.offset?.[1] ?? 0.35)];
+      }
+      const pairKey = `${m.senderRoleId}->${m.recipientRoleId}`;
+      if (seenPairs.has(pairKey) || out.length >= 5) continue;
       seenPairs.add(pairKey);
-      const sPos = minimapPos[sender.id] || [sr.pos[0] + (sender.offset?.[0] ?? 0), sr.pos[2] + (sender.offset?.[1] ?? 0.35)];
-      const rPos = minimapPos[recip.id] || [rr.pos[0] + (recip.offset?.[0] ?? 0), rr.pos[2] + (recip.offset?.[1] ?? 0.35)];
+      const sPos = [sr.pos[0] + (sender.offset?.[0] ?? 0), sr.pos[2] + (sender.offset?.[1] ?? 0.35)];
       out.push({
         id: m.messageId || pairKey,
         from: sPos,
         to: rPos,
         color: BEAM_COLORS[m.messageType] || "#34d399",
       });
-      if (out.length >= 5) break;
     }
-    return out;
-  }, [workforce?.messages, speechCutoffMs, agents, minimapPos]);
+    return { liveBeams: out, talkTargetByRole: talkTargets };
+  }, [workforce?.messages, speechCutoffMs, agents]);
 
   const officeStudio = workforce?.officeStudio || null;
   const meetingInfo = workforce?.activeMeetings || { active: false, participants: [], conversations: [] };
@@ -601,7 +676,7 @@ export default function EngineeringStudioCanvas({
 
   return (
     <div style={wrapperStyle}>
-      <div style={{ position: "relative", width: "100%", height: officeHeight, flex: theatre ? 1 : undefined, borderRadius: 12, border: "1px solid rgba(56,189,248,0.34)", overflow: "hidden", background: "#0b1628" }}>
+      <div ref={stageRef} style={{ position: "relative", width: "100%", height: officeHeight, flex: theatre ? 1 : undefined, borderRadius: 12, border: "1px solid rgba(56,189,248,0.34)", overflow: "hidden", background: "#0b1628" }}>
         {/* Top Overlay Control Bar */}
         <div style={{ position: "absolute", top: 10, left: 10, right: 10, zIndex: 30, display: "flex", justifyContent: "space-between", alignItems: "center", pointerEvents: "none", gap: 6, flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap", pointerEvents: "auto" }}>
@@ -687,11 +762,11 @@ export default function EngineeringStudioCanvas({
           </div>
         </div>
 
-        {/* Interactive Floor-Plan Mini-Map */}
+        {/* Interactive Floor-Plan Mini-Map (isolated state — zero 3D scene re-renders) */}
         {viewMode === "3D" && !webglFailed && (
-          <OfficeMinimap
+          <LiveOfficeMinimap
             agents={agents}
-            livePositions={minimapPos}
+            livePositionsRef={livePositionsRef}
             focusRoomId={focusRoomId}
             onSelectRoom={jumpToRoom}
             meetingParticipants={meetingInfo.participants}
@@ -856,7 +931,13 @@ export default function EngineeringStudioCanvas({
 
         {viewMode === "2D" || webglFailed ? fallbackEl : (
           <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
-            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 14.5, 20.8], fov: 40 }} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}>
+            <Canvas
+              frameloop={canvasActive ? "always" : "demand"}
+              shadows
+              dpr={[1, 1.25]}
+              camera={{ position: [0, 14.5, 20.8], fov: 40 }}
+              gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}
+            >
               <CompanyFloorScene
                 agents={agents}
                 selectedId={selectedId}
@@ -871,10 +952,11 @@ export default function EngineeringStudioCanvas({
                 cameraMode={cameraMode}
                 focusRoomId={focusRoomId}
                 roofVisible={roofVisible}
-                paused={paused}
+                paused={paused || !canvasActive}
                 meetingInfo={meetingInfo}
                 latestSpeechByRole={latestSpeechByRole}
                 collaboratePosByRole={collaboratePosByRole}
+                talkTargetByRole={talkTargetByRole}
                 liveBeams={liveBeams}
                 livePositionsRef={livePositionsRef}
                 camResetKey={camResetKey}

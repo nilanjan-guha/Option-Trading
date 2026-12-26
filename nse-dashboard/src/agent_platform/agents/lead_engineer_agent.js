@@ -68,7 +68,12 @@ export function gatherEngineeringEvidence({ taskId, classified, emitEvent = null
 
   emit({ agentId: "LEAD_ENGINEER", event: "REPO_SEARCH", message: `Searching ${repoIdx.files.length} indexed files via Hybrid Vector+BM25 RAG (${repoIdx.chunks.length} chunks)...` });
   const hits = searchWholeRepository(classified.searchQuery || classified.normalizedRequest, { topK: 8, kinds });
-  const hybridKnowledge = hybridRagSearch(classified.searchQuery || classified.normalizedRequest, { namespace: "knowledge", topK: 4, autoSyncCode: false });
+  const hybridKnowledge = hybridRagSearch(classified.searchQuery || classified.normalizedRequest, {
+    namespace: null,
+    kinds: ["VERIFIED_LESSON", "STRATEGY_INSIGHT", "WEB_RESEARCH", "KNOWLEDGE", "ENGINEERING_PATTERN"],
+    topK: 6,
+    autoSyncCode: false,
+  });
   const grepHits = grepRepository(classified.subsystems[0] !== "general" ? classified.subsystems[0] : "", { maxMatches: 10 });
 
   const uniqueFiles = [];

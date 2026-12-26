@@ -49,6 +49,9 @@ import {
 import { getExchangeCalendar, getLocalSessionClock } from "../core/session_calendars.js";
 
 const VERSIONS_FILE = path.join(DASHBOARD_ROOT, "data", "shards", "strategy_catalog_versions.json");
+function getVersionsFile() {
+  return process.env.STRATEGY_VERSIONS_FILE ? path.resolve(process.env.STRATEGY_VERSIONS_FILE) : VERSIONS_FILE;
+}
 
 const RAW_SPECS = [
   // A. Trend Following (1–8)
@@ -621,13 +624,13 @@ function createEvaluator(num) {
 }
 
 function loadVersionStore() {
-  const saved = readJsonSafe(VERSIONS_FILE, { overrides: {} });
+  const saved = readJsonSafe(getVersionsFile(), { overrides: {} });
   return saved && typeof saved === "object" && saved.overrides ? saved : { overrides: {} };
 }
 
 function saveVersionStore(store) {
   try {
-    writeJsonAtomic(VERSIONS_FILE, store);
+    writeJsonAtomic(getVersionsFile(), store);
   } catch { /* ignore */ }
 }
 

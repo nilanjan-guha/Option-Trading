@@ -91,6 +91,7 @@ import {
   getGitSyncStatus,
   getLatestMlReport,
   getWholeProjectIndexStats,
+  triggerMlRetrainIfNeeded,
   handleTaskFollowupMessage,
   listDeployments,
   listEngineeringTasks,
@@ -128,6 +129,16 @@ import {
   getFullStrategyRegistrySnapshot,
   getGlobalMarketScan,
   getEndToEndSignalSnapshot,
+  dispatchTradeAlert,
+  evaluateShadowPaperTradesTick,
+  generateEodReportCard,
+  generateLiveMarketTradeBrief,
+  getAlertChannelStatus,
+  getIntelligenceTrackerSnapshot,
+  getLatestEodReportCard,
+  getLatestWeakBucketRehabReport,
+  getShadowTradingSnapshot,
+  runWeakBucketRehabScan,
   getLearningSnapshot,
   getOfficeHuddleStatus,
   getOfficeStudioState,
@@ -138,6 +149,7 @@ import {
   hireAndOnboardSpecialist,
   listAgentMessages,
   listDynamicAgents,
+  listIntelligenceLedger,
   listLossInvestigations,
   MISSION_CHARTER,
   pauseAllWorkforce,
@@ -3200,6 +3212,88 @@ app.get("/api/signals/end-to-end", async (req, res) => {
 app.post("/api/signals/end-to-end/scan", requireOperatorAuth, async (_req, res) => {
   const data = await getEndToEndSignalSnapshot({ forceGlobal: true });
   res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.post("/api/signals/deep-brief", requireOperatorAuth, async (req, res) => {
+  const symbol = req.body?.symbol ? String(req.body.symbol).toUpperCase() : null;
+  const force = Boolean(req.body?.force);
+  const useLlm = req.body?.useLlm !== false;
+  const brief = await generateLiveMarketTradeBrief({ symbol, force, useLlm });
+  res.status(brief?.ok ? 200 : 500).json({ success: Boolean(brief?.ok), brief });
+});
+
+app.get("/api/workforce/tracker", requireOperatorAuth, (req, res) => {
+  const category = req.query?.category ? String(req.query.category) : null;
+  const symbol = req.query?.symbol ? String(req.query.symbol) : null;
+  const limit = Math.min(150, Math.max(1, Number(req.query?.limit || 40)));
+  res.json({
+    success: true,
+    tracker: getIntelligenceTrackerSnapshot({ limit }),
+    entries: listIntelligenceLedger({ category, symbol, limit }),
+  });
+});
+
+app.get("/api/workforce/shadow-trades", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 25)));
+  res.json({ success: true, shadowTrading: getShadowTradingSnapshot({ limit }) });
+});
+
+app.post("/api/workforce/shadow-trades/tick", requireOperatorAuth, async (req, res) => {
+  const signalBundle = await getEndToEndSignalSnapshot({ forceGlobal: false }).catch(() => null);
+  const out = evaluateShadowPaperTradesTick({
+    signalBundle,
+    forceEodClose: Boolean(req.body?.forceEodClose),
+  });
+  res.json({ success: Boolean(out?.ok), ...out });
+});
+
+app.get("/api/workforce/rehab-weak-buckets", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, report: getLatestWeakBucketRehabReport() });
+});
+
+app.post("/api/workforce/rehab-weak-buckets", requireOperatorAuth, (req, res) => {
+  const maxVaultFiles = Math.min(60, Math.max(10, Number(req.body?.maxVaultFiles || 28)));
+  const maxCandidatesPerBucket = Math.min(20, Math.max(4, Number(req.body?.maxCandidatesPerBucket || 10)));
+  const report = runWeakBucketRehabScan({ maxVaultFiles, maxCandidatesPerBucket });
+  res.json({ success: Boolean(report?.ok), report, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/eod-report", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, report: getLatestEodReportCard() });
+});
+
+app.post("/api/workforce/eod-report", requireOperatorAuth, (req, res) => {
+  const report = generateEodReportCard({
+    dateIst: req.body?.dateIst ? String(req.body.dateIst) : null,
+    broadcast: req.body?.broadcast !== false,
+  });
+  res.json({ success: Boolean(report?.ok), report, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/alerts", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, alerts: getAlertChannelStatus() });
+});
+
+app.post("/api/workforce/alerts/test", requireOperatorAuth, async (req, res) => {
+  const out = await dispatchTradeAlert({
+    title: "Test Advisory Alert",
+    body: String(req.body?.message || "NSE AI Desk alert channel test (Advisory / Paper Only)."),
+    symbol: "NIFTY",
+    action: "TEST",
+    severity: "INFO",
+    dryRun: Boolean(req.body?.dryRun),
+  });
+  res.json({ success: Boolean(out?.ok), ...out, alerts: getAlertChannelStatus() });
+});
+
+app.post("/api/ml/retrain-check", requireOperatorAuth, async (req, res) => {
+  const out = await triggerMlRetrainIfNeeded({
+    symbol: String(req.body?.symbol || "NIFTY").toUpperCase(),
+    maxFiles: Math.min(60, Math.max(8, Number(req.body?.maxFiles || 24))),
+    maxAgeHours: Math.max(1, Number(req.body?.maxAgeHours || 24)),
+    force: Boolean(req.body?.force),
+  });
+  res.status(out.ok || out.skipped ? 200 : 500).json({ success: Boolean(out.ok), ...out });
 });
 
 app.get("/api/git/status", requireOperatorAuth, (req, res) => {

@@ -623,3 +623,203 @@ export function StrategyLabPanel({
     </div>
   );
 }
+
+const TRACKER_CAT_META = {
+  SIGNAL_VERDICT: { label: "SIGNAL", color: "#38bdf8" },
+  LIVE_TRADE_BRIEF: { label: "BRIEF", color: "#c084fc" },
+  MISTAKE_GUARD: { label: "GUARD", color: "#fb7185" },
+  RESEARCH_SYNTHESIS: { label: "RESEARCH", color: "#f472b6" },
+  STRATEGY_EVOLUTION: { label: "STRATEGY", color: "#a78bfa" },
+  AUTOPILOT_GOAL_CHECK: { label: "AUTOPILOT", color: "#34d399" },
+  TRADE_OUTCOME: { label: "OUTCOME", color: "#fde047" },
+};
+
+const TRACKER_FILTERS = [
+  { id: "ALL", label: "All" },
+  { id: "SIGNALS", label: "Signals", cats: ["SIGNAL_VERDICT", "LIVE_TRADE_BRIEF"] },
+  { id: "MISTAKES", label: "Mistake Guards", cats: ["MISTAKE_GUARD"] },
+  { id: "RESEARCH", label: "Research", cats: ["RESEARCH_SYNTHESIS"] },
+  { id: "STRATEGY", label: "Strategy", cats: ["STRATEGY_EVOLUTION"] },
+];
+
+export function IntelligenceTrackerPanel({
+  tracker,
+  shadowTrading = null,
+  eodReport = null,
+  weakBucketRehab = null,
+  alertStatus = null,
+  busy = false,
+  onRunWeakBucketRehab = null,
+  onGenerateEodReport = null,
+  onTestAlert = null,
+}) {
+  const [filter, setFilter] = useState("ALL");
+  const goal = tracker?.goal || {};
+  const sc = tracker?.scorecard || {};
+  const guards = tracker?.activeMistakeGuards || [];
+  const timeline = tracker?.recentTimeline || [];
+  const st = shadowTrading || {};
+  const gc = st.gradeCounts || {};
+
+  const activeFilterDef = TRACKER_FILTERS.find((f) => f.id === filter) || TRACKER_FILTERS[0];
+  const filteredTimeline = activeFilterDef.cats
+    ? timeline.filter((e) => activeFilterDef.cats.includes(e.category))
+    : timeline;
+
+  const metrics = [
+    { label: "Signals Tracked", value: sc.signalsLogged ?? 0, sub: `${sc.actionableSignals ?? 0} actionable`, color: "#38bdf8" },
+    { label: "Mistake Guards", value: sc.mistakeGuardsActive ?? 0, sub: "Active in RAG", color: "#fb7185" },
+    { label: "Research Distilled", value: sc.researchDistilled ?? 0, sub: "Goal-driven web", color: "#f472b6" },
+    { label: "Strategies Improved", value: sc.strategiesImproved ?? 0, sub: `${sc.strategyAttempts ?? 0} tested`, color: "#a78bfa" },
+    { label: "Verified RAG", value: sc.verifiedRagChunks ?? 0, sub: `${sc.totalRagChunks ?? 0} total chunks`, color: "#34d399" },
+    { label: "Autopilot Cycles", value: sc.autopilotChecks ?? 0, sub: `${sc.totalTracked ?? 0} ledger items`, color: "#fde047" },
+  ];
+
+  return (
+    <div className="hub-surface hud-deferred-panel" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div>
+          <strong style={{ fontSize: "0.96rem", color: "#f8fafc" }}>Unified Goal &amp; Intelligence Tracker</strong>
+          <div style={{ fontSize: "0.72rem", color: "#94a3b8", marginTop: 2 }}>
+            {goal.primaryMotive || "Live market analysis, mistake prevention, dynamic web research & bounded strategy evolution"}
+          </div>
+        </div>
+        <span className="hub-pill" style={{ background: "rgba(16,185,129,0.16)", color: "#6ee7b7", fontSize: "0.65rem" }}>
+          Advisory / Paper Only · Charter v{goal.charterVersion || "1.0"}
+        </span>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 7 }}>
+        {metrics.map((m) => (
+          <div key={m.label} className="hub-card" style={{ padding: "8px 10px" }}>
+            <span style={{ fontSize: "0.66rem", color: "#94a3b8" }}>{m.label}</span>
+            <strong className="hub-num" style={{ fontSize: "1.1rem", color: m.color }}>{m.value}</strong>
+            <span style={{ fontSize: "0.63rem", color: "#64748b" }}>{m.sub}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Shadow Paper Trading, Weak-Bucket Rehab, EOD Report & Alert Channels */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 10px", borderRadius: 9, background: "rgba(2,6,23,0.62)", border: "1px solid rgba(56,189,248,0.22)" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: "0.71rem" }}>
+          <span className="hub-pill hub-num" style={{ background: (st.virtualNetPnl || 0) >= 0 ? "rgba(16,185,129,0.16)" : "rgba(251,113,133,0.18)", color: (st.virtualNetPnl || 0) >= 0 ? "#6ee7b7" : "#fda4af" }}>
+            SHADOW P&amp;L: ₹{st.virtualNetPnl ?? 0} ({st.openCount ?? 0} open · {st.closedCount ?? 0} closed{st.winRatePct != null ? ` · ${st.winRatePct}%W` : ""})
+          </span>
+          <span className="hub-pill hub-num" style={{ background: "rgba(56,189,248,0.14)", color: "#7dd3fc" }}>
+            OUTCOMES: T1:{gc.HIT_TARGET || 0} · SL:{gc.HIT_SL || 0} · Saved:{gc.TRAP_SAVED || 0} · Missed:{gc.MISSED_WINNER || 0}
+          </span>
+          <span className="hub-pill" style={{ background: alertStatus?.anyConfigured ? "rgba(16,185,129,0.16)" : "rgba(148,163,184,0.15)", color: alertStatus?.anyConfigured ? "#6ee7b7" : "#cbd5e1" }}>
+            ALERTS: {alertStatus?.anyConfigured ? `${alertStatus.telegramConfigured ? "TG" : ""}${alertStatus.telegramConfigured && alertStatus.webhookConfigured ? "+" : ""}${alertStatus.webhookConfigured ? "Hook" : ""} (${alertStatus.sentCount || 0})` : "Local Only"}
+          </span>
+        </div>
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+          {onRunWeakBucketRehab && (
+            <button type="button" className="hub-btn" disabled={busy} onClick={onRunWeakBucketRehab} style={{ padding: "3px 8px", fontSize: "0.66rem", color: "#fde68a", borderColor: "rgba(250,204,21,0.45)" }}>
+              Rehab Weak Buckets
+            </button>
+          )}
+          {onGenerateEodReport && (
+            <button type="button" className="hub-btn" disabled={busy} onClick={onGenerateEodReport} style={{ padding: "3px 8px", fontSize: "0.66rem", color: "#c4b5fd", borderColor: "rgba(167,139,250,0.45)" }}>
+              EOD Report
+            </button>
+          )}
+          {onTestAlert && (
+            <button type="button" className="hub-btn" disabled={busy} onClick={onTestAlert} style={{ padding: "3px 8px", fontSize: "0.66rem", color: "#7dd3fc", borderColor: "rgba(56,189,248,0.45)" }}>
+              Test Alert
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(eodReport?.summaryHinglish || weakBucketRehab?.buckets?.length > 0) && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 7, fontSize: "0.72rem" }}>
+          {eodReport?.summaryHinglish && (
+            <div style={{ padding: "7px 10px", borderRadius: 8, background: "rgba(109,40,217,0.14)", border: "1px solid rgba(167,139,250,0.35)", color: "#e9d5ff", lineHeight: 1.4 }}>
+              <strong>EOD Card ({eodReport.dateIst}):</strong> {eodReport.summaryHinglish}
+            </div>
+          )}
+          {weakBucketRehab?.buckets?.length > 0 && (
+            <div style={{ padding: "7px 10px", borderRadius: 8, background: "rgba(245,158,11,0.09)", border: "1px solid rgba(250,204,21,0.35)", color: "#fef3c7", lineHeight: 1.4 }}>
+              <strong>Weak-Bucket Rehab ({weakBucketRehab.candidatesFound}/{weakBucketRehab.bucketCount} candidates):</strong>{" "}
+              {weakBucketRehab.buckets.map((b) => `${b.bucket}=${b.recommendation}${b.bestCandidate ? `(${b.bestCandidate.strategyId})` : ""}`).join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="hub-split">
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+          <strong style={{ fontSize: "0.8rem", color: "#fda4af" }}>Active Mistake-Prevention Guards ({guards.length})</strong>
+          <div className="hub-scroll" style={{ maxHeight: 260, display: "flex", flexDirection: "column", gap: 6 }}>
+            {guards.length ? guards.map((g) => (
+              <div key={g.entryId} style={{ background: "rgba(127,29,29,0.15)", border: "1px solid rgba(251,113,133,0.35)", borderRadius: 7, padding: "7px 9px", fontSize: "0.72rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
+                  <strong style={{ color: "#fda4af" }}>{g.title}</strong>
+                  <span className="hub-pill" style={{ background: g.status === "HIGH" ? "rgba(251,113,133,0.24)" : "rgba(250,204,21,0.18)", color: g.status === "HIGH" ? "#fda4af" : "#fde68a", fontSize: "0.6rem" }}>
+                    {g.status}
+                  </span>
+                </div>
+                <div style={{ color: "#e2e8f0", marginTop: 3, lineHeight: 1.4 }}>{g.summary}</div>
+              </div>
+            )) : (
+              <div style={{ color: "#64748b", textAlign: "center", padding: 24, fontSize: "0.74rem" }}>
+                Zero mistake guards yet — any post-trade loss study automatically writes permanent prevention rules here.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "0.8rem", color: "#7dd3fc" }}>Activity Ledger ({filteredTimeline.length})</strong>
+            <div role="group" aria-label="Filter tracker category" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {TRACKER_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filter === f.id}
+                  className="hub-btn"
+                  onClick={() => setFilter(f.id)}
+                  style={{
+                    padding: "2px 7px",
+                    fontSize: "0.63rem",
+                    borderColor: filter === f.id ? "#38bdf8" : undefined,
+                    color: filter === f.id ? "#7dd3fc" : "#94a3b8",
+                    background: filter === f.id ? "rgba(56,189,248,0.14)" : undefined,
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="hub-scroll" style={{ maxHeight: 260, display: "flex", flexDirection: "column", gap: 5 }}>
+            {filteredTimeline.length ? filteredTimeline.map((e) => {
+              const meta = TRACKER_CAT_META[e.category] || { label: e.category, color: "#94a3b8" };
+              return (
+                <div key={e.entryId} style={{ background: "rgba(15,23,42,0.72)", border: `1px solid ${meta.color}33`, borderRadius: 7, padding: "6px 9px", fontSize: "0.71rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+                      <span className="hub-pill" style={{ background: `${meta.color}20`, color: meta.color, fontSize: "0.59rem" }}>{meta.label}</span>
+                      <strong style={{ color: "#f8fafc" }}>{e.title}</strong>
+                    </div>
+                    <span className="hub-num" style={{ color: "#64748b", fontSize: "0.62rem" }}>
+                      {e.symbol ? `${e.symbol} · ` : ""}{e.status}
+                    </span>
+                  </div>
+                  {e.summary && (
+                    <div style={{ color: "#cbd5e1", marginTop: 2, lineHeight: 1.38 }}>{e.summary}</div>
+                  )}
+                </div>
+              );
+            }) : (
+              <div style={{ color: "#64748b", textAlign: "center", padding: 24, fontSize: "0.74rem" }}>
+                No tracked items in this category yet.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -14,17 +14,27 @@
 import { isLlmInCooldown } from "../core/ai_router.js";
 import { safeGitFetch, safePushFeatureBranch } from "../agent_platform/tools/git_sync_service.js";
 import { createOrMergeVerifiedPr, isProtectedBranch } from "../agent_platform/tools/git_release_tools.js";
+import { getMarketSnapshot, getOptionChainSnapshot } from "../agent_platform/tools/market_context_tools.js";
+import { triggerMlRetrainIfNeeded } from "../agent_platform/tools/ml_bridge.js";
+import { auditAndEnhanceRagStore } from "../agent_platform/repository/vector_rag_store.js";
 import { deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
+import { readJsonSafe } from "../automation_agents/redactor.js";
 import { getExecutableStrategy, getStrategyCatalog, recordStrategyBacktestSummary } from "../trading/strategy_catalog.js";
 import { loadVaultCandlesForBacktest, runCandleBacktest } from "../trading/strategy_contract.js";
-import { autoVerifyPendingLessons, runEvidenceBasedLearningCycle } from "./agent_learning.js";
+import { STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
+import { autoVerifyPendingLessons, listEmployeeLessons, runEvidenceBasedLearningCycle } from "./agent_learning.js";
 import { AGENT_STATES, listDynamicAgents } from "./agent_registry.js";
+import { generateEodReportCard } from "./eod_reporter.js";
 import { emitWorkforceEvent } from "./event_bus.js";
+import { generateLiveMarketTradeBrief, getEndToEndSignalSnapshot } from "./global_signal_engine.js";
+import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
 import { MISSION_CHARTER } from "./mission_charter.js";
 import { getOfficeStudioState, runOfficeStudioUpgradeCycle } from "./office_studio_manager.js";
 import { getCurrentMarketSessionPlan } from "./scheduler.js";
+import { evaluateShadowPaperTradesTick } from "./shadow_paper_trader.js";
 import { JOB_STATES, listWorkforceJobs } from "./task_dispatcher.js";
+import { listLossInvestigations } from "./trade_loss_investigator.js";
 import { isExecutionPausedFor } from "./workforce_controls.js";
 import { getWorkforceDb } from "./workforce_db.js";
 
@@ -37,7 +47,99 @@ const RESEARCH_ROTATION = [
   "React Three Fiber realistic indoor lighting shadows performance tips",
   "Smart Money Concepts liquidity sweep order block confirmation 5m",
   "Upstox API option chain greeks bid ask spread latency docs",
+  "NSE NIFTY options gamma pin theta decay expiry intraday risk management",
+  "hybrid vector BM25 RAG retrieval reranking self-critique knowledge base",
 ];
+
+/**
+ * Dynamically pick the highest-value internet research topic aligned to real gaps:
+ *   1. Priority queue populated by repeated-loss investigations
+ *   2. Recent loss investigation root causes not yet researched
+ *   3. Negative 2Y Vault strategy playbook buckets
+ *   4. Rotating domain curriculum fallback
+ */
+export function selectGoalDrivenResearchTopic(st = null) {
+  const state = st || readState();
+  const recent = Array.isArray(state.recentResearchTopics) ? state.recentResearchTopics : [];
+  const rememberTopic = (key) => {
+    const next = [key, ...recent.filter((x) => x !== key)].slice(0, 12);
+    state.recentResearchTopics = next;
+  };
+
+  // Priority 1: Explicit queue from repeated loss investigations
+  const db = getWorkforceDb();
+  if (db) {
+    try {
+      const row = db.prepare("SELECT value FROM wf_meta WHERE key = 'priority_research_queue'").get();
+      let queue = [];
+      try { queue = JSON.parse(row?.value || "[]"); } catch { queue = []; }
+      if (Array.isArray(queue) && queue.length > 0) {
+        const picked = queue.shift();
+        db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('priority_research_queue', ?)")
+          .run(JSON.stringify(queue));
+        if (picked?.query) {
+          rememberTopic(picked.query);
+          return {
+            query: picked.query,
+            goalContext: picked.goalContext || `Priority loss root-cause research (${picked.investigationId || "loss"})`,
+            source: "PRIORITY_LOSS_QUEUE",
+          };
+        }
+      }
+    } catch { /* fallback below */ }
+  }
+
+  // Priority 2: Recent loss investigations not recently researched
+  try {
+    const losses = listLossInvestigations(10);
+    for (const inv of losses) {
+      const cause = String(inv?.rootCauseCategory || "").trim();
+      if (!cause || cause === "INSUFFICIENT_EVIDENCE") continue;
+      const key = `loss:${inv.symbol}:${inv.strategyId}:${cause}`;
+      if (recent.includes(key)) continue;
+      rememberTopic(key);
+      return {
+        query: `NSE ${inv.symbol} options ${inv.strategyId} ${cause} false breakout filter intraday`,
+        goalContext: `Reduce repeated ${cause} losses on ${inv.symbol} ${inv.strategyId}`,
+        source: "RECENT_LOSS",
+      };
+    }
+  } catch { /* fallback below */ }
+
+  // Priority 3: Negative 2Y Vault playbook buckets
+  try {
+    const pb = readJsonSafe(STRATEGY_PLAYBOOK_FILE, {});
+    const weakList = [];
+    for (const [sym, regs] of Object.entries(pb?.playbook || {})) {
+      for (const [reg, slot] of Object.entries(regs || {})) {
+        const pnl = Number(slot?.vaultStats?.netPnl ?? 0);
+        if (pnl < 0) weakList.push({ sym, reg, pnl });
+      }
+    }
+    weakList.sort((a, b) => a.pnl - b.pnl);
+    for (const w of weakList) {
+      const key = `vault:${w.sym}:${w.reg}`;
+      if (recent.includes(key)) continue;
+      rememberTopic(key);
+      return {
+        query: `${w.sym} options ${w.reg} regime drawdown control intraday filter`,
+        goalContext: `Improve negative 2Y Vault bucket ${w.sym}.${w.reg} (₹${w.pnl.toFixed(0)})`,
+        source: "WEAK_VAULT_BUCKET",
+      };
+    }
+  } catch { /* fallback below */ }
+
+  // Priority 4: Domain rotation fallback
+  const cursor = Number(state.researchCursor || 0);
+  const query = RESEARCH_ROTATION[cursor % RESEARCH_ROTATION.length];
+  state.researchCursor = (cursor + 1) % RESEARCH_ROTATION.length;
+  rememberTopic(query);
+  return {
+    query,
+    goalContext: "Continuous domain knowledge expansion",
+    source: "ROTATION",
+  };
+}
 
 const DEFAULT_STATE = {
   enabled: true,
@@ -53,10 +155,15 @@ const DEFAULT_STATE = {
     PROACTIVE_CODE_UPGRADE: { intervalMs: 1_200_000, lastRunMs: 0 },
     WORKLOAD_AUTO_HIRE: { intervalMs: 300_000, lastRunMs: 0 },
     GIT_SAFE_SYNC: { intervalMs: 600_000, lastRunMs: 0 },
+    SHADOW_TRADING_TICK: { intervalMs: 60_000, lastRunMs: 0 },
+    ML_RETRAIN_CHECK: { intervalMs: 21_600_000, lastRunMs: 0 },
+    EOD_REPORT_CARD: { intervalMs: 900_000, lastRunMs: 0 },
   },
   researchCursor: 0,
+  recentResearchTopics: [],
   strategyCursor: 0,
   proactiveCursor: 0,
+  lastEodReportDate: null,
   runCount: 0,
   lastTickAt: null,
   lastSummary: "Autopilot armed — hands-free on npm start",
@@ -162,38 +269,46 @@ export async function runAutopilotTick({
     } catch { /* ignore */ }
   }
 
-  // 2. MARKET_SIGNAL_SCAN — advisory only during live market hours
+  // 2. MARKET_SIGNAL_SCAN — advisory only during live market hours + deep trade brief
   if (due("MARKET_SIGNAL_SCAN") && callbacks.runSignalWatch && (forceLane === "MARKET_SIGNAL_SCAN" || plan.session === "MARKET_HOURS")) {
     st.lanes.MARKET_SIGNAL_SCAN.lastRunMs = now;
     try {
       const sig = await callbacks.runSignalWatch();
       actions.push(sig?.alerted ? `signal_alert:${sig.signal?.symbol}` : `signal:${sig?.action || "WAIT"}`);
+      if (sig?.alerted || forceLane === "MARKET_SIGNAL_SCAN") {
+        await generateLiveMarketTradeBrief({
+          symbol: sig?.signal?.symbol || null,
+          force: false,
+          useLlm: !offline,
+        }).catch(() => null);
+      }
     } catch { /* ignore */ }
   }
 
-  // 3. INTERNET_RESEARCH — safe domain lookup + Vector RAG ingestion
+  // 3. INTERNET_RESEARCH — dynamic goal-driven lookup + LLM distillation into Vector RAG
   if (due("INTERNET_RESEARCH")) {
     st.lanes.INTERNET_RESEARCH.lastRunMs = now;
-    const query = RESEARCH_ROTATION[st.researchCursor % RESEARCH_ROTATION.length];
-    st.researchCursor = (st.researchCursor + 1) % RESEARCH_ROTATION.length;
+    const topic = selectGoalDrivenResearchTopic(st);
     try {
       const research = await deepDomainInternetResearch({
-        query,
+        query: topic.query,
         roleId: "MACRO_NEWS_ANALYST",
         maxSources: 3,
         fetchPages: !offline,
         offline,
+        synthesize: true,
+        goalContext: topic.goalContext,
       });
       if (research.ok) {
-        actions.push(`web_rag:+${research.ingestedCount}`);
+        actions.push(`web_rag:+${research.ingestedCount}(${topic.source})`);
         sendAgentMessage({
           senderRoleId: "MACRO_NEWS_ANALYST",
           recipientRoleId: "STRATEGY_RESEARCHER",
           conversationId: `CONV-AUTO-RES-${now}`,
           messageType: MESSAGE_TYPES.FINDING,
-          content: `Internet research stored (+${research.ingestedCount} RAG chunks): "${query}" (${research.citations?.length || 0} cited sources).`,
+          content: `[${topic.source}] Research stored (+${research.ingestedCount} RAG chunks): "${topic.query}" — ${research.knowledgeCard?.summary?.slice(0, 160) || `${research.citations?.length || 0} cited sources.`}`,
           evidenceRefs: (research.citations || []).slice(0, 2).map((c) => c.host),
-          providerUsed: research.engine || "web-rag",
+          providerUsed: research.knowledgeCard?.synthesizedByLlm ? "llm-web-rag" : (research.engine || "web-rag"),
         });
       }
     } catch { /* ignore */ }
@@ -239,7 +354,7 @@ export async function runAutopilotTick({
     } catch { /* ignore */ }
   }
 
-  // 8. PEER_LEARNING_REVIEW — extract job/loss lessons & graduate via independent reviewer
+  // 8. PEER_LEARNING_REVIEW — extract job/loss lessons, graduate via independent reviewer & self-enhance RAG
   if (due("PEER_LEARNING_REVIEW")) {
     st.lanes.PEER_LEARNING_REVIEW.lastRunMs = now;
     try {
@@ -247,6 +362,10 @@ export async function runAutopilotTick({
       const v = autoVerifyPendingLessons({ maxPerRun: 5 });
       if (v.verifiedCount > 0 || v.rejectedCount > 0) {
         actions.push(`learn:+${v.verifiedCount}ver/${v.rejectedCount}rej`);
+      }
+      const ragEnh = auditAndEnhanceRagStore({ syncLessons: listEmployeeLessons(150) });
+      if (ragEnh?.ok && (ragEnh.lessonsPromoted > 0 || ragEnh.totalPruned > 0 || ragEnh.lessonsRemoved > 0)) {
+        actions.push(`rag_enh:+${ragEnh.lessonsPromoted}ver/-${ragEnh.totalPruned + ragEnh.lessonsRemoved}pruned`);
       }
     } catch { /* ignore */ }
   }
@@ -317,6 +436,60 @@ export async function runAutopilotTick({
     } catch { /* ignore */ }
   }
 
+  // 10. SHADOW_TRADING_TICK — virtual paper trade open/trail/close + counterfactual grading
+  if (due("SHADOW_TRADING_TICK") && (forceLane === "SHADOW_TRADING_TICK" || plan.session === "MARKET_HOURS")) {
+    st.lanes.SHADOW_TRADING_TICK.lastRunMs = now;
+    try {
+      const signalBundle = await getEndToEndSignalSnapshot({ forceGlobal: false, skipStaleRefresh: true }).catch(() => null);
+      const marketSnap = getMarketSnapshot();
+      const optionChainMap = {
+        NIFTY: getOptionChainSnapshot("NIFTY"),
+        BANKNIFTY: getOptionChainSnapshot("BANKNIFTY"),
+        SENSEX: getOptionChainSnapshot("SENSEX"),
+      };
+      const tick = evaluateShadowPaperTradesTick({ signalBundle, marketSnap, optionChainMap, nowMs: now });
+      if (tick?.openAttempt?.opened) actions.push(`shadow_open:${tick.openAttempt.symbol}`);
+      if (tick?.mtm?.closed?.length) actions.push(`shadow_closed:${tick.mtm.closed.length}`);
+      if (tick?.grading?.gradedCount) actions.push(`graded:${tick.grading.gradedCount}`);
+    } catch { /* ignore */ }
+  }
+
+  // 11. ML_RETRAIN_CHECK — off-hours Python LightGBM freshness check & retrain trigger
+  if (due("ML_RETRAIN_CHECK") && !offline && (forceLane === "ML_RETRAIN_CHECK" || plan.session !== "MARKET_HOURS")) {
+    st.lanes.ML_RETRAIN_CHECK.lastRunMs = now;
+    try {
+      const mlOut = await triggerMlRetrainIfNeeded({ symbol: "NIFTY", maxFiles: 24, maxAgeHours: 24, force: forceLane === "ML_RETRAIN_CHECK" });
+      if (mlOut?.trained) {
+        actions.push(`ml_retrain:OK(AUC:${mlOut.newAuc ?? "--"})`);
+        recordIntelligenceEntry({
+          category: TRACKER_CATEGORIES.AUTOPILOT_GOAL_CHECK,
+          roleId: "ML_SCIENTIST",
+          title: "Python ML Retrained",
+          summary: `AUC ${mlOut.previousAuc ?? "--"} -> ${mlOut.newAuc ?? "--"}`,
+          status: "COMPLETED",
+          score: mlOut.newAuc ?? null,
+        });
+      }
+    } catch { /* ignore */ }
+  }
+
+  // 12. EOD_REPORT_CARD — daily 15:35+ IST report card (once per IST date)
+  if (due("EOD_REPORT_CARD")) {
+    st.lanes.EOD_REPORT_CARD.lastRunMs = now;
+    try {
+      const istSv = new Date(now).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" });
+      const istDate = istSv.slice(0, 10);
+      const istHhmm = Number(istSv.slice(11, 16).replace(":", ""));
+      if (forceLane === "EOD_REPORT_CARD" || (istHhmm >= 1535 && st.lastEodReportDate !== istDate)) {
+        const rep = generateEodReportCard({ dateIst: istDate, broadcast: true });
+        if (rep?.ok) {
+          st.lastEodReportDate = istDate;
+          actions.push(`eod_report:${istDate}`);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
   st.runCount = (st.runCount || 0) + 1;
   st.lastTickAt = new Date(now).toISOString();
   st.lastSummary = actions.length ? `Tick #${st.runCount}: ${actions.join(" · ")}` : `Tick #${st.runCount}: calm (${plan.session})`;
@@ -331,6 +504,18 @@ export async function runAutopilotTick({
       message: st.lastSummary,
       meta: { actions, session: plan.session },
     });
+    try {
+      recordIntelligenceEntry({
+        category: TRACKER_CATEGORIES.AUTOPILOT_GOAL_CHECK,
+        roleId: "CHIEF_ORCHESTRATOR",
+        title: `Autopilot Tick #${st.runCount} (${plan.session})`,
+        summary: actions.join(" · "),
+        status: "COMPLETED",
+        score: actions.length,
+        evidenceRefs: actions.slice(0, 6),
+        meta: { session: plan.session, actions, runCount: st.runCount },
+      });
+    } catch { /* non-blocking */ }
   }
 
   return { ok: true, actions, session: plan.session, autopilot: getAutopilotStatus() };

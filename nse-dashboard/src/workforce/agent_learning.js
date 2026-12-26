@@ -10,6 +10,7 @@
  *   4. Wrong or contradicted lessons are marked `CORRECTED` or `REJECTED` with full version lineage.
  */
 
+import { auditAndEnhanceRagStore, deleteRagChunk, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { saveWorkforceMemory } from "./memory_store.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
@@ -148,6 +149,23 @@ export function verifyEmployeeLesson(lessonId, { reviewerRoleId = "INDEPENDENT_V
     content: `[VERIFIED by ${reviewerRoleId}] ${target.lessonText}`,
     tags: [target.category, target.roleId, "LESSON"],
   });
+  try {
+    upsertKnowledgeDocument({
+      id: `lesson_${lessonId}`,
+      namespace: "verified_knowledge",
+      sourcePath: `wf_lessons/${target.roleId}`,
+      kind: "VERIFIED_LESSON",
+      text: `[VERIFIED by ${reviewerRoleId}] ${target.lessonText}`,
+      meta: {
+        lessonId,
+        roleId: target.roleId,
+        category: target.category,
+        evidenceRefs: target.evidenceRefs || [],
+      },
+      verified: true,
+      qualityScore: Math.max(0.85, conf),
+    });
+  } catch { /* non-blocking RAG promotion */ }
   emitWorkforceEvent({
     roleId: reviewerRoleId,
     event: "LEARNING_CYCLE_COMPLETED",
@@ -173,6 +191,7 @@ export function rejectOrCorrectLesson(lessonId, { reviewerRoleId = "INDEPENDENT_
     target.peerReviewerRoleId = reviewerRoleId;
     target.updatedAt = now;
   }
+  try { deleteRagChunk(`verified_knowledge:lesson_${lessonId}`); } catch { /* ignore */ }
   let replacement = null;
   if (correctionText) {
     replacement = proposeEmployeeLesson({

@@ -23,3 +23,8 @@ export * from "./strategy_intelligence.js";
 export * from "./office_studio_manager.js";
 export * from "./mission_charter.js";
 export * from "./autopilot_engine.js";
+export * from "./intelligence_tracker.js";
+export * from "./shadow_paper_trader.js";
+export * from "./alert_dispatcher.js";
+export * from "./weak_bucket_rehab.js";
+export * from "./eod_reporter.js";

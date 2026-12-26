@@ -71,6 +71,19 @@ const OLLAMA_MODEL_PRIORITY = [
   "llama3.1",
 ];
 
+const OLLAMA_CLOUD_FAST_MODELS = [
+  "gpt-oss:20b",
+  "deepseek-v4.1-flash",
+  "glm-5.3-flash",
+  "minimax-m3.1-flash",
+];
+const OLLAMA_CLOUD_DEEP_MODELS = [
+  "gpt-oss:120b",
+  "kimi-k3",
+  "deepseek-v4.1-flash",
+  "gpt-oss:20b",
+];
+
 function inferTaskTier(purpose = "", explicitTier = null) {
   if (explicitTier === "fast" || explicitTier === "research" || explicitTier === "deep") {
     return explicitTier;
@@ -83,6 +96,7 @@ function inferTaskTier(purpose = "", explicitTier = null) {
 
 function getEndpointTimeoutMs(epName, model) {
   if (epName === "ollama-local") return 14000;
+  if (epName === "ollama-cloud") return 45000;
   if (epName === "openrouter-direct") return 34000;
   if (model === "@cf/meta/llama-3.3-70b-instruct-fp8-fast") return 45000;
   if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
@@ -216,6 +230,26 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
     };
   }
 
+  // Direct Ollama Cloud OpenAI-compatible endpoint (requires OLLAMA_API_KEY + credits/plan on ollama.com)
+  const ollamaCloudKey = getEnvVar("OLLAMA_API_KEY");
+  if (ollamaCloudKey) {
+    const ollamaCloudUrl = getEnvVar("OLLAMA_CLOUD_BASE_URL", "https://ollama.com/v1").replace(/\/+$/, "");
+    const ollamaCloudExplicit = getEnvVar("OLLAMA_CLOUD_MODEL", "");
+    const baseCloudModels = tier === "fast" ? OLLAMA_CLOUD_FAST_MODELS : OLLAMA_CLOUD_DEEP_MODELS;
+    const cloudModels = ollamaCloudExplicit
+      ? [ollamaCloudExplicit, ...baseCloudModels.filter((m) => m !== ollamaCloudExplicit)]
+      : baseCloudModels;
+    byName["ollama-cloud"] = {
+      name: "ollama-cloud",
+      label: "OLLAMA-CLOUD",
+      baseUrl: ollamaCloudUrl,
+      apiKey: ollamaCloudKey,
+      models: cloudModels,
+      allKnownModels: [...new Set([...(ollamaCloudExplicit ? [ollamaCloudExplicit] : []), ...OLLAMA_CLOUD_FAST_MODELS, ...OLLAMA_CLOUD_DEEP_MODELS])],
+      priority: 6,
+    };
+  }
+
   // Local unified freellmapi router (also powers free keyless /v1/search & /v1/usage)
   const freeUrl = getEnvVar("FREELLMAPI_URL", "http://127.0.0.1:3001/v1").replace(/\/+$/, "");
   const freeKey = getEnvVar("FREELLMAPI_API_KEY", "freellmapi-local");
@@ -226,7 +260,7 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
       baseUrl: freeUrl,
       apiKey: freeKey,
       models: null,
-      priority: 6,
+      priority: 7,
     };
   }
 
@@ -241,14 +275,14 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
       apiKey: "ollama",
       models: ollamaExplicit ? [ollamaExplicit] : null,
       allKnownModels: ollamaExplicit ? [ollamaExplicit, ...OLLAMA_MODEL_PRIORITY] : OLLAMA_MODEL_PRIORITY,
-      priority: 7,
+      priority: 8,
       isLocalZeroLimit: true,
     };
   }
 
   // For strategy research cycles, alternate Gemini <-> Cloudflare as primary brain so BOTH
   // independent model families invent/critique strategies and share daily free quotas evenly,
-  // with Cerebras, Groq, OpenRouter, freellmapi, and zero-limit local Ollama behind them.
+  // with Cerebras, Groq, OpenRouter, Ollama Cloud, freellmapi, and zero-limit local Ollama behind them.
   const freeOnlyLocal = getEnvVar("FREE_ONLY_LOCAL", "false").toLowerCase() === "true";
   const ollamaPrimary = getEnvVar("OLLAMA_PRIMARY", "true").toLowerCase() !== "false";
 
@@ -257,12 +291,12 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
     order = ["custom", "ollama-local"];
   } else if (ollamaPrimary) {
     order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
-      ? ["custom", "ollama-local", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "freellmapi-3001"]
-      : ["custom", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "freellmapi-3001"];
+      ? ["custom", "ollama-local", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"]
+      : ["custom", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"];
   } else {
     order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
-      ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"]
-      : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "freellmapi-3001", "ollama-local"];
+      ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"]
+      : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"];
   }
 
   return order.map((name) => byName[name]).filter(Boolean);
@@ -677,7 +711,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
  * Fetch freellmapi monthly usage stats (GET /v1/usage) when unified key is configured.
  */
 function isDirectChatOnly(epName = "") {
-  return /^(gemini-direct|gemini-key-\d+|groq-direct|cerebras-direct|openrouter-direct|cloudflare-direct|ollama-local)$/.test(epName);
+  return /^(gemini-direct|gemini-key-\d+|groq-direct|cerebras-direct|openrouter-direct|cloudflare-direct|ollama-local|ollama-cloud)$/.test(epName);
 }
 
 export async function getFreeLLMUsage() {

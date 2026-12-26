@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
@@ -174,9 +175,9 @@ test("Strategy Intelligence: regime classification, WAIT on missing/extreme VIX,
 });
 
 test("Strategy versioning & AI improvement cycle enforce independent reviewer and rollback", () => {
-  const versionStorePath = path.resolve(process.cwd(), "data", "shards", "strategy_catalog_versions.json");
-  const hadStore = fs.existsSync(versionStorePath);
-  const prevStore = hadStore ? fs.readFileSync(versionStorePath, "utf8") : null;
+  const prevEnv = process.env.STRATEGY_VERSIONS_FILE;
+  const tmpStore = path.join(os.tmpdir(), `strat_ver_eng_${process.pid}_${Date.now()}.json`);
+  process.env.STRATEGY_VERSIONS_FILE = tmpStore;
   try {
     const id = "STRAT_02";
     // Self-approval MUST be blocked
@@ -211,8 +212,9 @@ test("Strategy versioning & AI improvement cycle enforce independent reviewer an
     assert.equal(rb.ok, true);
     assert.equal(rb.rolledBackTo, "1.0.0");
   } finally {
-    if (hadStore) fs.writeFileSync(versionStorePath, prevStore, "utf8");
-    else fs.rmSync(versionStorePath, { force: true });
+    if (prevEnv === undefined) delete process.env.STRATEGY_VERSIONS_FILE;
+    else process.env.STRATEGY_VERSIONS_FILE = prevEnv;
+    fs.rmSync(tmpStore, { force: true });
   }
 });
 

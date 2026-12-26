@@ -20,6 +20,7 @@ import {
   getWorktreeStatusAndDiff,
 } from "../repository/git_manager.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
+import { hybridRagSearch, upsertKnowledgeDocument } from "../repository/vector_rag_store.js";
 import { applyEditsInWorktree } from "../tools/patch_tools.js";
 import { runTargetedVerificationSuite } from "../tools/testing_tools.js";
 
@@ -123,6 +124,21 @@ export async function runDeveloperImplementation({
   let provider = explicitEdits ? "deterministic-patch" : "none";
   let lastError = resumeCheckpoint?.lastError || null;
   const roleHeader = SPECIALIST_GUIDANCE[specialistRoleId] || SPECIALIST_GUIDANCE.BACKEND_DEVELOPER;
+  let ragGuidance = [];
+  if (!explicitEdits) {
+    try {
+      const ragOut = hybridRagSearch(`${contract.intent || ""} ${contract.summary || ""} ${targetRelPaths.join(" ")}`, {
+        topK: 5,
+        autoSyncCode: false,
+      });
+      ragGuidance = (ragOut?.hits || []).map((h) => ({
+        source: h.sourcePath,
+        kind: h.kind,
+        verified: Boolean(h.verified),
+        excerpt: String(h.snippet || "").slice(0, 260),
+      }));
+    } catch { /* non-blocking */ }
+  }
 
   for (let attempt = startAttempt; attempt <= totalAttempts; attempt += 1) {
     if (!explicitEdits) {
@@ -175,6 +191,7 @@ export async function runDeveloperImplementation({
           attempt,
           maxAttempts: totalAttempts,
           previousFailure: lastError,
+          ragGuidance,
           files: allocateFileSlicesForPrompt(worktreeSlices),
         }),
       });
@@ -243,6 +260,18 @@ export async function runDeveloperImplementation({
     const wtDiff = getWorktreeStatusAndDiff(wt.worktreePath);
 
     if (testResults.ok) {
+      try {
+        upsertKnowledgeDocument({
+          id: `eng_${taskId}`,
+          namespace: "verified_knowledge",
+          sourcePath: touchedFiles[0] || `tasks/${taskId}`,
+          kind: "ENGINEERING_PATTERN",
+          text: `Verified fix (${taskId}) by ${specialistRoleId} on ${touchedFiles.join(", ")}: ${contract.summary || ""}`.slice(0, 900),
+          meta: { taskId, specialistRoleId, files: touchedFiles, attempt, provider },
+          verified: true,
+          qualityScore: 0.9,
+        });
+      } catch { /* non-blocking */ }
       emit({
         agentId: "DEVELOPER",
         event: "DEV_DONE",

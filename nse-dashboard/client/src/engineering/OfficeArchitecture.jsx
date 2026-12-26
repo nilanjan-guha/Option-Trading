@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import { getFloorTileTexture, getMonitorTexture, getWhiteboardTexture, getWoodDeskTexture, getWoodSlatTexture } from "./officeTextures.js";
+import { getFloorTileTexture, getLabelBadgeTexture, getMonitorTexture, getWhiteboardTexture, getWoodDeskTexture, getWoodSlatTexture } from "./officeTextures.js";
 
 /**
  * Complete Architectural Corporate Office Building & Exterior Campus
@@ -19,35 +19,35 @@ function Tree({ pos, scale = 1.0 }) {
   return (
     <group position={pos} scale={scale}>
       <mesh position={[0, 1.05, 0]} castShadow>
-        <cylinderGeometry args={[0.13, 0.22, 2.1, 12]} />
+        <cylinderGeometry args={[0.13, 0.22, 2.1, 10]} />
         <meshStandardMaterial color="#5b4130" roughness={0.92} />
       </mesh>
-      <mesh position={[0.24, 1.85, 0.08]} rotation={[0, 0, -0.58]} castShadow>
-        <cylinderGeometry args={[0.055, 0.09, 0.85, 8]} />
+      <mesh position={[0.24, 1.85, 0.08]} rotation={[0, 0, -0.58]}>
+        <cylinderGeometry args={[0.055, 0.09, 0.85, 6]} />
         <meshStandardMaterial color="#5b4130" roughness={0.92} />
       </mesh>
-      <mesh position={[-0.22, 1.75, -0.1]} rotation={[0.2, 0, 0.55]} castShadow>
-        <cylinderGeometry args={[0.05, 0.08, 0.8, 8]} />
+      <mesh position={[-0.22, 1.75, -0.1]} rotation={[0.2, 0, 0.55]}>
+        <cylinderGeometry args={[0.05, 0.08, 0.8, 6]} />
         <meshStandardMaterial color="#5b4130" roughness={0.92} />
       </mesh>
       <mesh position={[0, 2.75, 0]} castShadow>
-        <sphereGeometry args={[1.02, 14, 12]} />
+        <sphereGeometry args={[1.02, 10, 8]} />
         <meshStandardMaterial color="#2d6a4f" roughness={0.86} />
       </mesh>
-      <mesh position={[0.56, 2.55, 0.26]} castShadow>
-        <sphereGeometry args={[0.72, 14, 12]} />
+      <mesh position={[0.56, 2.55, 0.26]}>
+        <sphereGeometry args={[0.72, 10, 8]} />
         <meshStandardMaterial color="#40916c" roughness={0.84} />
       </mesh>
-      <mesh position={[-0.52, 2.5, -0.24]} castShadow>
-        <sphereGeometry args={[0.68, 14, 12]} />
+      <mesh position={[-0.52, 2.5, -0.24]}>
+        <sphereGeometry args={[0.68, 10, 8]} />
         <meshStandardMaterial color="#3a7d5c" roughness={0.86} />
       </mesh>
-      <mesh position={[0.14, 3.35, -0.16]} castShadow>
-        <sphereGeometry args={[0.66, 14, 12]} />
+      <mesh position={[0.14, 3.35, -0.16]}>
+        <sphereGeometry args={[0.66, 10, 8]} />
         <meshStandardMaterial color="#52b788" roughness={0.82} />
       </mesh>
-      <mesh position={[-0.18, 2.95, 0.48]} castShadow>
-        <sphereGeometry args={[0.58, 14, 12]} />
+      <mesh position={[-0.18, 2.95, 0.48]}>
+        <sphereGeometry args={[0.58, 10, 8]} />
         <meshStandardMaterial color="#40916c" roughness={0.84} />
       </mesh>
     </group>
@@ -405,7 +405,7 @@ function GlassWall({ pos, size }) {
     <group position={pos}>
       <mesh>
         <boxGeometry args={size} />
-        <meshPhysicalMaterial color="#dbeafe" transparent opacity={0.14} roughness={0.06} metalness={0.12} />
+        <meshStandardMaterial color="#dbeafe" transparent opacity={0.14} roughness={0.12} metalness={0.18} />
       </mesh>
       <mesh position={[0, size[1] / 2, 0]}>
         <boxGeometry args={[size[0] + 0.03, 0.055, size[2] + 0.03]} />
@@ -469,7 +469,17 @@ function PartitionWallWithOptionalDoor({ side, w, d, color, hasDoor }) {
   );
 }
 
-export default function OfficeArchitecture({
+function SpriteSign({ pos, text, accent = "#38bdf8", bg = "rgba(15,23,42,0.86)", width = 2.6 }) {
+  const badge = getLabelBadgeTexture(text, accent, bg);
+  if (!badge) return null;
+  return (
+    <sprite position={pos} scale={[width, width / badge.aspect, 1]}>
+      <spriteMaterial map={badge.texture} transparent depthWrite={false} />
+    </sprite>
+  );
+}
+
+function OfficeArchitectureInner({
   rooms,
   agents,
   focusRoomId,
@@ -577,20 +587,20 @@ export default function OfficeArchitecture({
             {/* West & East glass curtain walls */}
             <mesh position={[-14.2, 1.65, 0.2]}>
               <boxGeometry args={[0.22, 3.3, 21.4]} />
-              <meshPhysicalMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.1} metalness={0.25} />
+              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.16} metalness={0.22} />
             </mesh>
             <mesh position={[14.2, 1.65, 0.2]}>
               <boxGeometry args={[0.22, 3.3, 21.4]} />
-              <meshPhysicalMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.1} metalness={0.25} />
+              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.16} metalness={0.22} />
             </mesh>
             {/* South entrance facade framing left & right of grand glass doorway */}
-            <mesh position={[-8.8, 1.65, 10.75]} castShadow>
+            <mesh position={[-8.8, 1.65, 10.75]}>
               <boxGeometry args={[11.0, 3.3, 0.25]} />
-              <meshPhysicalMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.12} metalness={0.3} />
+              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.16} metalness={0.25} />
             </mesh>
-            <mesh position={[8.8, 1.65, 10.75]} castShadow>
+            <mesh position={[8.8, 1.65, 10.75]}>
               <boxGeometry args={[11.0, 3.3, 0.25]} />
-              <meshPhysicalMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.12} metalness={0.3} />
+              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.16} metalness={0.25} />
             </mesh>
             {/* Main Entrance Canopy + Company Signage */}
             <mesh position={[0, 3.0, 12.1]} castShadow>
@@ -599,15 +609,11 @@ export default function OfficeArchitecture({
             </mesh>
             {[-3.2, 3.2].map((px) => (
               <mesh key={px} position={[px, 1.48, 13.1]} castShadow>
-                <cylinderGeometry args={[0.14, 0.16, 2.96, 12]} />
+                <cylinderGeometry args={[0.14, 0.16, 2.96, 10]} />
                 <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
               </mesh>
             ))}
-            <Html position={[0, 3.65, 12.8]} center distanceFactor={28} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
-              <div style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", color: "#f8fafc", background: "rgba(15,23,42,0.88)", padding: "3px 12px", borderRadius: 6, border: "1px solid rgba(148,163,184,0.45)", boxShadow: "0 4px 16px rgba(0,0,0,0.28)", whiteSpace: "nowrap" }}>
-                AI TRADING &amp; ENGINEERING HQ
-              </div>
-            </Html>
+            <SpriteSign pos={[0, 3.65, 12.8]} text="AI TRADING & ENGINEERING HQ" accent="#38bdf8" bg="rgba(15,23,42,0.92)" width={4.8} />
           </group>
         </group>
       )}
@@ -780,22 +786,13 @@ export default function OfficeArchitecture({
               <PartitionWallWithOptionalDoor key={side} side={side} w={w} d={d} color={rm.color} hasDoor={doorSide === side} />
             ))}
 
-            <Html position={[0, 2.18, -d / 2 + 0.06]} center distanceFactor={22} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
-              <div style={{
-                fontFamily: "Inter, system-ui, sans-serif", fontSize: 8.2, fontWeight: 700, color: "#f1f5f9",
-                background: "rgba(15,23,42,0.82)", backdropFilter: "blur(4px)", padding: "2px 7px", borderRadius: 5,
-                border: focused ? `1px solid ${rm.color}` : "1px solid rgba(255,255,255,0.14)",
-                display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap",
-              }}>
-                <span style={{ width: 5, height: 5, borderRadius: "50%", background: rm.color, flexShrink: 0 }} />
-                <span>
-                  {rm.label}
-                  {rm.id === "MARKET_FLOOR" && nifty?.last ? ` · ₹${nifty.last}` : ""}
-                  {rm.id === "DATA_CENTRE" ? ` · ${repoStats?.fileCount ?? 0} files` : ""}
-                  {rm.id === "BACKTEST_LAB" && roi != null ? ` · ${roi}%` : ""}
-                </span>
-              </div>
-            </Html>
+            <SpriteSign
+              pos={[0, 2.18, -d / 2 + 0.06]}
+              text={`${rm.label}${rm.id === "MARKET_FLOOR" && nifty?.last ? ` · ₹${nifty.last}` : ""}${rm.id === "DATA_CENTRE" ? ` · ${repoStats?.fileCount ?? 0}f` : ""}${rm.id === "BACKTEST_LAB" && roi != null ? ` · ${roi}%` : ""}`}
+              accent={rm.color}
+              bg={focused ? "rgba(15,23,42,0.96)" : "rgba(15,23,42,0.84)"}
+              width={2.55}
+            />
 
             {rm.id !== "EXECUTIVE_HQ" && roomAgents.map((ag) => (
               <Workstation
@@ -935,10 +932,13 @@ export default function OfficeArchitecture({
           <meshStandardMaterial color="#0f172a" metalness={0.6} roughness={0.35} />
         </mesh>
         <mesh position={[0, 1.05, 0]}>
-          <cylinderGeometry args={[0.66, 0.66, 1.5, 24, 1, true]} />
-          <meshPhysicalMaterial color={hasWorktree ? "#2dd4bf" : "#475569"} transparent opacity={hasWorktree ? 0.3 : 0.12} roughness={0.1} />
+          <cylinderGeometry args={[0.66, 0.66, 1.5, 20, 1, true]} />
+          <meshStandardMaterial color={hasWorktree ? "#2dd4bf" : "#475569"} transparent opacity={hasWorktree ? 0.3 : 0.12} roughness={0.18} />
         </mesh>
       </group>
     </group>
   );
 }
+
+const OfficeArchitecture = memo(OfficeArchitectureInner);
+export default OfficeArchitecture;

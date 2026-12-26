@@ -11,7 +11,7 @@
 import fs from "fs";
 import { getAiCreditStatus, getAiRouterQueueMetrics } from "../core/ai_router.js";
 import { getOperatorToken, isImmutableSecurityPath } from "../agent_platform/policy_engine.js";
-import { getVectorRagStats, hybridRagSearch, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
+import { getVectorRagStats, hybridRagSearch, syncCodebaseToVectorRag, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import {
   approveAndLandEngineeringTask,
   prepareEngineeringTaskPr,
@@ -40,7 +40,12 @@ import {
   retireDynamicAgent,
   updateAgentState,
 } from "./agent_registry.js";
-import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
+import { dispatchTradeAlert, getAlertChannelStatus } from "./alert_dispatcher.js";
+import { getLatestEodReportCard } from "./eod_reporter.js";
+import { getEndToEndSignalSnapshot, generateLiveMarketTradeBrief } from "./global_signal_engine.js";
+import { getIntelligenceTrackerSnapshot, recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
+import { getShadowTradingSnapshot } from "./shadow_paper_trader.js";
+import { getLatestWeakBucketRehabReport } from "./weak_bucket_rehab.js";
 import { getOfficeStudioState } from "./office_studio_manager.js";
 import { CORE_MISSION_DIRECTIVE, enforceMissionScope, MISSION_CHARTER, PRIMARY_MOTIVE_SHORT } from "./mission_charter.js";
 import { getAutopilotStatus, runAutopilotTick } from "./autopilot_engine.js";
@@ -53,7 +58,7 @@ import { getOfficeHuddleStatus } from "./office_huddle.js";
 import { getCurrentMarketSessionPlan } from "./scheduler.js";
 import { getFullStrategyRegistrySnapshot } from "./strategy_registry.js";
 import { createStrategyVersion, getExecutableStrategy, recordStrategyBacktestSummary, reviewStrategyVersion } from "../trading/strategy_catalog.js";
-import { loadVaultCandlesForBacktest, runWalkForwardBacktest } from "../trading/strategy_contract.js";
+import { loadVaultCandlesForBacktest, runCandleBacktest, runWalkForwardBacktest } from "../trading/strategy_contract.js";
 import {
   enqueueWorkforceJob,
   JOB_STATES,
@@ -465,20 +470,62 @@ export function runAgentStrategyImprovementCycle({
   if (!baseline.ok) return { ok: false, status: baseline.status, error: baseline.error || "Baseline backtest unavailable" };
   recordStrategyBacktestSummary(base.strategyId, baseline);
 
-  // 2. Bounded non-destructive candidate parameters (never deletes original 1.0.0)
+  // 2. Multi-candidate bounded parameter search STRICTLY on non-blind prefix (newest 15% sealed!)
   const curParams = { ...(base.parameters || {}) };
-  const candidateParams = proposedParameters && typeof proposedParameters === "object"
-    ? { ...curParams, ...proposedParameters }
-    : {
-        ...curParams,
-        atrMult: Number(Math.min(2.4, Math.max(0.8, Number(curParams.atrMult || 1.3) + 0.15)).toFixed(2)),
-        rr: Number(Math.min(3.5, Math.max(1.2, Number(curParams.rr || 2.0) + 0.25)).toFixed(2)),
-      };
+  let candidateParams;
+  let searchEvaluated = 0;
+
+  if (proposedParameters && typeof proposedParameters === "object") {
+    candidateParams = { ...curParams, ...proposedParameters };
+    searchEvaluated = 1;
+  } else {
+    const nonBlindEnd = Math.max(80, Math.floor(activeCandles.length * 0.85));
+    const nonBlindCandles = activeCandles.slice(0, nonBlindEnd);
+    const atr0 = Number(curParams.atrMult || 1.3);
+    const rr0 = Number(curParams.rr || 2.0);
+    const grid = [
+      { ...curParams, atrMult: Number(Math.min(2.4, Math.max(0.8, atr0 + 0.15)).toFixed(2)), rr: Number(Math.min(3.5, Math.max(1.2, rr0 + 0.25)).toFixed(2)) },
+      { ...curParams, atrMult: Number(Math.min(2.4, Math.max(0.8, atr0 - 0.15)).toFixed(2)), rr: Number(Math.min(3.5, Math.max(1.2, rr0 + 0.2)).toFixed(2)) },
+      { ...curParams, atrMult: Number(Math.min(2.4, Math.max(0.8, atr0 + 0.25)).toFixed(2)), rr: Number(Math.min(3.5, Math.max(1.2, rr0 + 0.5)).toFixed(2)) },
+      { ...curParams, atrMult: Number(Math.min(2.4, Math.max(0.8, atr0)).toFixed(2)), rr: Number(Math.min(3.5, Math.max(1.2, rr0 - 0.2)).toFixed(2)) },
+      { ...curParams, atrMult: Number(Math.min(2.4, Math.max(0.8, atr0 + 0.3)).toFixed(2)), rr: Number(Math.min(3.5, Math.max(1.2, rr0)).toFixed(2)) },
+    ];
+    // Optional tuning of common strategy-specific numeric thresholds
+    if (Number.isFinite(Number(curParams.volMult))) {
+      grid[2].volMult = Number(Math.min(2.5, Math.max(1.0, Number(curParams.volMult) + 0.15)).toFixed(2));
+    }
+    if (Number.isFinite(Number(curParams.fast)) && Number.isFinite(Number(curParams.slow))) {
+      const nextFast = Math.max(4, Number(curParams.fast) - 1);
+      if (nextFast < Number(curParams.slow) - 2) grid[1].fast = nextFast;
+    }
+
+    let bestScore = -Infinity;
+    candidateParams = grid[0];
+    for (const p of grid) {
+      const probe = runCandleBacktest({
+        strategy: { ...base, parameters: p },
+        candles: nonBlindCandles,
+        symbol,
+        timeframe,
+      });
+      searchEvaluated += 1;
+      if (!probe?.ok) continue;
+      const tr = Number(probe.metrics?.trades || 0);
+      const pf = Number(probe.metrics?.profitFactor || 0);
+      const net = Number(probe.metrics?.netPnl || 0);
+      const dd = Math.abs(Number(probe.metrics?.maxDrawdownPct ?? probe.metrics?.maxDrawdown ?? 0));
+      const score = tr >= 4 ? (pf * 20 + net * 0.002 - dd * 0.5) : -100 + tr;
+      if (score > bestScore) {
+        bestScore = score;
+        candidateParams = p;
+      }
+    }
+  }
 
   const created = createStrategyVersion(base.strategyId, {
     parameters: candidateParams,
     authorRoleId: proposerRoleId,
-    reason: reason || `Bounded risk/reward tuning tested on ${symbol} (${activeCandles.length} bars)`,
+    reason: reason || `Multi-candidate (${searchEvaluated}) non-blind optimization on ${symbol} (${activeCandles.length} bars, 15% blind tail sealed)`,
   });
   if (!created.ok) return created;
 
@@ -511,6 +558,44 @@ export function runAgentStrategyImprovementCycle({
   if (improved) {
     recordStrategyBacktestSummary(base.strategyId, candidateRes);
   }
+
+  // Track strategy evolution attempt & blind holdout verdict in unified ledger
+  try {
+    recordIntelligenceEntry({
+      category: TRACKER_CATEGORIES.STRATEGY_EVOLUTION,
+      symbol,
+      roleId: proposerRoleId,
+      title: `${base.strategyId} v${created.version} (${improved ? "APPROVED" : "REJECTED"})`,
+      summary: reviewNote,
+      status: improved ? "APPROVED" : "REJECTED",
+      score: Number.isFinite(Number(candBlind.profitFactor)) ? Number(candBlind.profitFactor) : null,
+      evidenceRefs: [base.strategyId, `v${created.version}`, reviewerRoleId],
+      meta: {
+        strategyId: base.strategyId,
+        previousVersion: base.version,
+        candidateVersion: created.version,
+        reviewerRoleId,
+        searchEvaluated,
+        baseBlindNetPnl: baseBlind.netPnl ?? null,
+        candBlindNetPnl: candBlind.netPnl ?? null,
+        candOosNetPnl: candOos.netPnl ?? null,
+      },
+    });
+  } catch { /* non-blocking */ }
+
+  // Record verified/rejected experiment outcome in Vector RAG so future research learns from dead ends
+  try {
+    upsertKnowledgeDocument({
+      id: `strat_${base.strategyId}_v${created.version}_${symbol}`,
+      namespace: "strategy_insights",
+      sourcePath: `strategy_catalog/${base.strategyId}`,
+      kind: "STRATEGY_INSIGHT",
+      text: `${base.strategyId} v${created.version} on ${symbol} (${searchEvaluated} non-blind candidates tested): ${reviewNote} | Params: ${JSON.stringify(candidateParams)}`,
+      meta: { strategyId: base.strategyId, version: created.version, symbol, approved: improved, searchEvaluated },
+      verified: improved,
+      qualityScore: improved ? 0.9 : 0.65,
+    });
+  } catch { /* non-blocking */ }
 
   const convId = `CONV-STRAT-IMP-${Date.now()}`;
   sendAgentMessage({
@@ -713,6 +798,16 @@ export async function runAutonomousSignalWatch() {
         target2: best.target2,
       },
     });
+    // Non-blocking deep live trade brief generation & external advisory alert
+    generateLiveMarketTradeBrief({ symbol: best.symbol, force: false, useLlm: true }).catch(() => {});
+    dispatchTradeAlert({
+      title: `${best.symbol} ${best.action} · ${best.contract || ""}`,
+      body: alertText,
+      symbol: best.symbol,
+      action: best.action,
+      severity: "SIGNAL",
+      dedupeKey: `alert:${sigKey}`,
+    }).catch(() => {});
     return { ok: true, alerted: true, signal: best };
   } catch (err) {
     return { ok: false, error: err?.message || "Signal watch error" };
@@ -745,6 +840,11 @@ export function getWorkforceSnapshot() {
     aiCredit: continuation.aiCredit,
     continuation,
     ragStats: getVectorRagStats(),
+    intelligenceTracker: getIntelligenceTrackerSnapshot(),
+    shadowTrading: getShadowTradingSnapshot(),
+    eodReport: getLatestEodReportCard(),
+    weakBucketRehab: getLatestWeakBucketRehabReport(),
+    alertStatus: getAlertChannelStatus(),
     officeStudio: getOfficeStudioState(),
     autopilot: getAutopilotStatus(),
     charter: {
@@ -878,7 +978,17 @@ export function startWorkforceScheduler() {
     if (isExecutionPausedFor(null, null).paused) return;
     if (_activeWorkers >= MAX_CONCURRENT_WORKERS) return;
     _activeWorkers += 1;
-    runOneWorkforceJob({ onLossInvestigated: finalizeLossInvestigation })
+    runOneWorkforceJob({
+      onLossInvestigated: finalizeLossInvestigation,
+      onRepeatedLossHypothesis: ({ strategyId, symbol, investigationId, rootCauseCategory }) =>
+        runAgentStrategyImprovementCycle({
+          strategyId,
+          symbol,
+          proposerRoleId: "STRATEGY_RESEARCHER",
+          reviewerRoleId: "INDEPENDENT_VALIDATOR",
+          reason: `Auto-hypothesis from repeated ${rootCauseCategory} loss (${investigationId})`,
+        }),
+    })
       .catch(() => {})
       .finally(() => { _activeWorkers = Math.max(0, _activeWorkers - 1); });
   }, 5_500);

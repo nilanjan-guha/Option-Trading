@@ -9,6 +9,7 @@ import path from "path";
 const SECRET_PATTERNS = [
   /Bearer\s+[A-Za-z0-9._~+/=-]{12,}/gi,
   /\b(cfut_|gsk_|sk-or-v1-|AIza|ya29\.|eyJ)[A-Za-z0-9._-]{10,}/g,
+  /\b[0-9a-f]{32}\.[A-Za-z0-9_-]{18,}\b/g,
   /(api[_-]?key|access[_-]?token|secret|authorization)["']?\s*[:=]\s*["']?[A-Za-z0-9._-]{12,}/gi,
 ];
 

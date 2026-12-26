@@ -259,6 +259,74 @@ export function getMonitorTexture(variant = "TRADING") {
   return tex;
 }
 
+/**
+ * Cached crisp 3D CanvasTexture badge (replaces heavy Drei <Html> DOM portals).
+ * Returns { texture, aspect } or null in headless/jsdom environments.
+ */
+export function getLabelBadgeTexture(text = "", accentColor = "#38bdf8", bgColor = "rgba(15,23,42,0.88)") {
+  const cleanText = String(text || "").trim().slice(0, 64);
+  if (!cleanText) return null;
+  const key = `badge:${cleanText}:${accentColor}:${bgColor}`;
+  if (_cache.has(key)) return _cache.get(key);
+
+  const made = makeCanvas(512, 80);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const padX = 24;
+  ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+  const measured = ctx.measureText(cleanText).width;
+  const dotSpace = accentColor ? 34 : 0;
+  const boxW = Math.min(canvas.width - 8, Math.max(120, Math.ceil(measured + padX * 2 + dotSpace)));
+  const boxH = 62;
+  const x = (canvas.width - boxW) / 2;
+  const y = (canvas.height - boxH) / 2;
+  const r = 16;
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + boxW, y, x + boxW, y + boxH, r);
+  ctx.arcTo(x + boxW, y + boxH, x, y + boxH, r);
+  ctx.arcTo(x, y + boxH, x, y, r);
+  ctx.arcTo(x, y, x + boxW, y, r);
+  ctx.closePath();
+
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = accentColor || "rgba(255,255,255,0.22)";
+  ctx.stroke();
+
+  if (accentColor) {
+    ctx.beginPath();
+    ctx.arc(x + padX + 4, y + boxH / 2, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = accentColor;
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#f1f5f9";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(cleanText, x + padX + dotSpace - 4, y + boxH / 2 + 1, boxW - padX * 2 - dotSpace + 4);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  const entry = { texture, aspect: canvas.width / canvas.height };
+  if (_cache.size > 220) {
+    const firstKey = _cache.keys().next().value;
+    const oldVal = _cache.get(firstKey);
+    oldVal?.texture?.dispose?.();
+    oldVal?.dispose?.();
+    _cache.delete(firstKey);
+  }
+  _cache.set(key, entry);
+  return entry;
+}
+
 function hexToRgb(hex = "#c9926b") {
   const clean = String(hex).replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean.padEnd(6, "8");

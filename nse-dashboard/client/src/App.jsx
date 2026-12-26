@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import LabHudView from "./views/LabHudView.jsx";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import LiveHudView from "./views/LiveHudView.jsx";
+
+const LabHudView = lazy(() => import("./views/LabHudView.jsx"));
 
 const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
 const APP_STATE_KEY = "nse_dashboard_app_state_v1";
@@ -313,7 +314,10 @@ export default function App() {
     fetchLive();
     fetchSlow();
     fetchSignal();
-    const slowTimer = setInterval(fetchSlow, 10000);
+    const slowTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchSlow();
+    }, 15_000);
     return () => clearInterval(slowTimer);
   }, []);
 
@@ -559,19 +563,28 @@ export default function App() {
     };
     es.onerror = () => setStreamConnected(false);
 
-    const ocTimer = setInterval(() => fetchOptionChain(symNow), 5000);
-    const scanTimer = setInterval(() => {
-      fetchScanner();
-      fetchBacktest(symNow);
+    const ocTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (activeTab === "live") fetchOptionChain(symNow);
     }, 5000);
-    const learnTimer = setInterval(fetchLearning, 2000);
+    const scanTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (activeTab === "live") {
+        fetchScanner();
+        fetchBacktest(symNow);
+      }
+    }, 6000);
+    const learnTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchLearning();
+    }, activeTab === "learning" ? 8000 : 15_000);
     return () => {
       es.close();
       clearInterval(ocTimer);
       clearInterval(scanTimer);
       clearInterval(learnTimer);
     };
-  }, [activeSymbol]);
+  }, [activeSymbol, activeTab]);
 
   const capMkt = Array.isArray(marketStatus?.marketState)
     ? marketStatus.marketState.find((m) => m.market === "Capital Market")
@@ -721,17 +734,19 @@ export default function App() {
         )}
 
         {activeTab === "learning" ? (
-          <LabHudView
-            learning={learning}
-            aiStatus={aiStatus}
-            behaviorSummary={behaviorSummary}
-            selectedDate={selectedDate}
-            setSelectedDate={setSelectedDate}
-            aiResearchBusy={aiResearchBusy}
-            triggerVaultScan={triggerVaultScan}
-            toggleVaultAuto={toggleVaultAuto}
-            triggerAiResearch={triggerAiResearch}
-          />
+          <Suspense fallback={<div className="hub-surface" style={{ padding: 28, textAlign: "center", color: "#94a3b8" }}>Loading 3D AI Lab...</div>}>
+            <LabHudView
+              learning={learning}
+              aiStatus={aiStatus}
+              behaviorSummary={behaviorSummary}
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
+              aiResearchBusy={aiResearchBusy}
+              triggerVaultScan={triggerVaultScan}
+              toggleVaultAuto={toggleVaultAuto}
+              triggerAiResearch={triggerAiResearch}
+            />
+          </Suspense>
         ) : (
           <LiveHudView
             gapOutlook={gapOutlook}

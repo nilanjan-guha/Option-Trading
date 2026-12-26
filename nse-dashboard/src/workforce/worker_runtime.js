@@ -11,6 +11,7 @@ import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../core
 import { getChampionSummary } from "../agent_platform/data_store/champion_manager.js";
 import { getGitContext } from "../agent_platform/repository/git_manager.js";
 import { DASHBOARD_ROOT, getWholeProjectIndexStats } from "../agent_platform/repository/project_indexer.js";
+import { hybridRagSearch, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import {
   executeEngineeringTask,
   prepareEngineeringTaskPr,
@@ -363,6 +364,10 @@ function summarizeEvidenceDeterministic(role, evidence) {
   if (evidence.gitContext) {
     return `${role.name}: branch ${evidence.gitContext.branch}@${evidence.gitContext.head} (${evidence.gitContext.dirtyCodeCount} dirty code files)`;
   }
+  if (evidence.strategyAutoTune) {
+    const at = evidence.strategyAutoTune;
+    return `${role.name}: Auto-tune ${at.strategyId} v${at.candidateVersion || "--"} -> ${at.approved ? "APPROVED" : "REJECTED"} (${at.reviewNote || at.reason || "checked"})`;
+  }
   if (evidence.vaultCoverage) {
     return `${role.name}: Vault ${evidence.vaultCoverage.vaultProgressPct ?? "--"}% · ${evidence.backtestEvidence?.totalExperiments || 0} recent experiments`;
   }
@@ -376,7 +381,7 @@ function summarizeEvidenceDeterministic(role, evidence) {
   return `${role.name}: Completed authorized tool inspection`;
 }
 
-export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, ignorePauseControls = false, onLossInvestigated = null } = {}) {
+export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, ignorePauseControls = false, onLossInvestigated = null, onRepeatedLossHypothesis = null } = {}) {
   const job = claimNextQueuedJob({ ignorePauseControls });
   if (!job) return { ran: false };
 
@@ -387,7 +392,10 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
   }
 
   const activeState = stateForRole(role.id);
-  const executionMode = job.payload?.executionMode === "deep" ? "deep" : "quick";
+  const deepWorkflows = new Set(["STRATEGY_IMPROVEMENT", "LOSS_INVESTIGATION", "ENGINEERING_PLAN", "MEETING_STRATEGY_REVIEW"]);
+  const executionMode = job.payload?.executionMode === "quick"
+    ? "quick"
+    : (job.payload?.executionMode === "deep" || deepWorkflows.has(job.workflow) ? "deep" : "quick");
   const controller = new AbortController();
   registerActiveJobController(job.jobId, role.id, role.department, controller);
 
@@ -401,9 +409,46 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
     const upstream = getDependencyOutputs(job.dependsOn);
     const memories = retrieveWorkforceMemories({ roleId: role.id, query: `${job.workflow} ${job.title}`, limit: executionMode === "deep" ? 6 : 4 });
     const convHistory = listAgentMessages({ conversationId: job.conversationId, limit: executionMode === "deep" ? 12 : 8 });
-    emit("CONTEXT_RETRIEVED", `Loaded ${memories.length} mem, ${Object.keys(upstream).length} dep(s), ${convHistory.length} msg(s)`);
+    const ragRes = hybridRagSearch(`${role.department} ${job.workflow} ${job.title}`, {
+      topK: executionMode === "deep" ? 6 : 4,
+      autoSyncCode: false,
+    });
+    const ragHits = (ragRes?.hits || []).map((h) => ({
+      ns: h.namespace,
+      kind: h.kind,
+      source: h.sourcePath,
+      verified: Boolean(h.verified),
+      score: h.score,
+      excerpt: String(h.snippet || "").slice(0, 260),
+    }));
+    emit("CONTEXT_RETRIEVED", `Loaded ${memories.length} mem, ${ragHits.length} RAG hit(s), ${Object.keys(upstream).length} dep(s), ${convHistory.length} msg(s)`);
 
     const evidence = await gatherRealToolEvidence(role, job, emit, controller.signal);
+
+    // Closed-loop auto-tuning: repeated loss hypotheses trigger bounded walk-forward optimization
+    if (
+      job.workflow === "STRATEGY_DISCOVERY" &&
+      job.payload?.trigger === "REPEATED_LOSS" &&
+      typeof onRepeatedLossHypothesis === "function" &&
+      job.payload?.strategyId
+    ) {
+      try {
+        const autoTune = onRepeatedLossHypothesis({
+          strategyId: job.payload.strategyId,
+          symbol: job.payload.symbol || "NIFTY",
+          investigationId: job.payload.investigationId,
+          rootCauseCategory: job.payload.rootCauseCategory,
+        });
+        if (autoTune) {
+          evidence.strategyAutoTune = autoTune;
+          emit(
+            "STRATEGY_AUTOTUNE",
+            `${autoTune.strategyId || job.payload.strategyId}: ${autoTune.approved ? "APPROVED" : "REJECTED"} (${autoTune.reviewNote || autoTune.error || "checked"})`
+          );
+        }
+      } catch { /* non-blocking */ }
+    }
+
     saveJobCheckpoint(job.jobId, { stage: "EVIDENCE_COLLECTED", evidence, remainingWork: job.title });
 
     // Check pause boundary before invoking engineering bridge or LLM
@@ -529,7 +574,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
             role.systemPrompt,
             `Personality: ${role.personality}`,
             `Other colleagues you may message: ${allowedPeerIds.slice(0, 12).join(", ")}.`,
-            'Return ONLY JSON: { "summary": "concise factual summary citing ONLY real facts in evidence", "finding": "key insight, risk or cited source", "rootCauseCategory": "optional category if trade loss", "nextAction": "single concrete next step", "messageToPeer": { "recipientRoleId": "optional ROLE_ID", "messageType": "QUESTION|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF", "content": "short evidence-backed note" }, "hireSpecialist": { "specialty": "optional STUDIO_3D_ARTIST|SIGNAL_SCOUT|OPTIONS_QUANT|STRATEGY_BUILDER|QA_AUTOMATION|BACKEND_HELPER", "reason": "why needed", "initialTask": "short job title" } }',
+            'Return ONLY JSON: { "summary": "concise factual summary citing ONLY real facts in evidence", "finding": "key insight, risk or cited source", "verifiedInsight": "optional durable strategy/code/risk insight backed by evidenceRefs", "codeOrStrategyCheck": "optional concrete check to verify next", "rootCauseCategory": "optional category if trade loss", "nextAction": "single concrete next step", "messageToPeer": { "recipientRoleId": "optional ROLE_ID", "messageType": "QUESTION|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF", "content": "short evidence-backed note" }, "hireSpecialist": { "specialty": "optional STUDIO_3D_ARTIST|SIGNAL_SCOUT|OPTIONS_QUANT|STRATEGY_BUILDER|QA_AUTOMATION|BACKEND_HELPER", "reason": "why needed", "initialTask": "short job title" } }',
           ].join("\n"),
           userPrompt: JSON.stringify({
             jobTitle: job.title,
@@ -538,6 +583,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
             recentConversation: compactConv,
             upstreamOutputs: compactUpstream,
             relevantMemories: compactMem,
+            ragContext: ragHits,
             realToolEvidence: compactEvidence,
           }),
         }).catch((err) => {
@@ -650,6 +696,20 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
         content: `${role.name} (${role.title}): ${aiFinding?.finding || finalSummary}`,
         tags: [job.workflow],
       });
+    }
+    if (aiFinding?.verifiedInsight && String(aiFinding.verifiedInsight).trim().length >= 30) {
+      try {
+        upsertKnowledgeDocument({
+          id: `finding_${job.jobId}`,
+          namespace: "agent_findings",
+          sourcePath: `workforce/${role.id}/${job.workflow}`,
+          kind: "AGENT_FINDING",
+          text: `${role.name} (${job.workflow}): ${String(aiFinding.verifiedInsight).trim()}${aiFinding.codeOrStrategyCheck ? ` | Next check: ${String(aiFinding.codeOrStrategyCheck).trim()}` : ""}`,
+          meta: { roleId: role.id, jobId: job.jobId, providerUsed, evidenceKeys: Object.keys(evidence) },
+          verified: false,
+          qualityScore: 0.62,
+        });
+      } catch { /* non-blocking */ }
     }
 
     const hireReq = aiFinding?.hireSpecialist;

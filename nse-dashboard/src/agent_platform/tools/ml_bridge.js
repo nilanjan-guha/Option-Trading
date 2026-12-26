@@ -68,6 +68,47 @@ export async function scoreCandlesWithMlService(candles = []) {
  * Call Python FastAPI `/quant-signal` with real symbol + candle bars.
  * NEVER substitutes validation AUC for a directional trade probability.
  */
+export async function triggerMlRetrainIfNeeded({
+  symbol = "NIFTY",
+  maxFiles = 24,
+  maxAgeHours = 24,
+  force = false,
+} = {}) {
+  const prev = getLatestMlReport();
+  const freshness = checkMlReportFreshness(prev, maxAgeHours);
+  if (!force && freshness.fresh) {
+    return { ok: true, skipped: true, reason: freshness.reason, freshness, report: prev };
+  }
+  const health = await getMlServiceHealth();
+  if (!health?.online) {
+    return { ok: false, online: false, skipped: true, reason: health?.error || "ML sidecar offline", freshness };
+  }
+  const prevAuc = prev?.metrics?.valAuc ?? prev?.valAuc ?? null;
+  try {
+    const res = await fetch(`${ML_URL}/train`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: String(symbol || "NIFTY").toUpperCase(), max_files: Math.max(8, Number(maxFiles || 24)) }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!res.ok) {
+      return { ok: false, online: true, trained: false, error: `ML /train HTTP ${res.status}`, previousAuc: prevAuc };
+    }
+    const data = await res.json();
+    const newAuc = data?.metrics?.valAuc ?? data?.valAuc ?? null;
+    return {
+      ok: Boolean(data?.ok),
+      online: true,
+      trained: Boolean(data?.ok),
+      previousAuc: prevAuc,
+      newAuc,
+      report: data,
+    };
+  } catch (err) {
+    return { ok: false, online: true, trained: false, error: err?.message || "ML /train failed", previousAuc: prevAuc };
+  }
+}
+
 export async function fetchQuantSignalFromMlService({ symbol = "NIFTY", candles = [] } = {}) {
   const report = getLatestMlReport();
   const freshness = checkMlReportFreshness(report);

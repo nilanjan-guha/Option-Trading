@@ -224,8 +224,10 @@ test("Stage 2 Repository & Multi-JSON Shards: Submodules, shard append/query & d
 test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool calls", async () => {
   const prevMulti = process.env.GEMINI_API_KEYS;
   const prevCer = process.env.CEREBRAS_API_KEY;
+  const prevOllama = process.env.OLLAMA_ENABLED;
   process.env.GEMINI_API_KEYS = "test-gem-key-a,test-gem-key-b";
   process.env.CEREBRAS_API_KEY = "test-cerebras-key";
+  process.env.OLLAMA_ENABLED = "true";
   try {
     const routerCfg = getAiRouterConfigSummary();
     assert.ok(routerCfg.some((p) => p.name === "ollama-local" && p.isLocalZeroLimit));
@@ -234,6 +236,7 @@ test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool cal
   } finally {
     if (prevMulti === undefined) delete process.env.GEMINI_API_KEYS; else process.env.GEMINI_API_KEYS = prevMulti;
     if (prevCer === undefined) delete process.env.CEREBRAS_API_KEY; else process.env.CEREBRAS_API_KEY = prevCer;
+    if (prevOllama === undefined) delete process.env.OLLAMA_ENABLED; else process.env.OLLAMA_ENABLED = prevOllama;
   }
 
   const mcpList = await listMcpTools();
@@ -448,7 +451,9 @@ test("P0 Isolation, Chronological Splits, Workforce Core (20 Staff / 14 Rooms / 
 
   // Free-first router: FREE_ONLY_LOCAL=true MUST exclude external cloud endpoints
   const prevFreeOnly = process.env.FREE_ONLY_LOCAL;
+  const prevOllama = process.env.OLLAMA_ENABLED;
   process.env.FREE_ONLY_LOCAL = "true";
+  process.env.OLLAMA_ENABLED = "true";
   try {
     const freeCfg = getAiRouterConfigSummary();
     assert.ok(freeCfg.some((p) => p.name === "ollama-local"));
@@ -457,6 +462,7 @@ test("P0 Isolation, Chronological Splits, Workforce Core (20 Staff / 14 Rooms / 
     assert.ok(getAiRouterQueueMetrics().maxConcurrent >= 1);
   } finally {
     if (prevFreeOnly === undefined) delete process.env.FREE_ONLY_LOCAL; else process.env.FREE_ONLY_LOCAL = prevFreeOnly;
+    if (prevOllama === undefined) delete process.env.OLLAMA_ENABLED; else process.env.OLLAMA_ENABLED = prevOllama;
   }
 
   // SQLite/memory persistence, dependent workflows & crash recovery

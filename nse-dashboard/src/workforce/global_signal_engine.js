@@ -24,9 +24,13 @@ import {
   getScannerDiagnostics,
 } from "../agent_platform/tools/market_context_tools.js";
 import { checkMlReportFreshness, fetchQuantSignalFromMlService, getLatestMlReport } from "../agent_platform/tools/ml_bridge.js";
+import { hybridRagSearch } from "../agent_platform/repository/vector_rag_store.js";
+import { chatWithFreeLLM, isLlmInCooldown } from "../core/ai_router.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
 import { loadStrategyConfig, validateLiveOptionEvidence } from "../trading/strategy.js";
 import { STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
+import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
+import { selectBestStrategyForMarket } from "./strategy_intelligence.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 
 const ML_BASE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8010";
@@ -36,6 +40,7 @@ let _cachedGlobalScan = null;
 let _cachedGlobalAt = 0;
 let _cachedSignalBundle = null;
 let _cachedSignalAt = 0;
+const _briefCache = new Map();
 
 function toIstDateString(val) {
   if (val == null) return null;
@@ -203,6 +208,8 @@ export function computeSignalForSymbol(
     quantSignal = null,
     optionChain = null,
     strategyConfig = null,
+    strategyIntel = null,
+    mistakeGuards = null,
   } = {}
 ) {
   const cfg = strategyConfig || loadStrategyConfig();
@@ -334,6 +341,64 @@ export function computeSignalForSymbol(
         : `${recentLossCount}/${maxConsecLosses} today · ${historicalLossCount} historical studied`,
   });
 
+  // 8. Mistake Memory & 54-Strategy Regime Alignment
+  const matchedStrat = strategyIntel?.selectedStrategy || null;
+  const stratSide = String(matchedStrat?.side || "").toUpperCase();
+  const isBullStrat = stratSide === "LONG" || stratSide === "BUY_CE" || stratSide === "CE";
+  const isBearStrat = stratSide === "SHORT" || stratSide === "BUY_PE" || stratSide === "PE";
+  const biasSign = sContrib !== 0 ? Math.sign(sContrib) : Math.sign(netBias);
+  let stratAligned = false;
+  let stratConflict = false;
+  if (matchedStrat && (isBullStrat || isBearStrat)) {
+    const stratSign = isBullStrat ? 1 : -1;
+    if (biasSign !== 0 && stratSign === biasSign) {
+      netBias += stratSign * 8;
+      stratAligned = true;
+    } else if (biasSign !== 0 && stratSign !== biasSign) {
+      netBias -= biasSign * 10;
+      stratConflict = true;
+    } else {
+      netBias += stratSign * 6;
+    }
+  }
+
+  const rawGuards = Array.isArray(mistakeGuards) ? mistakeGuards : [];
+  const matchedMistakeGuards = rawGuards
+    .slice(0, 3)
+    .map((g) => ({
+      id: g.id || null,
+      kind: g.meta?.kind || g.kind || "LESSON",
+      severity: String(g.meta?.severity || (g.meta?.kind === "MISTAKE_GUARD" ? "HIGH" : "NORMAL")).toUpperCase(),
+      text: String(g.text || g.snippet || "").replace(/\s+/g, " ").trim().slice(0, 180),
+      score: Number.isFinite(Number(g.score)) ? Number(g.score) : null,
+    }))
+    .filter((g) => g.text.length > 0);
+
+  const mistakeGuardCaution = matchedMistakeGuards.some((g) => g.severity === "HIGH");
+  const p8Status = stratConflict || mistakeGuardCaution
+    ? "WARN"
+    : stratAligned
+      ? (isBullStrat ? "BULL" : "BEAR")
+      : matchedMistakeGuards.length > 0
+        ? "OK"
+        : "FLAT";
+  const p8Parts = [];
+  if (matchedStrat) {
+    p8Parts.push(`${matchedStrat.name || matchedStrat.strategyId} (${stratSide}${stratConflict ? " · CONFLICT" : stratAligned ? " · ALIGNED" : ""})`);
+  } else if (strategyIntel?.reason) {
+    p8Parts.push(String(strategyIntel.reason).slice(0, 68));
+  } else {
+    p8Parts.push("No 54-strat trigger");
+  }
+  if (matchedMistakeGuards.length > 0) {
+    p8Parts.push(`${matchedMistakeGuards.length} guard${matchedMistakeGuards.length > 1 ? "s" : ""}${mistakeGuardCaution ? " (HIGH caution)" : ""}`);
+  }
+  pillars.push({
+    name: "Mistake Memory & 54-Strat",
+    status: p8Status,
+    detail: p8Parts.join(" · "),
+  });
+
   // Heuristic conviction score (EXPLICITLY NOT a calibrated probability!)
   const convictionScore = Math.min(
     96,
@@ -394,7 +459,7 @@ export function computeSignalForSymbol(
       })
     : { ok: false, status: "WAIT", reasons: ["no directional option candidate"] };
 
-  const minBiasThreshold = vixHigh ? 38 : 24;
+  const minBiasThreshold = (vixHigh ? 38 : 24) + (mistakeGuardCaution ? 6 : 0);
   let action = "WAIT";
 
   if (blockingReasons.length > 0) {
@@ -467,6 +532,20 @@ export function computeSignalForSymbol(
       mlSignalConnected: Boolean(mlProbUp != null),
     },
     pillars,
+    matchedStrategy: matchedStrat
+      ? {
+          strategyId: matchedStrat.strategyId,
+          name: matchedStrat.name || matchedStrat.strategyId,
+          side: stratSide,
+          rankScore: matchedStrat.rankScore ?? null,
+          validated: Boolean(matchedStrat.validated),
+          historicalPf: matchedStrat.historicalPf ?? null,
+          aligned: stratAligned,
+          conflict: stratConflict,
+        }
+      : null,
+    matchedMistakeGuards,
+    mistakeGuardCaution,
     reasonHinglish,
     mlProbUp,
     mlTechScore,
@@ -504,6 +583,34 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStale
       const quantSignal = candles.length >= 16
         ? await fetchQuantSignalFromMlService({ symbol: sym, candles }).catch(() => null)
         : null;
+      const scFromList = Array.isArray(scannerDiag?.diagnostics)
+        ? scannerDiag.diagnostics.find((d) => String(d.symbol || "").toUpperCase() === sym)
+        : null;
+      const scRegime = String(scannerDiag?.results?.[sym]?.regime || scFromList?.regime || "UNKNOWN").toUpperCase();
+      let strategyIntel = null;
+      if (candles.length >= 20) {
+        try {
+          strategyIntel = selectBestStrategyForMarket({
+            symbol: sym,
+            candles,
+            vix: marketSnap?.macro?.indiaVix ?? null,
+            optionChain,
+            orderFlow: orderFlow?.symbols?.[sym] || orderFlow?.[sym] || null,
+            mlQuantSignal: quantSignal?.ok
+              ? { fresh: checkMlReportFreshness(mlReport).fresh, probUp: quantSignal.mlProbUp }
+              : null,
+          });
+        } catch { strategyIntel = null; }
+      }
+      let mistakeGuards = [];
+      try {
+        const ragHits = hybridRagSearch(`${sym} ${scRegime} mistake loss guard filter avoid`, {
+          topK: 3,
+          namespaces: ["verified_knowledge", "strategy_insights"],
+          autoSyncCode: false,
+        });
+        mistakeGuards = Array.isArray(ragHits?.hits) ? ragHits.hits : [];
+      } catch { mistakeGuards = []; }
       return computeSignalForSymbol(sym, {
         marketSnap,
         scannerDiag,
@@ -515,6 +622,8 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStale
         quantSignal,
         optionChain,
         strategyConfig,
+        strategyIntel,
+        mistakeGuards,
       });
     })
   );
@@ -547,5 +656,221 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStale
 
   _cachedSignalBundle = bundle;
   _cachedSignalAt = now;
+
+  // Record best live signal verdict in unified tracker (deduped 5 min per symbol+action+regime)
+  if (bestSignal?.symbol) {
+    try {
+      recordIntelligenceEntry({
+        category: TRACKER_CATEGORIES.SIGNAL_VERDICT,
+        symbol: bestSignal.symbol,
+        roleId: "MARKET_ANALYST",
+        title: `${bestSignal.symbol} ${bestSignal.action} (${bestSignal.conviction}%)`,
+        summary: bestSignal.reasonHinglish,
+        status: bestSignal.action,
+        score: bestSignal.conviction,
+        dedupeKey: `sig:${bestSignal.symbol}:${bestSignal.action}:${bestSignal.regime}`,
+        dedupeWindowMs: 300_000,
+        evidenceRefs: [
+          bestSignal.contract,
+          bestSignal.regime,
+          ...(bestSignal.matchedStrategy ? [bestSignal.matchedStrategy.strategyId] : []),
+        ].filter(Boolean),
+        meta: {
+          contract: bestSignal.contract,
+          spot: bestSignal.spot,
+          regime: bestSignal.regime,
+          liveOptionVerified: bestSignal.liveOptionVerified,
+          entryLow: bestSignal.entryLow,
+          entryHigh: bestSignal.entryHigh,
+          stopLoss: bestSignal.stopLoss,
+          target1: bestSignal.target1,
+          mistakeGuardsCount: bestSignal.matchedMistakeGuards?.length || 0,
+        },
+      });
+    } catch { /* non-blocking */ }
+  }
+
   return bundle;
+}
+
+/**
+ * Generates an evidence-grounded Live Market Multi-Agent Trade Brief (advisory/paper only).
+ * Combines live 8-pillar telemetry, 54-strategy fit, RAG verified lessons & mistake guards,
+ * and optional LLM synthesis with deterministic fallback when offline or cooling down.
+ */
+export async function generateLiveMarketTradeBrief({
+  symbol = null,
+  force = false,
+  useLlm = true,
+} = {}) {
+  const symKey = String(symbol || "BEST").toUpperCase();
+  const cached = _briefCache.get(symKey);
+  if (!force && cached && Date.now() - cached.at < 45_000) {
+    return cached.brief;
+  }
+
+  const bundle = await getEndToEndSignalSnapshot({ forceGlobal: force });
+  const targetSym = symbol ? String(symbol).toUpperCase() : null;
+  const sig = (targetSym
+    ? (bundle.signals || []).find((s) => s.symbol === targetSym)
+    : null) || bundle.bestSignal;
+
+  if (!sig) {
+    return { ok: false, error: "No live signal snapshot available" };
+  }
+
+  let ragLessons = [];
+  try {
+    const res = hybridRagSearch(`${sig.symbol} ${sig.regime} options entry risk mistake guard`, {
+      topK: 3,
+      namespaces: ["verified_knowledge", "strategy_insights", "internet_research"],
+      autoSyncCode: false,
+    });
+    ragLessons = (res?.hits || []).map((h) => ({
+      id: h.id,
+      namespace: h.namespace,
+      kind: h.meta?.kind || "KNOWLEDGE",
+      text: String(h.text || h.snippet || "").replace(/\s+/g, " ").trim().slice(0, 180),
+    }));
+  } catch { ragLessons = []; }
+
+  const invalidation = sig.stopLoss
+    ? `Strict option SL ₹${sig.stopLoss} hit ya 5m structure reverse hone par turant exit.`
+    : sig.blockingReasons?.length
+      ? `Wait until blockers clear: ${sig.blockingReasons.slice(0, 2).join("; ")}.`
+      : "5m reversal candle ya VIX spike >= 25 par setup invalid maano.";
+
+  const structuredPlan = {
+    advisoryOnly: true,
+    symbol: sig.symbol,
+    action: sig.action,
+    contract: sig.contract,
+    spot: sig.spot,
+    regime: sig.regime,
+    convictionHeuristic: sig.conviction,
+    entryZone: sig.entryLow && sig.entryHigh ? `₹${sig.entryLow}–₹${sig.entryHigh}` : null,
+    stopLoss: sig.stopLoss,
+    target1: sig.target1,
+    target2: sig.target2,
+    rrRatio: sig.rrRatio,
+    lotSize: sig.lotSize,
+    maxRiskRs: sig.maxRiskRs,
+    timeWindow: sig.timeWindow,
+    invalidation,
+    liveOptionVerified: Boolean(sig.liveOptionVerified),
+    blockingReasons: sig.blockingReasons || [],
+    matchedStrategy: sig.matchedStrategy || null,
+    mistakeGuardChecklist: (sig.matchedMistakeGuards || []).map((g) => g.text),
+    pillarsSummary: (sig.pillars || []).map((p) => `${p.name}: ${p.status} (${p.detail})`),
+  };
+
+  // Deterministic Devil's Advocate (Risk Officer) counter-check before surfacing any trade brief
+  const istHhmm = Number(
+    new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(11, 16).replace(":", "")
+  );
+  const counterReasons = [];
+  if (sig.blockingReasons?.length) counterReasons.push(...sig.blockingReasons.slice(0, 2));
+  if (sig.matchedStrategy?.conflict) counterReasons.push(`54-Strat conflict: ${sig.matchedStrategy.name} (${sig.matchedStrategy.side})`);
+  if (sig.mistakeGuardCaution && sig.matchedMistakeGuards?.[0]?.text) {
+    counterReasons.push(`High-severity mistake guard: ${sig.matchedMistakeGuards[0].text.slice(0, 120)}`);
+  }
+  if (Number(bundle.marketStatus?.indiaVix || 0) >= 21) {
+    counterReasons.push(`Elevated India VIX (${bundle.marketStatus.indiaVix}) raises false-sweep & IV-crush risk`);
+  }
+  if (istHhmm >= 1230 && istHhmm <= 1345) {
+    counterReasons.push("Midday theta-chop window (12:30–13:45 IST) — avoid low-momentum option buying");
+  }
+  if (!sig.liveOptionVerified) {
+    counterReasons.push("Live option bid/ask spread or liquidity not yet verified — fail-closed against blind entry");
+  }
+  const devilsAdvocate = {
+    roleId: "RISK_OFFICER",
+    riskLevel: counterReasons.length >= 2 || sig.blockingReasons?.length || sig.mistakeGuardCaution ? "HIGH" : counterReasons.length === 1 ? "MEDIUM" : "LOW",
+    counterReasons: counterReasons.length ? counterReasons : ["No major structural trap flagged — still obey strict SL & max risk cap"],
+    noTradeCondition: invalidation,
+  };
+
+  let narrative = "";
+  let providerUsed = "deterministic-fallback";
+  let synthesizedByLlm = false;
+
+  if (useLlm && !isLlmInCooldown()) {
+    const sysPrompt =
+      "You are the Lead Options Desk Strategist for an Indian NSE index options research desk (NIFTY, BANKNIFTY, SENSEX). " +
+      "Write a crisp 4-5 line Hinglish + English advisory trade brief strictly grounded in the JSON evidence provided. " +
+      "STRICT RULES: Never invent prices, strikes, win probabilities, or broker orders. Respect WAIT and SETUP_PENDING exactly. " +
+      "Cover: (1) Market read, (2) Action & why, (3) Entry/SL/Target or blocker, (4) Devil's Advocate (Risk Officer) #1 counter-risk & invalidation. Always note advisory/paper-only.";
+    const userPrompt = `LIVE EVIDENCE JSON:\n${JSON.stringify({
+      globalRegime: bundle.globalScan?.regime,
+      globalScore: bundle.globalScan?.globalScore,
+      indiaVix: bundle.marketStatus?.indiaVix,
+      fiiDiiBias: bundle.marketStatus?.fiiDiiBias,
+      plan: structuredPlan,
+      devilsAdvocate,
+      ragLessons: ragLessons.map((r) => r.text),
+    })}`;
+    try {
+      const llm = await chatWithFreeLLM({
+        systemPrompt: sysPrompt,
+        userPrompt,
+        maxTokens: 320,
+        temperature: 0.2,
+        purpose: "live_trade_brief",
+      });
+      if (llm?.ok && String(llm.content || "").trim().length >= 30) {
+        narrative = String(llm.content).trim().slice(0, 900);
+        providerUsed = `${llm.provider || "llm"}/${llm.model || "auto"}`;
+        synthesizedByLlm = true;
+      }
+    } catch { /* graceful deterministic fallback */ }
+  }
+
+  if (!narrative) {
+    const guardLine = structuredPlan.mistakeGuardChecklist.length
+      ? `Mistake Guard: ${structuredPlan.mistakeGuardChecklist[0].slice(0, 120)}`
+      : "Mistake Guard: No active high-severity warnings for this regime.";
+    const stratLine = structuredPlan.matchedStrategy
+      ? `54-Strat Match: ${structuredPlan.matchedStrategy.name} (${structuredPlan.matchedStrategy.side}${structuredPlan.matchedStrategy.aligned ? ", ALIGNED" : structuredPlan.matchedStrategy.conflict ? ", CONFLICT" : ""}).`
+      : "54-Strat Match: Waiting for clean regime confirmation.";
+    narrative = [
+      `[${sig.symbol} · ${sig.regime} · ${sig.action}] ${sig.reasonHinglish}`,
+      stratLine,
+      `Invalidation: ${invalidation}`,
+      `${guardLine} (Advisory / Paper Only — no auto real-money order.)`,
+    ].join(" ");
+  }
+
+  const brief = {
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    symbol: sig.symbol,
+    action: sig.action,
+    advisoryOnly: true,
+    synthesizedByLlm,
+    providerUsed,
+    narrative,
+    structuredPlan,
+    devilsAdvocate,
+    ragLessons,
+  };
+
+  _briefCache.set(symKey, { at: Date.now(), brief });
+
+  try {
+    recordIntelligenceEntry({
+      category: TRACKER_CATEGORIES.LIVE_TRADE_BRIEF,
+      symbol: sig.symbol,
+      roleId: "MARKET_ANALYST",
+      title: `Brief: ${sig.symbol} ${sig.action} (${synthesizedByLlm ? "LLM" : "Rule"})`,
+      summary: narrative.slice(0, 320),
+      status: sig.action,
+      score: sig.conviction,
+      dedupeKey: `brief:${sig.symbol}:${sig.action}:${sig.regime}`,
+      dedupeWindowMs: 120_000,
+      evidenceRefs: [providerUsed, sig.contract, ...(sig.matchedStrategy ? [sig.matchedStrategy.strategyId] : [])].filter(Boolean),
+      meta: { synthesizedByLlm, providerUsed, liveOptionVerified: Boolean(sig.liveOptionVerified) },
+    });
+  } catch { /* non-blocking */ }
+
+  return brief;
 }

@@ -325,7 +325,7 @@ export function GitSyncCard({ gitSync, onFetchGit, busy = false }) {
   );
 }
 
-export function EndToEndSignalPanel({ signalBundle, onScanNow, busy = false }) {
+export function EndToEndSignalPanel({ signalBundle, onScanNow, busy = false, tradeBrief = null, briefBusy = false, onGenerateBrief = null }) {
   const best = signalBundle?.bestSignal || null;
   const all = signalBundle?.signals || [];
   const actionColor = (act = "") =>
@@ -340,12 +340,19 @@ export function EndToEndSignalPanel({ signalBundle, onScanNow, busy = false }) {
         <div>
           <strong style={{ fontSize: "1rem", color: "#f8fafc" }}>End-to-End Best Trade Signal</strong>
           <div style={{ fontSize: "0.74rem", color: "#94a3b8" }}>
-            Fuses Global Markets + FII/DII + India VIX + Scanner Setup + Option Flow/OFI + Python ML + Loss Memory Shield
+            Fuses Global Markets + FII/DII + India VIX + Scanner Setup + Option Flow/OFI + Python ML + Loss Shield + 54-Strat &amp; Mistake Memory
           </div>
         </div>
-        <button type="button" className="hub-btn hub-btn-primary" disabled={busy} onClick={onScanNow}>
-          {busy ? "Scanning Global..." : "Full E2E Scan"}
-        </button>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {onGenerateBrief && (
+            <button type="button" className="hub-btn" disabled={briefBusy} onClick={onGenerateBrief} style={{ borderColor: "rgba(167,139,250,0.6)", color: "#ddd6fe", background: "rgba(109,40,217,0.18)" }}>
+              {briefBusy ? "Briefing..." : "AI Deep Brief"}
+            </button>
+          )}
+          <button type="button" className="hub-btn hub-btn-primary" disabled={busy} onClick={onScanNow}>
+            {busy ? "Scanning Global..." : "Full E2E Scan"}
+          </button>
+        </div>
       </div>
 
       {best ? (
@@ -373,6 +380,64 @@ export function EndToEndSignalPanel({ signalBundle, onScanNow, busy = false }) {
           <div style={{ fontSize: "0.84rem", color: "#e2e8f0", lineHeight: 1.5, background: "rgba(2,6,23,0.55)", padding: "8px 11px", borderRadius: 8 }}>
             {best.reasonHinglish}
           </div>
+
+          {(best.matchedStrategy || (best.matchedMistakeGuards || []).length > 0) && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {best.matchedStrategy && (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 10px", borderRadius: 8, background: best.matchedStrategy.conflict ? "rgba(251,113,133,0.1)" : "rgba(56,189,248,0.1)", border: `1px solid ${best.matchedStrategy.conflict ? "rgba(251,113,133,0.4)" : "rgba(56,189,248,0.35)"}`, fontSize: "0.75rem" }}>
+                  <span className="hub-pill" style={{ background: best.matchedStrategy.conflict ? "rgba(251,113,133,0.22)" : "rgba(56,189,248,0.2)", color: best.matchedStrategy.conflict ? "#fda4af" : "#7dd3fc", fontSize: "0.65rem" }}>
+                    54-STRAT {best.matchedStrategy.conflict ? "CONFLICT" : best.matchedStrategy.aligned ? "ALIGNED" : "MATCH"}
+                  </span>
+                  <strong style={{ color: "#f8fafc" }}>{best.matchedStrategy.name}</strong>
+                  <span className="hub-num" style={{ color: "#94a3b8" }}>
+                    {best.matchedStrategy.side}{best.matchedStrategy.historicalPf != null ? ` · PF ${best.matchedStrategy.historicalPf}` : ""}{best.matchedStrategy.validated ? " · Blind-Validated" : ""}
+                  </span>
+                </div>
+              )}
+              {(best.matchedMistakeGuards || []).length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "7px 10px", borderRadius: 8, background: "rgba(245,158,11,0.09)", border: "1px solid rgba(245,158,11,0.35)", fontSize: "0.73rem" }}>
+                  <strong style={{ color: "#fde68a", fontSize: "0.69rem" }}>ACTIVE MISTAKE-GUARD WARNINGS ({best.matchedMistakeGuards.length})</strong>
+                  {best.matchedMistakeGuards.slice(0, 2).map((g, idx) => (
+                    <div key={g.id || idx} style={{ color: "#fef3c7", lineHeight: 1.4 }}>
+                      <span style={{ color: g.severity === "HIGH" ? "#fb7185" : "#fbbf24", fontWeight: 800 }}>[{g.severity}]</span> {g.text}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tradeBrief?.narrative && (
+            <div style={{ padding: "10px 12px", borderRadius: 9, background: "linear-gradient(135deg, rgba(76,29,149,0.22), rgba(15,23,42,0.88))", border: "1px solid rgba(167,139,250,0.45)", display: "flex", flexDirection: "column", gap: 5 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <strong style={{ fontSize: "0.76rem", color: "#ddd6fe" }}>Live AI Trade Thesis &amp; Invalidation</strong>
+                <span className="hub-pill" style={{ background: "rgba(167,139,250,0.18)", color: "#e9d5ff", fontSize: "0.63rem" }}>
+                  {tradeBrief.providerUsed || (tradeBrief.synthesizedByLlm ? "LLM" : "Rule")} · Advisory / Paper Only
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: "0.8rem", lineHeight: 1.5, color: "#f1f5f9", whiteSpace: "pre-wrap" }}>
+                {tradeBrief.narrative}
+              </p>
+              {tradeBrief.structuredPlan?.invalidation && (
+                <div style={{ fontSize: "0.72rem", color: "#fda4af" }}>
+                  <strong>Invalidation:</strong> {tradeBrief.structuredPlan.invalidation}
+                </div>
+              )}
+              {tradeBrief.devilsAdvocate && (
+                <div style={{ marginTop: 4, padding: "6px 9px", borderRadius: 7, background: "rgba(127,29,29,0.18)", border: "1px solid rgba(251,113,133,0.38)", fontSize: "0.72rem", display: "flex", flexDirection: "column", gap: 3 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <strong style={{ color: "#fda4af" }}>Devil&apos;s Advocate (Risk Officer)</strong>
+                    <span className="hub-pill" style={{ background: tradeBrief.devilsAdvocate.riskLevel === "HIGH" ? "rgba(251,113,133,0.25)" : "rgba(250,204,21,0.18)", color: tradeBrief.devilsAdvocate.riskLevel === "HIGH" ? "#fda4af" : "#fde68a", fontSize: "0.6rem" }}>
+                      {tradeBrief.devilsAdvocate.riskLevel} RISK
+                    </span>
+                  </div>
+                  {(tradeBrief.devilsAdvocate.counterReasons || []).slice(0, 3).map((r, i) => (
+                    <div key={i} style={{ color: "#fecdd3", lineHeight: 1.35 }}>• {r}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 8 }}>
             <div className="hub-card"><span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>Entry Zone</span><strong className="hub-num" style={{ color: "#38bdf8" }}>{best.entryLow ? `₹${best.entryLow}–₹${best.entryHigh}` : "Wait Trigger"}</strong></div>

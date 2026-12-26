@@ -14,6 +14,7 @@ import TaskTimeline from "../engineering/TaskTimeline.jsx";
 import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "../engineering/authClient.js";
 import {
   DeploymentsPanel,
+  IntelligenceTrackerPanel,
   LearningPanel,
   LossInvestigationsPanel,
   OfficeActivityBar,
@@ -73,6 +74,8 @@ export default function VirtualAgentWorld({
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
+  const [tradeBrief, setTradeBrief] = useState(null);
+  const [briefBusy, setBriefBusy] = useState(false);
   const [gitBusy, setGitBusy] = useState(false);
   const [patchBusyId, setPatchBusyId] = useState(null);
   const [evalBusy, setEvalBusy] = useState(false);
@@ -162,10 +165,17 @@ export default function VirtualAgentWorld({
     };
     pullAll();
     loadStrategyLab();
-    const t = setInterval(pullAll, 3200);
-    const ts = setInterval(loadStrategyLab, 20_000);
+    const t = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      pullAll();
+    }, 6000);
+    const ts = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      loadStrategyLab();
+    }, 24_000);
 
     const pullMarketAndSignals = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const [mRes, sigRes] = await Promise.all([
           fetch(`/api/indices`),
@@ -182,7 +192,7 @@ export default function VirtualAgentWorld({
       } catch { /* ignore */ }
     };
     pullMarketAndSignals();
-    const tm = setInterval(pullMarketAndSignals, 12_000);
+    const tm = setInterval(pullMarketAndSignals, 15_000);
 
     return () => { alive = false; clearInterval(t); clearInterval(tm); clearInterval(ts); };
   }, [loadTask, loadStrategyLab]);
@@ -257,7 +267,60 @@ export default function VirtualAgentWorld({
     let closed = false;
     let es = null;
     let retryTimer = null;
+    let flushTimer = null;
+    let pendingEvs = [];
     let attempts = 0;
+
+    const flushBatch = () => {
+      flushTimer = null;
+      if (!pendingEvs.length || closed) return;
+      const batch = pendingEvs;
+      pendingEvs = [];
+      setWorkforce((prev) => {
+        if (!prev) return prev;
+        let nextEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
+        const latestByRole = new Map();
+        let nextMessages = prev.messages || [];
+        let msgChanged = false;
+
+        for (const ev of batch) {
+          if (!nextEvs.some((x) => x.id === ev.id)) {
+            nextEvs = [ev, ...nextEvs];
+          }
+          if (ev.roleId) latestByRole.set(ev.roleId, ev);
+          if (ev.event === "AGENT_MESSAGE" && ev.meta?.messageId && !nextMessages.some((m) => m.messageId === ev.meta.messageId)) {
+            if (!msgChanged) { nextMessages = [...nextMessages]; msgChanged = true; }
+            nextMessages.push({
+              messageId: ev.meta.messageId,
+              conversationId: ev.meta.conversationId,
+              taskId: ev.taskId,
+              senderRoleId: ev.roleId,
+              recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
+              messageType: ev.meta.messageType || "FINDING",
+              content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
+              evidenceRefs: ev.meta.evidenceRefs || [],
+              providerUsed: ev.meta.providerUsed || null,
+              ts: ev.ts,
+            });
+          }
+        }
+
+        const nextAgents = latestByRole.size
+          ? (prev.agents || []).map((a) => {
+              const ev = latestByRole.get(a.id);
+              return ev
+                ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } }
+                : a;
+            })
+          : prev.agents;
+        return {
+          ...prev,
+          recentEvents: nextEvs.slice(0, 80),
+          agents: nextAgents,
+          messages: msgChanged ? nextMessages.slice(-70) : nextMessages,
+        };
+      });
+    };
 
     const connect = () => {
       if (closed) return;
@@ -276,30 +339,8 @@ export default function VirtualAgentWorld({
           es.addEventListener("workforce_event", (msg) => {
             try {
               const ev = JSON.parse(msg.data);
-              setWorkforce((prev) => {
-                if (!prev) return prev;
-                const prevEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
-                const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 80);
-                const nextAgents = (prev.agents || []).map((a) =>
-                  a.id === ev.roleId ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } } : a
-                );
-                let nextMessages = prev.messages || [];
-                if (ev.event === "AGENT_MESSAGE" && ev.meta?.messageId && !nextMessages.some((m) => m.messageId === ev.meta.messageId)) {
-                  nextMessages = [...nextMessages, {
-                    messageId: ev.meta.messageId,
-                    conversationId: ev.meta.conversationId,
-                    taskId: ev.taskId,
-                    senderRoleId: ev.roleId,
-                    recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
-                    messageType: ev.meta.messageType || "FINDING",
-                    content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
-                    evidenceRefs: ev.meta.evidenceRefs || [],
-                    providerUsed: ev.meta.providerUsed || null,
-                    ts: ev.ts,
-                  }].slice(-70);
-                }
-                return { ...prev, recentEvents: nextEvs, agents: nextAgents, messages: nextMessages };
-              });
+              pendingEvs.push(ev);
+              if (!flushTimer) flushTimer = setTimeout(flushBatch, 250);
             } catch { /* ignore */ }
           });
         })
@@ -311,7 +352,7 @@ export default function VirtualAgentWorld({
         });
     };
     connect();
-    return () => { closed = true; clearTimeout(retryTimer); es?.close(); };
+    return () => { closed = true; clearTimeout(retryTimer); clearTimeout(flushTimer); es?.close(); };
   }, []);
 
   const opsMessages = snap?.dialogue?.messages || [];
@@ -456,6 +497,56 @@ export default function VirtualAgentWorld({
     } finally {
       setScanBusy(false);
     }
+  };
+
+  const handleGenerateDeepBrief = async () => {
+    setBriefBusy(true);
+    try {
+      const sym = signalBundle?.bestSignal?.symbol || "NIFTY";
+      const res = await operatorFetch(`/api/signals/deep-brief`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: sym, force: false, useLlm: true }),
+      });
+      const j = await res.json().catch(() => null);
+      if (j?.brief?.ok) {
+        setTradeBrief(j.brief);
+        setWfNotice(`AI Deep Brief ready (${j.brief.symbol} · ${j.brief.providerUsed || "rule"})`);
+      } else {
+        setWfNotice(j?.brief?.error || "Brief unavailable right now");
+      }
+    } finally {
+      setBriefBusy(false);
+    }
+  };
+
+  const handleRunWeakBucketRehab = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/rehab-weak-buckets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const j = await res.json().catch(() => null);
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.report ? `Weak-bucket rehab: ${j.report.candidatesFound}/${j.report.bucketCount} candidate(s)` : "Rehab check done");
+    } finally { setBusy(false); }
+  };
+
+  const handleGenerateEodReport = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/eod-report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ broadcast: true }) });
+      const j = await res.json().catch(() => null);
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.report?.dateIst ? `EOD Report generated (${j.report.dateIst})` : "EOD Report ready");
+    } finally { setBusy(false); }
+  };
+
+  const handleTestAlert = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/alerts/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const j = await res.json().catch(() => null);
+      setWfNotice(`Alert test: ${j?.status || "DONE"}`);
+    } finally { setBusy(false); }
   };
 
   const handleFetchGit = async () => {
@@ -872,6 +963,11 @@ export default function VirtualAgentWorld({
             <span className="hub-pill hub-num" style={{ background: gScore > 15 ? "rgba(0,214,143,0.14)" : gScore < -15 ? "rgba(251,113,133,0.14)" : "rgba(148,163,184,0.16)", color: gScore > 15 ? "#34d399" : gScore < -15 ? "#fda4af" : "#cbd5e1" }}>
               GLOBAL: {signalBundle?.globalScan?.regime || "MIXED"}{gScore != null ? ` ${gScore >= 0 ? "+" : ""}${gScore}` : ""}
             </span>
+            {workforce?.intelligenceTracker?.scorecard && (
+              <span className="hub-pill hub-num" style={{ background: "rgba(56,189,248,0.14)", color: "#7dd3fc" }}>
+                TRACKER: {workforce.intelligenceTracker.scorecard.mistakeGuardsActive}G · {workforce.intelligenceTracker.scorecard.researchDistilled}R · {workforce.intelligenceTracker.scorecard.strategiesImproved}S
+              </span>
+            )}
             {workforce?.gitSync?.ok && (
               <span className="hub-pill hub-num" style={{ background: "rgba(167,139,250,0.14)", color: "#ddd6fe" }}>
                 GIT: {workforce.gitSync.branch} ({workforce.gitSync.head})
@@ -1075,7 +1171,7 @@ export default function VirtualAgentWorld({
             <GitSyncCard gitSync={workforce?.gitSync} onFetchGit={handleFetchGit} busy={gitBusy} />
           </div>
 
-          <div className="hub-split">
+          <div className="hub-split hud-deferred-panel">
             <div className="hub-surface" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                 <strong style={{ fontSize: "0.94rem", color: "#f8fafc" }}>Isolated Worktree Tasks &amp; Diff ({tasksList.length})</strong>
@@ -1114,7 +1210,14 @@ export default function VirtualAgentWorld({
       {/* TAB 3: End-to-End Signals & Global Markets + Playbook */}
       {hubTab === "SIGNALS" && (
         <div role="tabpanel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <EndToEndSignalPanel signalBundle={signalBundle} onScanNow={runFullGlobalSignalScan} busy={scanBusy} />
+          <EndToEndSignalPanel
+            signalBundle={signalBundle}
+            onScanNow={runFullGlobalSignalScan}
+            busy={scanBusy}
+            tradeBrief={tradeBrief}
+            briefBusy={briefBusy}
+            onGenerateBrief={handleGenerateDeepBrief}
+          />
           <GlobalMarketsPanel globalScan={signalBundle?.globalScan} />
           <PlaybookCompactPanel
             learning={learning}
@@ -1146,6 +1249,17 @@ export default function VirtualAgentWorld({
       {/* TAB 4: Loss Post-Mortems, Peer-Reviewed Learning & Strategy Registry */}
       {hubTab === "LOSS_LAB" && (
         <div role="tabpanel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <IntelligenceTrackerPanel
+            tracker={workforce?.intelligenceTracker}
+            shadowTrading={workforce?.shadowTrading}
+            eodReport={workforce?.eodReport}
+            weakBucketRehab={workforce?.weakBucketRehab}
+            alertStatus={workforce?.alertStatus}
+            busy={busy}
+            onRunWeakBucketRehab={handleRunWeakBucketRehab}
+            onGenerateEodReport={handleGenerateEodReport}
+            onTestAlert={handleTestAlert}
+          />
           <div className="hub-split">
             <div className="hub-surface" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
               <strong style={{ fontSize: "0.94rem", color: "#f8fafc" }}>Trade Loss Post-Mortems ({(workforce?.lossInvestigations || []).length})</strong>
@@ -1167,7 +1281,7 @@ export default function VirtualAgentWorld({
             </div>
           </div>
 
-          <div className="hub-surface" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+          <div className="hub-surface hud-deferred-panel" style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             <strong style={{ fontSize: "0.94rem", color: "#f8fafc" }}>Full Strategy Registry ({workforce?.strategyRegistry?.totalStrategies || 0})</strong>
             <div className="hub-scroll" style={{ maxHeight: 380 }}>
               <StrategyRegistryPanel registry={workforce?.strategyRegistry} />
@@ -1188,7 +1302,7 @@ export default function VirtualAgentWorld({
             busy={busy}
           />
 
-          <div className="hub-split">
+          <div className="hub-split hud-deferred-panel">
             <div className="hub-surface" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.86rem" }}>
                 <strong style={{ color: "#f8fafc" }}>Workforce Job Queue ({(workforce?.jobs || []).length})</strong>
