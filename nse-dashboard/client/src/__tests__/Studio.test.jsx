@@ -178,7 +178,10 @@ describe("Unified Engineering & Ops UI Components", () => {
             summaryHinglish: "AI credit checkpoint saved",
           }}
           newBuildAvailable
+          autoRefreshSec={4}
+          onCancelAutoRefresh={() => {}}
           ragStats={{ totalChunks: 120, storageMode: "node:sqlite (WAL)" }}
+          charter={{ version: "1.0.0", scope: "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY" }}
           onContinueAll={onContinue}
           onRefreshPage={() => {}}
         />
@@ -202,6 +205,9 @@ describe("Unified Engineering & Ops UI Components", () => {
     );
     expect(screen.getByText(/AI CREDIT \/ QUOTA CHECKPOINT SAVED/i)).toBeInTheDocument();
     expect(screen.getByText(/RAG DB: 120 chunks/i)).toBeInTheDocument();
+    expect(screen.getByText(/CHARTER v1\.0\.0: TRADING ONLY/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh Latest UI \(4s\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Cancel$/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Continue What's Left/i }));
     expect(onContinue).toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: /Walk-Fwd BT/i })[0]);

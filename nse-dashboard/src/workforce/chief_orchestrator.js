@@ -9,7 +9,7 @@
  */
 
 import { getAiCreditStatus, getAiRouterQueueMetrics } from "../ai_router.js";
-import { getVectorRagStats } from "../agent_platform/repository/vector_rag_store.js";
+import { getVectorRagStats, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
 import { resumeEngineeringTask } from "../agent_platform/runtime/execution_runner.js";
 import { listResumableEngineeringTasks } from "../agent_platform/runtime/task_manager.js";
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
@@ -26,6 +26,8 @@ import {
 } from "./agent_registry.js";
 import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
 import { getOfficeStudioState } from "./office_studio_manager.js";
+import { enforceMissionScope, MISSION_CHARTER } from "./mission_charter.js";
+import { getAutopilotStatus, runAutopilotTick } from "./autopilot_engine.js";
 import { getLearningSnapshot } from "./agent_learning.js";
 import { getBudgetSnapshot } from "./budget_manager.js";
 import { emitWorkforceEvent, getRecentWorkforceEvents, subscribeWorkforceEvents } from "./event_bus.js";
@@ -51,6 +53,7 @@ import { runOneWorkforceJob } from "./worker_runtime.js";
 let _workforceTimer = null;
 let _studioTimer = null;
 let _signalWatchTimer = null;
+let _autopilotTimer = null;
 let _lastAlertedSignalKey = "";
 let _activeWorkers = 0;
 const MAX_CONCURRENT_WORKERS = 2;
@@ -106,6 +109,8 @@ export function dispatchEngineeringWorkflow({
 } = {}) {
   const cleanInst = String(instruction || "").trim();
   if (!cleanInst) return { ok: false, error: "Engineering instruction required" };
+  const scope = enforceMissionScope(cleanInst, { context: "engineering_dispatch", actorRoleId: requestedByRoleId, persistAudit: true });
+  if (!scope.allowed) return { ok: false, blocked: true, error: scope.reason };
   const specialistRoleId = selectSpecialistCodingRole(cleanInst, targetArea);
   const convId = `CONV-ENG-${Date.now()}`;
 
@@ -481,6 +486,8 @@ export function delegateWorkforceTask({
 } = {}) {
   const cleanTitle = String(title || "").trim();
   if (!cleanTitle) return { ok: false, error: "Task title is required" };
+  const scope = enforceMissionScope(cleanTitle, { context: "delegate_task", actorRoleId: assignedByRoleId, persistAudit: true });
+  if (!scope.allowed) return { ok: false, blocked: true, error: scope.reason };
   const allRoles = getAllActiveRoles();
   const busyRoles = new Set(listWorkforceJobs(30).filter((j) => j.status === JOB_STATES.RUNNING).map((j) => j.roleId));
 
@@ -614,6 +621,8 @@ export function getWorkforceSnapshot() {
     continuation,
     ragStats: getVectorRagStats(),
     officeStudio: getOfficeStudioState(),
+    autopilot: getAutopilotStatus(),
+    charter: { version: MISSION_CHARTER.version, scope: MISSION_CHARTER.scope, rulesCount: MISSION_CHARTER.rules.length },
     dynamicAgentCount: listDynamicAgents({ includeRetired: false }).length,
     rooms: Object.values(OFFICE_ROOMS),
     agents,
@@ -699,13 +708,24 @@ export function startWorkforceScheduler() {
     }, 8 * 60_000);
   }
 
-  // Calm market-hours advisory trade-signal watch (every 3 min — NEVER places live orders!)
-  if (!_signalWatchTimer) {
-    _signalWatchTimer = setInterval(() => {
-      if (isExecutionPausedFor(null, "Market Intelligence").paused) return;
-      const plan = getCurrentMarketSessionPlan();
-      if (plan.session !== "MARKET_HOURS") return;
-      runAutonomousSignalWatch().catch(() => {});
-    }, 3 * 60_000);
+  // Warm Hybrid Vector + BM25 RAG database once on boot
+  setTimeout(() => {
+    try { syncCodebaseToVectorRag(false); } catch { /* ignore */ }
+  }, 4_500);
+
+  // Calm hands-free Autopilot heartbeat (every 60s; each lane has its own interval & pause checks)
+  if (!_autopilotTimer) {
+    _autopilotTimer = setInterval(() => {
+      if (isExecutionPausedFor(null, null).paused) return;
+      runAutopilotTick({
+        callbacks: {
+          getContinuation: getWorkflowContinuationSnapshot,
+          resumeAll: resumeAllRemainingWorkflows,
+          runSignalWatch: runAutonomousSignalWatch,
+          improveStrategy: runAgentStrategyImprovementCycle,
+          hireSpecialist: hireAndOnboardSpecialist,
+        },
+      }).catch(() => {});
+    }, 60_000);
   }
 }

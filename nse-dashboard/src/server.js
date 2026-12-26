@@ -70,9 +70,11 @@ import {
   approveAndLandEngineeringTask,
   cancelEngineeringTask,
   getActiveBuildInfo,
+  getAutopilotStatus,
   getChampionSummary,
   getStrategyCatalogSummary,
   getExecutableStrategy,
+  deepDomainInternetResearch,
   getVectorRagStats,
   hybridRagSearch,
   loadVaultCandlesForBacktest,
@@ -136,6 +138,7 @@ import {
   listAgentMessages,
   listDynamicAgents,
   listLossInvestigations,
+  MISSION_CHARTER,
   pauseAllWorkforce,
   pauseDepartment,
   pauseEmployee,
@@ -149,10 +152,13 @@ import {
   retrieveWorkforceMemories,
   retryWorkforceJob,
   runAgentStrategyImprovementCycle,
+  runAutonomousSignalWatch,
+  runAutopilotTick,
   runEvidenceBasedLearningCycle,
   runOfficeHuddleRound,
   runOfficeStudioUpgradeCycle,
   selectBestStrategyForMarket,
+  setAutopilotEnabled,
   updateOfficeStudioConfig,
   setOfficeHuddleEnabled,
   startOfficeHuddleScheduler,
@@ -3074,7 +3080,46 @@ app.post("/api/workforce/delegate", requireOperatorAuth, (req, res) => {
     autoHireIfBusy: req.body?.autoHireIfBusy !== false,
     assignedByRoleId: String(req.body?.assignedByRoleId || "CHIEF_ORCHESTRATOR"),
   });
-  res.status(out.ok ? 202 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+  res.status(out.ok ? 202 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/charter", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, charter: MISSION_CHARTER });
+});
+
+app.get("/api/workforce/autopilot", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, autopilot: getAutopilotStatus() });
+});
+
+app.post("/api/workforce/autopilot/toggle", requireOperatorAuth, (req, res) => {
+  const out = setAutopilotEnabled(Boolean(req.body?.enabled));
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/autopilot/tick", requireOperatorAuth, async (req, res) => {
+  const out = await runAutopilotTick({
+    forceLane: req.body?.forceLane || null,
+    offline: Boolean(req.body?.offline),
+    callbacks: {
+      getContinuation: getWorkflowContinuationSnapshot,
+      resumeAll: resumeAllRemainingWorkflows,
+      runSignalWatch: runAutonomousSignalWatch,
+      improveStrategy: runAgentStrategyImprovementCycle,
+      hireSpecialist: hireAndOnboardSpecialist,
+    },
+  });
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/research/internet", requireOperatorAuth, async (req, res) => {
+  const out = await deepDomainInternetResearch({
+    query: String(req.body?.query || ""),
+    roleId: String(req.body?.roleId || "MACRO_NEWS_ANALYST"),
+    maxSources: Math.min(6, Math.max(1, Number(req.body?.maxSources || 3))),
+    fetchPages: req.body?.fetchPages !== false,
+    offline: Boolean(req.body?.offline),
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 422).json({ success: out.ok, ...out });
 });
 
 app.post("/api/workforce/jobs/:jobId/pause", requireOperatorAuth, (req, res) => {

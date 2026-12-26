@@ -66,6 +66,8 @@ export default function VirtualAgentWorld({
   const [events, setEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [newBuildAvailable, setNewBuildAvailable] = useState(false);
+  const [autoRefreshSec, setAutoRefreshSec] = useState(null);
+  const [autoRefreshCancelled, setAutoRefreshCancelled] = useState(false);
 
   const [reconnecting, setReconnecting] = useState(false);
   const [logFilter, setLogFilter] = useState(persistedRef.current.logFilter || "ALL");
@@ -770,6 +772,51 @@ export default function VirtualAgentWorld({
     } finally { setBusy(false); }
   };
 
+  // 5-second hands-free auto-refresh countdown when a newly verified build goes live
+  useEffect(() => {
+    if (!newBuildAvailable || autoRefreshCancelled) {
+      return undefined;
+    }
+    setAutoRefreshSec((prev) => (prev == null ? 5 : prev));
+    const timer = setInterval(() => {
+      setAutoRefreshSec((prev) => {
+        if (prev == null) return 5;
+        if (prev <= 1) {
+          clearInterval(timer);
+          window.location.reload();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [newBuildAvailable, autoRefreshCancelled]);
+
+  const handleToggleAutopilot = async () => {
+    setBusy(true);
+    try {
+      const next = !(workforce?.autopilot?.enabled !== false);
+      const res = await operatorFetch(`/api/workforce/autopilot/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(next ? "Autopilot ON (hands-free)" : "Autopilot OFF");
+    } finally { setBusy(false); }
+  };
+
+  const handleRunAutopilotNow = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/autopilot/tick`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.autopilot?.lastSummary || "Autopilot tick complete");
+    } finally { setBusy(false); }
+  };
+
   const handleRetireAgent = async (roleId) => {
     setBusy(true);
     try {
@@ -833,6 +880,10 @@ export default function VirtualAgentWorld({
 
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
             <button type="button" className="hub-btn hub-btn-primary" disabled={busy} onClick={runHuddleNow}>Team Huddle</button>
+            <button type="button" className="hub-btn" disabled={busy} onClick={handleToggleAutopilot} style={{ color: workforce?.autopilot?.enabled !== false ? "#34d399" : "#fb7185" }}>
+              Autopilot: {workforce?.autopilot?.enabled !== false ? "ON" : "OFF"}
+            </button>
+            <button type="button" className="hub-btn" disabled={busy} onClick={handleRunAutopilotNow}>Run Autopilot</button>
             <button type="button" className="hub-btn" disabled={scanBusy} onClick={runFullGlobalSignalScan}>{scanBusy ? "Scanning..." : "Global Scan"}</button>
             <button type="button" className="hub-btn" disabled={busy} onClick={() => dispatchWorkforce("MARKET_INTELLIGENCE")}>Market Intel</button>
             <button type="button" className="hub-btn" disabled={busy} onClick={() => dispatchWorkforce("STRATEGY_DISCOVERY")}>Strategy Cycle</button>
@@ -844,10 +895,13 @@ export default function VirtualAgentWorld({
         <WorkflowContinuationBanner
           continuation={workforce?.continuation}
           newBuildAvailable={newBuildAvailable}
+          autoRefreshSec={autoRefreshCancelled ? null : autoRefreshSec}
           ragStats={workforce?.ragStats}
+          charter={workforce?.charter}
           busy={busy}
           onContinueAll={handleContinueAll}
           onRefreshPage={() => window.location.reload()}
+          onCancelAutoRefresh={() => { setAutoRefreshCancelled(true); setAutoRefreshSec(null); }}
         />
 
         {/* Clean Accessible Tab Navigation */}

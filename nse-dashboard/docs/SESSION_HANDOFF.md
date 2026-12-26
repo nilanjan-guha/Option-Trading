@@ -9,9 +9,16 @@ Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` use
 ## Verified Test & Audit Results
 
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (30 warnings), `npm test` (Vitest) **8/8 PASS**, `npm run build` **PASS** (`2.10s`)
-- `nse-dashboard`: `npm test` **18/18 PASS** (0 fail, 0 skipped) — includes Stage 4-6 isolated worktree E2E, Autonomous Company v2 integration test, Living 3D Office Studio & Dynamic Hiring test, and all 7 `strategy_engine.test.mjs` tests
-- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (95 JS files syntax-checked, 117 files secret-scanned; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+- `nse-dashboard/client`: `npm run lint` **0 errors** (31 warnings), `npm test` (Vitest) **8/8 PASS**, `npm run build` **PASS** (`2.73s`)
+- `nse-dashboard`: `npm test` **19/19 PASS** (0 fail, 0 skipped) — includes Mission Charter scope/SSRF/internet RAG/Autopilot test, Living 3D Office Studio & Dynamic Hiring test, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
+- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (97 JS files syntax-checked, 119 files secret-scanned; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+
+## Mission Charter, Safe Internet RAG & Hands-Free Autopilot
+
+- `mission_charter.js` locks all agents, tasks, and internet queries strictly to this Option-Trading codebase, trading signals, backtesting, ML, and the 3D office (blocks off-domain requests, direct pushes to `main`, live real-money orders, SSRF, non-HTTPS, and binary downloads).
+- `research_tools.js` adds `fetchSafeDomainDocument` & `deepDomainInternetResearch`, permanently storing verified web findings inside the Hybrid Vector + BM25 RAG DB (`namespace: "internet_research"`).
+- `autopilot_engine.js` runs 7 hands-free lanes on `npm start` (`QUOTA_AUTO_RESUME`, `MARKET_SIGNAL_SCAN`, `INTERNET_RESEARCH`, `STRATEGY_EVOLUTION`, `STUDIO_3D_EVOLUTION`, `WORKLOAD_AUTO_HIRE`, `GIT_SAFE_SYNC`).
+- Next-level 3D realism: ACES tone mapping, tighter shadow frustum, skyline silhouette ring, level-gated architectural upgrades (LED pendants, executive rug, wall art, courtyard benches), shirt cuffs, contact shadows, smooth turning, and 5s UI auto-refresh countdown on newly verified `buildId`.
 
 ## Living 3D Office, Compact Speech, Chat Auto-Scroll & Dynamic Hiring
 

@@ -329,6 +329,11 @@ function buildSkinnedHumanoid(profile) {
       const watch = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.008, 6, 14), new THREE.MeshStandardMaterial({ color: "#facc15", metalness: 0.7, roughness: 0.25 }));
       watch.position.set(0, -0.22, 0); watch.rotation.x = Math.PI / 2; fBone.add(watch);
     }
+    if (profile.outfit === "blazer" || profile.outfit === "labcoat" || profile.outfit === "jacket") {
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036 * bScale, 0.035 * bScale, 0.032, 10), shirtMat);
+      cuff.position.set(0, -0.232, 0);
+      fBone.add(cuff);
+    }
     const palm = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.068, 0.022), skinMat);
     palm.position.set(0, -0.03, 0); hBone.add(palm);
     const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.048, 0.016), skinMat);
@@ -439,14 +444,16 @@ export default function HumanoidRig({
         const step = Math.min(dist, dt * 2.15);
         posRef.current.x += (dx / dist) * step;
         posRef.current.z += (dz / dist) * step;
-        wrap.rotation.y = Math.atan2(dx, dz);
+        const targetYaw = Math.atan2(dx, dz);
+        wrap.rotation.y += Math.atan2(Math.sin(targetYaw - wrap.rotation.y), Math.cos(targetYaw - wrap.rotation.y)) * 0.16;
       }
     } else if (inMeeting && meetingPos) {
       waypointsRef.current = [];
-      wrap.rotation.y = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
+      const meetYaw = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
+      wrap.rotation.y += Math.atan2(Math.sin(meetYaw - wrap.rotation.y), Math.cos(meetYaw - wrap.rotation.y)) * 0.12;
     } else {
       waypointsRef.current = [];
-      wrap.rotation.y = Math.PI;
+      wrap.rotation.y += Math.atan2(Math.sin(Math.PI - wrap.rotation.y), Math.cos(Math.PI - wrap.rotation.y)) * 0.1;
     }
     wrap.position.set(posRef.current.x, 0, posRef.current.z);
     if (onPositionUpdate) onPositionUpdate(agent.id, posRef.current.x, posRef.current.z);
@@ -562,6 +569,10 @@ export default function HumanoidRig({
         onSelect(agent.id);
       }}
     >
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+        <circleGeometry args={[0.31, 20]} />
+        <meshBasicMaterial color="#020617" transparent opacity={0.34} depthWrite={false} />
+      </mesh>
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
         <ringGeometry args={[0.32, 0.45, 28]} />
         <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.96 : isBusy || inMeeting ? 0.8 : 0.28} />

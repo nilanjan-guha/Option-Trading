@@ -21,3 +21,5 @@ export * from "./global_signal_engine.js";
 export * from "./office_huddle.js";
 export * from "./strategy_intelligence.js";
 export * from "./office_studio_manager.js";
+export * from "./mission_charter.js";
+export * from "./autopilot_engine.js";

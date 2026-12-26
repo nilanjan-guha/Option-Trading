@@ -335,10 +335,13 @@ export function DeploymentsPanel({ activeBuild, deployments = [], onRollback }) 
 export function WorkflowContinuationBanner({
   continuation,
   newBuildAvailable = false,
+  autoRefreshSec = null,
   ragStats = null,
+  charter = null,
   busy = false,
   onContinueAll,
   onRefreshPage,
+  onCancelAutoRefresh,
 }) {
   const c = continuation || {};
   const aiCredit = c.aiCredit || {};
@@ -385,6 +388,11 @@ export function WorkflowContinuationBanner({
               RAG DB: {ragStats.totalChunks ?? 0} chunks ({ragStats.storageMode || "sqlite"})
             </span>
           )}
+          {charter?.version && (
+            <span style={{ fontSize: "0.59rem", color: "#6ee7b7", background: "rgba(16,185,129,0.14)", padding: "1px 6px", borderRadius: 4 }}>
+              CHARTER v{charter.version}: TRADING ONLY
+            </span>
+          )}
         </div>
         {c.summaryHinglish && (
           <div style={{ fontSize: "0.66rem", color: "#cbd5e1" }}>{c.summaryHinglish}</div>
@@ -417,7 +425,26 @@ export function WorkflowContinuationBanner({
               fontFamily: "inherit",
             }}
           >
-            Refresh Latest UI
+            {autoRefreshSec != null && autoRefreshSec > 0 ? `Refresh Latest UI (${autoRefreshSec}s)` : "Refresh Latest UI"}
+          </button>
+        )}
+        {newBuildAvailable && autoRefreshSec != null && autoRefreshSec > 0 && onCancelAutoRefresh && (
+          <button
+            type="button"
+            onClick={onCancelAutoRefresh}
+            style={{
+              padding: "4px 8px",
+              borderRadius: 6,
+              border: "1px solid rgba(148,163,184,0.4)",
+              background: "transparent",
+              color: "#cbd5e1",
+              fontSize: "0.62rem",
+              fontWeight: 800,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            Cancel
           </button>
         )}
         {c.hasPendingWork && onContinueAll && (

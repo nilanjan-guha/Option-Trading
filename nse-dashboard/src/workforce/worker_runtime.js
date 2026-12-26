@@ -29,7 +29,7 @@ import {
   getTradeOutcomeMemory,
   getVaultCoverage,
 } from "../agent_platform/tools/market_context_tools.js";
-import { getSavedResearchCitations, searchExternalDocumentation } from "../agent_platform/tools/research_tools.js";
+import { getSavedResearchCitations, deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
 import { AGENT_STATES, getAllActiveRoles, getRoleById, hireDynamicAgent, updateAgentState } from "./agent_registry.js";
 import { runOfficeStudioUpgradeCycle } from "./office_studio_manager.js";
@@ -98,15 +98,21 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
   const savedCitations = getSavedResearchCitations(executionMode === "deep" ? 8 : 4);
   let liveDocs = null;
   if (executionMode === "deep") {
-    liveDocs = await searchExternalDocumentation({ query: "NIFTY India VIX RBI FII DII market news official", maxResults: 4 }).catch(() => null);
+    liveDocs = await deepDomainInternetResearch({
+      query: "NIFTY India VIX RBI FII DII options market news official",
+      roleId: "MACRO_NEWS_ANALYST",
+      maxSources: 4,
+      fetchPages: true,
+    }).catch(() => null);
   }
   return {
-    source: "moneycontrol_news_cache+citations",
+    source: "moneycontrol_news_cache+citations+vector_rag",
     fetchedAt: newsCache?.updatedAt || new Date().toISOString(),
     overallBias: newsCache?.overallBias || newsCache?.bias || null,
     articleCount: articles.length,
     articles,
     citations: liveDocs?.citations || savedCitations,
+    ragIngestedCount: liveDocs?.ingestedCount || 0,
   };
 }
 

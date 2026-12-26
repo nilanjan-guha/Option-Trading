@@ -225,7 +225,17 @@ function CompanyFloorScene({
       <color attach="background" args={[skyColor]} />
       <fog attach="fog" args={[skyColor, isExterior ? 42 : 34, isExterior ? 105 : lit.fogFar]} />
       <ambientLight intensity={isExterior ? 1.05 : lit.amb} />
-      <directionalLight color={lit.dirCol} position={[22, 32, 24]} intensity={isExterior ? 1.7 : lit.dir} castShadow shadow-mapSize={[1024, 1024]} />
+      <directionalLight
+        color={lit.dirCol}
+        position={[22, 32, 24]}
+        intensity={isExterior ? 1.7 : lit.dir}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
+      />
       <hemisphereLight args={[isExterior ? "#e0f2fe" : "#bae6fd", isExterior ? "#1e3a2f" : "#1e293b", isExterior ? 0.72 : 0.55]} />
       <pointLight position={[-9.8, 4.2, -6.5]} intensity={0.85} color="#38bdf8" distance={14} />
       <pointLight position={[9.8, 4.2, 3.2]} intensity={0.85} color="#10b981" distance={14} />
@@ -448,6 +458,16 @@ export default function EngineeringStudioCanvas({
                 BUILD: {buildInfo.buildId}
               </div>
             )}
+            {workforce?.autopilot?.enabled && (
+              <div style={{ background: "rgba(16,185,129,0.2)", border: "1px solid #10b981", borderRadius: 6, padding: "4px 8px", fontSize: "0.6rem", fontWeight: 900, color: "#6ee7b7", fontFamily: "ui-monospace, monospace" }}>
+                AUTOPILOT: ON
+              </div>
+            )}
+            {officeStudio?.history?.[0] && (
+              <div style={{ background: "rgba(4,8,20,0.88)", border: "1px solid rgba(52,211,153,0.38)", borderRadius: 6, padding: "4px 8px", fontSize: "0.58rem", color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
+                3D Lv.{officeStudio.upgradeLevel}: {officeStudio.history[0].actorName} — {String(officeStudio.history[0].note || "").slice(0, 38)}
+              </div>
+            )}
             {meetingInfo.active && (
               <button type="button" onClick={() => jumpToRoom("MEETING")} style={{ cursor: "pointer", background: "rgba(245,158,11,0.22)", border: "1px solid #f59e0b", borderRadius: 6, padding: "4px 8px", fontSize: "0.62rem", fontWeight: 900, color: "#fde68a", fontFamily: "ui-monospace, monospace" }}>
                 MEETING LIVE ({meetingInfo.participants.length})
@@ -626,7 +646,7 @@ export default function EngineeringStudioCanvas({
 
         {viewMode === "2D" || webglFailed ? fallbackEl : (
           <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
-            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 17.5, 24.5], fov: 44 }} gl={{ antialias: true }}>
+            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 17.5, 24.5], fov: 44 }} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}>
               <CompanyFloorScene
                 agents={agents}
                 selectedId={selectedId}

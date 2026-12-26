@@ -831,3 +831,61 @@ test("Living 3D Office Studio evolution, dynamic agent hiring, delegation & clea
     try { fs.writeFileSync(studioFallback, JSON.stringify(prevStudio, null, 2), "utf8"); } catch { /* ignore */ }
   }
 });
+
+test("Mission Charter scope policy, safe HTTPS internet RAG ingestion & Autopilot engine", async () => {
+  const {
+    MISSION_CHARTER,
+    enforceMissionScope,
+    isAllowedResearchUrl,
+    getAutopilotStatus,
+    setAutopilotEnabled,
+    runAutopilotTick,
+    getWorkforceDb,
+  } = await import("../src/workforce/index.js");
+  const { deepDomainInternetResearch } = await import("../src/agent_platform/tools/research_tools.js");
+
+  // 1. Mission Charter enforces Option-Trading domain only
+  assert.equal(MISSION_CHARTER.scope, "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY");
+  assert.equal(enforceMissionScope("Analyze NIFTY options PCR & 5m breakout").allowed, true);
+  assert.equal(enforceMissionScope("Upgrade 3D office lighting in OfficeArchitecture.jsx").allowed, true);
+  assert.equal(enforceMissionScope("cook a pasta recipe for dinner").blocked, true);
+  assert.equal(enforceMissionScope("push directly to main branch").blocked, true);
+  assert.equal(enforceMissionScope("place live real-money broker order right now").blocked, true);
+
+  // 2. Internet URL allowlist blocks SSRF, non-HTTPS, and executable downloads
+  assert.equal(isAllowedResearchUrl("https://www.nseindia.com/market-data").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://threejs.org/docs/").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("http://nseindia.com/insecure").allowed, false);
+  assert.equal(isAllowedResearchUrl("file:///etc/passwd").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://127.0.0.1:5002/api/secret").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://example.com/payload.exe").allowed, false);
+
+  // 3. Deep domain internet research rejects off-domain & ingests valid findings into Vector RAG
+  const blockedWeb = await deepDomainInternetResearch({ query: "best pizza recipe near me", offline: true });
+  assert.equal(blockedWeb.ok, false);
+  assert.equal(blockedWeb.blocked, true);
+
+  const okWeb = await deepDomainInternetResearch({ query: "NIFTY options PCR OI institutional flow", offline: true });
+  assert.equal(okWeb.ok, true);
+  assert.ok(okWeb.citations.length >= 1);
+
+  // 4. Autopilot engine reports status & runs forced lane safely
+  const db = getWorkforceDb();
+  const prevAutoRow = db ? db.prepare("SELECT value FROM wf_meta WHERE key = 'autopilot_state'").get() : null;
+  try {
+    assert.equal(getAutopilotStatus().charterScope, "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY");
+    const tog = setAutopilotEnabled(true);
+    assert.equal(tog.ok, true);
+    const tick = await runAutopilotTick({ forceLane: "INTERNET_RESEARCH", offline: true });
+    assert.equal(tick.ok, true);
+    assert.ok(tick.autopilot.runCount >= 1);
+  } finally {
+    if (db) {
+      if (prevAutoRow?.value) {
+        try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('autopilot_state', ?)").run(prevAutoRow.value); } catch { /* ignore */ }
+      } else {
+        try { db.prepare("DELETE FROM wf_meta WHERE key = 'autopilot_state'").run(); } catch { /* ignore */ }
+      }
+    }
+  }
+});

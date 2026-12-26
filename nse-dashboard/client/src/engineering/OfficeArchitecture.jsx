@@ -320,6 +320,7 @@ export default function OfficeArchitecture({
   officeStudio = null,
 }) {
   const studioTheme = officeStudio?.theme || "CORPORATE_DAYLIGHT";
+  const upgradeLevel = Number(officeStudio?.upgradeLevel ?? 2);
   const decor = officeStudio?.decorProps || {};
   const greeneryLevel = Number(decor.greeneryLevel ?? 2);
   const floorTex = getFloorTileTexture(studioTheme);
@@ -373,6 +374,29 @@ export default function OfficeArchitecture({
               <BollardLight pos={[bx, -0.08, 12.6]} />
               <BollardLight pos={[bx, -0.08, 17.4]} />
               <BollardLight pos={[bx, -0.08, 22.0]} />
+            </group>
+          ))}
+
+          {/* Distant Corporate Skyline Silhouette Ring (gives real city depth from exterior/arch view) */}
+          {[
+            [-36, 9, -28, 7, 18, 6], [-24, 12, -32, 8, 24, 6], [-9, 7, -34, 9, 14, 6],
+            [8, 14, -33, 8, 28, 6], [24, 10, -31, 9, 20, 6], [37, 8, -26, 7, 16, 6],
+          ].map(([x, y, z, bw, bh, bd], idx) => (
+            <mesh key={`sky-${idx}`} position={[x, y - 0.5, z]}>
+              <boxGeometry args={[bw, bh, bd]} />
+              <meshStandardMaterial color="#1b2a42" roughness={0.85} metalness={0.18} />
+            </mesh>
+          ))}
+
+          {/* Level 5+ Courtyard Stone Benches */}
+          {upgradeLevel >= 5 && [-6.5, 6.5].map((bx) => (
+            <group key={`bench-${bx}`} position={[bx, 0, 14.2]}>
+              <mesh position={[0, 0.28, 0]} castShadow>
+                <boxGeometry args={[2.1, 0.14, 0.65]} />
+                <meshStandardMaterial color="#cbd5e1" roughness={0.75} />
+              </mesh>
+              <mesh position={[-0.8, 0.12, 0]}><boxGeometry args={[0.22, 0.24, 0.55]} /><meshStandardMaterial color="#475569" /></mesh>
+              <mesh position={[0.8, 0.12, 0]}><boxGeometry args={[0.22, 0.24, 0.55]} /><meshStandardMaterial color="#475569" /></mesh>
             </group>
           ))}
 
@@ -457,6 +481,32 @@ export default function OfficeArchitecture({
         <>
           <Planter pos={[-6.4, 0, -4.1]} />
           <Planter pos={[6.4, 0, -4.1]} />
+        </>
+      )}
+
+      {/* Level 3+ Suspended Architectural Linear LED Ceiling Pendants */}
+      {upgradeLevel >= 3 && !roofVisible && [-6.5, 0, 6.5].map((px) => (
+        <mesh key={`pend-${px}`} position={[px, 2.88, -0.6]}>
+          <boxGeometry args={[0.14, 0.06, 9.5]} />
+          <meshStandardMaterial color="#fefce8" emissive="#fde68a" emissiveIntensity={0.45} />
+        </mesh>
+      ))}
+
+      {/* Level 4+ Executive HQ Woven Carpet Rug + Framed Wall Art */}
+      {upgradeLevel >= 4 && (
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.022, 7.6]} receiveShadow>
+            <planeGeometry args={[4.4, 2.4]} />
+            <meshStandardMaterial color="#1f2a44" roughness={0.95} />
+          </mesh>
+          <mesh position={[-13.95, 1.55, -1.6]} rotation={[0, Math.PI / 2, 0]}>
+            <boxGeometry args={[1.6, 0.9, 0.05]} />
+            <meshStandardMaterial color="#0f172a" emissive="#38bdf8" emissiveIntensity={0.18} />
+          </mesh>
+          <mesh position={[13.95, 1.55, 3.2]} rotation={[0, -Math.PI / 2, 0]}>
+            <boxGeometry args={[1.6, 0.9, 0.05]} />
+            <meshStandardMaterial color="#0f172a" emissive="#10b981" emissiveIntensity={0.18} />
+          </mesh>
         </>
       )}
 
