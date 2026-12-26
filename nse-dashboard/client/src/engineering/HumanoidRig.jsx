@@ -382,15 +382,19 @@ export default function HumanoidRig({
   const containerRef = useRef(null);
   const ringRef = useRef(null);
   const gltfSlotRef = useRef(null);
-  const isFreshHireRef = useRef(Boolean(agent?.isDynamic && agent?.spawnedAt && (Date.now() - Date.parse(agent.spawnedAt) < 90_000)));
-  const posRef = useRef(new THREE.Vector3(
-    isFreshHireRef.current ? 0 : homePos[0],
-    0,
-    isFreshHireRef.current ? 11.0 : homePos[2]
-  ));
+  const posRef = useRef(new THREE.Vector3(homePos[0], 0, homePos[2]));
   const waypointsRef = useRef([]);
   const lastGoalKeyRef = useRef("");
   const profile = useMemo(() => getAvatarProfileForAgent(agent), [agent]);
+
+  useEffect(() => {
+    if (agent?.isDynamic && agent?.spawnedAt) {
+      const ageMs = Date.now() - Date.parse(agent.spawnedAt);
+      if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < 90_000) {
+        posRef.current.set(0, 0, 11.0);
+      }
+    }
+  }, [agent?.id, agent?.isDynamic, agent?.spawnedAt]);
 
   const built = useMemo(() => buildSkinnedHumanoid(profile), [profile]);
   const status = agent.state?.status || "IDLE";
@@ -462,83 +466,104 @@ export default function HumanoidRig({
     const t = clock.getElapsedTime();
     const { hips, spine, chest, head, lUpperArm, lForearm, rUpperArm, rForearm, lThigh, lCalf, rThigh, rCalf } = built.bones;
 
-    // Reset baseline
-    hips.position.y = 0.90;
-    spine.rotation.set(0, 0, 0);
-    chest.rotation.set(0, 0, 0);
-    head.rotation.set(0, 0, 0);
-    lThigh.rotation.set(0, 0, 0); rThigh.rotation.set(0, 0, 0);
-    lCalf.rotation.set(0, 0, 0); rCalf.rotation.set(0, 0, 0);
+    // Compute target posture scalars & smoothly lerp bones across states (no snapping!)
+    let tHipsY = 0.90;
+    let tSpineX = 0;
+    let tChestX = 0;
+    let tHeadX = 0;
+    let tHeadY = 0;
+    let tLThighX = 0;
+    let tRThighX = 0;
+    let tLCalfX = 0;
+    let tRCalfX = 0;
+    let tLUAX = -0.04;
+    let tLUAY = 0;
+    let tLUAZ = 0.07;
+    let tRUAX = -0.04;
+    let tRUAY = 0;
+    let tRUAZ = -0.07;
+    let tLFX = -0.12;
+    let tRFX = -0.12;
 
     if (status === "PAUSED") {
       // Truly halted posture — no motion!
-      lUpperArm.rotation.set(-0.08, 0, 0.08);
-      rUpperArm.rotation.set(-0.08, 0, -0.08);
-      lForearm.rotation.set(-0.2, 0, 0);
-      rForearm.rotation.set(-0.2, 0, 0);
+      tLUAX = -0.08; tLUAZ = 0.08;
+      tRUAX = -0.08; tRUAZ = -0.08;
+      tLFX = -0.2; tRFX = -0.2;
     } else if (walking) {
       const w = Math.sin(t * 7.2);
-      hips.position.y = 0.90 + Math.abs(Math.cos(t * 7.2)) * 0.035;
-      lThigh.rotation.x = w * 0.45; lCalf.rotation.x = Math.max(0, -w * 0.42);
-      rThigh.rotation.x = -w * 0.45; rCalf.rotation.x = Math.max(0, w * 0.42);
-      lUpperArm.rotation.set(-w * 0.35, 0, 0.06);
-      rUpperArm.rotation.set(w * 0.35, 0, -0.06);
-      lForearm.rotation.set(-0.25, 0, 0);
-      rForearm.rotation.set(-0.25, 0, 0);
+      tHipsY = 0.90 + Math.abs(Math.cos(t * 7.2)) * 0.035;
+      tLThighX = w * 0.45; tLCalfX = Math.max(0, -w * 0.42);
+      tRThighX = -w * 0.45; tRCalfX = Math.max(0, w * 0.42);
+      tLUAX = -w * 0.35; tLUAZ = 0.06;
+      tRUAX = w * 0.35; tRUAZ = -0.06;
+      tLFX = -0.25; tRFX = -0.25;
     } else if (inMeeting) {
       // Active discussion / presentation around conference table
       const g = Math.sin(t * 2.8 + posRef.current.x);
-      spine.rotation.x = 0.05;
-      head.rotation.y = Math.sin(t * 1.4 + posRef.current.z) * 0.28;
-      lUpperArm.rotation.set(-0.55 + g * 0.2, 0, 0.16);
-      rUpperArm.rotation.set(-0.72 - g * 0.24, 0, -0.14);
-      lForearm.rotation.set(-0.75 + g * 0.15, 0, 0);
-      rForearm.rotation.set(-0.85, 0, 0);
+      tSpineX = 0.05;
+      tHeadY = Math.sin(t * 1.4 + posRef.current.z) * 0.28;
+      tLUAX = -0.55 + g * 0.2; tLUAZ = 0.16;
+      tRUAX = -0.72 - g * 0.24; tRUAZ = -0.14;
+      tLFX = -0.75 + g * 0.15; tRFX = -0.85;
     } else if (status === "CODING") {
       // Seated typing posture driven by real backend CODING state
-      hips.position.y = 0.56;
-      lThigh.rotation.x = -1.45; rThigh.rotation.x = -1.45;
-      lCalf.rotation.x = 1.42; rCalf.rotation.x = 1.42;
-      spine.rotation.x = 0.12;
-      head.rotation.x = 0.12 + Math.sin(t * 1.8) * 0.04;
-      lUpperArm.rotation.set(-0.72, 0.15, 0.08);
-      rUpperArm.rotation.set(-0.72, -0.15, -0.08);
-      lForearm.rotation.set(-0.85 + Math.sin(t * 12) * 0.08, 0, 0);
-      rForearm.rotation.set(-0.85 + Math.cos(t * 13) * 0.08, 0, 0);
+      tHipsY = 0.56;
+      tLThighX = -1.45; tRThighX = -1.45;
+      tLCalfX = 1.42; tRCalfX = 1.42;
+      tSpineX = 0.12;
+      tHeadX = 0.12 + Math.sin(t * 1.8) * 0.04;
+      tLUAX = -0.72; tLUAY = 0.15; tLUAZ = 0.08;
+      tRUAX = -0.72; tRUAY = -0.15; tRUAZ = -0.08;
+      tLFX = -0.85 + Math.sin(t * 12) * 0.08;
+      tRFX = -0.85 + Math.cos(t * 13) * 0.08;
     } else if (status === "RESEARCHING" || status === "BACKTESTING" || status === "ANALYZING") {
       // Focused reading / screen inspection posture
-      hips.position.y = 0.58;
-      lThigh.rotation.x = -1.4; rThigh.rotation.x = -1.4;
-      lCalf.rotation.x = 1.38; rCalf.rotation.x = 1.38;
-      spine.rotation.x = 0.09;
-      head.rotation.y = Math.sin(t * 0.9 + homePos[0]) * 0.22;
-      head.rotation.x = 0.08;
-      lUpperArm.rotation.set(-0.62, 0.08, 0.1);
-      rUpperArm.rotation.set(-0.68, -0.12, -0.08);
-      lForearm.rotation.set(-0.7, 0, 0);
-      rForearm.rotation.set(-0.75 + Math.sin(t * 3.5) * 0.06, 0, 0);
+      tHipsY = 0.58;
+      tLThighX = -1.4; tRThighX = -1.4;
+      tLCalfX = 1.38; tRCalfX = 1.38;
+      tSpineX = 0.09;
+      tHeadY = Math.sin(t * 0.9 + homePos[0]) * 0.22;
+      tHeadX = 0.08;
+      tLUAX = -0.62; tLUAY = 0.08; tLUAZ = 0.1;
+      tRUAX = -0.68; tRUAY = -0.12; tRUAZ = -0.08;
+      tLFX = -0.7;
+      tRFX = -0.75 + Math.sin(t * 3.5) * 0.06;
     } else if (status === "REVIEWING") {
       // Standing review / inspecting tablet
-      head.rotation.x = 0.16;
-      lUpperArm.rotation.set(-0.18, 0, 0.1);
-      rUpperArm.rotation.set(-0.78, -0.15, -0.12);
-      rForearm.rotation.set(-0.92, 0, 0);
-      lForearm.rotation.set(-0.22, 0, 0);
+      tHeadX = 0.16;
+      tLUAX = -0.18; tLUAZ = 0.1;
+      tRUAX = -0.78; tRUAY = -0.15; tRUAZ = -0.12;
+      tRFX = -0.92; tLFX = -0.22;
     } else if (status === "BLOCKED") {
       // Alert caution stance
-      lUpperArm.rotation.set(-0.4, 0.35, 0.12);
-      rUpperArm.rotation.set(-0.4, -0.35, -0.12);
-      lForearm.rotation.set(-1.1, 0, 0);
-      rForearm.rotation.set(-1.1, 0, 0);
-      head.rotation.y = Math.sin(t * 3.2) * 0.16;
+      tLUAX = -0.4; tLUAY = 0.35; tLUAZ = 0.12;
+      tRUAX = -0.4; tRUAY = -0.35; tRUAZ = -0.12;
+      tLFX = -1.1; tRFX = -1.1;
+      tHeadY = Math.sin(t * 3.2) * 0.16;
     } else {
       // Calm IDLE breathing — ZERO fake typing/walking!
-      chest.rotation.x = Math.sin(t * 1.4 + homePos[0]) * 0.018;
-      lUpperArm.rotation.set(-0.04, 0, 0.07);
-      rUpperArm.rotation.set(-0.04, 0, -0.07);
-      lForearm.rotation.set(-0.12, 0, 0);
-      rForearm.rotation.set(-0.12, 0, 0);
+      tChestX = Math.sin(t * 1.4 + homePos[0]) * 0.018;
     }
+
+    const k = Math.min(1, dt * 10);
+    hips.position.y = THREE.MathUtils.lerp(hips.position.y, tHipsY, k);
+    spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, tSpineX, k);
+    chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, tChestX, k);
+    head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, tHeadX, k);
+    head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, tHeadY, k);
+    lThigh.rotation.x = THREE.MathUtils.lerp(lThigh.rotation.x, tLThighX, k);
+    rThigh.rotation.x = THREE.MathUtils.lerp(rThigh.rotation.x, tRThighX, k);
+    lCalf.rotation.x = THREE.MathUtils.lerp(lCalf.rotation.x, tLCalfX, k);
+    rCalf.rotation.x = THREE.MathUtils.lerp(rCalf.rotation.x, tRCalfX, k);
+    lUpperArm.rotation.x = THREE.MathUtils.lerp(lUpperArm.rotation.x, tLUAX, k);
+    lUpperArm.rotation.y = THREE.MathUtils.lerp(lUpperArm.rotation.y, tLUAY, k);
+    lUpperArm.rotation.z = THREE.MathUtils.lerp(lUpperArm.rotation.z, tLUAZ, k);
+    rUpperArm.rotation.x = THREE.MathUtils.lerp(rUpperArm.rotation.x, tRUAX, k);
+    rUpperArm.rotation.y = THREE.MathUtils.lerp(rUpperArm.rotation.y, tRUAY, k);
+    rUpperArm.rotation.z = THREE.MathUtils.lerp(rUpperArm.rotation.z, tRUAZ, k);
+    lForearm.rotation.x = THREE.MathUtils.lerp(lForearm.rotation.x, tLFX, k);
+    rForearm.rotation.x = THREE.MathUtils.lerp(rForearm.rotation.x, tRFX, k);
 
     // Natural blinking + talking mouth animation driven by real speech state
     const blinkPhase = (t + Math.abs(homePos[0]) * 1.7 + Math.abs(homePos[2])) % 4.6;

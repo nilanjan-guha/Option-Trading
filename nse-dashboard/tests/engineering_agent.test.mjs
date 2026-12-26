@@ -933,3 +933,64 @@ test("Full repo delete_dir safety, safePushFeatureBranch protection, CORE_MISSIO
   assert.equal(sig.ok, true);
   assert.ok(sig.dataFreshness && typeof sig.dataFreshness.generatedAt === "string");
 });
+
+test("Server & backend ESM named export integrity + autonomous signal watch contract", async () => {
+  const { pathToFileURL } = await import("url");
+  const { computeSignalForSymbol } = await import("../src/workforce/global_signal_engine.js");
+  const { runAutonomousSignalWatch } = await import("../src/workforce/chief_orchestrator.js");
+
+  // 1. Verify every relative named import in server.js, workforce/index.js & agent_platform/index.js resolves cleanly
+  const srcDir = path.resolve(process.cwd(), "src");
+  const targets = [
+    path.join(srcDir, "server.js"),
+    path.join(srcDir, "workforce", "index.js"),
+    path.join(srcDir, "agent_platform", "index.js"),
+  ];
+  const importRe = /import\s+\{([^}]+)\}\s+from\s+["'](\.[^"']+)["'];/g;
+  const exportStarRe = /export\s+\*\s+from\s+["'](\.[^"']+)["'];/g;
+  const missing = [];
+
+  for (const file of targets) {
+    const code = fs.readFileSync(file, "utf8");
+    const baseDir = path.dirname(file);
+    let m;
+    while ((m = importRe.exec(code)) !== null) {
+      const names = m[1].split(",").map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean);
+      const targetPath = path.resolve(baseDir, m[2]);
+      const mod = await import(pathToFileURL(targetPath).href);
+      for (const n of names) {
+        if (!(n in mod)) missing.push(`${path.relative(srcDir, file)} -> ${n} in ${m[2]}`);
+      }
+    }
+    while ((m = exportStarRe.exec(code)) !== null) {
+      const targetPath = path.resolve(baseDir, m[1]);
+      await import(pathToFileURL(targetPath).href);
+    }
+  }
+  assert.deepEqual(missing, [], `Missing ESM exports: ${missing.join(", ")}`);
+
+  // 2. computeSignalForSymbol exposes liveOptionVerified consistently (false without quote, true with verified quote)
+  const unverified = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 24000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: true, score: 9, regime: "TRENDING" } } },
+    globalScan: { globalScore: 30, regime: "RISK_ON", liveCount: 5 },
+    optionChain: null,
+  });
+  assert.equal(unverified.liveOptionVerified, false);
+  assert.equal(unverified.action.startsWith("BUY"), false);
+
+  const nowIso = new Date().toISOString();
+  const verified = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 24000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: true, score: 9, regime: "TRENDING", strike: 24000, optionLtp: 120, bid: 119.5, ask: 120.5, volume: 250000, option_instrument_key: "NSE_FO|12345", expiry: "2026-12-31", fetchedAt: nowIso } } },
+    globalScan: { globalScore: 35, regime: "RISK_ON", liveCount: 6 },
+    optionChain: { spot: 24000, expiry: "2026-12-31", fetchedAt: nowIso, rows: [{ strike: 24000, ce_ltp: 120, ce_bid: 119.5, ce_ask: 120.5, ce_vol: 250000, ce_instrument_key: "NSE_FO|12345" }] },
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 3, maxSpreadPct: 0.03, maxStopPct: 0.15 },
+  });
+  assert.equal(verified.liveOptionVerified, true);
+  assert.equal(verified.entryLow != null && verified.stopLoss != null && verified.target1 != null, true);
+
+  // 3. runAutonomousSignalWatch handles current signal schema cleanly without throwing
+  const watch = await runAutonomousSignalWatch();
+  assert.equal(watch.ok, true);
+});

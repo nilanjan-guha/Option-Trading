@@ -116,11 +116,10 @@ function OptionFlowBar({ buyerPct = 50, volRatio = 1, surge = false, flowTag = "
 }
 
 export default function App() {
-  const savedAppRef = useRef(loadPersistedAppState());
   const initialBuildIdRef = useRef(null);
-  const [activeTab, setActiveTab] = useState(savedAppRef.current.activeTab || "live");
+  const [activeTab, setActiveTab] = useState(() => loadPersistedAppState().activeTab || "live");
   const [indices, setIndices] = useState([]);
-  const [activeSymbol, setActiveSymbol] = useState(savedAppRef.current.activeSymbol || "NIFTY");
+  const [activeSymbol, setActiveSymbol] = useState(() => loadPersistedAppState().activeSymbol || "NIFTY");
   const [buildUpdate, setBuildUpdate] = useState(null); // { buildId, countdownSec, cancelled }
   const [ocData, setOcData] = useState({ rows: [], expiry: "--", note: "" });
   const [signal, setSignal] = useState(null);
@@ -147,7 +146,7 @@ export default function App() {
   const [backtest, setBacktest] = useState([]);
   const [scanner, setScanner] = useState({ lastScan: "--", results: {} });
   const [learning, setLearning] = useState({ state: {}, learned: { patterns: [] } });
-  const [selectedDate, setSelectedDate] = useState(savedAppRef.current.selectedDate || null);
+  const [selectedDate, setSelectedDate] = useState(() => loadPersistedAppState().selectedDate || null);
   const [marketStatus, setMarketStatus] = useState(null);
   const [fiiDii, setFiiDii] = useState({
     rows: [],
@@ -194,8 +193,11 @@ export default function App() {
     return () => { alive = false; clearInterval(id); };
   }, []);
 
+  const activeBuildId = buildUpdate?.buildId || null;
+  const autoRefreshPaused = Boolean(buildUpdate?.cancelled);
+
   useEffect(() => {
-    if (!buildUpdate || buildUpdate.cancelled) return undefined;
+    if (!activeBuildId || autoRefreshPaused) return undefined;
     const t = setInterval(() => {
       setBuildUpdate((prev) => {
         if (!prev || prev.cancelled) return prev;
@@ -208,7 +210,7 @@ export default function App() {
       });
     }, 1000);
     return () => clearInterval(t);
-  }, [buildUpdate?.buildId, buildUpdate?.cancelled]);
+  }, [activeBuildId, autoRefreshPaused]);
 
   async function fetchLive() {
     try {

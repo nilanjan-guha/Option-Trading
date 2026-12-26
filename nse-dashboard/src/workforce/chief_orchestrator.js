@@ -51,8 +51,6 @@ import { getWorkforceStorageMode } from "./workforce_db.js";
 import { runOneWorkforceJob } from "./worker_runtime.js";
 
 let _workforceTimer = null;
-let _studioTimer = null;
-let _signalWatchTimer = null;
 let _autopilotTimer = null;
 let _lastAlertedSignalKey = "";
 let _activeWorkers = 0;
@@ -564,13 +562,14 @@ export async function runAutonomousSignalWatch() {
     const snap = await getEndToEndSignalSnapshot({ forceGlobal: false });
     const best = snap?.bestSignal;
     if (!best) return { ok: true, alerted: false };
-    const isActionable = (best.action === "BUY CE" || best.action === "BUY PE") && Boolean(best.liveOptionVerified);
+    const isActionable = (best.action === "BUY CE" || best.action === "BUY PE") && Boolean(best.optionEvidence?.ok || best.liveOptionVerified);
     if (!isActionable) return { ok: true, alerted: false, action: best.action || "WAIT" };
-    const sigKey = `${best.symbol}:${best.action}:${best.contract}:${best.entry ?? ""}`;
+    const sigKey = `${best.symbol}:${best.action}:${best.contract}:${best.entryLow ?? ""}`;
     if (sigKey === _lastAlertedSignalKey) return { ok: true, alerted: false, deduped: true };
     _lastAlertedSignalKey = sigKey;
 
-    const alertText = `SIGNAL ALIGNED (Paper/Advisory): ${best.symbol} ${best.action} · ${best.contract || "--"} | Entry ₹${best.entry ?? "--"} SL ₹${best.sl ?? "--"} Target ₹${best.target ?? "--"} | ${best.reasonHinglish || ""}`;
+    const entryText = best.entryLow != null ? `₹${best.entryLow}–₹${best.entryHigh ?? best.entryLow}` : "--";
+    const alertText = `SIGNAL ALIGNED (Paper/Advisory): ${best.symbol} ${best.action} · ${best.contract || "--"} | Entry ${entryText} SL ₹${best.stopLoss ?? "--"} T1 ₹${best.target1 ?? "--"} | ${best.reasonHinglish || ""}`;
     sendAgentMessage({
       senderRoleId: "MARKET_ANALYST",
       recipientRoleId: "BROADCAST",
@@ -586,7 +585,16 @@ export async function runAutonomousSignalWatch() {
       event: "TRADE_SIGNAL_ALIGNED",
       status: AGENT_STATES.ANALYZING,
       message: alertText.slice(0, 180),
-      meta: { symbol: best.symbol, action: best.action, contract: best.contract, entry: best.entry, sl: best.sl, target: best.target },
+      meta: {
+        symbol: best.symbol,
+        action: best.action,
+        contract: best.contract,
+        entryLow: best.entryLow,
+        entryHigh: best.entryHigh,
+        stopLoss: best.stopLoss,
+        target1: best.target1,
+        target2: best.target2,
+      },
     });
     return { ok: true, alerted: true, signal: best };
   } catch (err) {
@@ -686,27 +694,6 @@ export function startWorkforceScheduler() {
       dispatchHealthAuditWorkflow();
     }
   }, 3_500);
-
-  // Autonomous 3D Studio evolution cycle (every 8 min when enabled & unpaused)
-  if (!_studioTimer) {
-    _studioTimer = setInterval(() => {
-      if (isExecutionPausedFor(null, "Engineering").paused) return;
-      if (!getOfficeStudioState().autoUpgradeEnabled) return;
-      const artist = listDynamicAgents({ includeRetired: false }).find((a) => a.specialty === "STUDIO_3D_ARTIST");
-      const actorId = artist ? artist.id : "FRONTEND_DEVELOPER";
-      const hasPendingStudio = listWorkforceJobs(20).some((j) => j.workflow === "STUDIO_UPGRADE" && ["QUEUED", "PENDING", "RUNNING"].includes(j.status));
-      if (!hasPendingStudio) {
-        enqueueWorkforceJob({
-          workflow: "STUDIO_UPGRADE",
-          roleId: actorId,
-          title: "Scheduled 3D office lighting, theme & decor polish",
-          payload: { allowFollowup: false, cycleTheme: false },
-          priority: 6,
-          assignedByRoleId: "CHIEF_ORCHESTRATOR",
-        });
-      }
-    }, 8 * 60_000);
-  }
 
   // Warm Hybrid Vector + BM25 RAG database once on boot
   setTimeout(() => {

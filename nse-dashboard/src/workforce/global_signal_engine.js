@@ -440,6 +440,7 @@ export function computeSignalForSymbol(
     lossLimitHit,
     blockingReasons,
     optionEvidence,
+    liveOptionVerified: Boolean(optionEvidence.ok),
     globalContext: {
       granularity: globalScan?.dataGranularity || "daily_context_only",
       globalScore,

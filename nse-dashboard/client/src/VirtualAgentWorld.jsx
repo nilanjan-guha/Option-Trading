@@ -52,9 +52,8 @@ export default function VirtualAgentWorld({
   const [unreadCount, setUnreadCount] = useState(0);
   const lastChatSigRef = useRef("");
 
-  const persistedRef = useRef(readPersistedHubState());
   const initialBuildIdRef = useRef(null);
-  const [hubTab, setHubTab] = useState(persistedRef.current.hubTab || "OFFICE"); // OFFICE | LOG_FIX | SIGNALS | STRATEGY_LAB | LOSS_LAB | TEAM
+  const [hubTab, setHubTab] = useState(() => readPersistedHubState().hubTab || "OFFICE"); // OFFICE | LOG_FIX | SIGNALS | STRATEGY_LAB | LOSS_LAB | TEAM
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
   const [workforce, setWorkforce] = useState(null);
@@ -66,12 +65,10 @@ export default function VirtualAgentWorld({
   const [events, setEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [newBuildAvailable, setNewBuildAvailable] = useState(false);
-  const [autoRefreshSec, setAutoRefreshSec] = useState(null);
-  const [autoRefreshCancelled, setAutoRefreshCancelled] = useState(false);
 
   const [reconnecting, setReconnecting] = useState(false);
-  const [logFilter, setLogFilter] = useState(persistedRef.current.logFilter || "ALL");
-  const [feedFilter, setFeedFilter] = useState(persistedRef.current.feedFilter || "ALL");
+  const [logFilter, setLogFilter] = useState(() => readPersistedHubState().logFilter || "ALL");
+  const [feedFilter, setFeedFilter] = useState(() => readPersistedHubState().feedFilter || "ALL");
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
@@ -150,7 +147,7 @@ export default function VirtualAgentWorld({
           setOverview(oJson);
           setActiveTask((prev) => {
             if (prev?.taskId) return prev;
-            const preferredId = persistedRef.current.activeTaskId;
+            const preferredId = readPersistedHubState().activeTaskId;
             const firstId = (preferredId && oJson.tasks?.some((t) => t.taskId === preferredId))
               ? preferredId
               : oJson.tasks?.[0]?.taskId;
@@ -328,20 +325,23 @@ export default function VirtualAgentWorld({
 
   useEffect(() => {
     const el = feedBoxRef.current;
-    if (!el) return;
+    if (!el) return undefined;
     const changed = latestChatSignature !== lastChatSigRef.current;
     lastChatSigRef.current = latestChatSignature;
     if (autoFollowRef.current) {
       const raf = requestAnimationFrame(() => {
         if (feedBoxRef.current) feedBoxRef.current.scrollTop = feedBoxRef.current.scrollHeight;
+        setUnreadCount(0);
+        setShowScrollDown(false);
       });
-      setUnreadCount(0);
-      setShowScrollDown(false);
       return () => cancelAnimationFrame(raf);
     }
     if (changed) {
-      setUnreadCount((c) => c + 1);
-      setShowScrollDown(true);
+      const raf = requestAnimationFrame(() => {
+        setUnreadCount((c) => c + 1);
+        setShowScrollDown(true);
+      });
+      return () => cancelAnimationFrame(raf);
     }
     return undefined;
   }, [latestChatSignature]);
@@ -350,10 +350,10 @@ export default function VirtualAgentWorld({
   useEffect(() => {
     if (hubTab !== "OFFICE") return undefined;
     autoFollowRef.current = true;
-    setUnreadCount(0);
-    setShowScrollDown(false);
     const raf = requestAnimationFrame(() => {
       if (feedBoxRef.current) feedBoxRef.current.scrollTop = feedBoxRef.current.scrollHeight;
+      setUnreadCount(0);
+      setShowScrollDown(false);
     });
     return () => cancelAnimationFrame(raf);
   }, [hubTab, feedFilter]);
@@ -772,26 +772,6 @@ export default function VirtualAgentWorld({
     } finally { setBusy(false); }
   };
 
-  // 5-second hands-free auto-refresh countdown when a newly verified build goes live
-  useEffect(() => {
-    if (!newBuildAvailable || autoRefreshCancelled) {
-      return undefined;
-    }
-    setAutoRefreshSec((prev) => (prev == null ? 5 : prev));
-    const timer = setInterval(() => {
-      setAutoRefreshSec((prev) => {
-        if (prev == null) return 5;
-        if (prev <= 1) {
-          clearInterval(timer);
-          window.location.reload();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [newBuildAvailable, autoRefreshCancelled]);
-
   const handleToggleAutopilot = async () => {
     setBusy(true);
     try {
@@ -895,13 +875,12 @@ export default function VirtualAgentWorld({
         <WorkflowContinuationBanner
           continuation={workforce?.continuation}
           newBuildAvailable={newBuildAvailable}
-          autoRefreshSec={autoRefreshCancelled ? null : autoRefreshSec}
+          autoRefreshSec={null}
           ragStats={workforce?.ragStats}
           charter={workforce?.charter}
           busy={busy}
           onContinueAll={handleContinueAll}
           onRefreshPage={() => window.location.reload()}
-          onCancelAutoRefresh={() => { setAutoRefreshCancelled(true); setAutoRefreshSec(null); }}
         />
 
         {/* Clean Accessible Tab Navigation */}

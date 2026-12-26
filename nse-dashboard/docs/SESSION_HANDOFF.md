@@ -8,10 +8,19 @@ Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` use
 
 ## Verified Test & Audit Results
 
-- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (37 warnings), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **20/20 PASS** (0 fail, 0 skipped) — includes `delete_dir` safety, `safePushFeatureBranch` protection, `CORE_MISSION_DIRECTIVE`, live `dataFreshness`, Mission Charter, Autopilot, Living 3D Studio, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
+- **Live HTTP Boot Smoke Test (`PORT=5099 node src/server.js`)**: **13/13 HTTP 200 OK** (5 public + 8 operator-auth routes; clean stderr, auth gate verified `401` without token / `200` with token)
+- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS** (+ direct FastAPI `health` & `quant_signal` verified `ok: True`)
+- `nse-dashboard/client`: `npm run lint` **0 errors** (19 warnings, down from 37), `npm test` (Vitest) **8/8 PASS**
+- `nse-dashboard`: `npm test` **21/21 PASS** (0 fail, 0 skipped) — includes new ESM named-export & `runAutonomousSignalWatch` contract regression test, `delete_dir` safety, `safePushFeatureBranch` protection, `CORE_MISSION_DIRECTIVE`, live `dataFreshness`, Mission Charter, Autopilot, Living 3D Studio, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (89 JS files syntax-checked, 110 files secret-scanned, Vite build OK; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+
+## Final Bug-Fix & Live-Boot Hardening Pass
+
+1. **`nse-dashboard/src/server.js`**: Moved misplaced `getAutopilotStatus` import from `./agent_platform/index.js` to `./workforce/index.js` — fixed fatal `SyntaxError` boot crash so `npm start` starts cleanly.
+2. **`nse-dashboard/src/workforce/global_signal_engine.js` & `chief_orchestrator.js`**: Exposed `liveOptionVerified: Boolean(optionEvidence.ok)` on `computeSignalForSymbol()`, fixed `runAutonomousSignalWatch()` to use real fields (`entryLow`/`entryHigh`/`stopLoss`/`target1`/`target2`), and removed unused `_signalWatchTimer` & duplicate `_studioTimer` (covered by Autopilot Lane 5 `STUDIO_3D_EVOLUTION`).
+3. **`nse-dashboard/client/src/App.jsx` & `VirtualAgentWorld.jsx`**: Removed duplicate competing 5-second auto-refresh timer from `VirtualAgentWorld.jsx` (`App.jsx` is now the single global countdown controller with Cancel support across both tabs), replaced render-time `.current` reads with lazy `useState(() => ...)` initializers, extracted primitive `useEffect` deps (`activeBuildId`, `autoRefreshPaused`), and moved chat-scroll state updates inside `requestAnimationFrame`.
+4. **`nse-dashboard/client/src/engineering/HumanoidRig.jsx`**: Moved dynamic-hire `Date.now()` walk-in initialization out of render into `useEffect` and added smooth `THREE.MathUtils.lerp` skeletal posture interpolation across states (`PAUSED`, `walking`, `inMeeting`, `CODING`, `RESEARCHING`/`BACKTESTING`/`ANALYZING`, `REVIEWING`, `BLOCKED`, `IDLE`).
+5. **`nse-dashboard/tests/engineering_agent.test.mjs`**: Added permanent ESM named-export integrity test across `server.js`, `workforce/index.js`, and `agent_platform/index.js`, plus `liveOptionVerified` & `runAutonomousSignalWatch()` contract assertions.
 
 ## AI Bot Removal, Full-Op Cleanup, Auto-Push & Global Auto-Refresh
 
