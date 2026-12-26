@@ -13,6 +13,8 @@ import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 
 const TASK_BACKUP_DIR = path.join(DASHBOARD_ROOT, "data", "automation", "task_backups");
 
+const ALLOWED_CREATE_ROOTS = ["src/", "client/src/", "tests/", "scripts/", "docs/", "ml_service/", ".github/"];
+
 const PROTECTED_DIRS = new Set([
   "", ".", "src", "client", "client/src", "client/src/views", "client/src/components",
   "data", "tests", "scripts", "docs", "ml_service", ".git", "node_modules", "client/node_modules",
@@ -43,6 +45,9 @@ export function applyEditsInWorktree(edits = [], worktreeDashboardPath) {
       if (!target.ok) throw new Error(target.error || `Blocked path: ${ed.targetFile}`);
 
       if (op === "create") {
+        if (!ALLOWED_CREATE_ROOTS.some((p) => target.relPath.startsWith(p))) {
+          throw new Error(`Refusing to create file outside approved project roots: ${target.relPath}`);
+        }
         if (fs.existsSync(target.absPath)) throw new Error(`File already exists for create: ${target.relPath}`);
         const content = String(ed.content ?? ed.replaceWith ?? "");
         fs.mkdirSync(path.dirname(target.absPath), { recursive: true });

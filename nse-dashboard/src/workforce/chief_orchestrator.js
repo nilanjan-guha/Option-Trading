@@ -29,6 +29,7 @@ import {
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
 import { createOrMergeVerifiedPr } from "../agent_platform/tools/git_release_tools.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
+import { pruneStalePendingPatches } from "../automation_agents/self_patcher.js";
 import {
   AGENT_STATES,
   getAllActiveRoles,
@@ -413,12 +414,14 @@ export async function resumeAllRemainingWorkflows({
     }
   }
 
+  const prunedPatches = pruneStalePendingPatches();
+
   emitWorkforceEvent({
     roleId: "CHIEF_ORCHESTRATOR",
     department: "Executive Office",
     event: "WORKFLOW_CONTINUED",
     status: AGENT_STATES.ANALYZING,
-    message: `Auto-healed workflow: ${resumedTasks.length} resumed, ${retriedTasks.length} retried, ${archivedTasks.length} archived, ${autoApprovedTasks.length} auto-landed, ${resumedJobs.length} job(s) resumed.`,
+    message: `Auto-healed workflow: ${resumedTasks.length} resumed, ${retriedTasks.length} retried, ${archivedTasks.length} archived, ${autoApprovedTasks.length} auto-landed, ${prunedPatches.prunedCount || 0} stale patch(es) pruned, ${resumedJobs.length} job(s) resumed.`,
   });
 
   return {
@@ -427,6 +430,7 @@ export async function resumeAllRemainingWorkflows({
     retriedTasks,
     archivedTasks,
     autoApprovedTasks,
+    prunedPatchesCount: prunedPatches.prunedCount || 0,
     resumedJobs,
     continuation: getWorkflowContinuationSnapshot(),
   };

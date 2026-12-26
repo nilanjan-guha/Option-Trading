@@ -1239,4 +1239,17 @@ test("Autonomous code-mutation classification, proactive upgrade lane & Lv.1-12 
     const studioFallback = path.resolve(process.cwd(), "data", "shards", "office_studio_state.json");
     try { fs.writeFileSync(studioFallback, JSON.stringify(prevStudio, null, 2), "utf8"); } catch { /* ignore */ }
   }
+
+  // 5. Path normalization blocks rogue top-level backend folders & create roots are allowlisted
+  const { normalizeDashboardRelPath } = await import("../src/agent_platform/policy_engine.js");
+  const { applyEditsInWorktree } = await import("../src/agent_platform/tools/patch_tools.js");
+  const { markPatchRoutedToWorktree, pruneStalePendingPatches } = await import("../src/automation_agents/self_patcher.js");
+  assert.equal(normalizeDashboardRelPath("core/ai_router.js"), "src/core/ai_router.js");
+  assert.equal(classifyPathRisk("core/ai_router.js").riskLevel, "CRITICAL");
+  assert.equal(
+    applyEditsInWorktree([{ op: "create", targetFile: "rogue_root/bad.js", content: "export const x = 1;" }], process.cwd()).ok,
+    false
+  );
+  assert.equal(typeof markPatchRoutedToWorktree, "function");
+  assert.equal(pruneStalePendingPatches().ok, true);
 });

@@ -19,7 +19,7 @@ import { retrieveRelevantChunks } from "./rag_code_index.js";
 import { getRagTrackerSnapshot, syncTrackerWithSentinel } from "./rag_issue_agent.js";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
 import { getSentinelSnapshot, recordRuntimeEvent } from "./runtime_sentinel.js";
-import { getPatchSnapshot, proposePatchWithRag } from "./self_patcher.js";
+import { getPatchSnapshot, markPatchRoutedToWorktree, proposePatchWithRag } from "./self_patcher.js";
 import { getLifecycleSnapshot, triggerGracefulRestart } from "./server_lifecycle.js";
 import { listEngineeringTasks, startNewEngineeringTask } from "../agent_platform/index.js";
 
@@ -617,7 +617,7 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
       const explicitEdits =
         patch && patchRelPath && patch.findExact && patch.replaceWith && !isImmutableSecurityPath(patchRelPath)
           ? [{
-              op: "replace",
+              op: "update",
               targetFile: patchRelPath,
               findExact: patch.findExact,
               replaceWith: patch.replaceWith,
@@ -629,6 +629,9 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
           thr.fixInstruction || patch?.explanation || "Apply verified runtime fix",
           { runAsync: true, explicitEdits, forceMutate: true, autoApproveVerified: true }
         );
+        if (createdTask?.taskId && patch?.id && explicitEdits) {
+          markPatchRoutedToWorktree(patch.id, { taskId: createdTask.taskId, branchName: createdTask.branchName });
+        }
       }
 
       if (applied) {

@@ -6,6 +6,12 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Path-Normalization Guard & Stale Patch Auto-Pruning
+
+- **`policy_engine.js`**: Normalized backend subfolder paths (`core/`, `market/`, `trading/`, `learning/`, `workforce/`, `agent_platform/`, `automation_agents/`, `mcp/`) to `src/<subpath>` inside `normalizeDashboardRelPath()` so LLM edits target real modules (e.g. `src/core/ai_router.js`, `CRITICAL`) instead of spawning stray top-level directories.
+- **`patch_tools.js`**: Enforced `ALLOWED_CREATE_ROOTS` (`src/`, `client/src/`, `tests/`, `scripts/`, `docs/`, `ml_service/`, `.github/`) inside `applyEditsInWorktree` `op: "create"`. Removed the stray untracked `nse-dashboard/core/` directory created earlier by a live run.
+- **`self_patcher.js`, `agent_dialogue.js`, `chief_orchestrator.js`**: Exported `markPatchRoutedToWorktree()` (called immediately when Solver forwards a validated diff into an isolated worktree using `op: "update"`) and `pruneStalePendingPatches()` (wired into `resumeAllRemainingWorkflows()` to auto-archive stale/superseded `NEEDS_APPROVAL` patches).
+
 ## Full Autonomous Code Modification & Living 3D Simulation (Lv.1–12)
 
 - **Code-Mutation Intent Fix (`intent_classifier.js`, `execution_runner.js`)**: Expanded `CODE_FIX` / `FEATURE_ADD` verbs (`wrap`, `replace`, `refactor`, `guard`, `optimize`, `upgrade`, `enhance`, `polish`, `animate`, etc.) and added `forceMutate` so code tasks never misclassify as read-only `BUG_DIAGNOSIS` (`filesChanged: 0`).
