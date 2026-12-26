@@ -170,6 +170,24 @@ const PROTECTED_CRITICAL_PATHS = new Set([
   "client/src/main.jsx",
 ]);
 
+export const IMMUTABLE_SECURITY_PATHS = new Set([
+  "src/agent_platform/policy_engine.js",
+  "src/agent_platform/tool_registry.js",
+  "src/agent_platform/orchestrator.js",
+  "src/automation_agents/self_patcher.js",
+  "src/automation_agents/redactor.js",
+  "src/automation_agents/server_lifecycle.js",
+  "src/workforce/mission_charter.js",
+  "src/workforce/permissions.js",
+]);
+
+export function isImmutableSecurityPath(rawPath = "") {
+  const rel = normalizeDashboardRelPath(rawPath);
+  if (!rel) return true;
+  if (IMMUTABLE_SECURITY_PATHS.has(rel)) return true;
+  return classifyPathRisk(rel).riskLevel === "DENIED";
+}
+
 const MODIFIABLE_MEDIUM_PREFIXES = [
   "src/agent_platform/agents/",
   "src/agent_platform/planner/",

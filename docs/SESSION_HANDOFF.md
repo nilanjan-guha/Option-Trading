@@ -6,6 +6,13 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Autonomous Verified Core Landing & CI-Gated PR Auto-Merge
+
+- **`policy_engine.js`**: Added `IMMUTABLE_SECURITY_PATHS` & `isImmutableSecurityPath()` separating immutable security/auth/secret boundaries (`policy_engine.js`, `tool_registry.js`, `orchestrator.js`, `self_patcher.js`, `redactor.js`, `server_lifecycle.js`, `mission_charter.js`, `permissions.js`, `.env*`) from verifiable application/trading/UI core files (`server.js`, `strategy.js`, `App.jsx`, `LiveHudView.jsx`, etc.).
+- **`git_release_tools.js`**: Added `createOrMergeVerifiedPr()` using sanctioned `gh` CLI to open/reuse PRs from verified non-protected feature/agent branches into `main` and enable CI-gated `--auto --squash` merge (or clean `--squash` only when checks pass; never `--admin`/`--force`).
+- **`execution_runner.js`**: Allowed autonomous verified landing for app/trading/UI core files when isolated worktree tests + independent Lead review pass and no immutable security path is touched; automatically prepares/pushes PR & enables CI-gated auto-merge.
+- **`autopilot_engine.js` & `server.js`**: Wired `createOrMergeVerifiedPr()` into Autopilot `GIT_SAFE_SYNC` lane after verified branch push, and exposed authenticated `POST /api/git/pr-auto-merge`.
+
 ## Live Runtime Bottleneck Fixes (All 5 Resolved)
 
 1. **Multi-Source Live Internet Research** (`agent_dialogue.js`, `mission_charter.js`): Added parallel key-free Google News RSS, arXiv Atom API, Wikipedia Search API, and GitHub Repositories Search API alongside StackOverflow + DuckDuckGo fallbacks, and allowlisted those read-only public domains in `ALLOWED_WEB_DOMAINS`. Live test verified `6` real citations ingested into Vector RAG (`multi-web:google-news-rss+arxiv+github`).
@@ -41,7 +48,7 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
 - `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **22/22 PASS** (0 fail, 0 skipped)
+- `nse-dashboard`: `npm test` **23/23 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass

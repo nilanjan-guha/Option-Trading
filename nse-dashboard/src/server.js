@@ -69,6 +69,7 @@ import {
   applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   cancelEngineeringTask,
+  createOrMergeVerifiedPr,
   getActiveBuildInfo,
   getChampionSummary,
   getStrategyCatalogSummary,
@@ -3209,6 +3210,19 @@ app.get("/api/git/status", requireOperatorAuth, (req, res) => {
 app.post("/api/git/fetch", requireOperatorAuth, (_req, res) => {
   const out = safeGitFetch();
   res.status(out.ok ? 200 : 500).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/git/pr-auto-merge", requireOperatorAuth, (req, res) => {
+  const out = createOrMergeVerifiedPr({
+    branchName: String(req.body?.branchName || ""),
+    baseBranch: String(req.body?.baseBranch || "main"),
+    title: req.body?.title ? String(req.body.title) : "",
+    body: req.body?.body ? String(req.body.body) : "",
+    verified: Boolean(req.body?.verified),
+    enableAutoMerge: req.body?.enableAutoMerge !== false,
+    dryRun: Boolean(req.body?.dryRun),
+  });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
 // Health Probe & Deployment Manager Pipeline Routes

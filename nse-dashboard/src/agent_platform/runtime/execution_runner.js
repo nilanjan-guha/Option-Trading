@@ -18,8 +18,8 @@ import { searchWholeRepository } from "../repository/code_search.js";
 import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository/git_manager.js";
 import { syncWorkforceFromEngineeringTask } from "../../workforce/chief_orchestrator.js";
 import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
-import { getOperatorToken } from "../policy_engine.js";
-import { prepareFeatureBranchPr } from "../tools/git_release_tools.js";
+import { getOperatorToken, isImmutableSecurityPath } from "../policy_engine.js";
+import { createOrMergeVerifiedPr, prepareFeatureBranchPr } from "../tools/git_release_tools.js";
 import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
 import { deployApprovedTask } from "../tools/deployment_manager.js";
 import { runTargetedVerificationSuite } from "../tools/testing_tools.js";
@@ -409,17 +409,32 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
     }
 
     const latestDone = getEngineeringTask(taskId);
-    const hasPendingEdits = Boolean((latestDone?.edits || []).length);
+    const editsList = latestDone?.edits || [];
+    const hasPendingEdits = Boolean(editsList.length);
+    const touchesImmutableSecurity = editsList.some(
+      (e) => e.riskLevel === "DENIED" || isImmutableSecurityPath(e.relPath || e.targetFile)
+    );
     const canAutoApprove =
       hasPendingEdits &&
       Boolean(latestDone?.autoApproveVerified) &&
       Boolean(latestDone?.reviewVerdict?.approvedByLead) &&
       Boolean(latestDone?.testResults?.ok) &&
-      (latestDone?.edits || []).every((e) => e.riskLevel !== "CRITICAL" && e.riskLevel !== "DENIED");
+      !touchesImmutableSecurity;
 
     if (canAutoApprove) {
       const opTok = getOperatorToken();
       const prOut = prepareEngineeringTaskPr(taskId, { pushRemote: true, operatorToken: opTok });
+      if (prOut?.ok && prOut?.pushed) {
+        const ghPr = createOrMergeVerifiedPr({
+          branchName: prOut.branchName,
+          baseBranch: "main",
+          title: prOut.prDraft?.title || latestDone.userRequest,
+          body: prOut.prDraft?.body || "",
+          verified: true,
+          enableAutoMerge: true,
+        });
+        prOut.ghPr = ghPr;
+      }
       const landOut = await approveAndLandEngineeringTask(taskId, {
         operatorToken: opTok,
         autoDeploy: true,
@@ -432,12 +447,15 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
         paused: false,
       });
       syncWorkforceFromEngineeringTask(doneTask);
+      const prNote = prOut?.ghPr?.status
+        ? `, PR:${prOut.ghPr.status}${prOut.ghPr.prNumber ? ` #${prOut.ghPr.prNumber}` : ""}`
+        : (prOut?.pushed ? ", pushed to origin" : "");
       emitAndRecord(taskId, {
         agentId: "SHIPPER",
         event: landOut?.ok ? "TASK_AUTO_APPROVED_AND_DEPLOYED" : "AWAITING_APPROVAL",
         status: doneTask.status,
         message: landOut?.ok
-          ? `Autopilot landed & deployed verified LOW/MEDIUM edits (${doneTask.branchName}${prOut?.pushed ? ", pushed to origin" : ""}).`
+          ? `Autopilot landed & deployed verified edits (${doneTask.branchName}${prNote}).`
           : `Auto-land held for review: ${landOut?.error || "unknown"}`,
       });
       return getEngineeringTask(taskId);

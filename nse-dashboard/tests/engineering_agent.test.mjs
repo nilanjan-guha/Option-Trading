@@ -1066,3 +1066,26 @@ test("Live bottleneck fixes: IST today-only loss shield, auto peer-review lesson
   assert.equal(isAllowedResearchUrl("https://api.github.com/search/repositories?q=threejs").trustedDomain, true);
   assert.equal(typeof searchTechnicalWeb, "function");
 });
+
+test("Autonomous verified core policy & CI-gated PR auto-merge guardrails", async () => {
+  const { isImmutableSecurityPath } = await import("../src/agent_platform/policy_engine.js");
+  const { createOrMergeVerifiedPr } = await import("../src/agent_platform/tools/git_release_tools.js");
+
+  // Immutable security/auth/secret files remain permanently protected
+  assert.equal(isImmutableSecurityPath("src/agent_platform/policy_engine.js"), true);
+  assert.equal(isImmutableSecurityPath("src/workforce/mission_charter.js"), true);
+  assert.equal(isImmutableSecurityPath("src/automation_agents/redactor.js"), true);
+  assert.equal(isImmutableSecurityPath(".env"), true);
+
+  // Verifiable application/trading/UI core files may land after worktree tests + independent review
+  assert.equal(isImmutableSecurityPath("src/server.js"), false);
+  assert.equal(isImmutableSecurityPath("src/trading/strategy.js"), false);
+  assert.equal(isImmutableSecurityPath("client/src/App.jsx"), false);
+
+  // CI-gated PR auto-merge enforces non-protected branch & verified status
+  assert.equal(createOrMergeVerifiedPr({ branchName: "main", verified: true, dryRun: true }).blocked, true);
+  assert.equal(createOrMergeVerifiedPr({ branchName: "agent/task-9999", verified: false, dryRun: true }).blocked, true);
+  const okDry = createOrMergeVerifiedPr({ branchName: "agent/task-9999", verified: true, enableAutoMerge: true, dryRun: true });
+  assert.equal(okDry.ok, true);
+  assert.equal(okDry.status, "DRY_RUN_AUTO_MERGE");
+});

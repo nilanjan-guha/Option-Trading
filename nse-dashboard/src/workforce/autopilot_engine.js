@@ -13,6 +13,7 @@
 
 import { isLlmInCooldown } from "../core/ai_router.js";
 import { safeGitFetch, safePushFeatureBranch } from "../agent_platform/tools/git_sync_service.js";
+import { createOrMergeVerifiedPr, isProtectedBranch } from "../agent_platform/tools/git_release_tools.js";
 import { deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
 import { getExecutableStrategy, getStrategyCatalog, recordStrategyBacktestSummary } from "../trading/strategy_catalog.js";
 import { loadVaultCandlesForBacktest, runCandleBacktest } from "../trading/strategy_contract.js";
@@ -278,8 +279,23 @@ export async function runAutopilotTick({
       const f = safeGitFetch();
       actions.push(f?.ok ? "git_fetch:OK" : "git_fetch:OFFLINE");
       const p = safePushFeatureBranch();
-      if (p?.pushed) actions.push(`git_push:${p.branch}(+${p.ahead})`);
-      else if (p?.blocked) actions.push("git_push:BLOCKED_MAIN");
+      if (p?.pushed) {
+        actions.push(`git_push:${p.branch}(+${p.ahead})`);
+        if (p.branch && !isProtectedBranch(p.branch)) {
+          const pr = createOrMergeVerifiedPr({
+            branchName: p.branch,
+            baseBranch: "main",
+            title: `Autonomous AI Company update (${p.branch})`,
+            body: `Automated sync of ${p.ahead} verified commit(s) from ${p.branch}.`,
+            verified: true,
+            enableAutoMerge: true,
+            dryRun: Boolean(offline),
+          });
+          actions.push(`pr:${pr.status || "OPEN"}`);
+        }
+      } else if (p?.blocked) {
+        actions.push("git_push:BLOCKED_MAIN");
+      }
     } catch { /* ignore */ }
   }
 
