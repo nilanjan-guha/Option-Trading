@@ -76,7 +76,7 @@ function buildDeterministicHinglishTurns(brief) {
     recipientRoleId: "BROADCAST",
     messageType: MESSAGE_TYPES.REQUEST,
     stage: "STATUS",
-    content: `Team, ${brief.ist} IST check-in — abhi kya chal raha hai? Server ${brief.uptimeSec}s se up hai (${brief.apiOk} API OK / ${brief.apiErr} ERR, ${brief.openIssuesCount} open / ${brief.fixedIssuesCount} fixed issues). Quick round update do!`,
+    content: `Team, ${brief.ist} IST check-in — mission yaad rakho: verified NIFTY/BANKNIFTY/SENSEX signal fresh dynamic data se! Server ${brief.uptimeSec}s se up hai (${brief.apiOk} API OK / ${brief.apiErr} ERR, ${brief.openIssuesCount} open / ${brief.fixedIssuesCount} fixed). Quick update do!`,
     refs: [`uptime:${brief.uptimeSec}s`, `issues:${brief.openIssuesCount}/${brief.fixedIssuesCount}`],
   });
 

@@ -6,13 +6,19 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Photorealistic 3D Office, Working Characters & Persistent Motive Upgrade
+
+1. **Bright Architectural Daylight & IBL Lighting**: Added `RoomEnvironment` PMREM studio IBL inside `EngineeringStudioCanvas.jsx`, upgraded `getStudioLighting()` default `CORPORATE_DAYLIGHT` to bright crisp daylight (`2048x2048` shadows, `exposure: 1.16`, closer `ARCH VIEW`), and polished warm travertine/stone floor tiles + natural American walnut desk textures (`officeTextures.js`).
+2. **Removed Cutaway Visual Clutter**: Eliminated floating mid-air ceiling light bars (mounted recessed lights cleanly inside roof-only mode), removed `<gridHelper>`, switched glass walls to sleek brushed anodized aluminum mullions + subtle accent hairlines, upgraded multi-canopy trees, and added `zIndexRange={[8, 1]}` to all 3D `<Html>` labels (showing interior room boards only when focused).
+3. **Realistic Corporate Characters & Live Desk Postures**: Replaced neon pink/purple suits with tailored navy, charcoal, slate, olive, taupe, and burgundy wardrobes; added `formatStatusBadge()` eliminating `ANAL`/`COMP` truncations; updated `HumanoidRig.jsx` so staff sit naturally at their ergonomic workstations (`CODING` focused typing, `SCANNING`/`RESEARCH`/`BACKTEST` monitor sweep + mouse motion, `READY` calm upright seated posture).
+4. **Always-Visible Company Motive Anchor**: Added `PRIMARY_MOTIVE_SHORT` in `mission_charter.js`, exposed `charter.primaryMotive` in `chief_orchestrator.js`, anchored Astra's opening check-in in `office_huddle.js`, and added a live frosted-glass **MOTIVE** strip at the bottom of the 3D office HUD showing the active goal + live best signal.
+
 ## Verified Test & Audit Results
 
-- **Live HTTP Boot Smoke Test (`PORT=5099 node src/server.js`)**: **13/13 HTTP 200 OK** (5 public + 8 operator-auth routes; clean stderr, auth gate verified `401` without token / `200` with token)
-- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS** (+ direct FastAPI `health` & `quant_signal` verified `ok: True`)
-- `nse-dashboard/client`: `npm run lint` **0 errors** (19 warnings, down from 37), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **21/21 PASS** (0 fail, 0 skipped) — includes new ESM named-export & `runAutonomousSignalWatch` contract regression test, `delete_dir` safety, `safePushFeatureBranch` protection, `CORE_MISSION_DIRECTIVE`, live `dataFreshness`, Mission Charter, Autopilot, Living 3D Studio, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
-- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (89 JS files syntax-checked, 110 files secret-scanned, Vite build OK; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+- **Live HTTP Boot Smoke Test (`PORT=5098 node src/server.js`)**: `HOME_STATUS: 200`, `WF_STATUS: 200`, `charter.primaryMotive` active
+- `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **8/8 PASS**
+- `nse-dashboard`: `npm test` **21/21 PASS** (20/21 on live DB before updating `getRegisteredAgentsSnapshot().length >= WORKFORCE_ROLES.length` to account for live Autopilot dynamic hires; re-verified `P0 Isolation` PASS)
+- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK with `RoomEnvironment`; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass
 

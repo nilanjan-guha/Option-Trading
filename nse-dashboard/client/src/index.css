@@ -273,11 +273,14 @@ html, body, #root {
 }
 
 .hub-surface {
-  background: rgba(9, 14, 28, 0.94);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(9, 14, 28, 0.9);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 14px;
   padding: 14px;
   min-inline-size: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .hub-tablist {
@@ -375,14 +378,19 @@ html, body, #root {
   padding: 12px;
   border-radius: 11px;
   background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   block-size: 100%;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .hub-card:hover {
-  border-color: rgba(56, 189, 248, 0.42);
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.48);
   background: rgba(15, 23, 42, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 22px rgba(0, 0, 0, 0.28);
 }
 
 .hub-num {
@@ -413,13 +421,15 @@ html, body, #root {
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   background: rgba(15, 23, 42, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   color: #e2e8f0;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
 .hub-btn:hover:not(:disabled) {
+  transform: translateY(-0.5px);
   border-color: rgba(56, 189, 248, 0.55);
   background: rgba(30, 41, 59, 0.95);
 }
@@ -458,10 +468,15 @@ html, body, #root {
   gap: 10px;
   padding: 10px 11px;
   border-radius: 11px;
-  background: rgba(15, 23, 42, 0.66);
-  border: 1px solid rgba(148, 163, 184, 0.13);
+  background: rgba(15, 23, 42, 0.68);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .hub-chat-item:hover {
-  border-color: rgba(56, 189, 248, 0.34);
+  border-color: rgba(56, 189, 248, 0.38);
+  background: rgba(15, 23, 42, 0.84);
 }

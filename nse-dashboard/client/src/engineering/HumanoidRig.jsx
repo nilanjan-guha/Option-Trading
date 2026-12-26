@@ -33,31 +33,50 @@ const STATUS_COLORS = {
   CANCELLED: "#ef4444",
 };
 
+export function formatStatusBadge(status = "IDLE", inMeeting = false) {
+  if (inMeeting) return "MEETING";
+  switch (String(status || "IDLE").toUpperCase()) {
+    case "ANALYZING": return "SCANNING";
+    case "RESEARCHING": return "RESEARCH";
+    case "CODING": return "CODING";
+    case "BACKTESTING": return "BACKTEST";
+    case "REVIEWING": return "REVIEW";
+    case "COMPLETED": return "DONE";
+    case "BLOCKED": return "BLOCKED";
+    case "PAUSED": return "PAUSED";
+    case "PAUSING": return "PAUSING";
+    case "PENDING": return "QUEUED";
+    case "CANCELLED": return "STOPPED";
+    default: return "READY";
+  }
+}
+
 export const AVATAR_PROFILES = {
-  CHIEF_ORCHESTRATOR: { h: 1.82, build: 1.0, skin: "#c68e65", hair: "#1f1916", hairStyle: "executive_part", outfit: "blazer", suit: "#1e293b", shirt: "#f8fafc", tie: "#f59e0b", pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, tablet: true, beard: false },
-  MARKET_ANALYST: { h: 1.77, build: 0.96, skin: "#d9a27b", hair: "#2b1d14", hairStyle: "short_fade", outfit: "blazer", suit: "#0c4a6e", shirt: "#e0f2fe", tie: "#38bdf8", pants: "#172554", shoes: "#1e293b", glasses: false, headset: true, lanyard: true, beard: true },
-  MACRO_NEWS_ANALYST: { h: 1.70, build: 0.9, skin: "#e6b894", hair: "#4a2c18", hairStyle: "bob", outfit: "cardigan", suit: "#0369a1", shirt: "#f1f5f9", tie: null, pants: "#1e293b", shoes: "#334155", glasses: true, lanyard: true, tablet: true, beard: false },
-  OPTIONS_FLOW_ANALYST: { h: 1.80, build: 1.02, skin: "#a96e4b", hair: "#141110", hairStyle: "curly_crop", outfit: "polo", suit: "#075985", shirt: "#0ea5e9", tie: null, pants: "#0f172a", shoes: "#1e293b", glasses: false, headset: true, watch: true, beard: true },
-  SMC_ANALYST: { h: 1.74, build: 0.94, skin: "#cf966c", hair: "#1c1512", hairStyle: "swept_wave", outfit: "jacket", suit: "#0e7490", shirt: "#f8fafc", tie: null, pants: "#1e293b", shoes: "#0f172a", glasses: true, watch: true, lanyard: true, beard: false },
-  STRATEGY_RESEARCHER: { h: 1.69, build: 0.88, skin: "#ecc3a1", hair: "#2d1e15", hairStyle: "ponytail", outfit: "turtleneck", suit: "#1e3a8a", shirt: "#60a5fa", tie: null, pants: "#1e293b", shoes: "#111827", glasses: true, tablet: true, lanyard: true, beard: false },
-  STRATEGY_OPTIMIZER: { h: 1.84, build: 0.98, skin: "#b87f58", hair: "#171311", hairStyle: "side_part", outfit: "vest", suit: "#1d4ed8", shirt: "#f8fafc", tie: "#93c5fd", pants: "#0f172a", shoes: "#1f2937", glasses: false, watch: true, lanyard: true, beard: false },
-  BACKTEST_ENGINEER: { h: 1.79, build: 1.08, skin: "#d7a37e", hair: "#3d2b1f", hairStyle: "buzz", outfit: "hoodie", suit: "#4c1d95", shirt: "#a78bfa", tie: null, pants: "#18181b", shoes: "#27272a", glasses: false, headset: true, beard: true },
-  ML_SCIENTIST: { h: 1.68, build: 0.87, skin: "#c9926b", hair: "#16110e", hairStyle: "bun", outfit: "labcoat", suit: "#e2e8f0", shirt: "#6d28d9", tie: null, pants: "#1e293b", shoes: "#1e1b4b", glasses: true, tablet: true, lanyard: true, beard: false },
-  INDEPENDENT_VALIDATOR: { h: 1.81, build: 0.95, skin: "#9f6948", hair: "#23201e", hairStyle: "short_fade", outfit: "blazer", suit: "#3b0764", shirt: "#f3e8ff", tie: "#a855f7", pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, tablet: true, beard: false },
-  RISK_OFFICER: { h: 1.76, build: 1.04, skin: "#c48b63", hair: "#322823", hairStyle: "executive_part", outfit: "blazer", suit: "#881337", shirt: "#fff1f2", tie: "#fb7185", pants: "#0f172a", shoes: "#111827", glasses: true, watch: true, lanyard: true, beard: true },
-  PAPER_TRADING_SUPERVISOR: { h: 1.71, build: 0.91, skin: "#e0b08a", hair: "#5a3825", hairStyle: "layered_mid", outfit: "cardigan", suit: "#9f1239", shirt: "#f8fafc", tie: null, pants: "#1e293b", shoes: "#334155", glasses: false, headset: true, lanyard: true, beard: false },
-  DATA_ENGINEER: { h: 1.78, build: 0.97, skin: "#b67c55", hair: "#181311", hairStyle: "side_part", outfit: "polo", suit: "#115e59", shirt: "#2dd4bf", tie: null, pants: "#1e293b", shoes: "#0f172a", glasses: true, watch: true, lanyard: true, beard: false },
-  SRE_MONITOR: { h: 1.85, build: 1.03, skin: "#d9a57f", hair: "#2a1f18", hairStyle: "curly_crop", outfit: "jacket", suit: "#0f766e", shirt: "#ccfbf1", tie: null, pants: "#0f172a", shoes: "#18181b", glasses: false, headset: true, watch: true, beard: true },
-  SECURITY_AUDITOR: { h: 1.73, build: 0.92, skin: "#8d5b3e", hair: "#141110", hairStyle: "bob", outfit: "turtleneck", suit: "#134e4a", shirt: "#5eead4", tie: null, pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, tablet: true, beard: false },
-  SOFTWARE_ARCHITECT: { h: 1.83, build: 1.0, skin: "#c9926b", hair: "#47423e", hairStyle: "executive_part", outfit: "blazer", suit: "#1e3a8a", shirt: "#f8fafc", tie: "#facc15", pants: "#0f172a", shoes: "#111827", glasses: true, watch: true, tablet: true, beard: true },
-  BACKEND_DEVELOPER: { h: 1.79, build: 0.99, skin: "#d8a37d", hair: "#201713", hairStyle: "swept_wave", outfit: "hoodie", suit: "#065f46", shirt: "#10b981", tie: null, pants: "#18181b", shoes: "#1f2937", glasses: true, headset: true, beard: false },
-  FRONTEND_DEVELOPER: { h: 1.67, build: 0.86, skin: "#e9be9a", hair: "#6b3e26", hairStyle: "ponytail", outfit: "jacket", suit: "#047857", shirt: "#ecfdf5", tie: null, pants: "#1e293b", shoes: "#334155", glasses: false, watch: true, tablet: true, beard: false },
-  QA_SECURITY_REVIEWER: { h: 1.75, build: 0.95, skin: "#b07651", hair: "#1d1715", hairStyle: "layered_mid", outfit: "vest", suit: "#6b21a8", shirt: "#f8fafc", tie: "#c084fc", pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, tablet: true, beard: false },
-  GITOPS_RELEASE_ENGINEER: { h: 1.77, build: 0.98, skin: "#cf9972", hair: "#2b1e16", hairStyle: "short_fade", outfit: "polo", suit: "#581c87", shirt: "#e879f9", tie: null, pants: "#0f172a", shoes: "#1e293b", glasses: false, headset: true, watch: true, beard: false },
+  CHIEF_ORCHESTRATOR: { h: 1.82, build: 1.0, skin: "#c68e65", hair: "#1f1916", hairStyle: "executive_part", outfit: "blazer", suit: "#1b2a4a", shirt: "#f8fafc", tie: "#8c6d46", pants: "#161e2b", shoes: "#14171d", glasses: true, lanyard: true, tablet: true, beard: false },
+  MARKET_ANALYST: { h: 1.77, build: 0.96, skin: "#d9a27b", hair: "#2b1d14", hairStyle: "short_fade", outfit: "blazer", suit: "#334e68", shirt: "#eef4f8", tie: "#1b2a4a", pants: "#1f2630", shoes: "#291d16", glasses: false, headset: true, lanyard: true, beard: true },
+  MACRO_NEWS_ANALYST: { h: 1.70, build: 0.9, skin: "#e6b894", hair: "#4a2c18", hairStyle: "bob", outfit: "cardigan", suit: "#8c735b", shirt: "#f8fafc", tie: null, pants: "#2a2724", shoes: "#291d16", glasses: true, lanyard: true, tablet: true, beard: false },
+  OPTIONS_FLOW_ANALYST: { h: 1.80, build: 1.02, skin: "#a96e4b", hair: "#141110", hairStyle: "curly_crop", outfit: "polo", suit: "#2b3441", shirt: "#dbe7f2", tie: null, pants: "#1f2630", shoes: "#14171d", glasses: false, headset: true, watch: true, beard: true },
+  SMC_ANALYST: { h: 1.74, build: 0.94, skin: "#cf966c", hair: "#1c1512", hairStyle: "swept_wave", outfit: "jacket", suit: "#36493d", shirt: "#f3f6f4", tie: null, pants: "#2a2724", shoes: "#291d16", glasses: true, watch: true, lanyard: true, beard: false },
+  STRATEGY_RESEARCHER: { h: 1.69, build: 0.88, skin: "#ecc3a1", hair: "#2d1e15", hairStyle: "ponytail", outfit: "turtleneck", suit: "#3f4754", shirt: "#e2e8f0", tie: null, pants: "#161e2b", shoes: "#14171d", glasses: true, tablet: true, lanyard: true, beard: false },
+  STRATEGY_OPTIMIZER: { h: 1.84, build: 0.98, skin: "#b87f58", hair: "#171311", hairStyle: "side_part", outfit: "vest", suit: "#334e68", shirt: "#f8fafc", tie: "#52242c", pants: "#1f2630", shoes: "#291d16", glasses: false, watch: true, lanyard: true, beard: false },
+  BACKTEST_ENGINEER: { h: 1.79, build: 1.08, skin: "#d7a37e", hair: "#3d2b1f", hairStyle: "buzz", outfit: "hoodie", suit: "#3f4754", shirt: "#d8dee6", tie: null, pants: "#161e2b", shoes: "#14171d", glasses: false, headset: true, beard: true },
+  ML_SCIENTIST: { h: 1.68, build: 0.87, skin: "#c9926b", hair: "#16110e", hairStyle: "bun", outfit: "labcoat", suit: "#e5e7eb", shirt: "#334e68", tie: null, pants: "#1f2630", shoes: "#14171d", glasses: true, tablet: true, lanyard: true, beard: false },
+  INDEPENDENT_VALIDATOR: { h: 1.81, build: 0.95, skin: "#9f6948", hair: "#23201e", hairStyle: "short_fade", outfit: "blazer", suit: "#2b3441", shirt: "#eef2f6", tie: "#334e68", pants: "#161e2b", shoes: "#14171d", glasses: true, lanyard: true, tablet: true, beard: false },
+  RISK_OFFICER: { h: 1.76, build: 1.04, skin: "#c48b63", hair: "#322823", hairStyle: "executive_part", outfit: "blazer", suit: "#52242c", shirt: "#f8fafc", tie: "#2b3441", pants: "#161e2b", shoes: "#291d16", glasses: true, watch: true, lanyard: true, beard: true },
+  PAPER_TRADING_SUPERVISOR: { h: 1.71, build: 0.91, skin: "#e0b08a", hair: "#5a3825", hairStyle: "layered_mid", outfit: "cardigan", suit: "#2b3441", shirt: "#f1f5f9", tie: null, pants: "#33302b", shoes: "#291d16", glasses: false, headset: true, lanyard: true, beard: false },
+  DATA_ENGINEER: { h: 1.78, build: 0.97, skin: "#b67c55", hair: "#181311", hairStyle: "side_part", outfit: "polo", suit: "#36493d", shirt: "#e6efe9", tie: null, pants: "#2a2724", shoes: "#14171d", glasses: true, watch: true, lanyard: true, beard: false },
+  SRE_MONITOR: { h: 1.85, build: 1.03, skin: "#d9a57f", hair: "#2a1f18", hairStyle: "curly_crop", outfit: "jacket", suit: "#3f4754", shirt: "#edf2f7", tie: null, pants: "#1f2630", shoes: "#14171d", glasses: false, headset: true, watch: true, beard: true },
+  SECURITY_AUDITOR: { h: 1.73, build: 0.92, skin: "#8d5b3e", hair: "#141110", hairStyle: "bob", outfit: "turtleneck", suit: "#1b2a4a", shirt: "#e2e8f0", tie: null, pants: "#161e2b", shoes: "#14171d", glasses: true, lanyard: true, tablet: true, beard: false },
+  SOFTWARE_ARCHITECT: { h: 1.83, build: 1.0, skin: "#c9926b", hair: "#47423e", hairStyle: "executive_part", outfit: "blazer", suit: "#1b2a4a", shirt: "#f8fafc", tie: "#5c4738", pants: "#161e2b", shoes: "#291d16", glasses: true, watch: true, tablet: true, beard: true },
+  BACKEND_DEVELOPER: { h: 1.79, build: 0.99, skin: "#d8a37d", hair: "#201713", hairStyle: "swept_wave", outfit: "hoodie", suit: "#2b3441", shirt: "#e8eef2", tie: null, pants: "#1f2630", shoes: "#14171d", glasses: true, headset: true, beard: false },
+  FRONTEND_DEVELOPER: { h: 1.67, build: 0.86, skin: "#e9be9a", hair: "#6b3e26", hairStyle: "ponytail", outfit: "jacket", suit: "#8c735b", shirt: "#f8fafc", tie: null, pants: "#2a2724", shoes: "#291d16", glasses: false, watch: true, tablet: true, beard: false },
+  QA_SECURITY_REVIEWER: { h: 1.75, build: 0.95, skin: "#b07651", hair: "#1d1715", hairStyle: "layered_mid", outfit: "vest", suit: "#3f4754", shirt: "#f8fafc", tie: "#334e68", pants: "#161e2b", shoes: "#14171d", glasses: true, lanyard: true, tablet: true, beard: false },
+  GITOPS_RELEASE_ENGINEER: { h: 1.77, build: 0.98, skin: "#cf9972", hair: "#2b1e16", hairStyle: "short_fade", outfit: "polo", suit: "#334e68", shirt: "#edf2f7", tie: null, pants: "#33302b", shoes: "#291d16", glasses: false, headset: true, watch: true, beard: false },
 };
 
 const DYNAMIC_SKIN_POOL = ["#dfa983", "#c9926b", "#e6b995", "#be865f", "#d6a078", "#a96e4b"];
 const DYNAMIC_HAIR_POOL = ["short_fade", "bob", "layered_mid", "ponytail", "swept_wave", "curly_crop"];
+const DYNAMIC_SUIT_POOL = ["#1e293b", "#1e3a5f", "#334155", "#3f4f44", "#5c4738", "#2d3748"];
 
 export function getAvatarProfileForAgent(agent) {
   if (AVATAR_PROFILES[agent?.id]) return AVATAR_PROFILES[agent.id];
@@ -70,11 +89,11 @@ export function getAvatarProfileForAgent(agent) {
     hair: "#241913",
     hairStyle: DYNAMIC_HAIR_POOL[seed % DYNAMIC_HAIR_POOL.length],
     outfit: "blazer",
-    suit: agent?.coatColor || "#0284c7",
+    suit: DYNAMIC_SUIT_POOL[seed % DYNAMIC_SUIT_POOL.length],
     shirt: "#f1f5f9",
-    tie: agent?.accentColor || "#38bdf8",
-    pants: "#111827",
-    shoes: "#0f172a",
+    tie: "#334e68",
+    pants: "#161e2b",
+    shoes: "#14171d",
     glasses: seed % 2 === 0,
     lanyard: true,
     tablet: seed % 3 === 0,
@@ -466,6 +485,8 @@ export default function HumanoidRig({
     const t = clock.getElapsedTime();
     const { hips, spine, chest, head, lUpperArm, lForearm, rUpperArm, rForearm, lThigh, lCalf, rThigh, rCalf } = built.bones;
 
+    const atDesk = !walking && !inMeeting && !collaboratePos && agent.room !== "EXECUTIVE_HQ";
+
     // Compute target posture scalars & smoothly lerp bones across states (no snapping!)
     let tHipsY = 0.90;
     let tSpineX = 0;
@@ -486,10 +507,15 @@ export default function HumanoidRig({
     let tRFX = -0.12;
 
     if (status === "PAUSED") {
-      // Truly halted posture — no motion!
-      tLUAX = -0.08; tLUAZ = 0.08;
-      tRUAX = -0.08; tRUAZ = -0.08;
-      tLFX = -0.2; tRFX = -0.2;
+      // Truly halted posture — seated calmly if at desk, otherwise standing still
+      if (atDesk) {
+        tHipsY = 0.57;
+        tLThighX = -1.45; tRThighX = -1.45;
+        tLCalfX = 1.42; tRCalfX = 1.42;
+      }
+      tLUAX = -0.12; tLUAZ = 0.08;
+      tRUAX = -0.12; tRUAZ = -0.08;
+      tLFX = -0.35; tRFX = -0.35;
     } else if (walking) {
       const w = Math.sin(t * 7.2);
       tHipsY = 0.90 + Math.abs(Math.cos(t * 7.2)) * 0.035;
@@ -507,28 +533,29 @@ export default function HumanoidRig({
       tRUAX = -0.72 - g * 0.24; tRUAZ = -0.14;
       tLFX = -0.75 + g * 0.15; tRFX = -0.85;
     } else if (status === "CODING") {
-      // Seated typing posture driven by real backend CODING state
+      // Seated focused typing posture over dual monitors
       tHipsY = 0.56;
-      tLThighX = -1.45; tRThighX = -1.45;
-      tLCalfX = 1.42; tRCalfX = 1.42;
-      tSpineX = 0.12;
-      tHeadX = 0.12 + Math.sin(t * 1.8) * 0.04;
-      tLUAX = -0.72; tLUAY = 0.15; tLUAZ = 0.08;
-      tRUAX = -0.72; tRUAY = -0.15; tRUAZ = -0.08;
-      tLFX = -0.85 + Math.sin(t * 12) * 0.08;
-      tRFX = -0.85 + Math.cos(t * 13) * 0.08;
-    } else if (status === "RESEARCHING" || status === "BACKTESTING" || status === "ANALYZING") {
-      // Focused reading / screen inspection posture
-      tHipsY = 0.58;
-      tLThighX = -1.4; tRThighX = -1.4;
-      tLCalfX = 1.38; tRCalfX = 1.38;
-      tSpineX = 0.09;
-      tHeadY = Math.sin(t * 0.9 + homePos[0]) * 0.22;
+      tLThighX = -1.48; tRThighX = -1.48;
+      tLCalfX = 1.44; tRCalfX = 1.44;
+      tSpineX = 0.14;
       tHeadX = 0.08;
-      tLUAX = -0.62; tLUAY = 0.08; tLUAZ = 0.1;
-      tRUAX = -0.68; tRUAY = -0.12; tRUAZ = -0.08;
-      tLFX = -0.7;
-      tRFX = -0.75 + Math.sin(t * 3.5) * 0.06;
+      tHeadY = Math.sin(t * 0.85 + homePos[0]) * 0.16;
+      tLUAX = -0.76; tLUAY = 0.16; tLUAZ = 0.08;
+      tRUAX = -0.76; tRUAY = -0.16; tRUAZ = -0.08;
+      tLFX = -0.88 + Math.sin(t * 11.5 + homePos[0]) * 0.075;
+      tRFX = -0.88 + Math.cos(t * 12.2 + homePos[2]) * 0.075;
+    } else if (status === "RESEARCHING" || status === "BACKTESTING" || status === "ANALYZING") {
+      // Seated monitor scanning + subtle mouse operation
+      tHipsY = 0.56;
+      tLThighX = -1.48; tRThighX = -1.48;
+      tLCalfX = 1.44; tRCalfX = 1.44;
+      tSpineX = 0.10;
+      tHeadY = Math.sin(t * 1.1 + homePos[0]) * 0.24;
+      tHeadX = 0.06;
+      tLUAX = -0.66; tLUAY = 0.1; tLUAZ = 0.1;
+      tRUAX = -0.72; tRUAY = -0.14; tRUAZ = -0.08;
+      tLFX = -0.76;
+      tRFX = -0.80 + Math.sin(t * 2.4 + homePos[0]) * 0.05;
     } else if (status === "REVIEWING") {
       // Standing review / inspecting tablet
       tHeadX = 0.16;
@@ -541,8 +568,20 @@ export default function HumanoidRig({
       tRUAX = -0.4; tRUAY = -0.35; tRUAZ = -0.12;
       tLFX = -1.1; tRFX = -1.1;
       tHeadY = Math.sin(t * 3.2) * 0.16;
+    } else if (atDesk) {
+      // Seated comfortably upright at workstation — calm breathing, zero fake frantic typing
+      tHipsY = 0.57;
+      tLThighX = -1.45; tRThighX = -1.45;
+      tLCalfX = 1.42; tRCalfX = 1.42;
+      tSpineX = 0.04;
+      tChestX = Math.sin(t * 1.2 + homePos[0]) * 0.015;
+      tHeadY = Math.sin(t * 0.35 + homePos[2]) * 0.08;
+      tLUAX = -0.52; tLUAY = 0.06; tLUAZ = 0.08;
+      tRUAX = -0.52; tRUAY = -0.06; tRUAZ = -0.08;
+      tLFX = -0.68;
+      tRFX = -0.68;
     } else {
-      // Calm IDLE breathing — ZERO fake typing/walking!
+      // Calm standing IDLE breathing in Executive HQ
       tChestX = Math.sin(t * 1.4 + homePos[0]) * 0.018;
     }
 
@@ -604,23 +643,23 @@ export default function HumanoidRig({
       </mesh>
       <primitive object={built.root} />
       <group ref={gltfSlotRef} />
-      <Html position={[0, (profile.h || 1.76) + 0.24, 0]} center distanceFactor={12} style={{ pointerEvents: "none" }}>
+      <Html position={[0, (profile.h || 1.76) + 0.24, 0]} center distanceFactor={14} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
           {compactSpeech && (
             <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div style={{
-                fontFamily: "system-ui, -apple-system, sans-serif",
-                fontSize: 6.1,
+                fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+                fontSize: 6.2,
                 fontWeight: 600,
-                maxWidth: 122,
-                color: "#f1f5f9",
-                background: "rgba(9,16,30,0.88)",
-                backdropFilter: "blur(4px)",
-                border: `1px solid ${ringColor}bb`,
+                maxWidth: 126,
+                color: "#f8fafc",
+                background: "rgba(15,23,42,0.88)",
+                backdropFilter: "blur(6px)",
+                border: `1px solid ${ringColor}99`,
                 borderRadius: 10,
                 padding: "2px 6px",
-                lineHeight: 1.22,
-                boxShadow: "0 3px 10px rgba(0,0,0,0.4)",
+                lineHeight: 1.24,
+                boxShadow: "0 4px 12px rgba(0,0,0,0.38)",
                 whiteSpace: "normal",
                 textAlign: "center",
                 display: "flex",
@@ -630,22 +669,31 @@ export default function HumanoidRig({
                 <span style={{ width: 4, height: 4, borderRadius: "50%", background: ringColor, flexShrink: 0 }} />
                 <span>{compactSpeech}</span>
               </div>
-              <div style={{ width: 0, height: 0, borderLeft: "3px solid transparent", borderRight: "3px solid transparent", borderTop: `3.5px solid ${ringColor}bb` }} />
+              <div style={{ width: 0, height: 0, borderLeft: "3px solid transparent", borderRight: "3px solid transparent", borderTop: `3.5px solid ${ringColor}99` }} />
             </div>
           )}
           <div style={{
-            fontFamily: "ui-monospace, monospace",
-            fontSize: 6.8,
-            fontWeight: 800,
-            opacity: selected || isBusy || inMeeting || compactSpeech ? 1 : 0.72,
-            color: selected ? "#060913" : ringColor,
-            background: selected ? "#facc15" : "rgba(2,6,18,0.82)",
-            border: `1px solid ${ringColor}88`,
-            padding: "1px 4px",
-            borderRadius: 4,
+            fontFamily: "Inter, system-ui, sans-serif",
+            fontSize: 6.6,
+            fontWeight: selected || isBusy || inMeeting ? 800 : 700,
+            opacity: selected || isBusy || inMeeting || compactSpeech ? 1 : 0.78,
+            color: selected ? "#060913" : "#f1f5f9",
+            background: selected ? "#facc15" : "rgba(15,23,42,0.78)",
+            backdropFilter: "blur(4px)",
+            border: selected ? "1px solid #fde047" : `1px solid ${isBusy || inMeeting ? `${ringColor}88` : "rgba(255,255,255,0.14)"}`,
+            padding: "1px 5px",
+            borderRadius: 999,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 3,
             whiteSpace: "nowrap",
           }}>
-            {agent.name} · {inMeeting ? "MEET" : status.slice(0, 4)}{agent.isDynamic ? " · NEW" : ""}
+            <span style={{ width: 4, height: 4, borderRadius: "50%", background: selected ? "#060913" : ringColor, flexShrink: 0 }} />
+            <span>
+              {agent.name}
+              {(selected || isBusy || inMeeting || compactSpeech) ? ` · ${formatStatusBadge(status, inMeeting)}` : ""}
+              {agent.isDynamic ? " · NEW" : ""}
+            </span>
           </div>
         </div>
       </Html>

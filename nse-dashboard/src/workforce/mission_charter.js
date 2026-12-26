@@ -15,6 +15,9 @@ import { appendAuditLog } from "../agent_platform/policy_engine.js";
 export const CORE_MISSION_DIRECTIVE =
   "PRIMARY GOAL: Deliver the highest-probability, live-verified NIFTY/BANKNIFTY/SENSEX trade signal with exact entry, stop-loss, and target. Always use fresh dynamic live data — never recycle stale cached snapshots; return WAIT when live evidence is incomplete.";
 
+export const PRIMARY_MOTIVE_SHORT =
+  "Live-verified NIFTY / BANKNIFTY / SENSEX trade signals using fresh dynamic data & strict risk guards";
+
 export const MISSION_CHARTER = {
   version: "1.0.0",
   scope: "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY",

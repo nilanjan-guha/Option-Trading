@@ -24,10 +24,11 @@ export default function OfficeMinimap({ agents = [], livePositions = {}, focusRo
 
   return (
     <div style={{
-      position: "absolute", left: 10, bottom: 10, zIndex: 22,
-      background: "rgba(3,7,18,0.90)", border: "1px solid rgba(56,189,248,0.35)",
-      borderRadius: 8, padding: 5, pointerEvents: "auto",
-      boxShadow: "0 6px 18px rgba(0,0,0,0.55)",
+      position: "absolute", left: 10, bottom: 10, zIndex: 32,
+      background: "rgba(9,14,26,0.86)", backdropFilter: "blur(10px)",
+      border: "1px solid rgba(148,163,184,0.32)",
+      borderRadius: 10, padding: 6, pointerEvents: "auto",
+      boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
     }}>
       <div style={{ fontFamily: "ui-monospace, monospace", fontSize: "0.55rem", fontWeight: 900, color: "#7dd3fc", marginBottom: 2, display: "flex", justifyContent: "space-between" }}>
         <span>FLOOR PLAN</span>

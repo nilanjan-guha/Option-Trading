@@ -26,7 +26,7 @@ import {
 } from "./agent_registry.js";
 import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
 import { getOfficeStudioState } from "./office_studio_manager.js";
-import { enforceMissionScope, MISSION_CHARTER } from "./mission_charter.js";
+import { CORE_MISSION_DIRECTIVE, enforceMissionScope, MISSION_CHARTER, PRIMARY_MOTIVE_SHORT } from "./mission_charter.js";
 import { getAutopilotStatus, runAutopilotTick } from "./autopilot_engine.js";
 import { getLearningSnapshot } from "./agent_learning.js";
 import { getBudgetSnapshot } from "./budget_manager.js";
@@ -630,7 +630,13 @@ export function getWorkforceSnapshot() {
     ragStats: getVectorRagStats(),
     officeStudio: getOfficeStudioState(),
     autopilot: getAutopilotStatus(),
-    charter: { version: MISSION_CHARTER.version, scope: MISSION_CHARTER.scope, rulesCount: MISSION_CHARTER.rules.length },
+    charter: {
+      version: MISSION_CHARTER.version,
+      scope: MISSION_CHARTER.scope,
+      rulesCount: MISSION_CHARTER.rules.length,
+      primaryMotive: PRIMARY_MOTIVE_SHORT,
+      coreDirective: CORE_MISSION_DIRECTIVE,
+    },
     dynamicAgentCount: listDynamicAgents({ includeRetired: false }).length,
     rooms: Object.values(OFFICE_ROOMS),
     agents,

@@ -2,7 +2,8 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import HumanoidRig from "./HumanoidRig.jsx";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import HumanoidRig, { formatStatusBadge } from "./HumanoidRig.jsx";
 import OfficeArchitecture from "./OfficeArchitecture.jsx";
 import OfficeMinimap from "./OfficeMinimap.jsx";
 import { clampWalkthroughCamera, ROOM_BY_ID, ROOM_LAYOUT } from "./officeNav.js";
@@ -126,9 +127,37 @@ function WalkthroughRig({ active, camResetKey }) {
   return null;
 }
 
+function StudioEnvironment({ intensity = 0.65 }) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    let rt = null;
+    let pmrem = null;
+    try {
+      pmrem = new THREE.PMREMGenerator(gl);
+      const envScene = new RoomEnvironment();
+      rt = pmrem.fromScene(envScene, 0.04);
+      scene.environment = rt.texture;
+      if ("environmentIntensity" in scene) scene.environmentIntensity = intensity;
+      envScene.traverse?.((obj) => {
+        obj.geometry?.dispose?.();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose?.());
+          else obj.material.dispose?.();
+        }
+      });
+    } catch { /* ignore headless/software WebGL limits */ }
+    return () => {
+      if (scene.environment && rt && scene.environment === rt.texture) scene.environment = null;
+      rt?.dispose?.();
+      pmrem?.dispose?.();
+    };
+  }, [gl, scene, intensity]);
+  return null;
+}
+
 function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRef, controlsRef, camResetKey }) {
   const { get } = useThree();
-  const goalRef = useRef({ pos: [0, 16.5, 24.5], target: [0, 0.8, 0.5], moving: false });
+  const goalRef = useRef({ pos: [0, 14.5, 20.8], target: [0, 0.8, 0.5], moving: false });
 
   useEffect(() => {
     if (cameraMode === "WALK") {
@@ -143,7 +172,7 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
       const rm = ROOM_BY_ID[focusRoomId];
       goalRef.current = { pos: [rm.pos[0], 5.3, rm.pos[2] + 6.4], target: [rm.pos[0], 1.0, rm.pos[2]], moving: true };
     } else {
-      goalRef.current = { pos: [0, 17.5, 24.5], target: [0, 0.8, 0.2], moving: true };
+      goalRef.current = { pos: [0, 14.5, 20.8], target: [0, 0.8, 0.2], moving: true };
     }
   }, [cameraMode, focusRoomId, camResetKey]);
 
@@ -188,15 +217,15 @@ function getStudioLighting(studioTheme = "CORPORATE_DAYLIGHT", lightingMode = "A
     effectiveMode = h >= 18 || h < 6 ? "NIGHT_DESK" : h >= 16 ? "GOLDEN_HOUR" : "DAYLIGHT";
   }
   if (studioTheme === "WARM_ARCHITECTURAL" || effectiveMode === "GOLDEN_HOUR") {
-    return { sky: "#382c32", amb: 0.92, dir: 1.55, dirCol: "#ffd7aa", fogFar: 82 };
+    return { sky: "#9f8772", amb: 0.8, dir: 1.95, dirCol: "#ffe0b8", hemiSky: "#fff3e0", hemiGround: "#6f5946", hemiInt: 0.82, envInt: 0.62, fogFar: 100 };
   }
   if (studioTheme === "SUNSET_TRADING_FLOOR") {
-    return { sky: "#26233d", amb: 0.88, dir: 1.4, dirCol: "#fed7aa", fogFar: 78 };
+    return { sky: "#5d526e", amb: 0.72, dir: 1.75, dirCol: "#ffd8b8", hemiSky: "#f8e8e0", hemiGround: "#483f54", hemiInt: 0.75, envInt: 0.56, fogFar: 94 };
   }
   if (studioTheme === "SLATE_EXECUTIVE" || effectiveMode === "NIGHT_DESK") {
-    return { sky: "#10192b", amb: 0.82, dir: 1.25, dirCol: "#cfe4ff", fogFar: 74 };
+    return { sky: "#233248", amb: 0.68, dir: 1.55, dirCol: "#dcebff", hemiSky: "#cfe4ff", hemiGround: "#2c3647", hemiInt: 0.7, envInt: 0.55, fogFar: 90 };
   }
-  return { sky: "#274160", amb: 1.0, dir: 1.6, dirCol: "#fff8eb", fogFar: 92 };
+  return { sky: "#8bb4d6", amb: 0.85, dir: 2.1, dirCol: "#fff6e8", hemiSky: "#f0f7ff", hemiGround: "#786b5c", hemiInt: 0.92, envInt: 0.65, fogFar: 108 };
 }
 
 function CompanyFloorScene({
@@ -218,28 +247,31 @@ function CompanyFloorScene({
 
   const isExterior = cameraMode === "EXTERIOR";
   const lit = getStudioLighting(officeStudio?.theme, officeStudio?.lightingMode);
-  const skyColor = isExterior ? "#3a5c80" : lit.sky;
+  const skyColor = isExterior ? "#8bb4d6" : lit.sky;
 
   return (
     <>
       <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[skyColor, isExterior ? 42 : 34, isExterior ? 105 : lit.fogFar]} />
-      <ambientLight intensity={isExterior ? 1.05 : lit.amb} />
+      <fog attach="fog" args={[skyColor, isExterior ? 46 : 38, isExterior ? 116 : lit.fogFar]} />
+      <StudioEnvironment intensity={lit.envInt} />
+      <ambientLight intensity={isExterior ? 0.92 : lit.amb} />
       <directionalLight
         color={lit.dirCol}
         position={[22, 32, 24]}
-        intensity={isExterior ? 1.7 : lit.dir}
+        intensity={isExterior ? 2.2 : lit.dir}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
         shadow-camera-left={-22}
         shadow-camera-right={22}
         shadow-camera-top={22}
         shadow-camera-bottom={-22}
       />
-      <hemisphereLight args={[isExterior ? "#e0f2fe" : "#bae6fd", isExterior ? "#1e3a2f" : "#1e293b", isExterior ? 0.72 : 0.55]} />
-      <pointLight position={[-9.8, 4.2, -6.5]} intensity={0.85} color="#38bdf8" distance={14} />
-      <pointLight position={[9.8, 4.2, 3.2]} intensity={0.85} color="#10b981" distance={14} />
-      <pointLight position={[0, 4.2, 7.6]} intensity={1.1} color="#fde68a" distance={14} />
+      <hemisphereLight args={[isExterior ? "#f0f7ff" : lit.hemiSky, isExterior ? "#62735c" : lit.hemiGround, isExterior ? 0.95 : lit.hemiInt]} />
+      <pointLight position={[-9.8, 3.8, -6.5]} intensity={0.45} color="#fff4e0" distance={16} />
+      <pointLight position={[9.8, 3.8, 3.2]} intensity={0.45} color="#fff4e0" distance={16} />
+      <pointLight position={[0, 3.8, 7.6]} intensity={0.65} color="#ffecc8" distance={16} />
 
       <OfficeArchitecture
         rooms={ROOM_LAYOUT}
@@ -448,23 +480,23 @@ export default function EngineeringStudioCanvas({
     <div style={wrapperStyle}>
       <div style={{ position: "relative", width: "100%", height: officeHeight, flex: theatre ? 1 : undefined, borderRadius: 12, border: "1px solid rgba(56,189,248,0.34)", overflow: "hidden", background: "#0b1628" }}>
         {/* Top Overlay Control Bar */}
-        <div style={{ position: "absolute", top: 10, left: 10, right: 10, zIndex: 20, display: "flex", justifyContent: "space-between", alignItems: "center", pointerEvents: "none", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ position: "absolute", top: 10, left: 10, right: 10, zIndex: 30, display: "flex", justifyContent: "space-between", alignItems: "center", pointerEvents: "none", gap: 6, flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap", pointerEvents: "auto" }}>
-            <div style={{ background: "rgba(4,8,20,0.92)", border: "1px solid rgba(56,189,248,0.35)", borderRadius: 6, padding: "4px 9px", fontSize: "0.64rem", fontWeight: 900, color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
+            <div style={{ background: "rgba(9,14,26,0.82)", backdropFilter: "blur(12px)", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 7, padding: "4px 9px", fontSize: "0.64rem", fontWeight: 800, color: "#e2e8f0", fontFamily: "Inter, system-ui, sans-serif", letterSpacing: "0.02em" }}>
               14 ROOMS · {agents.length} AI STAFF ({activeCount} ACTIVE) · {storageLabel}
             </div>
             {buildInfo?.buildId && (
-              <div style={{ background: "rgba(4,8,20,0.92)", border: "1px solid rgba(45,212,191,0.4)", borderRadius: 6, padding: "4px 8px", fontSize: "0.62rem", fontWeight: 900, color: "#5eead4", fontFamily: "ui-monospace, monospace" }}>
+              <div style={{ background: "rgba(9,14,26,0.82)", backdropFilter: "blur(12px)", border: "1px solid rgba(45,212,191,0.38)", borderRadius: 7, padding: "4px 8px", fontSize: "0.62rem", fontWeight: 800, color: "#5eead4", fontFamily: "ui-monospace, monospace" }}>
                 BUILD: {buildInfo.buildId}
               </div>
             )}
             {workforce?.autopilot?.enabled && (
-              <div style={{ background: "rgba(16,185,129,0.2)", border: "1px solid #10b981", borderRadius: 6, padding: "4px 8px", fontSize: "0.6rem", fontWeight: 900, color: "#6ee7b7", fontFamily: "ui-monospace, monospace" }}>
+              <div style={{ background: "rgba(16,185,129,0.22)", backdropFilter: "blur(12px)", border: "1px solid rgba(52,211,153,0.65)", borderRadius: 7, padding: "4px 8px", fontSize: "0.6rem", fontWeight: 800, color: "#6ee7b7", fontFamily: "Inter, system-ui, sans-serif" }}>
                 AUTOPILOT: ON
               </div>
             )}
             {officeStudio?.history?.[0] && (
-              <div style={{ background: "rgba(4,8,20,0.88)", border: "1px solid rgba(52,211,153,0.38)", borderRadius: 6, padding: "4px 8px", fontSize: "0.58rem", color: "#cbd5e1", fontFamily: "ui-monospace, monospace" }}>
+              <div style={{ background: "rgba(9,14,26,0.82)", backdropFilter: "blur(12px)", border: "1px solid rgba(148,163,184,0.24)", borderRadius: 7, padding: "4px 8px", fontSize: "0.58rem", color: "#cbd5e1", fontFamily: "Inter, system-ui, sans-serif" }}>
                 3D Lv.{officeStudio.upgradeLevel}: {officeStudio.history[0].actorName} — {String(officeStudio.history[0].note || "").slice(0, 38)}
               </div>
             )}
@@ -543,10 +575,10 @@ export default function EngineeringStudioCanvas({
         {/* Clickable Employee Inspector Drawer */}
         {selectedAgent && (
           <div style={{
-            position: "absolute", right: 12, bottom: 12, zIndex: 25, width: 325, maxWidth: "calc(100% - 24px)",
+            position: "absolute", right: 12, bottom: 12, zIndex: 40, width: 325, maxWidth: "calc(100% - 24px)",
             maxHeight: theatre ? "70vh" : 430, overflowY: "auto",
-            background: "rgba(4,9,20,0.97)", border: "1px solid rgba(250,204,21,0.55)", borderRadius: 10,
-            padding: 12, fontFamily: "ui-monospace, monospace", color: "#e2e8f0", boxShadow: "0 10px 30px rgba(0,0,0,0.75)",
+            background: "rgba(9,14,26,0.94)", backdropFilter: "blur(12px)", border: "1px solid rgba(250,204,21,0.52)", borderRadius: 12,
+            padding: 12, fontFamily: "Inter, system-ui, sans-serif", color: "#e2e8f0", boxShadow: "0 12px 34px rgba(0,0,0,0.58)",
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
               <strong style={{ color: selectedAgent.accentColor || "#facc15", fontSize: "0.82rem" }}>
@@ -561,7 +593,7 @@ export default function EngineeringStudioCanvas({
             </div>
             {selectedAgent.personality && <div style={{ fontSize: "0.62rem", color: "#cbd5e1", fontStyle: "italic", marginBottom: 5 }}>{selectedAgent.personality}</div>}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", marginBottom: 5 }}>
-              <span>STATUS: <b style={{ color: STATUS_COLORS[selectedAgent.state?.status] || "#cbd5e1" }}>{selectedPaused ? "PAUSED" : (selectedAgent.state?.status || "IDLE")}</b></span>
+              <span>STATUS: <b style={{ color: STATUS_COLORS[selectedAgent.state?.status] || "#cbd5e1" }}>{selectedPaused ? "PAUSED" : formatStatusBadge(selectedAgent.state?.status || "IDLE", false)}</b></span>
               {selectedBudget && <span>CALLS: {selectedBudget.usedCalls}/{selectedBudget.limitCalls}</span>}
             </div>
             <div style={{ fontSize: "0.63rem", color: "#cbd5e1", background: "rgba(255,255,255,0.04)", borderRadius: 6, padding: "5px 7px", marginBottom: 6 }}>
@@ -644,9 +676,56 @@ export default function EngineeringStudioCanvas({
           </div>
         )}
 
+        {/* Always-Visible Primary Motive Strip */}
+        {viewMode === "3D" && !webglFailed && (
+          <div style={{
+            position: "absolute",
+            bottom: 10,
+            left: 234,
+            right: selectedAgent ? 348 : 12,
+            zIndex: 31,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "5px 10px",
+            borderRadius: 9,
+            background: "rgba(9,14,26,0.82)",
+            backdropFilter: "blur(12px)",
+            border: "1px solid rgba(56,189,248,0.32)",
+            boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
+            fontFamily: "Inter, system-ui, sans-serif",
+            pointerEvents: "none",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+              <span style={{ padding: "2px 6px", borderRadius: 999, background: "rgba(16,185,129,0.22)", border: "1px solid rgba(52,211,153,0.5)", color: "#6ee7b7", fontSize: "0.58rem", fontWeight: 900, letterSpacing: "0.06em", flexShrink: 0 }}>
+                MOTIVE
+              </span>
+              <span style={{ fontSize: "0.64rem", color: "#e2e8f0", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {workforce?.charter?.primaryMotive || "Live-verified NIFTY / BANKNIFTY / SENSEX signals · fresh dynamic data"}
+              </span>
+            </div>
+            {signalBundle?.bestSignal && (
+              <span style={{
+                padding: "2px 7px",
+                borderRadius: 999,
+                fontSize: "0.6rem",
+                fontWeight: 900,
+                fontFamily: "ui-monospace, monospace",
+                flexShrink: 0,
+                background: signalBundle.bestSignal.action?.startsWith("BUY") ? "rgba(16,185,129,0.25)" : "rgba(250,204,21,0.18)",
+                border: `1px solid ${signalBundle.bestSignal.action?.startsWith("BUY") ? "rgba(52,211,153,0.65)" : "rgba(250,204,21,0.48)"}`,
+                color: signalBundle.bestSignal.action?.startsWith("BUY") ? "#6ee7b7" : "#fde68a",
+              }}>
+                {signalBundle.bestSignal.symbol} {signalBundle.bestSignal.action}
+              </span>
+            )}
+          </div>
+        )}
+
         {viewMode === "2D" || webglFailed ? fallbackEl : (
           <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
-            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 17.5, 24.5], fov: 44 }} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}>
+            <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 14.5, 20.8], fov: 40 }} gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}>
               <CompanyFloorScene
                 agents={agents}
                 selectedId={selectedId}
@@ -690,7 +769,7 @@ export default function EngineeringStudioCanvas({
           const isSel = selectedId === ag.id;
           return (
             <button key={ag.id} type="button" onClick={() => { setSelectedId(isSel ? null : ag.id); if (!isSel) jumpToRoom(ag.room); }} title={`${ag.name} (${ag.title || ag.id} · ${ag.department}) — ${ag.state?.lastAction || "Idle"}`} style={{ padding: "2px 7px", borderRadius: 4, fontSize: "0.59rem", fontWeight: 800, cursor: "pointer", border: `1px solid ${isSel ? "#facc15" : `${col}55`}`, background: isSel ? "rgba(250,204,21,0.16)" : "rgba(6,9,19,0.82)", color: isSel ? "#fde047" : col, fontFamily: "ui-monospace, monospace" }}>
-              {ag.name}:{st.slice(0, 4)}
+              {ag.name}: {formatStatusBadge(st, false)}
             </button>
           );
         })}
