@@ -25,7 +25,7 @@ const SUBSYSTEM_HINTS = [
   { key: "agents", re: /\b(sentinel|rag|patch|restart|supervisor|orchestrator|agent|memory|policy)\b/i, query: "policy_engine self_patcher server_lifecycle lead_engineer_agent" },
 ];
 
-export function classifyEngineeringIntent(rawInput = "") {
+export function classifyEngineeringIntent(rawInput = "", { forceMutate = false } = {}) {
   const q = String(rawInput || "").trim();
   const lower = q.toLowerCase();
 
@@ -44,10 +44,10 @@ export function classifyEngineeringIntent(rawInput = "") {
   } else if (/\b(why\s+did\s+(the\s+)?tests?\s+fail|test\s+fail|audit\s+fail|kyu\s+fail|failing\s+test)\b/i.test(lower)) {
     intent = INTENTS.TEST_FAILURE;
     confidence = 0.93;
-  } else if (/\b(add\s+a?\s*feature|implement|create|build|new\s+feature|nava\s+feature|dashboard\s+me\s+add|add\s+.*\s+to\s+my)\b/i.test(lower) && !/\bfix\b/i.test(lower)) {
+  } else if (/\b(add\s+a?\s*feature|implement|create|build|new\s+feature|nava\s+feature|dashboard\s+me\s+add|add\s+.*\s+to\s+my|upgrade|enhance|polish|animate|visualize|introduce|redesign|improve\s+ui|improve\s+3d)\b/i.test(lower) && !/\bfix\b/i.test(lower)) {
     intent = INTENTS.FEATURE_ADD;
     confidence = 0.9;
-  } else if (/\b(fix|theek\s+kar|solve|repair|patch|modify|update\s+code|resolve|sahi\s+karo|fiox|fxi)\b/i.test(lower)) {
+  } else if (/\b(fix|theek\s+kar|solve|repair|patch|modify|update\s+code|resolve|sahi\s+karo|fiox|fxi|wrap|replace|refactor|guard|prevent|avoid|handle|catch|clamp|sanitize|optimize|adjust|change|edit|rewrite|ensure\s+.*transitions?)\b/i.test(lower)) {
     intent = INTENTS.CODE_FIX;
     confidence = 0.92;
   } else if (/\b(check|inspect|why|kya\s+problem|kya\s+issue|debug|trace|find\s+bug|missing|lag|slow|error|prblm)\b/i.test(lower)) {
@@ -68,6 +68,11 @@ export function classifyEngineeringIntent(rawInput = "") {
   }
   if (!subsystems.length) {
     subsystems.push("general");
+  }
+
+  if (forceMutate && ![INTENTS.CODE_FIX, INTENTS.FEATURE_ADD, INTENTS.UNDO_ROLLBACK].includes(intent)) {
+    intent = INTENTS.CODE_FIX;
+    confidence = Math.max(confidence, 0.9);
   }
 
   const searchQuery = [q.replace(/[^\w\s./-]/g, " "), ...searchTerms].join(" ").replace(/\s+/g, " ").trim().slice(0, 260);

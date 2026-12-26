@@ -49,12 +49,14 @@ const DEFAULT_STATE = {
     INTERNET_RESEARCH: { intervalMs: 600_000, lastRunMs: 0 },
     STRATEGY_EVOLUTION: { intervalMs: 420_000, lastRunMs: 0 },
     PEER_LEARNING_REVIEW: { intervalMs: 300_000, lastRunMs: 0 },
-    STUDIO_3D_EVOLUTION: { intervalMs: 480_000, lastRunMs: 0 },
+    STUDIO_3D_EVOLUTION: { intervalMs: 300_000, lastRunMs: 0 },
+    PROACTIVE_CODE_UPGRADE: { intervalMs: 1_200_000, lastRunMs: 0 },
     WORKLOAD_AUTO_HIRE: { intervalMs: 300_000, lastRunMs: 0 },
     GIT_SAFE_SYNC: { intervalMs: 600_000, lastRunMs: 0 },
   },
   researchCursor: 0,
   strategyCursor: 0,
+  proactiveCursor: 0,
   runCount: 0,
   lastTickAt: null,
   lastSummary: "Autopilot armed — hands-free on npm start",
@@ -255,8 +257,21 @@ export async function runAutopilotTick({
     try {
       const artist = listDynamicAgents({ includeRetired: false }).find((a) => a.specialty === "STUDIO_3D_ARTIST");
       const actorRoleId = artist ? artist.id : "FRONTEND_DEVELOPER";
-      const up = runOfficeStudioUpgradeCycle({ actorRoleId, cycleTheme: false });
+      const cycleTheme = (st.runCount || 0) % 3 === 0;
+      const up = runOfficeStudioUpgradeCycle({ actorRoleId, cycleTheme });
       if (up.ok) actions.push(`studio:Lv${up.state.upgradeLevel}`);
+    } catch { /* ignore */ }
+  }
+
+  // 9. PROACTIVE_CODE_UPGRADE — continuous real isolated-worktree UI/strategy/backend upgrades
+  if (due("PROACTIVE_CODE_UPGRADE") && callbacks.dispatchProactiveUpgrade && (offline || !isLlmInCooldown())) {
+    st.lanes.PROACTIVE_CODE_UPGRADE.lastRunMs = now;
+    const cursor = st.proactiveCursor || 0;
+    st.proactiveCursor = (cursor + 1) % 3;
+    try {
+      const res = callbacks.dispatchProactiveUpgrade({ cursor, offline });
+      if (res?.task?.taskId) actions.push(`upgrade_task:${res.task.taskId}(${res.roleId})`);
+      else if (res?.dryRun) actions.push(`upgrade_plan:${res.roleId}`);
     } catch { /* ignore */ }
   }
 

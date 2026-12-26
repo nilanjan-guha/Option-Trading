@@ -1170,3 +1170,73 @@ test("Zero-click Autopilot self-healing: archives stale FAILED tasks & treats ac
     }
   }
 });
+
+test("Autonomous code-mutation classification, proactive upgrade lane & Lv.1-12 studio progression", async () => {
+  const {
+    dispatchProactiveUpgradeTask,
+    getOfficeStudioState,
+    getWorkforceDb,
+    runAutopilotTick,
+    runOfficeStudioUpgradeCycle,
+    updateOfficeStudioConfig,
+  } = await import("../src/workforce/index.js");
+
+  // 1. Concrete code-change instructions must classify as mutatesCode=true (not read-only BUG_DIAGNOSIS)
+  assert.equal(
+    classifyEngineeringIntent("In automation_agents/agent_dialogue.js, wrap the search call in a conditional block").mutatesCode,
+    true
+  );
+  assert.equal(
+    classifyEngineeringIntent("Check status of file", { forceMutate: true }).mutatesCode,
+    true
+  );
+  assert.equal(
+    classifyEngineeringIntent("Upgrade the 3D AI office visual polish").mutatesCode,
+    true
+  );
+
+  // 2. Proactive upgrade dispatcher respects Mission Charter & offline dryRun mode
+  const dry = dispatchProactiveUpgradeTask({ cursor: 0, offline: true });
+  assert.equal(dry.ok, true);
+  if (!dry.skipped) {
+    assert.equal(dry.dryRun, true);
+    assert.equal(dry.roleId, "FRONTEND_DEVELOPER");
+  }
+
+  // 3. Autopilot PROACTIVE_CODE_UPGRADE lane runs cleanly and preserves DB state
+  const db = getWorkforceDb();
+  const prevStudio = getOfficeStudioState();
+  const prevAutoRow = db ? db.prepare("SELECT value FROM wf_meta WHERE key = 'autopilot_state'").get() : null;
+  try {
+    const tick = await runAutopilotTick({
+      forceLane: "PROACTIVE_CODE_UPGRADE",
+      offline: true,
+      callbacks: { dispatchProactiveUpgrade: dispatchProactiveUpgradeTask },
+    });
+    assert.equal(tick.ok, true);
+
+    // 4. Studio progression advances monotonically past Lv.8 up to Lv.12 (never resets down to 3!)
+    updateOfficeStudioConfig({ upgradeLevel: 8 });
+    const up9 = runOfficeStudioUpgradeCycle({ actorRoleId: "FRONTEND_DEVELOPER", note: "Lv9 test", cycleTheme: false });
+    assert.equal(up9.ok, true);
+    assert.equal(up9.state.upgradeLevel, 9);
+    assert.ok(up9.state.iterationCount >= 1);
+
+    updateOfficeStudioConfig({ upgradeLevel: 12 });
+    const up12 = runOfficeStudioUpgradeCycle({ actorRoleId: "FRONTEND_DEVELOPER", note: "Lv12 test", cycleTheme: false });
+    assert.equal(up12.ok, true);
+    assert.equal(up12.state.upgradeLevel, 12);
+    assert.ok(getOfficeStudioState().nextUpgradePreview.length > 5);
+  } finally {
+    if (db) {
+      try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('office_studio_state', ?)").run(JSON.stringify(prevStudio)); } catch { /* ignore */ }
+      if (prevAutoRow?.value) {
+        try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('autopilot_state', ?)").run(prevAutoRow.value); } catch { /* ignore */ }
+      } else {
+        try { db.prepare("DELETE FROM wf_meta WHERE key = 'autopilot_state'").run(); } catch { /* ignore */ }
+      }
+    }
+    const studioFallback = path.resolve(process.cwd(), "data", "shards", "office_studio_state.json");
+    try { fs.writeFileSync(studioFallback, JSON.stringify(prevStudio, null, 2), "utf8"); } catch { /* ignore */ }
+  }
+});

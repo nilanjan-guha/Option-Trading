@@ -6,6 +6,18 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Full Autonomous Code Modification & Living 3D Simulation (Lv.1–12)
+
+- **Code-Mutation Intent Fix (`intent_classifier.js`, `execution_runner.js`)**: Expanded `CODE_FIX` / `FEATURE_ADD` verbs (`wrap`, `replace`, `refactor`, `guard`, `optimize`, `upgrade`, `enhance`, `polish`, `animate`, etc.) and added `forceMutate` so code tasks never misclassify as read-only `BUG_DIAGNOSIS` (`filesChanged: 0`).
+- **Solver Verified Diff Routing (`agent_dialogue.js`)**: `SOLVER_PATCH` now runs `proposePatchWithRag()` first and forwards validated non-immutable surgical diffs as `explicitEdits` straight into isolated Git worktrees (`forceMutate: true, autoApproveVerified: true`) for automated testing, independent Hawk review, landing, push, and CI-gated PRs.
+- **Autopilot Lane 9 (`PROACTIVE_CODE_UPGRADE`) (`chief_orchestrator.js`, `autopilot_engine.js`)**: Added `dispatchProactiveUpgradeTask()` rotating across Pixel (3D UI polish), Forge (causal strategy refinement), and Builder (runtime resilience) every 20m inside `MISSION_CHARTER` boundaries; tuned `STUDIO_3D_EVOLUTION` to every 5m.
+- **Progressive Lv.1–12 3D Studio & Real-Life Simulation (`office_studio_manager.js`, `OfficeArchitecture.jsx`, `EngineeringStudioCanvas.jsx`)**:
+  - Removed the Lv.8→Lv.3 reset loop; `upgradeLevel` now advances monotonically up to Lv.12 with `iterationCount` and `nextUpgradePreview` cycling through 10 architectural upgrades.
+  - Added animated **`LiveCommsBeams`** (curved Bezier arcs + traveling glowing data packets driven strictly by real `wf_messages`, max 5 beams within 45s, proper `BufferGeometry` disposal).
+  - Added **`HoloStrategyCore`** (rotating wireframe icosahedron + inner crystal, Lv.5+), **`CourtyardReflectingPool`** with teak plaza benches (Lv.6+), **`AtriumPendantLight`** brass/glass rings (Lv.4+), **Live North-Wall LED Ticker Ribbon** (Lv.3+), and **Floor Data-Flow Conduits** (Lv.5+).
+  - Upgraded `CameraController` to framerate-independent exponential damping, added **`AUTO CAM`** live director toggle tracking real meetings/coders/speakers, and added a live backend event pulse strip next to **MOTIVE**.
+- **Regression Tests**: Added backend test (`engineering_agent.test.mjs`) for mutation classification, `PROACTIVE_CODE_UPGRADE` offline dry-run, and monotonic Lv.1–12 studio progression; added frontend `AUTO CAM` toggle assertion (`Studio.test.jsx`).
+
 ## Zero-Click Autopilot Self-Healing, Stale Task Archiving & Live UI Auto-Refresh
 
 - **Root Cause Eliminated**: `getEngineeringRemainingChecklist()` in `task_manager.js` kept old historical `FAILED` tasks (`TASK-1132`..`TASK-1110`, `0` edits) flagged `isResumable: true` while `resumeAllRemainingWorkflows()` in `chief_orchestrator.js` skipped `FAILED` and `AWAITING_APPROVAL` tasks — causing `QUOTA_AUTO_RESUME` to report `resumed:0` and leaving the yellow `PENDING WORK SAVED / Continue What's Left` banner permanently stuck.
@@ -57,7 +69,7 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
 - `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **9/9 PASS**
-- `nse-dashboard`: `npm test` **24/24 PASS** (0 fail, 0 skipped)
+- `nse-dashboard`: `npm test` **25/25 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass

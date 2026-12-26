@@ -155,6 +155,61 @@ function StudioEnvironment({ intensity = 0.65 }) {
   return null;
 }
 
+const BEAM_COLORS = {
+  FINDING: "#38bdf8",
+  TASK_HANDOFF: "#f59e0b",
+  DISAGREEMENT: "#fb7185",
+  REVIEW: "#c084fc",
+};
+
+function CommsArc({ from, to, color = "#34d399", phaseOffset = 0 }) {
+  const packetRef = useRef(null);
+  const { curve, tubeGeo } = useMemo(() => {
+    const start = new THREE.Vector3(from[0], 1.55, from[1]);
+    const end = new THREE.Vector3(to[0], 1.55, to[1]);
+    const dist = start.distanceTo(end);
+    const mid = start.clone().lerp(end, 0.5);
+    mid.y = 2.0 + Math.min(2.6, dist * 0.22);
+    const c = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const g = new THREE.TubeGeometry(c, 24, 0.026, 6, false);
+    return { curve: c, tubeGeo: g };
+  }, [from, to]);
+
+  useEffect(() => () => {
+    tubeGeo.dispose();
+  }, [tubeGeo]);
+
+  useFrame(({ clock }) => {
+    if (!packetRef.current) return;
+    const t = (clock.getElapsedTime() * 0.65 + phaseOffset) % 1;
+    const pt = curve.getPoint(t);
+    packetRef.current.position.set(pt.x, pt.y, pt.z);
+  });
+
+  return (
+    <group>
+      <mesh geometry={tubeGeo}>
+        <meshBasicMaterial color={color} transparent opacity={0.45} />
+      </mesh>
+      <mesh ref={packetRef}>
+        <sphereGeometry args={[0.095, 10, 10]} />
+        <meshStandardMaterial color="#ffffff" emissive={color} emissiveIntensity={1.6} />
+      </mesh>
+    </group>
+  );
+}
+
+function LiveCommsBeams({ beams = [] }) {
+  if (!beams.length) return null;
+  return (
+    <group>
+      {beams.map((b, i) => (
+        <CommsArc key={b.id} from={b.from} to={b.to} color={b.color} phaseOffset={i * 0.21} />
+      ))}
+    </group>
+  );
+}
+
 function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRef, controlsRef, camResetKey }) {
   const { get } = useThree();
   const goalRef = useRef({ pos: [0, 14.5, 20.8], target: [0, 0.8, 0.5], moving: false });
@@ -176,34 +231,36 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
     }
   }, [cameraMode, focusRoomId, camResetKey]);
 
-  useFrame(() => {
+  useFrame((_st, rawDelta) => {
     if (cameraMode === "WALK") return;
     const ctrl = controlsRef.current;
     if (!ctrl) return;
+    const dt = Math.min(0.05, rawDelta || 0.016);
+    const alpha = 1 - Math.exp(-5.5 * dt);
     const camPos = get().camera.position;
 
     if (cameraMode === "FOLLOW" && selectedId && livePositionsRef.current[selectedId]) {
       const [ax, az] = livePositionsRef.current[selectedId];
-      camPos.x += (ax - camPos.x) * 0.06;
-      camPos.y += (5.2 - camPos.y) * 0.06;
-      camPos.z += (az + 5.8 - camPos.z) * 0.06;
-      ctrl.target.x += (ax - ctrl.target.x) * 0.09;
-      ctrl.target.y += (1.1 - ctrl.target.y) * 0.09;
-      ctrl.target.z += (az - ctrl.target.z) * 0.09;
+      camPos.x += (ax - camPos.x) * alpha;
+      camPos.y += (5.2 - camPos.y) * alpha;
+      camPos.z += (az + 5.8 - camPos.z) * alpha;
+      ctrl.target.x += (ax - ctrl.target.x) * alpha;
+      ctrl.target.y += (1.1 - ctrl.target.y) * alpha;
+      ctrl.target.z += (az - ctrl.target.z) * alpha;
       ctrl.update();
       return;
     }
 
     const g = goalRef.current;
     if (!g.moving) return;
-    camPos.x += (g.pos[0] - camPos.x) * 0.08;
-    camPos.y += (g.pos[1] - camPos.y) * 0.08;
-    camPos.z += (g.pos[2] - camPos.z) * 0.08;
-    ctrl.target.x += (g.target[0] - ctrl.target.x) * 0.08;
-    ctrl.target.y += (g.target[1] - ctrl.target.y) * 0.08;
-    ctrl.target.z += (g.target[2] - ctrl.target.z) * 0.08;
+    camPos.x += (g.pos[0] - camPos.x) * alpha;
+    camPos.y += (g.pos[1] - camPos.y) * alpha;
+    camPos.z += (g.pos[2] - camPos.z) * alpha;
+    ctrl.target.x += (g.target[0] - ctrl.target.x) * alpha;
+    ctrl.target.y += (g.target[1] - ctrl.target.y) * alpha;
+    ctrl.target.z += (g.target[2] - ctrl.target.z) * alpha;
     ctrl.update();
-    if (Math.abs(camPos.x - g.pos[0]) < 0.09 && Math.abs(camPos.y - g.pos[1]) < 0.09 && Math.abs(camPos.z - g.pos[2]) < 0.09) {
+    if (Math.abs(camPos.x - g.pos[0]) < 0.08 && Math.abs(camPos.y - g.pos[1]) < 0.08 && Math.abs(camPos.z - g.pos[2]) < 0.08) {
       g.moving = false;
     }
   });
@@ -231,7 +288,7 @@ function getStudioLighting(studioTheme = "CORPORATE_DAYLIGHT", lightingMode = "A
 function CompanyFloorScene({
   agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary, officeStudio,
   cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole, collaboratePosByRole,
-  livePositionsRef, camResetKey,
+  liveBeams, livePositionsRef, camResetKey,
 }) {
   const controlsRef = useRef(null);
   const participantSet = useMemo(() => new Set(meetingInfo?.participants || []), [meetingInfo]);
@@ -317,6 +374,8 @@ function CompanyFloorScene({
         );
       })}
 
+      <LiveCommsBeams beams={liveBeams} />
+
       <WalkthroughRig active={cameraMode === "WALK"} camResetKey={camResetKey} />
       {cameraMode !== "WALK" && (
         <OrbitControls
@@ -380,6 +439,7 @@ export default function EngineeringStudioCanvas({
   const [roofVisible, setRoofVisible] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [focusRoomId, setFocusRoomId] = useState("OVERVIEW");
+  const [autoCam, setAutoCam] = useState(false);
   const [camResetKey, setCamResetKey] = useState(0);
   const livePositionsRef = useRef({});
   const [minimapPos, setMinimapPos] = useState({});
@@ -440,9 +500,72 @@ export default function EngineeringStudioCanvas({
     return out;
   }, [workforce?.messages, speechCutoffMs, agents]);
 
-  const officeStudio = workforce?.officeStudio || null;
+  // Live animated communication beams derived strictly from recent real wf_messages (<= 45s, max 5 beams)
+  const liveBeams = useMemo(() => {
+    const cutoff = speechCutoffMs > 0 ? speechCutoffMs - 23_000 : 0;
+    const msgs = [...(workforce?.messages || [])].reverse();
+    const out = [];
+    const seenPairs = new Set();
+    for (const m of msgs) {
+      if (!m?.senderRoleId || !m?.recipientRoleId || m.recipientRoleId === "BROADCAST") continue;
+      const ts = Date.parse(m.ts || "") || 0;
+      if (cutoff > 0 && ts < cutoff) continue;
+      const pairKey = `${m.senderRoleId}->${m.recipientRoleId}`;
+      if (seenPairs.has(pairKey)) continue;
+      const sender = agents.find((a) => a.id === m.senderRoleId);
+      const recip = agents.find((a) => a.id === m.recipientRoleId);
+      if (!sender || !recip) continue;
+      const sr = ROOM_BY_ID[sender.room];
+      const rr = ROOM_BY_ID[recip.room];
+      if (!sr || !rr) continue;
+      seenPairs.add(pairKey);
+      const sPos = minimapPos[sender.id] || [sr.pos[0] + (sender.offset?.[0] ?? 0), sr.pos[2] + (sender.offset?.[1] ?? 0.35)];
+      const rPos = minimapPos[recip.id] || [rr.pos[0] + (recip.offset?.[0] ?? 0), rr.pos[2] + (recip.offset?.[1] ?? 0.35)];
+      out.push({
+        id: m.messageId || pairKey,
+        from: sPos,
+        to: rPos,
+        color: BEAM_COLORS[m.messageType] || "#34d399",
+      });
+      if (out.length >= 5) break;
+    }
+    return out;
+  }, [workforce?.messages, speechCutoffMs, agents, minimapPos]);
 
+  const officeStudio = workforce?.officeStudio || null;
   const meetingInfo = workforce?.activeMeetings || { active: false, participants: [], conversations: [] };
+
+  // AUTO CAM Live Director: glides smoothly to real active meetings, speakers, or busy devs when enabled
+  useEffect(() => {
+    if (!autoCam || paused) return undefined;
+    const focusLive = () => {
+      if (meetingInfo?.active && (meetingInfo.participants || []).length >= 2) {
+        setFocusRoomId("MEETING");
+        setCameraMode("MEETING");
+        return;
+      }
+      const busyAgent = agents.find((a) => ["CODING", "BACKTESTING", "RESEARCHING", "REVIEWING"].includes(a.state?.status));
+      if (busyAgent) {
+        setSelectedId(busyAgent.id);
+        setFocusRoomId(busyAgent.room);
+        setCameraMode("FOLLOW");
+        return;
+      }
+      const recentMsg = [...(workforce?.messages || [])].reverse().find((m) => m?.senderRoleId);
+      if (recentMsg) {
+        const speaker = agents.find((a) => a.id === recentMsg.senderRoleId);
+        if (speaker) {
+          setSelectedId(speaker.id);
+          setFocusRoomId(speaker.room);
+          setCameraMode("FOLLOW");
+        }
+      }
+    };
+    const init = setTimeout(focusLive, 0);
+    const iv = setInterval(focusLive, 7_500);
+    return () => { clearTimeout(init); clearInterval(iv); };
+  }, [autoCam, paused, meetingInfo?.active, meetingInfo?.participants, agents, workforce?.messages]);
+
   const controls = workforce?.controls || { globalPaused: false, emergencyStopped: false, pausedDepartments: [], pausedRoles: [] };
   const buildInfo = workforce?.buildInfo || null;
   const selectedAgent = agents.find((a) => a.id === selectedId) || null;
@@ -549,7 +672,10 @@ export default function EngineeringStudioCanvas({
                 </button>
               </>
             )}
-            <button type="button" onClick={() => { switchMode("ARCH"); setCamResetKey((k) => k + 1); }} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(5,10,22,0.92)", color: "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+            <button type="button" onClick={() => setAutoCam((a) => !a)} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${autoCam ? "#10b981" : "rgba(52,211,153,0.4)"}`, background: autoCam ? "rgba(16,185,129,0.28)" : "rgba(5,10,22,0.92)", color: autoCam ? "#6ee7b7" : "#a7f3d0", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+              {autoCam ? "AUTO CAM: ON" : "AUTO CAM"}
+            </button>
+            <button type="button" onClick={() => { setAutoCam(false); switchMode("ARCH"); setCamResetKey((k) => k + 1); }} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(5,10,22,0.92)", color: "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
               RESET CAM
             </button>
             <button type="button" onClick={() => setTheatre((t) => !t)} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(250,204,21,0.5)", background: theatre ? "rgba(250,204,21,0.22)" : "rgba(5,10,22,0.92)", color: "#fde047", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
@@ -705,6 +831,11 @@ export default function EngineeringStudioCanvas({
                 {workforce?.charter?.primaryMotive || "Live-verified NIFTY / BANKNIFTY / SENSEX signals · fresh dynamic data"}
               </span>
             </div>
+            {workforce?.recentEvents?.[0]?.message && (
+              <span style={{ fontSize: "0.58rem", color: "#93c5fd", maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontFamily: "ui-monospace, monospace" }}>
+                LIVE: {workforce.recentEvents[0].message}
+              </span>
+            )}
             {signalBundle?.bestSignal && (
               <span style={{
                 padding: "2px 7px",
@@ -744,6 +875,7 @@ export default function EngineeringStudioCanvas({
                 meetingInfo={meetingInfo}
                 latestSpeechByRole={latestSpeechByRole}
                 collaboratePosByRole={collaboratePosByRole}
+                liveBeams={liveBeams}
                 livePositionsRef={livePositionsRef}
                 camResetKey={camResetKey}
               />

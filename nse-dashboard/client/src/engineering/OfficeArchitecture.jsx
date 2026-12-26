@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { getFloorTileTexture, getMonitorTexture, getWhiteboardTexture, getWoodDeskTexture, getWoodSlatTexture } from "./officeTextures.js";
 
@@ -293,6 +295,109 @@ function Whiteboard({ pos, rotY = 0 }) {
   );
 }
 
+function HoloStrategyCore({ pos, active = false }) {
+  const coreRef = useRef(null);
+  const ringRef = useRef(null);
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (coreRef.current) {
+      coreRef.current.rotation.y = t * (active ? 0.85 : 0.35);
+      coreRef.current.rotation.x = Math.sin(t * 0.6) * 0.2;
+      coreRef.current.position.y = 0.78 + Math.sin(t * 1.8) * 0.08;
+    }
+    if (ringRef.current) {
+      ringRef.current.rotation.z = -t * (active ? 0.7 : 0.28);
+    }
+  });
+  return (
+    <group position={pos}>
+      <mesh position={[0, 0.14, 0]} castShadow>
+        <cylinderGeometry args={[0.38, 0.44, 0.28, 24]} />
+        <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.28} />
+      </mesh>
+      <mesh ref={coreRef} position={[0, 0.78, 0]}>
+        <icosahedronGeometry args={[0.24, 0]} />
+        <meshStandardMaterial
+          color={active ? "#38bdf8" : "#0ea5e9"}
+          emissive={active ? "#38bdf8" : "#0284c7"}
+          emissiveIntensity={active ? 1.1 : 0.5}
+          wireframe
+        />
+      </mesh>
+      <mesh position={[0, 0.78, 0]}>
+        <octahedronGeometry args={[0.11, 0]} />
+        <meshStandardMaterial color="#a7f3d0" emissive="#10b981" emissiveIntensity={active ? 1.2 : 0.6} />
+      </mesh>
+      <mesh ref={ringRef} position={[0, 0.78, 0]} rotation={[Math.PI / 2.2, 0, 0]}>
+        <torusGeometry args={[0.36, 0.015, 8, 32]} />
+        <meshStandardMaterial color="#67e8f9" emissive="#22d3ee" emissiveIntensity={active ? 0.95 : 0.45} />
+      </mesh>
+    </group>
+  );
+}
+
+function CourtyardReflectingPool({ pos }) {
+  const waterMatRef = useRef(null);
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (waterMatRef.current) {
+      waterMatRef.current.opacity = 0.72 + Math.sin(t * 2.1) * 0.08;
+    }
+  });
+  return (
+    <group position={pos}>
+      <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
+        <boxGeometry args={[5.4, 0.24, 2.2]} />
+        <meshStandardMaterial color="#cbd5e1" roughness={0.58} metalness={0.08} />
+      </mesh>
+      <mesh position={[0, 0.20, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[4.95, 1.75]} />
+        <meshPhysicalMaterial
+          ref={waterMatRef}
+          color="#38bdf8"
+          emissive="#0c4a6e"
+          emissiveIntensity={0.28}
+          roughness={0.08}
+          metalness={0.35}
+          transparent
+          opacity={0.74}
+        />
+      </mesh>
+      {[-3.2, 3.2].map((bx) => (
+        <group key={`bench-${bx}`} position={[bx, 0, 0]}>
+          <mesh position={[0, 0.34, 0]} castShadow>
+            <boxGeometry args={[0.92, 0.08, 0.46]} />
+            <meshStandardMaterial color="#8b5a2b" roughness={0.58} />
+          </mesh>
+          <mesh position={[0, 0.17, 0]}>
+            <boxGeometry args={[0.78, 0.32, 0.36]} />
+            <meshStandardMaterial color="#334155" metalness={0.65} roughness={0.32} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function AtriumPendantLight({ pos }) {
+  return (
+    <group position={pos}>
+      <mesh position={[0, 0.36, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, 0.72, 8]} />
+        <meshStandardMaterial color="#b08d57" metalness={0.82} roughness={0.24} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.68, 0.032, 10, 32]} />
+        <meshStandardMaterial color="#c8a26a" metalness={0.78} roughness={0.22} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.025, 0]}>
+        <torusGeometry args={[0.68, 0.016, 8, 32]} />
+        <meshStandardMaterial color="#fef9c3" emissive="#fde68a" emissiveIntensity={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
 function GlassWall({ pos, size }) {
   const isWideX = size[0] >= size[2];
   const halfSpan = (isWideX ? size[0] : size[2]) / 2;
@@ -552,7 +657,41 @@ export default function OfficeArchitecture({
         </>
       )}
 
-      {/* Level 4+ Executive HQ Woven Carpet Rug + Framed Wall Art */}
+      {/* Level 3+ Live North-Wall LED Market & Strategy Ticker Ribbon */}
+      {upgradeLevel >= 3 && decor.liveTickerRibbon !== false && (
+        <group position={[0, 2.38, -10.02]}>
+          <mesh>
+            <boxGeometry args={[11.6, 0.34, 0.05]} />
+            <meshStandardMaterial color="#0b1220" roughness={0.25} metalness={0.6} />
+          </mesh>
+          <Html position={[0, 0, 0.05]} center distanceFactor={24} zIndexRange={[8, 1]} style={{ pointerEvents: "none" }}>
+            <div style={{
+              fontFamily: "ui-monospace, monospace",
+              fontSize: 8.5,
+              fontWeight: 800,
+              color: "#e2e8f0",
+              background: "rgba(9,14,26,0.88)",
+              border: "1px solid rgba(56,189,248,0.45)",
+              borderRadius: 5,
+              padding: "3px 12px",
+              whiteSpace: "nowrap",
+              letterSpacing: "0.04em",
+            }}>
+              <span style={{ color: "#38bdf8" }}>NIFTY {nifty?.last ? `₹${nifty.last}` : "LIVE"}</span>
+              <span style={{ margin: "0 8px", color: "#475569" }}>|</span>
+              <span style={{ color: gScore > 12 ? "#34d399" : gScore < -12 ? "#fb7185" : "#fde68a" }}>
+                GLOBAL {gRegime} {gScore != null ? `${gScore >= 0 ? "+" : ""}${gScore}` : "--"}
+              </span>
+              <span style={{ margin: "0 8px", color: "#475569" }}>|</span>
+              <span style={{ color: "#c4b5fd" }}>STRATS {strategyCatalogSummary?.backtestedCount ?? 0}/{strategyCatalogSummary?.enabledCount ?? 46} BT</span>
+              <span style={{ margin: "0 8px", color: "#475569" }}>|</span>
+              <span style={{ color: "#6ee7b7" }}>3D STUDIO Lv.{upgradeLevel}</span>
+            </div>
+          </Html>
+        </group>
+      )}
+
+      {/* Level 4+ Executive HQ Woven Carpet Rug, Framed Wall Art & Brass Atrium Pendant Rings */}
       {upgradeLevel >= 4 && (
         <>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.022, 7.6]} receiveShadow>
@@ -567,7 +706,35 @@ export default function OfficeArchitecture({
             <boxGeometry args={[1.6, 0.9, 0.05]} />
             <meshStandardMaterial color="#0f172a" emissive="#10b981" emissiveIntensity={0.18} />
           </mesh>
+          {decor.atriumChandeliers !== false && (
+            <>
+              <AtriumPendantLight pos={[0, 2.9, 7.6]} />
+              <AtriumPendantLight pos={[4.7, 2.85, 9.55]} />
+            </>
+          )}
         </>
+      )}
+
+      {/* Level 5+ Floor Data-Flow Conduits & Rotating 3D Holographic Strategy Core */}
+      {upgradeLevel >= 5 && decor.dataConduits !== false && (
+        <group>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, -0.4]}>
+            <planeGeometry args={[0.14, 15.6]} />
+            <meshBasicMaterial color={activeStaffCount > 0 ? "#38bdf8" : "#334155"} transparent opacity={activeStaffCount > 0 ? 0.52 : 0.22} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, -1.6]}>
+            <planeGeometry args={[16.8, 0.12]} />
+            <meshBasicMaterial color={hasWorktree ? "#2dd4bf" : "#38bdf8"} transparent opacity={activeStaffCount > 0 || hasWorktree ? 0.42 : 0.18} />
+          </mesh>
+          {decor.holoStrategyCore !== false && (
+            <HoloStrategyCore pos={[-0.0, 0, 2.3]} active={activeStaffCount > 0 || Boolean(meetingInfo?.active)} />
+          )}
+        </group>
+      )}
+
+      {/* Level 6+ Courtyard Reflecting Pool & Teak Plaza Benches */}
+      {showExterior && upgradeLevel >= 6 && decor.courtyardFountain !== false && (
+        <CourtyardReflectingPool pos={[0, 0, 17.6]} />
       )}
 
       {/* Removable Architectural Roof (Exterior View vs Interior Cutaway) */}

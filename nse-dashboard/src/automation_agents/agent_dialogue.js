@@ -14,7 +14,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../core/ai_router.js";
 import { retrieveRelevantMemories } from "../agent_platform/memory_engine.js";
-import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
+import { isImmutableSecurityPath, sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
 import { retrieveRelevantChunks } from "./rag_code_index.js";
 import { getRagTrackerSnapshot, syncTrackerWithSentinel } from "./rag_issue_agent.js";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
@@ -588,19 +588,10 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
       return { ok: true, stage: "SENTINEL_REVIEW", snapshot: getDialogueSnapshot() };
     }
 
-    // STAGE 4: SOLVER proposes surgical patch + spawns isolated Git worktree engineering task cleanly!
+    // STAGE 4: SOLVER proposes surgical patch FIRST & forwards verified diff directly into isolated Git worktree!
     if (thr.stage === "SOLVER_PATCH") {
       _state.phase = "PATCHING";
       saveDialogueState();
-
-      // Spawn ONE isolated Git worktree verification task automatically if none is currently running
-      let createdTask = null;
-      const existingActive = listEngineeringTasks(10).some((t) =>
-        ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
-      );
-      if (!existingActive && thr.fixInstruction) {
-        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true, autoApproveVerified: true });
-      }
 
       const patchOut = await proposePatchWithRag({
         instruction: thr.fixInstruction,
@@ -614,6 +605,31 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
       const patch = patchOut?.patch || null;
       const applied = patch?.status === "APPLIED_VERIFIED";
       let restartOut = null;
+
+      // Spawn ONE isolated Git worktree verification + auto-land + PR task forwarding validated surgical diff cleanly
+      let createdTask = null;
+      const existingActive = listEngineeringTasks(10).some((t) =>
+        ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
+      );
+      const patchRelPath = patch?.targetFile
+        ? `src/${String(patch.targetFile).replace(/\\/g, "/").replace(/^nse-dashboard\//, "").replace(/^src\//, "")}`
+        : null;
+      const explicitEdits =
+        patch && patchRelPath && patch.findExact && patch.replaceWith && !isImmutableSecurityPath(patchRelPath)
+          ? [{
+              op: "replace",
+              targetFile: patchRelPath,
+              findExact: patch.findExact,
+              replaceWith: patch.replaceWith,
+              reason: patch.explanation || thr.fixInstruction,
+            }]
+          : null;
+      if (!existingActive && (explicitEdits || thr.fixInstruction)) {
+        createdTask = startNewEngineeringTask(
+          thr.fixInstruction || patch?.explanation || "Apply verified runtime fix",
+          { runAsync: true, explicitEdits, forceMutate: true, autoApproveVerified: true }
+        );
+      }
 
       if (applied) {
         _state.phase = "RESTARTING";
