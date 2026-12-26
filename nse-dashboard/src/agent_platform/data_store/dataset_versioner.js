@@ -97,7 +97,7 @@ export function recordDatasetVersion({ configHash = "", trainVault = null, holdo
     recordedAt: new Date().toISOString(),
   };
 
-  appendToJsonShard("dataset_versions", entry);
+  appendToJsonShard("dataset_versions", "history", entry, { dedupeField: "versionId" });
   writeJsonAtomic(INDEX_FILE, entry);
   return entry;
 }
@@ -107,5 +107,5 @@ export function getLatestDatasetVersion() {
 }
 
 export function listDatasetVersions(limit = 15) {
-  return queryJsonShard("dataset_versions", { limit });
+  return queryJsonShard("dataset_versions", null, { limit });
 }

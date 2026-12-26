@@ -145,13 +145,13 @@ export function requireOperatorAuth(req, res, next) {
 
 // --- Deterministic Default-Deny File Risk Policy ---
 const PROTECTED_CRITICAL_PATHS = new Set([
-  "src/strategy.js",
-  "src/order_flow_footprint.js",
-  "src/gap_predictor.js",
-  "src/learner.js",
-  "src/strategy_agent.js",
-  "src/strategy_library.js",
-  "src/ai_router.js",
+  "src/trading/strategy.js",
+  "src/market/order_flow_footprint.js",
+  "src/market/gap_predictor.js",
+  "src/learning/learner.js",
+  "src/learning/strategy_agent.js",
+  "src/trading/strategy_library.js",
+  "src/core/ai_router.js",
   "src/server.js",
   "src/agent_platform/policy_engine.js",
   "src/agent_platform/tool_registry.js",
@@ -165,27 +165,52 @@ const PROTECTED_CRITICAL_PATHS = new Set([
   "package-lock.json",
   "client/package.json",
   "client/src/App.jsx",
-  "client/src/LiveHudView.jsx",
-  "client/src/OrderFlowFootprint3D.jsx",
-  "client/src/GapOutlookPanel.jsx",
+  "client/src/views/LiveHudView.jsx",
+  "client/src/components/OrderFlowFootprint3D.jsx",
   "client/src/main.jsx",
 ]);
 
+export const IMMUTABLE_SECURITY_PATHS = new Set([
+  "src/agent_platform/policy_engine.js",
+  "src/agent_platform/tool_registry.js",
+  "src/agent_platform/orchestrator.js",
+  "src/automation_agents/self_patcher.js",
+  "src/automation_agents/redactor.js",
+  "src/automation_agents/server_lifecycle.js",
+  "src/workforce/mission_charter.js",
+  "src/workforce/permissions.js",
+]);
+
+export function isImmutableSecurityPath(rawPath = "") {
+  const rel = normalizeDashboardRelPath(rawPath);
+  if (!rel) return true;
+  if (IMMUTABLE_SECURITY_PATHS.has(rel)) return true;
+  return classifyPathRisk(rel).riskLevel === "DENIED";
+}
+
 const MODIFIABLE_MEDIUM_PREFIXES = [
-  "src/ai_stock_bot/",
   "src/agent_platform/agents/",
   "src/agent_platform/planner/",
   "src/agent_platform/repository/",
   "src/agent_platform/runtime/",
   "src/agent_platform/tools/",
+  "src/workforce/",
+  "src/trading/strategy_catalog.js",
+  "src/trading/strategy_contract.js",
+  "src/trading/indicators.js",
+  "src/core/session_calendars.js",
   "src/automation_agents/agent_dialogue.js",
   "src/automation_agents/agent_chat.js",
   "src/automation_agents/rag_code_index.js",
   "src/automation_agents/rag_issue_agent.js",
   "src/automation_agents/runtime_sentinel.js",
   "client/src/engineering/",
-  "client/src/VirtualAgentWorld.jsx",
+  "client/src/components/",
+  "client/src/views/VirtualAgentWorld.jsx",
+  "client/src/views/LabHudView.jsx",
   "tests/",
+  "ml_service/",
+  "docs/",
 ];
 
 /**
@@ -195,7 +220,7 @@ const MODIFIABLE_MEDIUM_PREFIXES = [
 export function normalizeDashboardRelPath(rawPath = "") {
   let rel = String(rawPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
   if (rel.startsWith("nse-dashboard/")) rel = rel.slice("nse-dashboard/".length);
-  if (!rel.includes("/") && !rel.startsWith("package") && !rel.startsWith(".env") && rel.endsWith(".js")) {
+  if (!rel.includes("/") && !rel.startsWith("package") && !rel.startsWith(".env") && !rel.startsWith(".git") && /\.(js|mjs)$/i.test(rel)) {
     rel = `src/${rel}`;
   }
   return rel;
@@ -207,12 +232,15 @@ export function classifyPathRisk(rawPath = "") {
     !rel ||
     rel.includes("..") ||
     rel.startsWith("/") ||
+    rel.startsWith(".git/") ||
+    rel === ".git" ||
     /^\.?env(\.|$)/i.test(path.basename(rel)) ||
+    /cookie|credential|broker_secret|operator_token/i.test(path.basename(rel)) ||
     rel.startsWith("data/") && !rel.endsWith("strategy_config.json") && !rel.endsWith("strategy_playbook.json") ||
     rel.startsWith("node_modules/") ||
     rel.startsWith("client/node_modules/") ||
     rel.startsWith("client/dist/") ||
-    /\.(pem|key|crt|p12)$/i.test(rel)
+    /\.(pem|key|crt|p12|pfx)$/i.test(rel)
   ) {
     return { rel, allowed: false, isProtected: true, riskLevel: "DENIED", requiresApproval: true, reason: "Path excluded by security policy" };
   }

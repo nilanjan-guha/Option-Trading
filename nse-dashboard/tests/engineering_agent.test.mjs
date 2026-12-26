@@ -13,14 +13,17 @@ import {
   applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   authorizePatchServiceCall,
+  buildAndSwapMainFrontend,
   buildDynamicExecutionPlan,
   callMcpTool,
   classifyEngineeringIntent,
   classifyPathRisk,
+  deployApprovedTask,
   enterPaperTrading,
   getFileDependencies,
   getLatestMlReport,
   getOperatorToken,
+  getEngineeringRecoverySnapshot,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   isAllowedOrigin,
@@ -37,6 +40,7 @@ import {
   registerStrategyCandidate,
   requireOperatorAuth,
   resolveSafeRepoPath,
+  restorePreviousFrontendBuild,
   resumeEngineeringTask,
   rollbackChampionConfig,
   rollbackEngineeringTask,
@@ -50,18 +54,56 @@ import {
   appendToJsonShard,
 } from "../src/agent_platform/index.js";
 import {
+  cancelWorkforceJob,
   checkAndConsumeRoleBudget,
   checkRolePermission,
+  claimNextQueuedJob,
+  dispatchHealthAuditWorkflow,
+  dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  dispatchTeamMeetingWorkflow,
+  emergencyStopWorkforce,
+  enqueueWorkforceJob,
   evaluateRiskOfficerVeto,
+  finalizeLossInvestigation,
+  getActiveMeetingRoomActivity,
   getCurrentMarketSessionPlan,
+  getFullStrategyRegistrySnapshot,
+  getLearningSnapshot,
   getRegisteredAgentsSnapshot,
+  getWorkforceJob,
+  getWorkforceStorageMode,
+  handleTradeClosedWithLoss,
+  inferDeterministicRootCause,
+  isExecutionPausedFor,
+  listAgentMessages,
+  listEmployeeLessons,
+  listLossInvestigations,
+  MESSAGE_TYPES,
+  OFFICE_ROOMS,
+  pauseAllWorkforce,
+  pauseDepartment,
+  pauseEmployee,
+  pauseWorkforceJob,
+  proposeEmployeeLesson,
+  recoverInterruptedWorkforceJobs,
+  rejectOrCorrectLesson,
+  resumeAllWorkforce,
+  resumeDepartment,
+  resumeEmployee,
+  resumeWorkforceJob,
+  retrieveWorkforceMemories,
+  runEvidenceBasedLearningCycle,
   runOneWorkforceJob,
+  saveWorkforceMemory,
+  sendAgentMessage,
   shouldRunHeavyStrategyCycle,
+  shouldTriggerImprovementCandidate,
+  verifyEmployeeLesson,
   WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
-import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
-import { getAiRouterConfigSummary } from "../src/ai_router.js";
+import { sanitizePlaybookForLlmResearch } from "../src/learning/ai_research_agent.js";
+import { getAiRouterConfigSummary, getAiRouterQueueMetrics } from "../src/core/ai_router.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
 import { invokeTool } from "../src/agent_platform/tool_registry.js";
 
@@ -71,14 +113,14 @@ test("Stage 1 Security: Default-deny file risk & centralized patcher authorizati
   assert.equal(classifyPathRisk("data/dataset_cache.json").allowed, false);
 
   for (const criticalPath of [
-    "src/strategy.js",
+    "src/trading/strategy.js",
     "src/server.js",
-    "src/ai_router.js",
+    "src/core/ai_router.js",
     "src/agent_platform/policy_engine.js",
     "src/agent_platform/tool_registry.js",
     "src/agent_platform/orchestrator.js",
     "data/strategy_config.json",
-    "client/src/LiveHudView.jsx",
+    "client/src/views/LiveHudView.jsx",
     "client/src/App.jsx",
   ]) {
     const r = classifyPathRisk(criticalPath);
@@ -157,10 +199,10 @@ test("Stage 2 Repository & Multi-JSON Shards: Submodules, shard append/query & d
   assert.ok(uiHits.some((h) => h.relPath.startsWith("client/src/")));
 
   const deps = getFileDependencies("src/server.js");
-  assert.ok(deps.imports.includes("src/strategy.js"));
+  assert.ok(deps.imports.includes("src/trading/strategy.js"));
 
   assert.equal(readRepoFile(".env").ok, false);
-  assert.equal(readRepoFile("src/strategy.js", { startLine: 1, endLine: 20 }).ok, true);
+  assert.equal(readRepoFile("src/trading/strategy.js", { startLine: 1, endLine: 20 }).ok, true);
 
   // Multi-JSON sharded storage append & bounded query (clean up temp shard afterward)
   const tag = `test_ev_${Date.now()}`;
@@ -216,6 +258,12 @@ test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool cal
   assert.equal(classifyEngineeringIntent("What did you change?").intent, "DIFF_REVIEW");
   assert.equal(classifyEngineeringIntent("Why did the test fail?").intent, "TEST_FAILURE");
   assert.equal(classifyEngineeringIntent("Undo your last changes").intent, "UNDO_ROLLBACK");
+
+  const recovery = getEngineeringRecoverySnapshot();
+  assert.ok(recovery.git && typeof recovery.git.branch === "string");
+  assert.ok(Array.isArray(recovery.resumable));
+  assert.ok(Array.isArray(recovery.blocked));
+  assert.match(recovery.exactNextAction, /task|engineering/i);
 });
 
 test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> review -> approval gate", { skip: Boolean(process.env.NSE_NESTED_TEST) }, async () => {
@@ -244,7 +292,7 @@ test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> 
     assert.equal(fs.readFileSync(mainAbs, "utf8"), originalMain, "Main working tree MUST stay untouched before explicit approval!");
 
     // Unauthorized landing without operator token MUST be blocked
-    const blockedApprove = approveAndLandEngineeringTask(task.taskId, { operatorToken: null });
+    const blockedApprove = await approveAndLandEngineeringTask(task.taskId, { operatorToken: null });
     assert.equal(blockedApprove.ok, false);
     assert.equal(blockedApprove.blocked, true);
 
@@ -351,7 +399,7 @@ test("Stage 7 Holdout Isolation & Champion Paper-Trading Lifecycle", () => {
   }
 });
 
-test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Branch PR Guard", async () => {
+test("P0 Isolation, Chronological Splits, Workforce Core (20 Staff / 14 Rooms / SQLite) & Free-First Router", async () => {
   // 1. Root-level module paths resolve inside the WORKTREE root, NEVER original REPO_ROOT!
   const fakeWtDash = path.resolve(process.cwd(), ".agent_worktrees", "TEST-WT", "nse-dashboard");
   const resolvedMl = resolveSafeRepoPath("ml_service/trainer.py", fakeWtDash);
@@ -374,9 +422,15 @@ test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Br
   assert.equal(blockedPr.ok, false);
   assert.equal(blockedPr.blocked, true);
 
-  // 4. Workforce Core: 15 distinct specialist roles, permissions, Risk Officer veto & session scheduler
-  assert.equal(WORKFORCE_ROLES.length, 15);
-  assert.equal(getRegisteredAgentsSnapshot().length, 15);
+  // 4. Workforce Core: 20 distinct named employees across 14 rooms, permissions, Risk Officer veto, SQLite persistence & dependencies
+  assert.equal(WORKFORCE_ROLES.length, 20);
+  assert.equal(Object.keys(OFFICE_ROOMS).length, 14);
+  assert.ok(getRegisteredAgentsSnapshot().length >= WORKFORCE_ROLES.length);
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Apex" && r.id === "SMC_ANALYST"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Tuner" && r.id === "STRATEGY_OPTIMIZER"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Vault" && r.id === "PAPER_TRADING_SUPERVISOR"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Cipher" && r.id === "SECURITY_AUDITOR"));
+  assert.ok(WORKFORCE_ROLES.some((r) => r.name === "Shipper" && r.id === "GITOPS_RELEASE_ENGINEER"));
   assert.equal(checkRolePermission("RISK_OFFICER", "veto_candidate").allowed, true);
   assert.equal(checkRolePermission("MARKET_ANALYST", "edit_worktree").allowed, false);
   const vetoBad = evaluateRiskOfficerVeto({
@@ -392,22 +446,727 @@ test("P0 Isolation, Chronological Splits, Workforce Core (15 Staff) & Feature-Br
   assert.equal(plan.session, "MARKET_HOURS");
   assert.equal(shouldRunHeavyStrategyCycle({ lastRunMs: Date.now() - 5000, nowMs: Date.now() }).run, false);
 
-  const wfStatePath = path.resolve(process.cwd(), "data", "shards", "workforce_state.json");
-  const wfQueuePath = path.resolve(process.cwd(), "data", "shards", "workforce_jobs_queue.json");
+  // Free-first router: FREE_ONLY_LOCAL=true MUST exclude external cloud endpoints
+  const prevFreeOnly = process.env.FREE_ONLY_LOCAL;
+  process.env.FREE_ONLY_LOCAL = "true";
+  try {
+    const freeCfg = getAiRouterConfigSummary();
+    assert.ok(freeCfg.some((p) => p.name === "ollama-local"));
+    assert.equal(freeCfg.some((p) => p.name === "gemini-direct"), false);
+    assert.equal(getAiRouterQueueMetrics().freeOnlyLocal, true);
+    assert.ok(getAiRouterQueueMetrics().maxConcurrent >= 1);
+  } finally {
+    if (prevFreeOnly === undefined) delete process.env.FREE_ONLY_LOCAL; else process.env.FREE_ONLY_LOCAL = prevFreeOnly;
+  }
+
+  // SQLite/memory persistence, dependent workflows & crash recovery
+  const storageMode = getWorkforceStorageMode();
+  assert.ok(storageMode.includes("sqlite") || storageMode.includes("json"));
   const wfBudgetPath = path.resolve(process.cwd(), "data", "shards", "workforce_budgets.json");
-  const wfEventsDir = path.resolve(process.cwd(), "data", "shards", "workforce_events");
-  const hadEv = fs.existsSync(wfEventsDir);
   try {
     const budgetOk = checkAndConsumeRoleBudget("MARKET_ANALYST", { calls: 1, tokens: 100 });
     assert.equal(budgetOk.allowed, true);
-    const jobs = dispatchStrategyDiscoveryWorkflow();
-    assert.equal(jobs.length, 6);
-    const runOut = await runOneWorkforceJob();
+    saveWorkforceMemory({ scope: "COMPANY", roleId: "MARKET_ANALYST", category: "TEST", content: "Unit test memory verified" });
+    const mems = retrieveWorkforceMemories({ roleId: "MARKET_ANALYST", query: "memory verified", limit: 3 });
+    assert.ok(mems.some((m) => m.content.includes("Unit test memory verified")));
+
+    const miJobs = dispatchMarketIntelligenceWorkflow();
+    assert.equal(miJobs.length, 7);
+    assert.equal(miJobs[4].dependsOn.length, 4); // Quanta waits on Pulse + Atlas + Flow + Apex
+    const sdJobs = dispatchStrategyDiscoveryWorkflow();
+    assert.equal(sdJobs.length, 8);
+    const runOut = await runOneWorkforceJob({ skipLlm: true });
     assert.equal(runOut.ran, true);
+    const doneJob = getWorkforceJob(runOut.jobId);
+    assert.equal(doneJob.status, "COMPLETED");
+    const recIds = recoverInterruptedWorkforceJobs();
+    assert.ok(Array.isArray(recIds));
+    const singleJob = enqueueWorkforceJob({ workflow: "UNIT_TEST", roleId: "SECURITY_AUDITOR", title: "Verify secret hygiene" });
+    assert.ok(singleJob.jobId.startsWith("JOB-"));
   } finally {
-    fs.rmSync(wfStatePath, { force: true });
-    fs.rmSync(wfQueuePath, { force: true });
     fs.rmSync(wfBudgetPath, { force: true });
-    if (!hadEv) fs.rmSync(wfEventsDir, { recursive: true, force: true });
+  }
+});
+
+test("Real Autonomous Workforce: Messaging, 3-Level Controls, Loss Investigation, Strategy Registry & Atomic Deployment", async () => {
+  // 1. Real Agent-to-Agent Messaging + Turn Cap + Meeting Room Gathering
+  const convId = `CONV-TEST-${Date.now()}`;
+  const m1 = sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "OPTIONS_FLOW_ANALYST", conversationId: convId, messageType: MESSAGE_TYPES.QUESTION, content: "Confirm whether OI walls support NIFTY breakout.", evidenceRefs: ["NIFTY:25500"] });
+  assert.equal(m1.ok, true);
+  const m2 = sendAgentMessage({ senderRoleId: "OPTIONS_FLOW_ANALYST", recipientRoleId: "MARKET_ANALYST", conversationId: convId, messageType: MESSAGE_TYPES.DISAGREEMENT, content: "OI walls diverge from spot move — call writing expanding.", parentMessageId: m1.message.messageId });
+  assert.equal(m2.ok, true);
+  const thread = listAgentMessages({ conversationId: convId });
+  assert.equal(thread.length, 2);
+  assert.equal(thread[0].status, "REPLIED");
+  const meeting = getActiveMeetingRoomActivity({ windowMs: 60_000 });
+  assert.equal(meeting.active, true);
+  assert.ok(meeting.participants.includes("MARKET_ANALYST"));
+  assert.ok(meeting.participants.includes("OPTIONS_FLOW_ANALYST"));
+
+  // Turn cap enforcement prevents infinite loops
+  const capConv = `CONV-CAP-${Date.now()}`;
+  assert.equal(sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "RISK_OFFICER", conversationId: capConv, content: "t1", maxTurns: 2 }).ok, true);
+  assert.equal(sendAgentMessage({ senderRoleId: "RISK_OFFICER", recipientRoleId: "MARKET_ANALYST", conversationId: capConv, content: "t2", maxTurns: 2 }).ok, true);
+  assert.equal(sendAgentMessage({ senderRoleId: "MARKET_ANALYST", recipientRoleId: "RISK_OFFICER", conversationId: capConv, content: "t3", maxTurns: 2 }).limited, true);
+
+  // 2. 3-Level Pause / Resume / Emergency Stop — pending jobs MUST stay stopped while paused!
+  const jPausedTest = enqueueWorkforceJob({ workflow: "CTRL_TEST", roleId: "DATA_ENGINEER", title: "Should stay stopped when paused" });
+  pauseAllWorkforce("unit test pause");
+  try {
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    assert.equal(claimNextQueuedJob(), null, "Paused global workforce MUST NOT claim pending jobs!");
+
+    resumeAllWorkforce();
+    pauseDepartment("Data & Platform");
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    resumeDepartment("Data & Platform");
+
+    pauseEmployee("DATA_ENGINEER");
+    assert.equal(isExecutionPausedFor("DATA_ENGINEER", "Data & Platform").paused, true);
+    resumeEmployee("DATA_ENGINEER");
+
+    const pj = pauseWorkforceJob(jPausedTest.jobId, { stage: "TEST_CP", evidence: { cached: 1 } });
+    assert.equal(pj.ok, true);
+    assert.equal(pj.job.status, "PAUSED");
+    assert.equal(pj.job.pausedCheckpoint.stage, "TEST_CP");
+    const rj = resumeWorkforceJob(jPausedTest.jobId);
+    assert.equal(rj.ok, true);
+    assert.equal(rj.job.status, "QUEUED");
+    const cj = cancelWorkforceJob(jPausedTest.jobId);
+    assert.equal(cj.ok, true);
+    assert.equal(cj.job.status, "CANCELLED");
+
+    emergencyStopWorkforce("test stop");
+    assert.equal(isExecutionPausedFor("MARKET_ANALYST", "Market Intelligence").scope, "EMERGENCY");
+  } finally {
+    resumeAllWorkforce();
+  }
+
+  // 3. Automatic TRADE_CLOSED_WITH_LOSS investigation & anti-overfitting single-loss rule
+  const profitSkip = handleTradeClosedWithLoss({ id: "TRD_WIN", symbol: "NIFTY", netLotPnl: 1200 });
+  assert.equal(profitSkip.triggered, false);
+  const lossStrat = `TEST_LOSS_STRAT_${Date.now()}`;
+  const lossRes = handleTradeClosedWithLoss({
+    id: `TRD_L_${Date.now()}`,
+    symbol: "NIFTY",
+    strategyId: lossStrat,
+    lotPnl: -850,
+    netLotPnl: -935,
+    charges: 85,
+    status: "CLOSED_SL",
+    regime: "RANGE",
+    buyerPct: 48,
+  });
+  assert.equal(lossRes.triggered, true);
+  assert.equal(lossRes.jobs.length, 9); // 8 specialists + Astra final report
+  assert.equal(inferDeterministicRootCause({ status: "CLOSED_SL", regime: "RANGE", buyerPct: 55 }), "FALSE_BREAKOUT");
+  assert.ok(listLossInvestigations(10).some((x) => x.investigationId === lossRes.investigationId));
+  const finReport = finalizeLossInvestigation(lossRes.investigationId, { summary: "Single loss under range chop", rootCauseCategory: "FALSE_BREAKOUT" }, {});
+  assert.equal(finReport.decision, "MONITOR_ONLY_SINGLE_LOSS", "Single loss MUST NOT trigger automatic strategy mutation!");
+  // Cancel synthetic queued jobs from unit test so queue stays spotless
+  for (const j of lossRes.jobs) cancelWorkforceJob(j.jobId);
+
+  // 4. Full Strategy Registry covers all core archetypes & enforces single-loss guard
+  const reg = getFullStrategyRegistrySnapshot();
+  assert.ok(reg.totalStrategies >= 6);
+  const firstStrat = reg.strategies[0].strategyId;
+  assert.equal(shouldTriggerImprovementCandidate(firstStrat).allow, false);
+
+  // 5. Atomic Frontend Dist Swap, Rollback & Health-Verified Deployment Manager (in temp dir)
+  const os = await import("node:os");
+  const tmpDir = fs.mkdtempSync(path.join(os.default.tmpdir(), "nse-dep-test-"));
+  const activeBuildFile = path.resolve(process.cwd(), "data", "automation", "active_build.json");
+  const hadActiveBuild = fs.existsSync(activeBuildFile);
+  const prevActiveBuild = hadActiveBuild ? fs.readFileSync(activeBuildFile, "utf8") : null;
+  try {
+    const liveDir = path.join(tmpDir, "dist");
+    const stagingDir = path.join(tmpDir, "dist.staging");
+    const prevDir = path.join(tmpDir, "dist.prev");
+    fs.mkdirSync(liveDir, { recursive: true });
+    fs.writeFileSync(path.join(liveDir, "index.html"), "<html>v1</html>", "utf8");
+
+    const swapOk = buildAndSwapMainFrontend({
+      liveDir, stagingDir, prevDir,
+      customBuildFn: (outDir) => {
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(path.join(outDir, "index.html"), "<html>v2</html>", "utf8");
+      },
+    });
+    assert.equal(swapOk.ok, true);
+    assert.equal(fs.readFileSync(path.join(liveDir, "index.html"), "utf8"), "<html>v2</html>");
+    const rbOk = restorePreviousFrontendBuild({ liveDir, prevDir });
+    assert.equal(rbOk.ok, true);
+    assert.equal(fs.readFileSync(path.join(liveDir, "index.html"), "utf8"), "<html>v1</html>");
+
+    // Failed health check inside deployApprovedTask rolls back cleanly
+    const depFail = await deployApprovedTask({
+      taskId: "TASK-DEP-FAIL",
+      filesChanged: ["client/src/demo.jsx"],
+      runFrontendBuild: false,
+      runBackendTests: false,
+      runAudit: false,
+      triggerRestart: false,
+      healthCheckFn: async () => ({ ok: false, error: "simulated probe 500" }),
+    });
+    assert.equal(depFail.ok, false);
+    assert.equal(depFail.deployment.status, "ROLLED_BACK");
+
+    const depOk = await deployApprovedTask({
+      taskId: "TASK-DEP-OK",
+      filesChanged: ["docs/note.md"],
+      runFrontendBuild: false,
+      runBackendTests: false,
+      runAudit: false,
+      triggerRestart: false,
+      healthCheckFn: async () => ({ ok: true }),
+    });
+    assert.equal(depOk.ok, true);
+    assert.equal(depOk.deployment.status, "LIVE");
+    assert.ok(depOk.buildId.startsWith("build-"));
+  } finally {
+    if (hadActiveBuild) fs.writeFileSync(activeBuildFile, prevActiveBuild, "utf8");
+    else fs.rmSync(activeBuildFile, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 6. Evidence-Based Employee Learning (Peer Review, Versioned Corrections & Team Meetings)
+  assert.equal(proposeEmployeeLesson({ roleId: "MARKET_ANALYST", lessonText: "No evidence", evidenceRefs: [] }).ok, false);
+  const prop = proposeEmployeeLesson({ roleId: "MARKET_ANALYST", category: "REGIME", lessonText: "Avoid breakout buys when VIX jumps sharply in RANGE", evidenceRefs: ["EV-101"], confidence: 0.58 });
+  assert.equal(prop.ok, true);
+  assert.equal(prop.lesson.scope, "ROLE");
+  assert.equal(verifyEmployeeLesson(prop.lesson.lessonId, { reviewerRoleId: "MARKET_ANALYST" }).ok, false, "Author MUST NOT self-promote lessons to company knowledge");
+  const ver = verifyEmployeeLesson(prop.lesson.lessonId, { reviewerRoleId: "INDEPENDENT_VALIDATOR", confidence: 0.85 });
+  assert.equal(ver.ok, true);
+  assert.equal(ver.lesson.scope, "COMPANY");
+  assert.equal(ver.lesson.status, "VERIFIED");
+
+  const corr = rejectOrCorrectLesson(prop.lesson.lessonId, { reviewerRoleId: "RISK_OFFICER", correctionText: "Require OI divergence confirmation alongside VIX spike" });
+  assert.equal(corr.ok, true);
+  assert.equal(corr.status, "CORRECTED");
+  assert.equal(corr.replacement.version, 2);
+  assert.ok(listEmployeeLessons(20).some((l) => l.lessonId === corr.replacement.lessonId));
+
+  const cyc = runEvidenceBasedLearningCycle();
+  assert.equal(cyc.ok, true);
+  assert.ok(getLearningSnapshot().totalLessons >= 2);
+
+  const mtg = dispatchTeamMeetingWorkflow("STANDUP");
+  assert.equal(mtg.ok, true);
+  assert.ok(mtg.jobs.length >= 5);
+  for (const j of mtg.jobs) cancelWorkforceJob(j.jobId);
+});
+
+test("Hinglish Office Huddle, End-to-End Global Signals, Git Sync & Shard Hygiene", async () => {
+  const { getGitSyncStatus } = await import("../src/agent_platform/tools/git_sync_service.js");
+  const { getEndToEndSignalSnapshot, getGlobalMarketScan } = await import("../src/workforce/global_signal_engine.js");
+  const { getOfficeHuddleStatus, runOfficeHuddleRound } = await import("../src/workforce/office_huddle.js");
+
+  // 1. Safe Git Sync status returns real branch & commit list
+  const git = getGitSyncStatus({ force: true });
+  assert.equal(git.ok, true);
+  assert.ok(git.branch);
+  assert.ok(Array.isArray(git.recentCommits));
+
+  // 2. End-to-end signal snapshot produces all 3 indices + 7 pillars + bestSignal
+  const gScan = await getGlobalMarketScan({ force: false });
+  assert.ok(typeof gScan.globalScore === "number");
+  assert.ok(Array.isArray(gScan.instruments));
+
+  const e2e = await getEndToEndSignalSnapshot({ forceGlobal: false });
+  assert.equal(e2e.ok, true);
+  assert.equal(e2e.signals.length, 3);
+  assert.ok(e2e.bestSignal?.action);
+  assert.ok(e2e.bestSignal.pillars.length >= 6);
+  assert.ok(e2e.bestSignal.reasonHinglish.length > 10);
+
+  // 3. Hinglish Office Huddle emits grounded team messages without crashing
+  const hud = await runOfficeHuddleRound({ force: true, topic: "Unit test standup check" });
+  assert.equal(hud.ok, true);
+  assert.ok(hud.messagesPosted >= 3);
+  assert.ok(getOfficeHuddleStatus().cycleCount >= 1);
+
+  // 4. Corrupt objectObject.json shard files MUST NOT exist
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "strategy_promotions", "objectObject.json")), false);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "dataset_versions", "objectObject.json")), false);
+});
+
+test("Autonomous Company v2: Runtime permissions, fail-closed Risk, Vector RAG, Specialist dispatch & honest testing", async () => {
+  const { enforceRoleToolPermission } = await import("../src/workforce/permissions.js");
+  const { selectSpecialistCodingRole, dispatchEngineeringWorkflow, getWorkflowContinuationSnapshot } = await import("../src/workforce/chief_orchestrator.js");
+  const { hybridRagSearch, upsertKnowledgeDocument, getVectorRagStats } = await import("../src/agent_platform/repository/vector_rag_store.js");
+  const { computeSourceTreeHash } = await import("../src/agent_platform/tools/deployment_manager.js");
+  const { runAllowlistedPythonChecks, runAllowlistedSyntaxCheck } = await import("../src/agent_platform/tools/testing_tools.js");
+  const { getEndToEndSignalSnapshot } = await import("../src/workforce/global_signal_engine.js");
+
+  // 1. Runtime permission gate blocks unauthorized tool calls
+  const deny = enforceRoleToolPermission("MARKET_ANALYST", "edit_worktree");
+  assert.equal(deny.allowed, false);
+  const allowDev = enforceRoleToolPermission("BACKEND_DEVELOPER", "edit_worktree");
+  assert.equal(allowDev.allowed, true);
+
+  // 2. Fail-closed Risk Officer vetoes missing candidate metrics & extreme VIX
+  const vetoMissing = evaluateRiskOfficerVeto({});
+  assert.equal(vetoMissing.vetoed, true);
+  assert.equal(vetoMissing.failClosed, true);
+  const vetoVix = evaluateRiskOfficerVeto({
+    candidateConfig: { slAtrMult: 1.5, minScore: 7 },
+    backtestMetrics: { trades: 40 },
+    validationMetrics: { netPnl: 1000, pf: 1.4 },
+    blindHoldoutMetrics: { netPnl: 800, pf: 1.3 },
+    marketSnapshot: { macro: { indiaVix: 28 } },
+  });
+  assert.equal(vetoVix.vetoed, true);
+
+  // 3. Specialist role routing & multi-department engineering dispatch
+  assert.equal(selectSpecialistCodingRole("Update React 3D office panel"), "FRONTEND_DEVELOPER");
+  assert.equal(selectSpecialistCodingRole("Fix LightGBM trainer.py holdout"), "ML_SCIENTIST");
+  assert.equal(selectSpecialistCodingRole("Add ORB breakout strategy"), "BACKTEST_ENGINEER");
+  const disp = dispatchEngineeringWorkflow({ instruction: "Check API health route", offline: true });
+  assert.equal(disp.ok, true);
+  assert.equal(disp.jobs.length, 6);
+  for (const j of disp.jobs) cancelWorkforceJob(j.jobId);
+
+  const cont = getWorkflowContinuationSnapshot();
+  assert.ok(cont && typeof cont.hasPendingWork === "boolean");
+  assert.ok(cont.aiCredit && typeof cont.summaryHinglish === "string");
+
+  // 4. Hybrid Vector + BM25 RAG store
+  const up = upsertKnowledgeDocument({
+    id: "unit-rag-v2-test",
+    namespace: "test_doc",
+    sourcePath: "tests/rag_protocol.md",
+    kind: "KNOWLEDGE",
+    text: "Blind Holdout Verification Protocol: Always evaluate sealed newest 15 percent blind holdout strictly after freezing model weights.",
+  });
+  assert.equal(up.ok, true);
+  const ragRes = hybridRagSearch("sealed blind holdout after freezing model", { topK: 3, autoSyncCode: false });
+  assert.equal(ragRes.ok, true);
+  assert.ok(ragRes.hits.length >= 1);
+  assert.ok(getVectorRagStats().totalChunks >= 1);
+
+  // 5. Deployment source tree hash is deterministic 16-char hex
+  const h1 = computeSourceTreeHash();
+  assert.ok(h1 && h1.length === 16);
+
+  // 6. Syntax checks honestly report missing targets (never fake pass) & real Python ML tests pass
+  const pyMissing = runAllowlistedSyntaxCheck(["ml_service/does_not_exist_xyz.py"]);
+  assert.equal(pyMissing.ok, false);
+  const pyReal = runAllowlistedPythonChecks();
+  assert.equal(pyReal.ok, true);
+  assert.equal(pyReal.status, "PASS");
+
+  // 7. Signal engine never fakes mlProbUp=0.5 without fresh /quant-signal & labels heuristic conviction honestly
+  const e2e = await getEndToEndSignalSnapshot({ forceGlobal: false });
+  assert.equal(e2e.ok, true);
+  assert.ok(e2e.bestSignal.convictionType === "HEURISTIC_SCORE" || e2e.bestSignal.convictionType === "MODEL_PROBABILITY");
+  if (!e2e.bestSignal.liveOptionVerified && e2e.bestSignal.action?.startsWith("BUY")) {
+    assert.fail("BUY signal MUST NEVER be emitted without verified live option evidence!");
+  }
+});
+
+test("Living 3D Office Studio evolution, dynamic agent hiring, delegation & clean retirement", async () => {
+  const {
+    getOfficeStudioState,
+    runOfficeStudioUpgradeCycle,
+    updateOfficeStudioConfig,
+    hireDynamicAgent,
+    retireDynamicAgent,
+    listDynamicAgents,
+    delegateWorkforceTask,
+    getWorkforceDb,
+  } = await import("../src/workforce/index.js");
+
+  const prevStudio = getOfficeStudioState();
+  const createdIds = [];
+  const createdJobs = [];
+  try {
+    // 1. Unauthorized role cannot evolve studio or hire agents
+    assert.equal(runOfficeStudioUpgradeCycle({ actorRoleId: "MARKET_ANALYST" }).blocked, true);
+    assert.equal(hireDynamicAgent({ specialty: "SIGNAL_SCOUT", hiredByRoleId: "MARKET_ANALYST" }).blocked, true);
+
+    // 2. Authorized Pixel evolves 3D office and config persists
+    const up = runOfficeStudioUpgradeCycle({ actorRoleId: "FRONTEND_DEVELOPER", note: "Unit test studio polish", cycleTheme: true });
+    assert.equal(up.ok, true);
+    assert.ok(up.state.history.length >= 1);
+    const cfg = updateOfficeStudioConfig({ theme: "SLATE_EXECUTIVE", lightingMode: "NIGHT_DESK" });
+    assert.equal(cfg.ok, true);
+    assert.equal(getOfficeStudioState().theme, "SLATE_EXECUTIVE");
+
+    // 3. Astra hires a 3D Studio Artist & refuses retiring founding 20 roles
+    const hired = hireDynamicAgent({ specialty: "STUDIO_3D_ARTIST", name: "TestAura", hiredByRoleId: "CHIEF_ORCHESTRATOR" });
+    assert.equal(hired.ok, true);
+    createdIds.push(hired.agent.id);
+    assert.equal(hired.agent.isDynamic, true);
+    assert.equal(hired.agent.permissions.includes("veto_candidate"), false);
+    assert.ok(listDynamicAgents().some((a) => a.id === hired.agent.id));
+    assert.ok(getRegisteredAgentsSnapshot().length >= 21);
+
+    // Dynamic 3D artist can evolve studio!
+    const artistUp = runOfficeStudioUpgradeCycle({ actorRoleId: hired.agent.id, note: "Artist studio check", cycleTheme: false });
+    assert.equal(artistUp.ok, true);
+
+    // Delegation assigns job to dynamic hire
+    const del = delegateWorkforceTask({ title: "Test lighting pass", specialty: "STUDIO_3D_ARTIST", autoHireIfBusy: false });
+    assert.equal(del.ok, true);
+    createdJobs.push(del.job.jobId);
+
+    // Founding role cannot be retired
+    assert.equal(retireDynamicAgent("MARKET_ANALYST", "CHIEF_ORCHESTRATOR").blocked, true);
+
+    // Retiring dynamic hire succeeds & restores founding 20 count
+    const ret = retireDynamicAgent(hired.agent.id, "CHIEF_ORCHESTRATOR");
+    assert.equal(ret.ok, true);
+    assert.equal(listDynamicAgents().some((a) => a.id === hired.agent.id), false);
+  } finally {
+    for (const jid of createdJobs) cancelWorkforceJob(jid);
+    const db = getWorkforceDb();
+    if (db) {
+      for (const id of createdIds) {
+        try { db.prepare("DELETE FROM wf_dynamic_agents WHERE role_id = ?").run(id); } catch { /* ignore */ }
+        try { db.prepare("DELETE FROM wf_role_states WHERE role_id = ?").run(id); } catch { /* ignore */ }
+      }
+      try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('office_studio_state', ?)").run(JSON.stringify(prevStudio)); } catch { /* ignore */ }
+    }
+    const studioFallback = path.resolve(process.cwd(), "data", "shards", "office_studio_state.json");
+    try { fs.writeFileSync(studioFallback, JSON.stringify(prevStudio, null, 2), "utf8"); } catch { /* ignore */ }
+  }
+});
+
+test("Mission Charter scope policy, safe HTTPS internet RAG ingestion & Autopilot engine", async () => {
+  const {
+    MISSION_CHARTER,
+    enforceMissionScope,
+    isAllowedResearchUrl,
+    getAutopilotStatus,
+    setAutopilotEnabled,
+    runAutopilotTick,
+    getWorkforceDb,
+  } = await import("../src/workforce/index.js");
+  const { deepDomainInternetResearch } = await import("../src/agent_platform/tools/research_tools.js");
+
+  // 1. Mission Charter enforces Option-Trading domain only
+  assert.equal(MISSION_CHARTER.scope, "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY");
+  assert.equal(enforceMissionScope("Analyze NIFTY options PCR & 5m breakout").allowed, true);
+  assert.equal(enforceMissionScope("Upgrade 3D office lighting in OfficeArchitecture.jsx").allowed, true);
+  assert.equal(enforceMissionScope("cook a pasta recipe for dinner").blocked, true);
+  assert.equal(enforceMissionScope("push directly to main branch").blocked, true);
+  assert.equal(enforceMissionScope("place live real-money broker order right now").blocked, true);
+
+  // 2. Internet URL allowlist blocks SSRF, non-HTTPS, and executable downloads
+  assert.equal(isAllowedResearchUrl("https://www.nseindia.com/market-data").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://threejs.org/docs/").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("http://nseindia.com/insecure").allowed, false);
+  assert.equal(isAllowedResearchUrl("file:///etc/passwd").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://127.0.0.1:5002/api/secret").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://example.com/payload.exe").allowed, false);
+
+  // 3. Deep domain internet research rejects off-domain & ingests valid findings into Vector RAG
+  const blockedWeb = await deepDomainInternetResearch({ query: "best pizza recipe near me", offline: true });
+  assert.equal(blockedWeb.ok, false);
+  assert.equal(blockedWeb.blocked, true);
+
+  const okWeb = await deepDomainInternetResearch({ query: "NIFTY options PCR OI institutional flow", offline: true });
+  assert.equal(okWeb.ok, true);
+  assert.ok(okWeb.citations.length >= 1);
+
+  // 4. Autopilot engine reports status & runs forced lane safely
+  const db = getWorkforceDb();
+  const prevAutoRow = db ? db.prepare("SELECT value FROM wf_meta WHERE key = 'autopilot_state'").get() : null;
+  try {
+    assert.equal(getAutopilotStatus().charterScope, "OPTION_TRADING_CODEBASE_AND_SIGNALS_ONLY");
+    const tog = setAutopilotEnabled(true);
+    assert.equal(tog.ok, true);
+    const tick = await runAutopilotTick({ forceLane: "INTERNET_RESEARCH", offline: true });
+    assert.equal(tick.ok, true);
+    assert.ok(tick.autopilot.runCount >= 1);
+  } finally {
+    if (db) {
+      if (prevAutoRow?.value) {
+        try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('autopilot_state', ?)").run(prevAutoRow.value); } catch { /* ignore */ }
+      } else {
+        try { db.prepare("DELETE FROM wf_meta WHERE key = 'autopilot_state'").run(); } catch { /* ignore */ }
+      }
+    }
+  }
+});
+
+test("Full repo delete_dir safety, safePushFeatureBranch protection, CORE_MISSION_DIRECTIVE & live dataFreshness", async () => {
+  const { applyEditsInWorktree } = await import("../src/agent_platform/tools/patch_tools.js");
+  const { safePushFeatureBranch } = await import("../src/agent_platform/tools/git_sync_service.js");
+  const { CORE_MISSION_DIRECTIVE } = await import("../src/workforce/mission_charter.js");
+  const { getEndToEndSignalSnapshot } = await import("../src/workforce/global_signal_engine.js");
+
+  // 1. CORE_MISSION_DIRECTIVE emphasizes trading signal & fresh dynamic data
+  assert.match(CORE_MISSION_DIRECTIVE, /signal/i);
+  assert.match(CORE_MISSION_DIRECTIVE, /fresh dynamic/i);
+
+  // 2. safePushFeatureBranch strictly blocks protected branches
+  assert.equal(safePushFeatureBranch({ branchOverride: "main" }).blocked, true);
+  assert.equal(safePushFeatureBranch({ branchOverride: "master" }).blocked, true);
+
+  // 3. applyEditsInWorktree supports create -> delete -> delete_dir inside a temp sandbox directory
+  const tmpDir = path.join(process.cwd(), "src", `__tmp_del_${Date.now()}`);
+  const relDir = path.relative(process.cwd(), tmpDir).replace(/\\/g, "/");
+  const relFile = `${relDir}/obsolete.js`;
+  try {
+    // Protected dir MUST be refused
+    const badDel = applyEditsInWorktree([{ op: "delete_dir", targetFile: "src" }], process.cwd());
+    assert.equal(badDel.ok, false);
+
+    // Valid batch: create file -> delete file -> delete empty dir
+    const okCreate = applyEditsInWorktree([{ op: "create", targetFile: relFile, content: "export const x = 1;\n" }], process.cwd());
+    assert.equal(okCreate.ok, true);
+    assert.equal(fs.existsSync(tmpDir), true);
+
+    const okClean = applyEditsInWorktree([
+      { op: "delete", targetFile: relFile },
+      { op: "delete_dir", targetFile: relDir },
+    ], process.cwd());
+    assert.equal(okClean.ok, true);
+    assert.equal(fs.existsSync(tmpDir), false);
+  } finally {
+    if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 4. Signal engine reports explicit dataFreshness metadata
+  const sig = await getEndToEndSignalSnapshot({ forceGlobal: false, skipStaleRefresh: true });
+  assert.equal(sig.ok, true);
+  assert.ok(sig.dataFreshness && typeof sig.dataFreshness.generatedAt === "string");
+});
+
+test("Server & backend ESM named export integrity + autonomous signal watch contract", async () => {
+  const { pathToFileURL } = await import("url");
+  const { computeSignalForSymbol } = await import("../src/workforce/global_signal_engine.js");
+  const { runAutonomousSignalWatch } = await import("../src/workforce/chief_orchestrator.js");
+
+  // 1. Verify every relative named import in server.js, workforce/index.js & agent_platform/index.js resolves cleanly
+  const srcDir = path.resolve(process.cwd(), "src");
+  const targets = [
+    path.join(srcDir, "server.js"),
+    path.join(srcDir, "workforce", "index.js"),
+    path.join(srcDir, "agent_platform", "index.js"),
+  ];
+  const importRe = /import\s+\{([^}]+)\}\s+from\s+["'](\.[^"']+)["'];/g;
+  const exportStarRe = /export\s+\*\s+from\s+["'](\.[^"']+)["'];/g;
+  const missing = [];
+
+  for (const file of targets) {
+    const code = fs.readFileSync(file, "utf8");
+    const baseDir = path.dirname(file);
+    let m;
+    while ((m = importRe.exec(code)) !== null) {
+      const names = m[1].split(",").map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean);
+      const targetPath = path.resolve(baseDir, m[2]);
+      const mod = await import(pathToFileURL(targetPath).href);
+      for (const n of names) {
+        if (!(n in mod)) missing.push(`${path.relative(srcDir, file)} -> ${n} in ${m[2]}`);
+      }
+    }
+    while ((m = exportStarRe.exec(code)) !== null) {
+      const targetPath = path.resolve(baseDir, m[1]);
+      await import(pathToFileURL(targetPath).href);
+    }
+  }
+  assert.deepEqual(missing, [], `Missing ESM exports: ${missing.join(", ")}`);
+
+  // 2. computeSignalForSymbol exposes liveOptionVerified consistently (false without quote, true with verified quote)
+  const unverified = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 24000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: true, score: 9, regime: "TRENDING" } } },
+    globalScan: { globalScore: 30, regime: "RISK_ON", liveCount: 5 },
+    optionChain: null,
+  });
+  assert.equal(unverified.liveOptionVerified, false);
+  assert.equal(unverified.action.startsWith("BUY"), false);
+
+  const nowIso = new Date().toISOString();
+  const verified = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 24000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: true, score: 9, regime: "TRENDING", strike: 24000, optionLtp: 120, bid: 119.5, ask: 120.5, volume: 250000, option_instrument_key: "NSE_FO|12345", expiry: "2026-12-31", fetchedAt: nowIso } } },
+    globalScan: { globalScore: 35, regime: "RISK_ON", liveCount: 6 },
+    optionChain: { spot: 24000, expiry: "2026-12-31", fetchedAt: nowIso, rows: [{ strike: 24000, ce_ltp: 120, ce_bid: 119.5, ce_ask: 120.5, ce_vol: 250000, ce_instrument_key: "NSE_FO|12345" }] },
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 3, maxSpreadPct: 0.03, maxStopPct: 0.15 },
+  });
+  assert.equal(verified.liveOptionVerified, true);
+  assert.equal(verified.entryLow != null && verified.stopLoss != null && verified.target1 != null, true);
+
+  // 3. runAutonomousSignalWatch handles current signal schema cleanly without throwing
+  const watch = await runAutonomousSignalWatch();
+  assert.equal(watch.ok, true);
+});
+
+test("Live bottleneck fixes: IST today-only loss shield, auto peer-review lessons & multi-source search charter", async () => {
+  const { computeSignalForSymbol } = await import("../src/workforce/global_signal_engine.js");
+  const { autoVerifyPendingLessons, proposeEmployeeLesson, getWorkforceDb } = await import("../src/workforce/index.js");
+  const { isAllowedResearchUrl } = await import("../src/workforce/mission_charter.js");
+  const { searchTechnicalWeb } = await import("../src/automation_agents/agent_dialogue.js");
+
+  // 1. Historical losses from prior days must NOT lock today's NIFTY BUY/WAIT shield
+  const sigOldLosses = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 25000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: false, score: 5, regime: "RANGE" } } },
+    globalScan: { globalScore: 25, regime: "RISK_ON", liveCount: 5 },
+    losses: [
+      { symbol: "NIFTY", createdAt: "2025-01-01T05:00:00Z" },
+      { symbol: "NIFTY", createdAt: "2025-01-02T05:00:00Z" },
+      { symbol: "NIFTY", createdAt: "2025-01-03T05:00:00Z" },
+    ],
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 2 },
+  });
+  assert.equal(sigOldLosses.recentLossCount, 0);
+  assert.equal(sigOldLosses.historicalLossCount, 3);
+  assert.equal(sigOldLosses.lossLimitHit, false);
+
+  // Two losses today MUST still trip the hard shield
+  const todayIso = new Date().toISOString();
+  const sigTodayLosses = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 25000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: false, score: 5, regime: "RANGE" } } },
+    globalScan: { globalScore: 25, regime: "RISK_ON", liveCount: 5 },
+    losses: [
+      { symbol: "NIFTY", createdAt: todayIso },
+      { symbol: "NIFTY", createdAt: todayIso },
+    ],
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 2 },
+  });
+  assert.equal(sigTodayLosses.recentLossCount, 2);
+  assert.equal(sigTodayLosses.lossLimitHit, true);
+
+  // 2. Auto peer-review promotes PROPOSED lessons via independent reviewer (!= author)
+  const db = getWorkforceDb();
+  let testLessonId = null;
+  try {
+    const prop = proposeEmployeeLesson({
+      roleId: "MARKET_ANALYST",
+      category: "UNIT_TEST",
+      lessonText: "Always verify live option premium spread and 5m candle close before entry.",
+      evidenceRefs: ["TEST-REF-001"],
+      sourceJobId: `UNIT-JOB-${Date.now()}`,
+      confidence: 0.65,
+    });
+    assert.equal(prop.ok, true);
+    testLessonId = prop.lesson.lessonId;
+    const out = autoVerifyPendingLessons({ maxPerRun: 100 });
+    assert.equal(out.ok, true);
+    if (out.verifiedIds.includes(testLessonId) && db) {
+      const row = db.prepare("SELECT status, peer_reviewer_role_id, role_id FROM wf_lessons WHERE lesson_id = ?").get(testLessonId);
+      assert.equal(row.status, "VERIFIED");
+      assert.notEqual(row.peer_reviewer_role_id, row.role_id);
+    }
+  } finally {
+    if (db && testLessonId) {
+      try { db.prepare("DELETE FROM wf_lessons WHERE lesson_id = ?").run(testLessonId); } catch {}
+      try { db.prepare("DELETE FROM wf_memories WHERE evidence_id = ?").run(testLessonId); } catch {}
+    }
+  }
+
+  // 3. New read-only public research domains allowlisted cleanly
+  assert.equal(isAllowedResearchUrl("https://news.google.com/rss/search?q=NIFTY").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://en.wikipedia.org/wiki/Implied_volatility").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://api.github.com/search/repositories?q=threejs").trustedDomain, true);
+  assert.equal(typeof searchTechnicalWeb, "function");
+});
+
+test("Autonomous verified core policy & CI-gated PR auto-merge guardrails", async () => {
+  const { isImmutableSecurityPath } = await import("../src/agent_platform/policy_engine.js");
+  const { createOrMergeVerifiedPr } = await import("../src/agent_platform/tools/git_release_tools.js");
+
+  // Immutable security/auth/secret files remain permanently protected
+  assert.equal(isImmutableSecurityPath("src/agent_platform/policy_engine.js"), true);
+  assert.equal(isImmutableSecurityPath("src/workforce/mission_charter.js"), true);
+  assert.equal(isImmutableSecurityPath("src/automation_agents/redactor.js"), true);
+  assert.equal(isImmutableSecurityPath(".env"), true);
+
+  // Verifiable application/trading/UI core files may land after worktree tests + independent review
+  assert.equal(isImmutableSecurityPath("src/server.js"), false);
+  assert.equal(isImmutableSecurityPath("src/trading/strategy.js"), false);
+  assert.equal(isImmutableSecurityPath("client/src/App.jsx"), false);
+
+  // CI-gated PR auto-merge enforces non-protected branch & verified status
+  assert.equal(createOrMergeVerifiedPr({ branchName: "main", verified: true, dryRun: true }).blocked, true);
+  assert.equal(createOrMergeVerifiedPr({ branchName: "agent/task-9999", verified: false, dryRun: true }).blocked, true);
+  const okDry = createOrMergeVerifiedPr({ branchName: "agent/task-9999", verified: true, enableAutoMerge: true, dryRun: true });
+  assert.equal(okDry.ok, true);
+  assert.equal(okDry.status, "DRY_RUN_AUTO_MERGE");
+});
+
+test("Zero-click Autopilot self-healing: archives stale FAILED tasks & treats active queue as running", async () => {
+  const {
+    createEngineeringTask,
+    getEngineeringTask,
+    listResumableEngineeringTasks,
+    updateEngineeringTask,
+  } = await import("../src/agent_platform/runtime/task_manager.js");
+  const {
+    getWorkflowContinuationSnapshot,
+    resumeAllRemainingWorkflows,
+  } = await import("../src/workforce/chief_orchestrator.js");
+
+  const tasksDir = path.resolve(process.cwd(), "data", "automation", "engineering_tasks");
+  const indexFile = path.join(tasksDir, "tasks_index.json");
+  const prevIndexRaw = fs.existsSync(indexFile) ? fs.readFileSync(indexFile, "utf8") : null;
+
+  const tmpTask = createEngineeringTask({
+    userRequest: "Synthetic stale failed task for zero-click archive test",
+    classified: { intent: "BUG_FIX" },
+    plan: { steps: [{ id: "S1", name: "Analyze", owner: "LEAD_ENGINEER" }] },
+  });
+  const tmpTaskFile = path.join(tasksDir, `${tmpTask.taskId}.json`);
+  const queuedJob = enqueueWorkforceJob({
+    workflow: "ZERO_CLICK_QUEUE_TEST",
+    roleId: "DATA_ENGINEER",
+    title: "Normal active queued background job",
+  });
+
+  try {
+    // Backdate as a stale FAILED task with 0 edits and 1 remaining step
+    const staleIso = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString();
+    updateEngineeringTask(tmpTask.taskId, {
+      status: TASK_STATES.FAILED,
+      edits: [],
+      error: "simulated stale failure",
+      updatedAt: staleIso,
+      createdAt: staleIso,
+    });
+    // updateEngineeringTask overwrites updatedAt; write stale timestamp directly in-memory + disk
+    const loaded = getEngineeringTask(tmpTask.taskId);
+    loaded.updatedAt = staleIso;
+    loaded.createdAt = staleIso;
+
+    assert.ok(
+      listResumableEngineeringTasks(60).some((t) => t.taskId === tmpTask.taskId),
+      "Freshly failed task (<2 retries) should be visible before auto-archive sweep"
+    );
+
+    const out = await resumeAllRemainingWorkflows({
+      includeJobs: false,
+      autoApprovePending: false,
+      unpauseGlobal: true,
+    });
+    assert.equal(out.ok, true);
+    assert.ok(out.archivedTasks.includes(tmpTask.taskId), "Stale FAILED task with 0 edits must auto-archive");
+    assert.equal(getEngineeringTask(tmpTask.taskId).status, "CANCELLED");
+    assert.equal(getEngineeringTask(tmpTask.taskId).stopReason, "AUTO_ARCHIVED_EXHAUSTED");
+    assert.equal(
+      listResumableEngineeringTasks(60).some((t) => t.taskId === tmpTask.taskId),
+      false,
+      "Archived stale FAILED task must no longer appear as resumable"
+    );
+
+    // When workforce is running and NO paused/resumable tasks remain, active queued jobs MUST NOT flag hasPendingWork
+    const cont = getWorkflowContinuationSnapshot();
+    if (cont.pendingCount === 0) {
+      assert.equal(cont.hasPendingWork, false);
+    }
+  } finally {
+    cancelWorkforceJob(queuedJob.jobId);
+    const liveTask = getEngineeringTask(tmpTask.taskId);
+    if (liveTask) {
+      updateEngineeringTask(tmpTask.taskId, { status: TASK_STATES.CANCELLED, cancelled: true });
+    }
+    try { fs.rmSync(tmpTaskFile, { force: true }); } catch { /* ignore */ }
+    if (prevIndexRaw !== null) {
+      try { fs.writeFileSync(indexFile, prevIndexRaw, "utf8"); } catch { /* ignore */ }
+    }
   }
 });

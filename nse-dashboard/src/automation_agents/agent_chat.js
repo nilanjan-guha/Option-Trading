@@ -10,7 +10,7 @@
 
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatWithFreeLLM, getAiRouterStatus } from "../ai_router.js";
+import { chatWithFreeLLM, getAiRouterStatus } from "../core/ai_router.js";
 import { retrieveRelevantMemories } from "../agent_platform/memory_engine.js";
 import { executePlannedWorkflow } from "../agent_platform/orchestrator.js";
 import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";

@@ -16,19 +16,19 @@ import {
   precomputeIndicators,
   roundTick,
   saveStrategyConfig,
-} from "./strategy.js";
-import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
-import { resolveIndexFuturesContracts } from "./futures_flow.js";
+} from "./trading/strategy.js";
+import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./market/constituents.js";
+import { resolveIndexFuturesContracts } from "./market/futures_flow.js";
 import {
   analyze5mFootprint,
   analyzeOrderBookDepth,
   analyzeSubBarFootprint,
   buildUnifiedOrderFlowIntel,
-} from "./order_flow_footprint.js";
-import { loadStrategyPlaybook } from "./strategy_library.js";
-import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
-import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
-import { chatWithFreeLLM, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./ai_router.js";
+} from "./market/order_flow_footprint.js";
+import { loadStrategyPlaybook } from "./trading/strategy_library.js";
+import { loadVaultManifest, runVaultBatch, vaultState } from "./trading/historical_vault.js";
+import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learning/learner.js";
+import { benchmarkLocalOllama, chatWithFreeLLM, getAiRouterQueueMetrics, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./core/ai_router.js";
 import {
   applyPatchById,
   askAutomationAgent,
@@ -69,12 +69,30 @@ import {
   applyApprovedChampionConfig,
   approveAndLandEngineeringTask,
   cancelEngineeringTask,
+  createOrMergeVerifiedPr,
+  getActiveBuildInfo,
   getChampionSummary,
+  getStrategyCatalogSummary,
+  getExecutableStrategy,
+  deepDomainInternetResearch,
+  getVectorRagStats,
+  hybridRagSearch,
+  loadVaultCandlesForBacktest,
+  recordStrategyBacktestSummary,
+  rollbackStrategyVersion,
+  runCandleBacktest,
+  runWalkForwardBacktest,
+  syncCodebaseToVectorRag,
+  toggleStrategyEnabled,
+  appendToJsonShard,
+  getEngineeringRecoverySnapshot,
   getEngineeringTask,
   getGitContext,
+  getGitSyncStatus,
   getLatestMlReport,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
+  listDeployments,
   listEngineeringTasks,
   listMcpTools,
   loadTaskEvents,
@@ -86,18 +104,69 @@ import {
   resumeEngineeringTask,
   retryFailedTaskStep,
   rollbackChampionConfig,
+  rollbackDeployment,
   rollbackEngineeringTask,
+  safeGitFetch,
   startNewEngineeringTask,
   subscribeTaskSse,
+  verifyActiveDeploymentOnBoot,
   verifyOperatorTokenCandidate,
   verifySseEventToken,
 } from "./agent_platform/index.js";
 import {
+  cancelWorkforceJob,
+  delegateWorkforceTask,
+  dismissDynamicSpecialist,
+  dispatchEngineeringWorkflow,
   dispatchHealthAuditWorkflow,
+  dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
+  dispatchTeamMeetingWorkflow,
+  emergencyStopWorkforce,
+  enqueueWorkforceJob,
+  getAutopilotStatus,
+  getFullStrategyRegistrySnapshot,
+  getGlobalMarketScan,
+  getEndToEndSignalSnapshot,
+  getLearningSnapshot,
+  getOfficeHuddleStatus,
+  getOfficeStudioState,
   getRecentWorkforceEvents,
+  getWorkflowContinuationSnapshot,
   getWorkforceSnapshot,
+  handleTradeClosedWithLoss,
+  hireAndOnboardSpecialist,
+  listAgentMessages,
+  listDynamicAgents,
+  listLossInvestigations,
+  MISSION_CHARTER,
+  pauseAllWorkforce,
+  pauseDepartment,
+  pauseEmployee,
+  pauseWorkforceJob,
+  rejectOrCorrectLesson,
+  resumeAllRemainingWorkflows,
+  resumeAllWorkforce,
+  resumeDepartment,
+  resumeEmployee,
+  resumeWorkforceJob,
+  retrieveWorkforceMemories,
+  retryWorkforceJob,
+  runAgentStrategyImprovementCycle,
+  runAutonomousSignalWatch,
+  runAutopilotTick,
+  runEvidenceBasedLearningCycle,
+  runOfficeHuddleRound,
+  runOfficeStudioUpgradeCycle,
+  selectBestStrategyForMarket,
+  setAutopilotEnabled,
+  updateOfficeStudioConfig,
+  setOfficeHuddleEnabled,
+  startOfficeHuddleScheduler,
   startWorkforceScheduler,
+  stopEmployeeActiveJobs,
+  subscribeWorkforceSse,
+  verifyEmployeeLesson,
 } from "./workforce/index.js";
 import {
   generateDailyMarketBriefWithLLM,
@@ -108,14 +177,14 @@ import {
   loadAiResearchMemory,
   researchState,
   runWebStrategyResearch,
-} from "./ai_research_agent.js";
+} from "./learning/ai_research_agent.js";
 import {
   evaluateCounterfactualOutcomes,
   getBehaviorLearningContext,
   observeLiveMarketSnapshot,
   recordCounterfactualEvent,
   recordPreMoveWatchEvent,
-} from "./market_behavior_learner.js";
+} from "./learning/market_behavior_learner.js";
 import {
   fetchGlobalMacroCues,
   fetchParticipantOiData,
@@ -128,16 +197,14 @@ import {
   runDeepGapScan,
   updateIntradayGapPreview,
   verifyPendingGapPrediction,
-} from "./gap_predictor.js";
+} from "./market/gap_predictor.js";
 import {
   getTimingRadarForUi,
   observeKeyTimingsInScanner,
   verifyPendingTimingSnapshots,
-} from "./timing_watcher.js";
-import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./groww.js";
-import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
-import { clearBotHistory, getAiBotOverviewState, runAiStockBotQuery, searchBotStocks } from "./ai_stock_bot/bot_engine.js";
-import { addCustomSource, removeCustomSource, toggleCustomSource } from "./ai_stock_bot/web_scanner.js";
+} from "./market/timing_watcher.js";
+import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./market/groww.js";
+import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./market/moneycontrol_news.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -885,7 +952,7 @@ async function fetchOptionChainData(pair, token) {
     }));
   }
 
-  const rawData = { success: true, symbol, spot, atm, expiry, trendBias, rows, fullChainStats, note };
+  const rawData = { success: true, symbol, spot, atm, expiry, fetchedAt: new Date().toISOString(), trendBias, rows, fullChainStats, note };
   const data = enrichOcDataWithLiveFlow(symbol, rawData);
   _ocCache[symbol] = { ts: Date.now(), data };
   return data;
@@ -1249,7 +1316,16 @@ function closeActiveTrade(existing, exitPrice, status, alertMsg) {
       symbol: existing.symbol || "",
       tradeId: existing.id || "",
     });
-  } catch { /* non-blocking paper challenger tracking */ }
+    if (netLotPnl < 0) {
+      handleTradeClosedWithLoss({
+        ...existing,
+        slippagePts: estSlipPts,
+        netLotPnl,
+        strategyId: existing.setup || existing.strategyId || "INTRADAY_PLAYBOOK",
+        strategyVersion: `v${loadStrategyPlaybook()?.version || 1}`,
+      });
+    }
+  } catch { /* non-blocking paper challenger & loss investigation tracking */ }
 }
 
 function updateActiveTrade(symbol, trade, ocRows, optCandlesByKey = {}) {
@@ -1611,7 +1687,7 @@ app.get("/api/signal", async (req, res) => {
       fetchOptionChainData(pair, token),
     ]);
     const rows = ocRes?.rows || [];
-    const macro = getMacroContext();
+    const macro = { ...getMacroContext(), optionEvidence: { live: true, expiry: ocRes?.expiry, fetchedAt: ocRes?.fetchedAt } };
     const trendBias = getMarketTrendBias(candles, null, macro.constituents?.[pair.symbol]) || ocRes?.trendBias || "NEUTRAL";
     _trendBiasBySymbol[pair.symbol] = trendBias;
     ocRes.trendBias = trendBias;
@@ -1853,6 +1929,7 @@ async function runScanner() {
         }
         const macro = {
           ...getMacroContext(),
+          optionEvidence: { live: true, expiry: ocRes?.expiry, fetchedAt: ocRes?.fetchedAt },
           todayTrades: getTodayTradesList(),
           timingRadar: getTimingRadarForUi(getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol))),
         };
@@ -2390,76 +2467,6 @@ app.post("/api/groww/sync", async (_req, res) => {
   res.json({ success: true, ...snap });
 });
 
-app.get("/api/ai-bot/state", async (_req, res) => {
-  try {
-    const overview = await getAiBotOverviewState();
-    res.json({ success: true, ...overview });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err?.message || "Failed to load AI Bot state" });
-  }
-});
-
-app.post("/api/ai-bot/ask", async (req, res) => {
-  try {
-    const { question, extraUrls, model } = req.body || {};
-    const bestSnap = buildBestSignalPayload();
-    const liveContext = {
-      bestSignal: bestSnap.trade || null,
-      activeTrade: bestSnap.activeTrade || null,
-      pendingPlan: bestSnap.pendingPlan || null,
-      agentThought: bestSnap.agentThought || "",
-      gapOutlook: bestSnap.gapOutlook || null,
-      timingRadar: bestSnap.timingRadar || null,
-      scannerBySymbol: Object.fromEntries(
-        Object.entries(_scannerState.results || {}).map(([s, v]) => [s, { regime: v?.regime, action: v?.action, score: v?.score, hasTrade: Boolean(v?.has_trade) }])
-      ),
-    };
-    const report = await runAiStockBotQuery({
-      question,
-      extraUrls: Array.isArray(extraUrls) ? extraUrls : [],
-      model: model || null,
-      macro: getMacroContext(),
-      token: getUpstoxToken(),
-      liveContext,
-    });
-    const overview = await getAiBotOverviewState();
-    res.json({ success: true, report, ...overview });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err?.message || "AI Bot scan failed" });
-  }
-});
-
-app.post("/api/ai-bot/sources", (req, res) => {
-  try {
-    const { action, id, enabled, url, label } = req.body || {};
-    const sources = action === "toggle"
-      ? toggleCustomSource(id, enabled)
-      : addCustomSource({ url, label });
-    res.json({ success: true, sources });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err?.message || "Invalid website URL" });
-  }
-});
-
-app.delete("/api/ai-bot/sources/:id", (req, res) => {
-  const sources = removeCustomSource(req.params.id);
-  res.json({ success: true, sources });
-});
-
-app.post("/api/ai-bot/history/clear", (_req, res) => {
-  clearBotHistory();
-  res.json({ success: true, history: [] });
-});
-
-app.get("/api/ai-bot/stocks", async (req, res) => {
-  try {
-    const out = await searchBotStocks(req.query.q || "");
-    res.json({ success: true, ...out });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err?.message || "Stock catalog lookup failed" });
-  }
-});
-
 app.get("/api/learning", async (_req, res) => {
   const learned = loadLearnedPatterns();
   const playbook = loadStrategyPlaybook();
@@ -2660,7 +2667,143 @@ app.get("/api/engineering/overview", requireOperatorAuth, (_req, res) => {
     git: getGitContext(),
     repoIndex: getWholeProjectIndexStats(),
     tasks: listEngineeringTasks(25),
+    recovery: getEngineeringRecoverySnapshot(),
   });
+});
+
+app.get("/api/strategies/catalog", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getStrategyCatalogSummary() });
+});
+
+app.get("/api/strategies/intelligence", requireOperatorAuth, async (req, res) => {
+  const symbol = String(req.query?.symbol || "NIFTY").toUpperCase();
+  const market = String(req.query?.market || "NSE_BSE").toUpperCase();
+  const timeframe = String(req.query?.timeframe || "5m");
+  const liveCandles = _indexCandlesBySymbol[symbol] || [];
+  const candles = liveCandles.length >= 20 ? liveCandles : loadVaultCandlesForBacktest(symbol, { maxFiles: 10, split: "ALL" }).candles.slice(-200);
+  const macro = getMacroContext();
+  const vix = Number.isFinite(Number(macro?.indiaVix)) ? Number(macro.indiaVix) : null;
+  const oc = _ocCache[symbol]?.data || null;
+  const ofi = _orderFlowIntelBySymbol[symbol] || null;
+  const result = selectBestStrategyForMarket({
+    symbol,
+    market,
+    timeframe,
+    candles,
+    vix,
+    optionChain: oc,
+    orderFlow: ofi,
+    isExpiry: Boolean(req.query?.isExpiry === "true"),
+  });
+  res.json({ success: true, intelligence: result });
+});
+
+app.post("/api/strategies/:strategyId/toggle", requireOperatorAuth, (req, res) => {
+  const out = toggleStrategyEnabled(req.params.strategyId, Boolean(req.body?.enabled), String(req.body?.actorRoleId || "OPERATOR"));
+  res.status(out.ok ? 200 : 404).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/improve", requireOperatorAuth, (req, res) => {
+  const out = runAgentStrategyImprovementCycle({
+    strategyId: req.params.strategyId,
+    symbol: String(req.body?.symbol || "NIFTY").toUpperCase(),
+    timeframe: String(req.body?.timeframe || "5m"),
+    candles: Array.isArray(req.body?.candles) ? req.body.candles : null,
+    proposedParameters: req.body?.parameters && typeof req.body.parameters === "object" ? req.body.parameters : null,
+    reason: req.body?.reason || null,
+    proposerRoleId: String(req.body?.proposerRoleId || "BACKTEST_ENGINEER"),
+    reviewerRoleId: String(req.body?.reviewerRoleId || "QA_SECURITY_REVIEWER"),
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 422).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/rollback", requireOperatorAuth, (req, res) => {
+  const out = rollbackStrategyVersion(req.params.strategyId, String(req.body?.targetVersion || "1.0.0"), String(req.body?.actorRoleId || "OPERATOR"));
+  res.status(out.ok ? 200 : 404).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/backtest", requireOperatorAuth, (req, res) => {
+  const strategy = getExecutableStrategy(req.params.strategyId);
+  if (!strategy) return res.status(409).json({ success: false, status: "NOT_EXECUTABLE", error: "Strategy has no registered deterministic evaluator or required data is unavailable." });
+  const symbol = String(req.body?.symbol || "NIFTY").toUpperCase();
+  const timeframe = String(req.body?.timeframe || "5m");
+  let candles = Array.isArray(req.body?.candles) ? req.body.candles : [];
+  let datasetNote = null;
+  if (!candles.length && req.body?.useVault !== false) {
+    const loaded = loadVaultCandlesForBacktest(symbol, { maxFiles: Number(req.body?.maxFiles || 45), split: String(req.body?.split || "ALL") });
+    if (loaded.ok) {
+      candles = loaded.candles;
+      datasetNote = `Vault (${loaded.filesUsed.length} files, split=${loaded.split})`;
+    }
+  }
+  const commonOpts = {
+    strategy,
+    candles,
+    symbol,
+    market: req.body?.market || null,
+    timeframe,
+    initialCapital: Number(req.body?.initialCapital || 100000),
+    slippageBps: Number(req.body?.slippageBps ?? 5),
+    brokeragePerOrder: Number(req.body?.brokeragePerOrder ?? 20),
+  };
+  const result = req.body?.walkForward
+    ? runWalkForwardBacktest({ ...commonOpts, folds: Number(req.body?.folds || 3) })
+    : runCandleBacktest(commonOpts);
+  if (result.ok) {
+    if (datasetNote) result.datasetNote = datasetNote;
+    appendToJsonShard("strategy_backtests", result.strategyId, result, { maxItems: 100 });
+    recordStrategyBacktestSummary(result.strategyId, result);
+  }
+  res.status(result.ok ? 200 : 422).json({ success: result.ok, result });
+});
+
+// --- Workflow Continuation (AI Credit / Refresh Recovery) & Hybrid Vector RAG ---
+app.get("/api/workflow/pending", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, continuation: getWorkflowContinuationSnapshot() });
+});
+
+app.post("/api/workflow/continue-all", requireOperatorAuth, async (req, res) => {
+  const out = await resumeAllRemainingWorkflows({
+    includeTasks: req.body?.includeTasks !== false,
+    includeJobs: req.body?.includeJobs !== false,
+    unpauseGlobal: req.body?.unpauseGlobal !== false,
+  });
+  res.json({ success: out.ok, ...out });
+});
+
+app.post("/api/workforce/engineering-dispatch", requireOperatorAuth, (req, res) => {
+  const out = dispatchEngineeringWorkflow({
+    instruction: req.body?.instruction || req.body?.message || "",
+    targetArea: req.body?.targetArea || null,
+    explicitEdits: Array.isArray(req.body?.explicitEdits) ? req.body.explicitEdits : null,
+    executionMode: String(req.body?.executionMode || "standard"),
+    offline: Boolean(req.body?.offline),
+  });
+  res.status(out.ok ? 202 : 400).json({ success: out.ok, ...out });
+});
+
+app.get("/api/rag/status", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, rag: getVectorRagStats() });
+});
+
+app.post("/api/rag/search", requireOperatorAuth, (req, res) => {
+  const query = String(req.body?.query || "").trim();
+  if (!query) return res.status(400).json({ success: false, error: "query is required" });
+  const results = hybridRagSearch(query, {
+    topK: Number(req.body?.topK ?? req.body?.limit ?? 8),
+    namespace: req.body?.namespace || null,
+    kinds: Array.isArray(req.body?.kinds) ? req.body.kinds : null,
+  });
+  res.json({ success: true, ...results });
+});
+
+app.post("/api/rag/reindex", requireOperatorAuth, async (_req, res) => {
+  const out = await syncCodebaseToVectorRag(true);
+  res.json({ success: true, ...out });
+});
+
+app.get("/api/engineering/recovery", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, recovery: getEngineeringRecoverySnapshot() });
 });
 
 app.get("/api/engineering/tasks", requireOperatorAuth, (_req, res) => {
@@ -2708,10 +2851,18 @@ app.post("/api/engineering/tasks/:taskId/message", requireOperatorAuth, async (r
   res.json({ success: Boolean(out.ok), ...out });
 });
 
-app.post("/api/engineering/tasks/:taskId/approve", requireOperatorAuth, (req, res) => {
+app.post("/api/engineering/tasks/:taskId/approve", requireOperatorAuth, async (req, res) => {
   const taskId = String(req.params.taskId || "");
   const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
-  const out = approveAndLandEngineeringTask(taskId, { operatorToken });
+  const autoDeploy = req.body?.autoDeploy !== false;
+  const out = await approveAndLandEngineeringTask(taskId, {
+    operatorToken,
+    autoDeploy,
+    runFrontendBuild: req.body?.runFrontendBuild !== false,
+    runBackendTests: req.body?.runBackendTests !== false,
+    runAudit: req.body?.runAudit !== false,
+    triggerRestart: req.body?.triggerRestart !== false,
+  });
   res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, tasks: listEngineeringTasks(25) });
 });
 
@@ -2774,22 +2925,342 @@ app.post("/api/engineering/tasks/:taskId/prepare-pr", requireOperatorAuth, (req,
   res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
-// --- AI Workforce Core (15 Specialist Roles across 6 Departments) & Champion Promotion Routes ---
+// --- AI Workforce Core (20 Named Employees across 6 Departments & 14 Rooms) & Champion Routes ---
 app.get("/api/workforce/snapshot", requireOperatorAuth, (_req, res) => {
   res.json({ success: true, ...getWorkforceSnapshot(), champion: getChampionSummary() });
 });
 
 app.get("/api/workforce/events", requireOperatorAuth, (req, res) => {
-  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 40)));
-  res.json({ success: true, events: getRecentWorkforceEvents(limit) });
+  const limit = Math.min(120, Math.max(1, Number(req.query?.limit || 50)));
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  res.json({ success: true, events: getRecentWorkforceEvents(limit, { roleId }) });
+});
+
+app.post("/api/workforce/sse-token", requireOperatorAuth, (_req, res) => {
+  const sseToken = mintSseEventToken("WORKFORCE", 300_000);
+  res.json({ ok: Boolean(sseToken), sseToken, expiresInMs: 300_000 });
+});
+
+app.get("/api/workforce/events/stream", (req, res) => {
+  const headerTok = String(req.headers["x-agent-token"] || "").trim();
+  const sseTok = String(req.query?.sseToken || "").trim();
+  const allowed = verifySseEventToken(sseTok, "WORKFORCE") || verifyOperatorTokenCandidate(headerTok);
+  if (!allowed) return res.status(401).json({ success: false, error: "Unauthorized SSE stream" });
+  return subscribeWorkforceSse(req, res);
+});
+
+app.get("/api/workforce/memory", requireOperatorAuth, (req, res) => {
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  const query = req.query?.q ? String(req.query.q) : "";
+  const limit = Math.min(50, Math.max(1, Number(req.query?.limit || 20)));
+  res.json({ success: true, memories: retrieveWorkforceMemories({ roleId, query, limit }) });
+});
+
+app.post("/api/workforce/jobs", requireOperatorAuth, (req, res) => {
+  const roleId = String(req.body?.roleId || "CHIEF_ORCHESTRATOR");
+  const title = String(req.body?.title || "On-demand specialist review").slice(0, 140);
+  const job = enqueueWorkforceJob({ workflow: "ON_DEMAND", roleId, title, priority: 1 });
+  res.status(202).json({ success: true, job, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/office-studio", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, studio: getOfficeStudioState() });
+});
+
+app.post("/api/workforce/office-studio/evolve", requireOperatorAuth, (req, res) => {
+  const out = runOfficeStudioUpgradeCycle({
+    actorRoleId: String(req.body?.actorRoleId || "FRONTEND_DEVELOPER"),
+    note: req.body?.note || null,
+    cycleTheme: req.body?.cycleTheme !== false,
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/office-studio/config", requireOperatorAuth, (req, res) => {
+  const out = updateOfficeStudioConfig(req.body || {});
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/agents/dynamic", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, agents: listDynamicAgents({ includeRetired: false }) });
+});
+
+app.post("/api/workforce/agents/hire", requireOperatorAuth, (req, res) => {
+  const out = hireAndOnboardSpecialist({
+    specialty: String(req.body?.specialty || "SIGNAL_SCOUT"),
+    name: req.body?.name || null,
+    objective: req.body?.objective || null,
+    initialTaskTitle: req.body?.initialTaskTitle || null,
+    hiredByRoleId: String(req.body?.hiredByRoleId || "CHIEF_ORCHESTRATOR"),
+  });
+  res.status(out.ok ? 201 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/agents/:roleId/retire", requireOperatorAuth, (req, res) => {
+  const out = dismissDynamicSpecialist(String(req.params.roleId || ""), String(req.body?.actorRoleId || "CHIEF_ORCHESTRATOR"));
+  res.status(out.ok ? 200 : out.blocked ? 403 : 404).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/delegate", requireOperatorAuth, (req, res) => {
+  const out = delegateWorkforceTask({
+    title: String(req.body?.title || ""),
+    targetRoleId: req.body?.targetRoleId || null,
+    specialty: req.body?.specialty || null,
+    autoHireIfBusy: req.body?.autoHireIfBusy !== false,
+    assignedByRoleId: String(req.body?.assignedByRoleId || "CHIEF_ORCHESTRATOR"),
+  });
+  res.status(out.ok ? 202 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/charter", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, charter: MISSION_CHARTER });
+});
+
+app.get("/api/workforce/autopilot", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, autopilot: getAutopilotStatus() });
+});
+
+app.post("/api/workforce/autopilot/toggle", requireOperatorAuth, (req, res) => {
+  const out = setAutopilotEnabled(Boolean(req.body?.enabled));
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/autopilot/tick", requireOperatorAuth, async (req, res) => {
+  const out = await runAutopilotTick({
+    forceLane: req.body?.forceLane || null,
+    offline: Boolean(req.body?.offline),
+    callbacks: {
+      getContinuation: getWorkflowContinuationSnapshot,
+      resumeAll: resumeAllRemainingWorkflows,
+      runSignalWatch: runAutonomousSignalWatch,
+      improveStrategy: runAgentStrategyImprovementCycle,
+      hireSpecialist: hireAndOnboardSpecialist,
+    },
+  });
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/research/internet", requireOperatorAuth, async (req, res) => {
+  const out = await deepDomainInternetResearch({
+    query: String(req.body?.query || ""),
+    roleId: String(req.body?.roleId || "MACRO_NEWS_ANALYST"),
+    maxSources: Math.min(6, Math.max(1, Number(req.body?.maxSources || 3))),
+    fetchPages: req.body?.fetchPages !== false,
+    offline: Boolean(req.body?.offline),
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 422).json({ success: out.ok, ...out });
+});
+
+app.post("/api/workforce/jobs/:jobId/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/cancel", requireOperatorAuth, (req, res) => {
+  const out = cancelWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/jobs/:jobId/retry", requireOperatorAuth, (req, res) => {
+  const out = retryWorkforceJob(String(req.params.jobId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+// 3-Level Real Workforce Execution Controls (Global / Department / Employee)
+app.post("/api/workforce/controls/pause-all", requireOperatorAuth, (req, res) => {
+  const out = pauseAllWorkforce(String(req.body?.reason || "Paused by operator"));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/controls/resume-all", requireOperatorAuth, (_req, res) => {
+  const out = resumeAllWorkforce();
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/controls/emergency-stop", requireOperatorAuth, (req, res) => {
+  const out = emergencyStopWorkforce(String(req.body?.reason || "Emergency Stop from UI"));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/departments/:dept/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseDepartment(decodeURIComponent(String(req.params.dept || "")));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/departments/:dept/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeDepartment(decodeURIComponent(String(req.params.dept || "")));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/pause", requireOperatorAuth, (req, res) => {
+  const out = pauseEmployee(String(req.params.roleId || ""));
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/resume", requireOperatorAuth, (req, res) => {
+  const out = resumeEmployee(String(req.params.roleId || ""));
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/roles/:roleId/stop", requireOperatorAuth, (req, res) => {
+  const rid = String(req.params.roleId || "");
+  pauseEmployee(rid);
+  const out = stopEmployeeActiveJobs(rid, "Stopped by operator");
+  res.json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+// Structured Agent-to-Agent Conversations, Trade-Loss Investigations & Full Strategy Registry
+app.get("/api/workforce/messages", requireOperatorAuth, (req, res) => {
+  const conversationId = req.query?.conversationId ? String(req.query.conversationId) : null;
+  const taskId = req.query?.taskId ? String(req.query.taskId) : null;
+  const roleId = req.query?.roleId ? String(req.query.roleId) : null;
+  const limit = Math.min(150, Math.max(1, Number(req.query?.limit || 60)));
+  res.json({ success: true, messages: listAgentMessages({ conversationId, taskId, roleId, limit }) });
+});
+
+app.get("/api/workforce/loss-investigations", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query?.limit || 30)));
+  res.json({ success: true, investigations: listLossInvestigations(limit) });
+});
+
+app.post("/api/workforce/loss-investigations/trigger", requireOperatorAuth, (req, res) => {
+  const out = handleTradeClosedWithLoss(req.body?.trade || req.body || {});
+  res.status(out.triggered ? 202 : 400).json({ success: Boolean(out.triggered), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/strategies", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getFullStrategyRegistrySnapshot() });
+});
+
+// Measured Employee Learning, Peer-Reviewed Lessons & Structured Team Meetings
+app.get("/api/workforce/learning", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getLearningSnapshot() });
+});
+
+app.post("/api/workforce/learning/cycle", requireOperatorAuth, (_req, res) => {
+  const out = runEvidenceBasedLearningCycle();
+  res.json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/lessons/:lessonId/verify", requireOperatorAuth, (req, res) => {
+  const out = verifyEmployeeLesson(String(req.params.lessonId || ""), {
+    reviewerRoleId: String(req.body?.reviewerRoleId || "INDEPENDENT_VALIDATOR"),
+    confidence: Number(req.body?.confidence || 0.82),
+  });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/lessons/:lessonId/reject", requireOperatorAuth, (req, res) => {
+  const out = rejectOrCorrectLesson(String(req.params.lessonId || ""), {
+    reviewerRoleId: String(req.body?.reviewerRoleId || "INDEPENDENT_VALIDATOR"),
+    correctionText: req.body?.correctionText ? String(req.body.correctionText) : null,
+  });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/meetings/dispatch", requireOperatorAuth, (req, res) => {
+  const meetingType = String(req.body?.meetingType || "STANDUP").toUpperCase();
+  const out = dispatchTeamMeetingWorkflow(meetingType);
+  res.status(202).json({ success: true, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+// Live Hinglish Office Huddle, End-to-End Global Signals & Safe Git Sync
+app.get("/api/workforce/huddle", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, huddle: getOfficeHuddleStatus(), messages: listAgentMessages({ limit: 60 }) });
+});
+
+app.post("/api/workforce/huddle/run", requireOperatorAuth, async (req, res) => {
+  const topic = req.body?.topic ? String(req.body.topic).slice(0, 160) : null;
+  const out = await runOfficeHuddleRound({ force: true, topic });
+  res.json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/huddle/toggle", requireOperatorAuth, (req, res) => {
+  const status = setOfficeHuddleEnabled(req.body?.enabled !== false);
+  res.json({ success: true, huddle: status, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/global-markets/scan", async (req, res) => {
+  const force = req.query?.force === "true" || req.query?.force === "1";
+  const data = await getGlobalMarketScan({ force });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.get("/api/signals/end-to-end", async (req, res) => {
+  const forceGlobal = req.query?.force === "true" || req.query?.force === "1";
+  const data = await getEndToEndSignalSnapshot({ forceGlobal });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.post("/api/signals/end-to-end/scan", requireOperatorAuth, async (_req, res) => {
+  const data = await getEndToEndSignalSnapshot({ forceGlobal: true });
+  res.json({ success: Boolean(data?.ok), ...data });
+});
+
+app.get("/api/git/status", requireOperatorAuth, (req, res) => {
+  const force = req.query?.force === "true";
+  res.json({ success: true, git: getGitSyncStatus({ force }) });
+});
+
+app.post("/api/git/fetch", requireOperatorAuth, (_req, res) => {
+  const out = safeGitFetch();
+  res.status(out.ok ? 200 : 500).json({ success: Boolean(out.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/git/pr-auto-merge", requireOperatorAuth, (req, res) => {
+  const out = createOrMergeVerifiedPr({
+    branchName: String(req.body?.branchName || ""),
+    baseBranch: String(req.body?.baseBranch || "main"),
+    title: req.body?.title ? String(req.body.title) : "",
+    body: req.body?.body ? String(req.body.body) : "",
+    verified: Boolean(req.body?.verified),
+    enableAutoMerge: req.body?.enableAutoMerge !== false,
+    dryRun: Boolean(req.body?.dryRun),
+  });
+  res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
+});
+
+// Health Probe & Deployment Manager Pipeline Routes
+app.get("/api/health", (_req, res) => {
+  const build = getActiveBuildInfo();
+  res.json({ ok: true, ...build, uptimeSec: Math.round(process.uptime()), ts: new Date().toISOString() });
+});
+
+app.get("/api/deployments", requireOperatorAuth, (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query?.limit || 20)));
+  res.json({ success: true, active: getActiveBuildInfo(), deployments: listDeployments(limit) });
+});
+
+app.get("/api/deployments/active", (_req, res) => {
+  res.json({ success: true, active: getActiveBuildInfo() });
+});
+
+app.post("/api/deployments/:deploymentId/rollback", requireOperatorAuth, (req, res) => {
+  const depId = String(req.params.deploymentId || "");
+  const taskId = req.body?.taskId ? String(req.body.taskId) : null;
+  const task = taskId ? getEngineeringTask(taskId) : null;
+  const out = rollbackDeployment(depId, { backups: task?.backups || [] });
+  res.status(out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
 app.post("/api/workforce/dispatch", requireOperatorAuth, (req, res) => {
   const workflow = String(req.body?.workflow || "STRATEGY_DISCOVERY").toUpperCase();
   const jobs = workflow === "PLATFORM_HEALTH"
     ? dispatchHealthAuditWorkflow()
+    : workflow === "MARKET_INTELLIGENCE"
+    ? dispatchMarketIntelligenceWorkflow()
     : dispatchStrategyDiscoveryWorkflow();
   res.status(202).json({ success: true, workflow, jobs, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/ai/ollama-benchmark", requireOperatorAuth, async (_req, res) => {
+  const bench = await benchmarkLocalOllama();
+  res.json({ success: Boolean(bench.ok), queue: getAiRouterQueueMetrics(), benchmark: bench });
 });
 
 app.post("/api/champion/apply", requireOperatorAuth, (req, res) => {
@@ -2813,7 +3284,7 @@ app.post("/api/ai/research/run", async (_req, res) => {
   if (researchState.isResearching) {
     return res.json({ success: true, alreadyRunning: true, message: "AI Strategy Research cycle already active" });
   }
-  const { runPlaybookEvolutionCycle } = await import("./strategy_agent.js");
+  const { runPlaybookEvolutionCycle } = await import("./learning/strategy_agent.js");
   learnerState.iteration += 1;
   runPlaybookEvolutionCycle(getUpstoxToken(), learnerState.iteration, {
     forceDeepAi: true,
@@ -2854,6 +3325,8 @@ const httpServer = app.listen(PORT, HOST, () => {
     getOrderFlowIntel: () => _orderFlowIntelBySymbol,
     getGrowwSnapshot: () => getGrowwSnapshotForUi(),
     getGapSnapshot: () => getGapSnapshotForUi(),
+    getIndexCandles: (sym) => _indexCandlesBySymbol[sym] || [],
+    getOptionChainRows: (sym) => _ocCache[sym]?.data || null,
   });
   // Auto-start Agent-1 (Sentinel + Watchdog), Agent-2 (Solver RAG + Web Search + Dialogue), and Server Lifecycle
   setAiEventListener((ev) => recordRuntimeEvent(ev));
@@ -2910,5 +3383,7 @@ const httpServer = app.listen(PORT, HOST, () => {
     }
   }, 3_000);
   startWorkforceScheduler();
+  startOfficeHuddleScheduler();
+  try { verifyActiveDeploymentOnBoot(); } catch { /* ignore */ }
   startAutonomousLoop(getUpstoxToken);
 });

@@ -1,9 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import LabHudView from "./LabHudView.jsx";
-import LiveHudView from "./LiveHudView.jsx";
-import AiBotView from "./AiBotView.jsx";
+import LabHudView from "./views/LabHudView.jsx";
+import LiveHudView from "./views/LiveHudView.jsx";
 
 const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
+const APP_STATE_KEY = "nse_dashboard_app_state_v1";
+
+function loadPersistedAppState() {
+  try {
+    const raw = window.localStorage.getItem(APP_STATE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    const tab = parsed?.activeTab === "learning" ? "learning" : "live";
+    return {
+      activeTab: tab,
+      activeSymbol: ["NIFTY", "BANKNIFTY", "SENSEX"].includes(parsed?.activeSymbol) ? parsed.activeSymbol : "NIFTY",
+      selectedDate: parsed?.selectedDate || null,
+    };
+  } catch {
+    return {};
+  }
+}
 
 function playAlertSound(type = "entry") {
   try {
@@ -100,9 +116,11 @@ function OptionFlowBar({ buyerPct = 50, volRatio = 1, surge = false, flowTag = "
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("live");
+  const initialBuildIdRef = useRef(null);
+  const [activeTab, setActiveTab] = useState(() => loadPersistedAppState().activeTab || "live");
   const [indices, setIndices] = useState([]);
-  const [activeSymbol, setActiveSymbol] = useState("NIFTY");
+  const [activeSymbol, setActiveSymbol] = useState(() => loadPersistedAppState().activeSymbol || "NIFTY");
+  const [buildUpdate, setBuildUpdate] = useState(null); // { buildId, countdownSec, cancelled }
   const [ocData, setOcData] = useState({ rows: [], expiry: "--", note: "" });
   const [signal, setSignal] = useState(null);
   const [activeTrade, setActiveTrade] = useState(null);
@@ -128,7 +146,7 @@ export default function App() {
   const [backtest, setBacktest] = useState([]);
   const [scanner, setScanner] = useState({ lastScan: "--", results: {} });
   const [learning, setLearning] = useState({ state: {}, learned: { patterns: [] } });
-  const [selectedDate, setSelectedDate] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => loadPersistedAppState().selectedDate || null);
   const [marketStatus, setMarketStatus] = useState(null);
   const [fiiDii, setFiiDii] = useState({
     rows: [],
@@ -145,6 +163,54 @@ export default function App() {
   });
   const [fiiBusy, setFiiBusy] = useState(false);
   const [lastSync, setLastSync] = useState("--");
+
+  // Persist tab/symbol/date across auto-refresh so active signal views resume seamlessly
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(APP_STATE_KEY, JSON.stringify({ activeTab, activeSymbol, selectedDate }));
+    } catch { /* ignore */ }
+  }, [activeTab, activeSymbol, selectedDate]);
+
+  // Global auto-refresh watcher: polls active deployed buildId & reloads safely when a new build lands
+  useEffect(() => {
+    let alive = true;
+    const checkBuild = async () => {
+      try {
+        const res = await fetch(`${API}/api/deployments/active`);
+        if (!res.ok) return;
+        const j = await res.json().catch(() => null);
+        const bid = j?.active?.buildId || null;
+        if (!alive || !bid) return;
+        if (!initialBuildIdRef.current) {
+          initialBuildIdRef.current = bid;
+        } else if (initialBuildIdRef.current !== bid) {
+          setBuildUpdate((prev) => (prev?.buildId === bid ? prev : { buildId: bid, countdownSec: 5, cancelled: false }));
+        }
+      } catch { /* ignore transient offline */ }
+    };
+    checkBuild();
+    const id = setInterval(checkBuild, 15_000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
+  const activeBuildId = buildUpdate?.buildId || null;
+  const autoRefreshPaused = Boolean(buildUpdate?.cancelled);
+
+  useEffect(() => {
+    if (!activeBuildId || autoRefreshPaused) return undefined;
+    const t = setInterval(() => {
+      setBuildUpdate((prev) => {
+        if (!prev || prev.cancelled) return prev;
+        if (prev.countdownSec <= 1) {
+          clearInterval(t);
+          window.location.reload();
+          return { ...prev, countdownSec: 0 };
+        }
+        return { ...prev, countdownSec: prev.countdownSec - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [activeBuildId, autoRefreshPaused]);
 
   async function fetchLive() {
     try {
@@ -579,23 +645,7 @@ export default function App() {
                 fontFamily: "monospace",
               }}
             >
-              LAB {learning.state?.isRunning ? "●" : ""}
-            </button>
-            <button
-              onClick={() => setActiveTab("aibot")}
-              style={{
-                padding: "7px 16px",
-                borderRadius: 8,
-                border: activeTab === "aibot" ? "1px solid #00D68F" : "1px solid rgba(255,255,255,0.14)",
-                background: activeTab === "aibot" ? "linear-gradient(135deg, rgba(0,214,143,0.25), rgba(72,219,251,0.26))" : "rgba(6,9,19,0.75)",
-                color: activeTab === "aibot" ? "#00D68F" : "#cbd5e1",
-                fontWeight: 900,
-                fontSize: "0.9rem",
-                cursor: "pointer",
-                fontFamily: "monospace",
-              }}
-            >
-              AI BOT
+              AI HUB {learning.state?.isRunning ? "●" : ""}
             </button>
             <span style={{
               padding: "5px 11px",
@@ -626,9 +676,51 @@ export default function App() {
           </div>
         </div>
 
-        {activeTab === "aibot" ? (
-          <AiBotView />
-        ) : activeTab === "learning" ? (
+        {buildUpdate && (
+          <div style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            marginBottom: 10,
+            padding: "8px 14px",
+            borderRadius: 10,
+            background: "rgba(19,78,74,0.34)",
+            border: "1px solid rgba(45,212,191,0.65)",
+            color: "#ecfdf5",
+            fontFamily: "monospace",
+            fontSize: "0.84rem",
+          }}>
+            <span>
+              Latest AI Update Ready (<strong>{buildUpdate.buildId}</strong>) —{" "}
+              {buildUpdate.cancelled
+                ? "Auto-refresh paused"
+                : `auto-refreshing in ${buildUpdate.countdownSec}s`}{" "}
+              (active trade &amp; signal preserved)
+            </span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid #2dd4bf", background: "rgba(45,212,191,0.24)", color: "#5eead4", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                Refresh Now
+              </button>
+              {!buildUpdate.cancelled && (
+                <button
+                  type="button"
+                  onClick={() => setBuildUpdate((p) => (p ? { ...p, cancelled: true } : p))}
+                  style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#cbd5e1", fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "learning" ? (
           <LabHudView
             learning={learning}
             aiStatus={aiStatus}

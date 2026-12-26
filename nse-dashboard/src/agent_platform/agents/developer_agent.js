@@ -1,16 +1,17 @@
 /**
- * Agent B — Senior Developer (Full-Repo Multi-Op Coding, Dirty-Tree Guard, Frontend & Regression Tests)
+ * Agent B — Senior Developer (Full-Repo Multi-Op Coding, Iterative Repair, Quota Checkpoints)
  * (agent_platform/agents/developer_agent.js)
  *
  * Capabilities:
- *   - Unlimited file count & full-function/bounded full-file reading inside isolated Git worktree
- *   - Supports CREATE, UPDATE, RENAME, DELETE operations across backend, frontend & tests
- *   - Refuses to proceed if target files in main tree have conflicting unaccounted dirty code edits
- *   - Records baseCommit + baseFileHashes for stale-drift prevention at approval/landing
- *   - Runs syntax (JS/MJS/JSON/CSS/JSX oxlint), Vite build (when UI touched), unit tests & system_audit
+ *   - Bounded iterative repair (default 4 attempts) feeding exact syntax/lint/vitest/python/unit/audit failures back
+ *   - Specialist persona context (Builder, Pixel, Forge, Neuron, Schema)
+ *   - Multi-file bounded context budget (32,000 chars split proportionally across target files)
+ *   - Saves repair checkpoints after every attempt & detects AI credit/quota exhaustion cleanly
+ *   - Enforces dirty-tree guard & records baseCommit + baseFileHashes for stale-drift prevention
  */
 
-import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../ai_router.js";
+import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../core/ai_router.js";
+import { CORE_MISSION_DIRECTIVE } from "../../workforce/mission_charter.js";
 import { readRepoFile } from "../repository/file_reader.js";
 import {
   captureBaseFileHashes,
@@ -20,20 +21,64 @@ import {
 } from "../repository/git_manager.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 import { applyEditsInWorktree } from "../tools/patch_tools.js";
-import {
-  runAllowlistedAudit,
-  runAllowlistedFrontendChecks,
-  runAllowlistedSyntaxCheck,
-  runAllowlistedUnitTests,
-} from "../tools/testing_tools.js";
+import { runTargetedVerificationSuite } from "../tools/testing_tools.js";
+
+const SPECIALIST_GUIDANCE = {
+  BACKEND_DEVELOPER: "You are Builder — Backend Developer. Write clean, modular Node.js/Express/SQLite code with strict error handling.",
+  FRONTEND_DEVELOPER: "You are Pixel — Frontend Developer. Write accessible React 19/Three.js R3F code with zero <input>/<form> in LAB, clean 2D fallbacks, and oxlint compliance.",
+  BACKTEST_ENGINEER: "You are Forge — Backtest & Strategy Engineer. Ensure zero look-ahead bias, causal indicators, exact cost/slippage modeling, and reproducible metrics.",
+  ML_SCIENTIST: "You are Neuron — ML Scientist. Preserve strict chronological splits, sealed blind holdouts, causal features, and honest calibration (never use AUC as probability).",
+  DATA_ENGINEER: "You are Schema — Data Engineer. Preserve atomic JSON/SQLite WAL persistence, forward-safe migrations, and schema validation.",
+};
+
+const TOTAL_CONTEXT_BUDGET_CHARS = 32_000;
+
+function extractVerificationError(verification) {
+  if (!verification) return "Verification failed";
+  const parts = [];
+  if (verification.syntax && !verification.syntax.ok) {
+    const f = verification.syntax.failures?.[0];
+    parts.push(`[syntax:${verification.syntax.status}] ${f ? `${f.file}: ${f.error}` : "syntax failure"}`);
+  }
+  if (verification.frontend && !verification.frontend.ok) {
+    parts.push(`[frontend:${verification.frontend.status}] ${verification.frontend.error || ""} ${String(verification.frontend.output || "").slice(-500)}`);
+  }
+  if (verification.python && !verification.python.ok) {
+    parts.push(`[python:${verification.python.status}] ${verification.python.error || ""} ${String(verification.python.output || "").slice(-500)}`);
+  }
+  if (verification.unit && !verification.unit.ok) {
+    parts.push(`[unit:${verification.unit.status}] ${verification.unit.error || ""} ${String(verification.unit.output || "").slice(-500)}`);
+  }
+  if (verification.audit && !verification.audit.ok) {
+    parts.push(`[audit:${verification.audit.status}] ${verification.audit.error || ""} ${String(verification.audit.output || "").slice(-500)}`);
+  }
+  return parts.join("\n").slice(0, 2200) || "Verification failed";
+}
+
+function allocateFileSlicesForPrompt(worktreeSlices) {
+  if (!worktreeSlices.length) return [];
+  const perFileCap = Math.max(2500, Math.floor(TOTAL_CONTEXT_BUDGET_CHARS / worktreeSlices.length));
+  return worktreeSlices.map((s) => ({
+    relPath: s.relPath,
+    totalLines: s.totalLines,
+    content: s.content.slice(0, perFileCap),
+    truncated: s.content.length > perFileCap,
+  }));
+}
 
 export async function runDeveloperImplementation({
   taskId,
   contract,
   explicitEdits = null,
   emitEvent = null,
+  maxAttempts = 4,
+  specialistRoleId = "BACKEND_DEVELOPER",
+  resumeCheckpoint = null,
+  onCheckpoint = null,
+  includeClientTests = !process.env.NSE_NESTED_TEST,
 }) {
   const emit = (ev) => { if (typeof emitEvent === "function") emitEvent(ev); };
+  const saveCp = (cp) => { if (typeof onCheckpoint === "function") { try { onCheckpoint(cp); } catch { /* ignore */ } } };
 
   if (!contract || contract.riskLevel === "DENIED") {
     return { ok: false, blocked: true, error: "Contract rejected by default-deny path risk policy." };
@@ -46,7 +91,6 @@ export async function runDeveloperImplementation({
   const safetyTargets = explicitTargetPaths.length ? explicitTargetPaths : targetRelPaths;
   const allTargets = [...new Set([...targetRelPaths, ...explicitTargetPaths])];
 
-  // Refuse cleanly if main working tree already has unaccounted dirty code modifications on files to be modified
   const dirtySafety = checkWorkingTreeSafety(safetyTargets);
   if (!dirtySafety.safeForDirectLanding) {
     return {
@@ -58,64 +102,118 @@ export async function runDeveloperImplementation({
 
   const baseFileHashes = captureBaseFileHashes(allTargets, DASHBOARD_ROOT);
 
-  emit({ agentId: "DEVELOPER", event: "WORKTREE_INIT", message: `Creating isolated branch agent/${taskId.toLowerCase()} & Git worktree...` });
+  emit({ agentId: "DEVELOPER", event: "WORKTREE_INIT", message: `Creating/attaching isolated branch agent/${taskId.toLowerCase()} & Git worktree...` });
   const wt = createIsolatedWorktree(taskId);
   if (!wt.ok) {
     return { ok: false, error: `Isolated worktree creation failed: ${wt.error}` };
   }
 
-  // Read full/large bounded slices across ALL affected files inside isolated worktree
   const worktreeSlices = [];
   for (const rel of targetRelPaths) {
-    const slice = readRepoFile(rel, { startLine: 1, endLine: 750, baseRoot: wt.dashboardPath });
+    const slice = readRepoFile(rel, { startLine: 1, endLine: 1200, baseRoot: wt.dashboardPath });
     if (slice.ok) {
       worktreeSlices.push(slice);
       emit({ agentId: "DEVELOPER", event: "FILE_READ", file: rel, message: `Opened ${rel}:${slice.startLine}-${slice.endLine} (${slice.totalLines}L) in isolated worktree.` });
     }
   }
 
+  const totalAttempts = Math.max(1, Math.min(6, Number(maxAttempts || 4)));
+  const startAttempt = Math.max(1, Math.min(totalAttempts, Number(resumeCheckpoint?.nextAttempt || 1)));
   let edits = Array.isArray(explicitEdits) && explicitEdits.length ? explicitEdits : [];
   let provider = explicitEdits ? "deterministic-patch" : "none";
-  let lastError = null;
+  let lastError = resumeCheckpoint?.lastError || null;
+  const roleHeader = SPECIALIST_GUIDANCE[specialistRoleId] || SPECIALIST_GUIDANCE.BACKEND_DEVELOPER;
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let attempt = startAttempt; attempt <= totalAttempts; attempt += 1) {
     if (!explicitEdits) {
       if (isLlmInCooldown()) {
+        const cp = {
+          attempt,
+          nextAttempt: attempt,
+          maxAttempts: totalAttempts,
+          lastError: lastError || "AI credits/quota exhausted — waiting to resume",
+          remainingFiles: targetRelPaths,
+          worktreePath: wt.worktreePath,
+          branchName: wt.branchName,
+          stopReason: "AI_CREDIT_EXHAUSTED",
+          savedAt: new Date().toISOString(),
+        };
+        saveCp(cp);
         return {
           ok: false,
           waitingAi: true,
+          quotaExhausted: true,
           worktreePath: wt.worktreePath,
           branchName: wt.branchName,
           baseCommit: wt.baseCommit,
           baseFileHashes,
-          error: "Free AI providers currently in cooldown — retry Developer step once quota opens.",
+          repairCheckpoint: cp,
+          error: "AI credits/quota exhausted — saved exact repair checkpoint to resume remaining attempts.",
         };
       }
 
-      emit({ agentId: "DEVELOPER", event: "GENERATING_EDITS", message: `Drafting multi-op changes (create/update/rename/delete, attempt ${attempt}/2)...` });
+      emit({ agentId: "DEVELOPER", event: "GENERATING_EDITS", message: `${specialistRoleId} drafting multi-op changes (attempt ${attempt}/${totalAttempts})...` });
       const res = await chatJsonWithFreeLLM({
         purpose: `developer-implement-${taskId}`,
         tier: "deep",
-        maxTokens: 1600,
+        maxTokens: 2000,
         temperature: 0.1,
         systemPrompt: [
-          "You are Agent B — Senior Developer executing an ImplementationContract inside an isolated Git worktree.",
-          "Supported edit operations: op='update' (targetFile, findExact, replaceWith), op='create' (targetFile, content), op='rename' (targetFile, newTargetFile), op='delete' (targetFile).",
+          CORE_MISSION_DIRECTIVE,
+          roleHeader,
+          "Execute the ImplementationContract inside an isolated Git worktree.",
+          "Supported edit operations: op='update' (targetFile, findExact, replaceWith), op='create' (targetFile, content), op='rename' (targetFile, newTargetFile), op='delete' (targetFile), op='delete_dir' (empty/cleared non-protected targetFile directory).",
           "Rules:",
           "1. Edit existing modules surgically without duplicating functionality.",
           "2. Update/create unit tests when behavior changes.",
           "3. Preserve every risk, SL, auth, and secret-redaction invariant.",
+          "4. If previousFailure is present, inspect the exact error and repair it completely.",
           'Return ONLY JSON: { "summary": "what changed", "edits": [{ "op": "update", "targetFile": "src/...", "findExact": "...", "replaceWith": "...", "explanation": "..." }] }',
         ].join("\n"),
         userPrompt: JSON.stringify({
           contract,
+          attempt,
+          maxAttempts: totalAttempts,
           previousFailure: lastError,
-          files: worktreeSlices.map((s) => ({ relPath: s.relPath, totalLines: s.totalLines, content: s.content.slice(0, 12000) })),
+          files: allocateFileSlicesForPrompt(worktreeSlices),
         }),
       });
 
-      if (!res?.ok || !Array.isArray(res.data?.edits) || !res.data.edits.length) {
-        lastError = res?.error || "Developer LLM returned zero edits";
+      if (!res?.ok) {
+        const failKind = classifyAiFailure(res);
+        if (failKind === "QUOTA_EXHAUSTED" || res?.creditExhausted || res?.rateLimited) {
+          const cp = {
+            attempt,
+            nextAttempt: attempt,
+            maxAttempts: totalAttempts,
+            lastError: res?.error || "AI credits/quota exhausted",
+            remainingFiles: targetRelPaths,
+            worktreePath: wt.worktreePath,
+            branchName: wt.branchName,
+            stopReason: "AI_CREDIT_EXHAUSTED",
+            savedAt: new Date().toISOString(),
+          };
+          saveCp(cp);
+          return {
+            ok: false,
+            waitingAi: true,
+            quotaExhausted: true,
+            worktreePath: wt.worktreePath,
+            branchName: wt.branchName,
+            baseCommit: wt.baseCommit,
+            baseFileHashes,
+            repairCheckpoint: cp,
+            error: res?.error || "AI credits/quota exhausted — repair checkpoint saved.",
+          };
+        }
+        lastError = res?.error || "Developer LLM failed to generate edits";
+        saveCp({ attempt, nextAttempt: Math.min(totalAttempts, attempt + 1), maxAttempts: totalAttempts, lastError, remainingFiles: targetRelPaths, stopReason: "LLM_ERROR", savedAt: new Date().toISOString() });
+        continue;
+      }
+
+      if (!Array.isArray(res.data?.edits) || !res.data.edits.length) {
+        lastError = "Developer LLM returned zero edits";
+        saveCp({ attempt, nextAttempt: Math.min(totalAttempts, attempt + 1), maxAttempts: totalAttempts, lastError, remainingFiles: targetRelPaths, stopReason: "EMPTY_EDITS", savedAt: new Date().toISOString() });
         continue;
       }
       edits = res.data.edits;
@@ -125,45 +223,37 @@ export async function runDeveloperImplementation({
     const applyRes = applyEditsInWorktree(edits, wt.dashboardPath);
     if (!applyRes.ok) {
       lastError = applyRes.error;
+      saveCp({ attempt, nextAttempt: Math.min(totalAttempts, attempt + 1), maxAttempts: totalAttempts, lastError, remainingFiles: targetRelPaths, stopReason: "PATCH_APPLY_ERROR", savedAt: new Date().toISOString() });
       if (explicitEdits) break;
       continue;
     }
     edits = applyRes.edits;
 
-    emit({ agentId: "DEVELOPER", event: "TESTING", message: `Running syntax, JSX/CSS lint, unit tests & audit on ${wt.branchName}...` });
     const touchedFiles = edits.map((e) => e.relPath);
-    const touchesFrontend = touchedFiles.some((f) => f.startsWith("client/"));
+    emit({ agentId: "DEVELOPER", event: "TESTING", message: `Running targeted verification (${touchedFiles.length} file(s)) on ${wt.branchName}...` });
 
-    const syntax = runAllowlistedSyntaxCheck(touchedFiles, wt.dashboardPath);
-    const frontend = syntax.ok && touchesFrontend
-      ? runAllowlistedFrontendChecks({ cwd: wt.dashboardPath, includeBuild: true })
-      : { ok: true, skipped: !touchesFrontend };
-    const unit = syntax.ok && frontend.ok
-      ? runAllowlistedUnitTests({ cwd: wt.dashboardPath })
-      : { ok: false, skipped: true, output: "Skipped unit tests due to syntax/frontend failure" };
-    const audit = syntax.ok && frontend.ok && unit.ok
-      ? runAllowlistedAudit({ cwd: wt.dashboardPath, includeVite: false })
-      : { ok: false, skipped: true, output: "Skipped audit" };
+    const testResults = runTargetedVerificationSuite({
+      touchedFiles,
+      cwd: wt.dashboardPath,
+      includeVite: true,
+      includeClientTests,
+      includeAudit: true,
+    });
 
     const wtDiff = getWorktreeStatusAndDiff(wt.worktreePath);
-    const testResults = {
-      ok: Boolean(syntax.ok && frontend.ok && unit.ok && audit.ok),
-      syntax,
-      frontend,
-      unit,
-      audit,
-    };
 
     if (testResults.ok) {
       emit({
         agentId: "DEVELOPER",
         event: "DEV_DONE",
         file: touchedFiles[0],
-        message: `All checks PASS in worktree ${wt.branchName} (${touchedFiles.length} file(s) verified).`,
+        message: `All required checks PASS in worktree ${wt.branchName} (${touchedFiles.length} file(s), attempt ${attempt}/${totalAttempts}).`,
       });
       return {
         ok: true,
         provider,
+        specialistRoleId,
+        attempt,
         branchName: wt.branchName,
         worktreePath: wt.worktreePath,
         dashboardPath: wt.dashboardPath,
@@ -176,7 +266,21 @@ export async function runDeveloperImplementation({
       };
     }
 
-    lastError = syntax.failures?.[0]?.error || frontend.error || unit.output || audit.output || "Verification failed";
+    lastError = extractVerificationError(testResults);
+    saveCp({
+      attempt,
+      nextAttempt: Math.min(totalAttempts, attempt + 1),
+      maxAttempts: totalAttempts,
+      lastError,
+      lastEdits: edits.map((e) => ({ op: e.op, relPath: e.relPath })),
+      remainingFiles: touchedFiles,
+      worktreePath: wt.worktreePath,
+      branchName: wt.branchName,
+      stopReason: "TEST_FAILURE",
+      savedAt: new Date().toISOString(),
+    });
+    emit({ agentId: "DEVELOPER", event: "REPAIR_RETRY", message: `Attempt ${attempt}/${totalAttempts} verification ${testResults.status}: ${lastError.slice(0, 220)}` });
+
     if (explicitEdits) {
       return {
         ok: false,
@@ -200,6 +304,6 @@ export async function runDeveloperImplementation({
     worktreePath: wt.worktreePath,
     baseCommit: wt.baseCommit,
     baseFileHashes,
-    error: lastError || "Developer failed to produce a passing change",
+    error: lastError || `Developer failed to produce a passing change after ${totalAttempts} attempts`,
   };
 }

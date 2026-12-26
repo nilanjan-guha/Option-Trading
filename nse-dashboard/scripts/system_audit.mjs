@@ -12,14 +12,15 @@ import { fileURLToPath } from "url";
 import {
   analyzeIntradaySignal,
   calcRealNseOptionCharges,
-} from "../src/strategy.js";
+  validateLiveOptionEvidence,
+} from "../src/trading/strategy.js";
 import {
   aggregate1mTo5mBars,
   analyze5mFootprint,
   analyzeOrderBookDepth,
   buildUnifiedOrderFlowIntel,
   computeBvcVpin,
-} from "../src/order_flow_footprint.js";
+} from "../src/market/order_flow_footprint.js";
 import { redactSecrets } from "../src/automation_agents/redactor.js";
 import {
   clearSentinelForTest,
@@ -146,7 +147,7 @@ for (const [sym, regs] of Object.entries(pb.playbook || {})) {
 
 // 6. Live server & gap-predictor wiring parity check (source invariants)
 const serverTxt = fs.readFileSync(path.join(SRC, "server.js"), "utf8");
-const gapTxt = fs.readFileSync(path.join(SRC, "gap_predictor.js"), "utf8");
+const gapTxt = fs.readFileSync(path.join(SRC, "market", "gap_predictor.js"), "utf8");
 assert(
   serverTxt.includes("getTodayRiskState") &&
     serverTxt.includes("calcRealNseOptionCharges") &&
@@ -244,6 +245,15 @@ assert(pmFlat.preMoveWatch?.active === false, "PRE-MOVE WATCH stays silent on fl
 // 9. Real NSE Budget 2024+ option charges check
 const chg = calcRealNseOptionCharges(100, 120, 65, 0.0025, 40);
 assert(chg > 80 && chg < 140, "Real NSE option charges calc", `₹${chg} (100→120 x 65)`);
+
+const evidenceMissing = validateLiveOptionEvidence({ symbol: "NIFTY", optType: "CE" });
+const evidenceOk = validateLiveOptionEvidence({
+  symbol: "NIFTY", optType: "CE", strike: 25000, instrumentKey: "NSE_FO|TEST", bid: 100, ask: 101,
+  ltp: 100.5, spreadPct: 0.01, volume: 1000, expiry: "2027-01-01", fetchedAt: new Date().toISOString(),
+  entry: 100, sl: 90, target: 120, lotSize: 65,
+});
+assert(!evidenceMissing.ok && evidenceMissing.status === "WAIT", "Option evidence gate fails closed", evidenceMissing.reasons.join(", "));
+assert(evidenceOk.ok && evidenceOk.status === "ELIGIBLE", "Option evidence gate accepts complete live contract", evidenceOk.status);
 
 // 10. Live signal L2/5m block, boost, and score-text parity check
 const candles = [];
@@ -370,7 +380,7 @@ assert(
 // 11b. Autonomous Two-Agent Dialogue + Safe Self-Restart + Zero Hardcoded Prompt Chips
 const supTxt = fs.readFileSync(path.join(ROOT, "scripts", "supervisor.mjs"), "utf8");
 const dlgTxt = fs.readFileSync(path.join(SRC, "automation_agents", "agent_dialogue.js"), "utf8");
-const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "VirtualAgentWorld.jsx"), "utf8");
+const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "views", "VirtualAgentWorld.jsx"), "utf8");
 const panelJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "AgentStatusPanel.jsx"), "utf8");
 const fakeHttp = { close: () => {} };
 registerServerRuntime({ httpServer: fakeHttp, getActiveTradesCount: () => 1 });

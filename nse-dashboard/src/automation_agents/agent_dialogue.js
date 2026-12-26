@@ -12,7 +12,7 @@
 
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../ai_router.js";
+import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../core/ai_router.js";
 import { retrieveRelevantMemories } from "../agent_platform/memory_engine.js";
 import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
 import { retrieveRelevantChunks } from "./rag_code_index.js";
@@ -143,52 +143,130 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
     }
   }
 
-  // 2. Live fallback: StackOverflow + DuckDuckGo Instant Answer API (free, no key)
-  if (outResults.length < 2) {
-    const fetchJson = async (url) => {
+  // 2. Live key-free multi-source fallback: Google News RSS + arXiv + Wikipedia + GitHub + StackOverflow + DuckDuckGo
+  if (outResults.length < maxResults) {
+    const fetchText = async (url, timeoutMs = 5500) => {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 5500);
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
-        const res = await fetch(url, { signal: ctrl.signal, headers: { "User-Agent": "NSE-Dashboard-Agent/1.0" } });
-        if (!res.ok) return null;
-        return await res.json();
+        const res = await fetch(url, {
+          signal: ctrl.signal,
+          headers: { "User-Agent": "OptionTradingResearchAgent/1.0 (+local-readonly)" },
+        });
+        if (!res.ok) return "";
+        return await res.text();
       } catch {
-        return null;
+        return "";
       } finally {
         clearTimeout(t);
       }
     };
+    const fetchJson = async (url) => {
+      const txt = await fetchText(url);
+      if (!txt) return null;
+      try { return JSON.parse(txt); } catch { return null; }
+    };
+    const stripTags = (s = "") => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+    const pushUnique = (item) => {
+      const url = String(item?.url || "").trim();
+      if (!url || !/^https?:\/\//i.test(url)) return;
+      if (outResults.some((x) => x.url === url)) return;
+      const title = sanitizeUntrustedContent(item.title || url, item.source || "web").slice(0, 140);
+      if (!title) return;
+      outResults.push({
+        title,
+        url,
+        snippet: sanitizeUntrustedContent(item.snippet || "", item.source || "web").slice(0, 240),
+        publishedAt: item.publishedAt || null,
+        source: item.source || "web",
+      });
+    };
 
-    const [so, ddg] = await Promise.all([
-      fetchJson(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q=${encodeURIComponent(cleanQ)}`),
-      fetchJson(`https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQ)}&format=json&no_html=1&skip_disambig=1`),
-    ]);
+    const isTechQuery = /\b(react|three\.?js|r3f|node\.?js|express|python|fastapi|lightgbm|vite|vitest|sqlite|api|github|shader|shadow|lighting)\b/i.test(cleanQ);
+    const isResearchQuery = /\b(lightgbm|model|machine learning|time series|walk[- ]?forward|volatility|garch|hawkes|order flow|microstructure|vpin|ofi|options|pricing|research)\b/i.test(cleanQ);
 
-    for (const it of so?.items || []) {
-      if (it?.link && it?.title && !outResults.some((x) => x.url === it.link)) {
-        outResults.push({
-          title: sanitizeUntrustedContent(it.title, "stackoverflow").slice(0, 140),
-          url: it.link,
-          snippet: `Tags: ${(it.tags || []).slice(0, 4).join(", ")} · Answers: ${it.answer_count ?? 0}`,
-          source: "stackoverflow",
-        });
+    const tasks = [
+      fetchText(`https://news.google.com/rss/search?q=${encodeURIComponent(cleanQ)}&hl=en-IN&gl=IN&ceid=IN:en`).then((xml) => ({ kind: "gnews", data: xml })),
+      fetchJson(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&srlimit=3&format=json`).then((j) => ({ kind: "wiki", data: j })),
+      fetchJson(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=3&q=${encodeURIComponent(cleanQ)}`).then((j) => ({ kind: "so", data: j })),
+      fetchJson(`https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQ)}&format=json&no_html=1&skip_disambig=1`).then((j) => ({ kind: "ddg", data: j })),
+    ];
+    if (isResearchQuery) {
+      tasks.push(fetchText(`https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(cleanQ)}&max_results=3`).then((xml) => ({ kind: "arxiv", data: xml })));
+    }
+    if (isTechQuery) {
+      tasks.push(fetchJson(`https://api.github.com/search/repositories?q=${encodeURIComponent(cleanQ)}&per_page=2`).then((j) => ({ kind: "github", data: j })));
+    }
+
+    const settled = await Promise.allSettled(tasks);
+    const sourcesHit = [];
+
+    for (const s of settled) {
+      if (s.status !== "fulfilled" || !s.value?.data) continue;
+      const { kind, data } = s.value;
+
+      if (kind === "gnews" && typeof data === "string") {
+        const items = data.match(/<item>[\s\S]*?<\/item>/gi) || [];
+        for (const blk of items.slice(0, 3)) {
+          const title = stripTags((blk.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "");
+          const url = stripTags((blk.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || "");
+          const pubDate = stripTags((blk.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || "");
+          const srcName = stripTags((blk.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || "");
+          if (title && url) {
+            pushUnique({ title, url, snippet: srcName ? `Source: ${srcName}${pubDate ? ` · ${pubDate}` : ""}` : pubDate, publishedAt: pubDate || null, source: "google-news-rss" });
+            if (!sourcesHit.includes("google-news-rss")) sourcesHit.push("google-news-rss");
+          }
+        }
+      } else if (kind === "arxiv" && typeof data === "string") {
+        const entries = data.match(/<entry>[\s\S]*?<\/entry>/gi) || [];
+        for (const ent of entries.slice(0, 3)) {
+          const title = stripTags((ent.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "");
+          const url = stripTags((ent.match(/<id>([\s\S]*?)<\/id>/i) || [])[1] || "");
+          const summary = stripTags((ent.match(/<summary>([\s\S]*?)<\/summary>/i) || [])[1] || "");
+          const published = stripTags((ent.match(/<published>([\s\S]*?)<\/published>/i) || [])[1] || "");
+          if (title && url) {
+            pushUnique({ title, url, snippet: summary, publishedAt: published || null, source: "arxiv" });
+            if (!sourcesHit.includes("arxiv")) sourcesHit.push("arxiv");
+          }
+        }
+      } else if (kind === "wiki") {
+        for (const it of (data?.query?.search || []).slice(0, 2)) {
+          if (!it?.title) continue;
+          const url = `https://en.wikipedia.org/wiki/${encodeURIComponent(String(it.title).replace(/ /g, "_"))}`;
+          pushUnique({ title: it.title, url, snippet: stripTags(it.snippet || ""), publishedAt: it.timestamp || null, source: "wikipedia" });
+          if (!sourcesHit.includes("wikipedia")) sourcesHit.push("wikipedia");
+        }
+      } else if (kind === "github") {
+        for (const repo of (data?.items || []).slice(0, 2)) {
+          if (!repo?.html_url || !repo?.full_name) continue;
+          pushUnique({ title: repo.full_name, url: repo.html_url, snippet: repo.description || `Stars: ${repo.stargazers_count ?? 0}`, publishedAt: repo.updated_at || null, source: "github" });
+          if (!sourcesHit.includes("github")) sourcesHit.push("github");
+        }
+      } else if (kind === "so") {
+        for (const it of (data?.items || []).slice(0, 2)) {
+          if (!it?.link || !it?.title) continue;
+          pushUnique({ title: it.title, url: it.link, snippet: `Tags: ${(it.tags || []).slice(0, 4).join(", ")} · Answers: ${it.answer_count ?? 0}`, source: "stackoverflow" });
+          if (!sourcesHit.includes("stackoverflow")) sourcesHit.push("stackoverflow");
+        }
+      } else if (kind === "ddg") {
+        if (data?.AbstractText && !answer) {
+          answer = sanitizeUntrustedContent(data.AbstractText, "duckduckgo").slice(0, 450);
+          if (data.AbstractURL) {
+            pushUnique({ title: data.Heading || cleanQ, url: data.AbstractURL, snippet: answer.slice(0, 200), source: "duckduckgo" });
+            if (!sourcesHit.includes("duckduckgo")) sourcesHit.push("duckduckgo");
+          }
+        }
+        for (const rel of (data?.RelatedTopics || []).slice(0, 2)) {
+          if (rel?.FirstURL && rel?.Text) {
+            pushUnique({ title: rel.Text.slice(0, 130), url: rel.FirstURL, snippet: "", source: "duckduckgo" });
+            if (!sourcesHit.includes("duckduckgo")) sourcesHit.push("duckduckgo");
+          }
+        }
       }
     }
-    if (ddg?.AbstractText && !answer) {
-      answer = sanitizeUntrustedContent(ddg.AbstractText, "duckduckgo").slice(0, 450);
-      if (ddg.AbstractURL && !outResults.some((x) => x.url === ddg.AbstractURL)) {
-        outResults.push({ title: ddg.Heading || cleanQ, url: ddg.AbstractURL, snippet: answer.slice(0, 200), source: "duckduckgo" });
-      }
-    }
-    for (const rel of (ddg?.RelatedTopics || []).slice(0, 3)) {
-      if (rel?.FirstURL && rel?.Text && !outResults.some((x) => x.url === rel.FirstURL)) {
-        outResults.push({
-          title: sanitizeUntrustedContent(rel.Text, "duckduckgo").slice(0, 130),
-          url: rel.FirstURL,
-          snippet: "",
-          source: "duckduckgo",
-        });
-      }
+
+    if (sourcesHit.length > 0) {
+      engine = sourcesHit.length === 1 ? sourcesHit[0] : `multi-web:${sourcesHit.join("+")}`;
     }
   }
 
@@ -521,7 +599,7 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
         ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
       );
       if (!existingActive && thr.fixInstruction) {
-        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true });
+        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true, autoApproveVerified: true });
       }
 
       const patchOut = await proposePatchWithRag({

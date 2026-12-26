@@ -121,3 +121,125 @@ export function prepareFeatureBranchPr({
     },
   };
 }
+
+function runGh(args, timeout = 20_000) {
+  try {
+    const stdout = execFileSync("gh", args, { cwd: REPO_ROOT, stdio: "pipe", timeout }).toString("utf8").trim();
+    return { ok: true, stdout };
+  } catch (err) {
+    return {
+      ok: false,
+      stdout: err?.stdout?.toString("utf8") || "",
+      error: err?.stderr?.toString("utf8") || err?.message || "gh command failed",
+    };
+  }
+}
+
+/**
+ * Create or reuse a GitHub Pull Request for a verified non-protected branch
+ * and enable CI-gated auto-merge into `main` (NEVER uses `--admin` or `--force`).
+ */
+export function createOrMergeVerifiedPr({
+  branchName,
+  baseBranch = "main",
+  title = "",
+  body = "",
+  verified = false,
+  enableAutoMerge = true,
+  dryRun = false,
+} = {}) {
+  const branch = String(branchName || "").trim();
+  const base = String(baseBranch || "main").trim();
+  if (!branch || isProtectedBranch(branch)) {
+    return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: `Refusing PR/merge on protected branch '${branch || "empty"}'.` };
+  }
+  if (!verified) {
+    return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: "PR creation/merge requires verified tests and independent review." };
+  }
+  if (dryRun) {
+    return { ok: true, dryRun: true, branchName: branch, baseBranch: base, autoMergeEnabled: Boolean(enableAutoMerge), merged: false, status: enableAutoMerge ? "DRY_RUN_AUTO_MERGE" : "DRY_RUN_PR" };
+  }
+
+  let prNumber = null;
+  let prUrl = null;
+  const existing = runGh(["pr", "list", "--head", branch, "--base", base, "--state", "open", "--json", "number,url"]);
+  if (existing.ok && existing.stdout) {
+    try {
+      const arr = JSON.parse(existing.stdout);
+      if (Array.isArray(arr) && arr.length > 0) {
+        prNumber = arr[0].number;
+        prUrl = arr[0].url;
+      }
+    } catch { /* ignore parse error */ }
+  }
+
+  if (!prNumber) {
+    const cleanTitle = String(title || `Autonomous update (${branch})`).slice(0, 120);
+    const cleanBody = String(body || `Verified isolated changes from ${branch}.`).slice(0, 1500);
+    const created = runGh(["pr", "create", "--base", base, "--head", branch, "--title", cleanTitle, "--body", cleanBody]);
+    if (!created.ok) {
+      appendAuditLog({ type: "PR_AUTO_MERGE", source: branch, ok: false, detail: `pr create failed: ${created.error.slice(0, 160)}` }, true);
+      return { ok: false, branchName: branch, baseBranch: base, prUrl: null, prNumber: null, autoMergeEnabled: false, merged: false, status: "PR_CREATE_FAILED", error: created.error };
+    }
+    const urlMatch = created.stdout.match(/https:\/\/github\.com\/[^\s]+\/pull\/(\d+)/i);
+    if (urlMatch) {
+      prUrl = urlMatch[0];
+      prNumber = Number(urlMatch[1]);
+    } else {
+      prUrl = created.stdout.trim() || null;
+    }
+  }
+
+  let autoMergeEnabled = false;
+  let merged = false;
+  let status = "PR_OPEN";
+  let lastErr = null;
+
+  if (enableAutoMerge && (prNumber || prUrl)) {
+    const prRef = prNumber ? String(prNumber) : prUrl;
+    const autoRes = runGh(["pr", "merge", prRef, "--auto", "--squash"]);
+    if (autoRes.ok) {
+      autoMergeEnabled = true;
+      merged = /merged/i.test(autoRes.stdout);
+      status = merged ? "MERGED" : "AUTO_MERGE_ENABLED";
+    } else if (/not allowed|not enabled|auto-merge/i.test(autoRes.error)) {
+      const checks = runGh(["pr", "checks", prRef]);
+      const noChecks = /no checks reported/i.test(`${checks.stdout} ${checks.error}`);
+      if (checks.ok || noChecks) {
+        const directRes = runGh(["pr", "merge", prRef, "--squash"]);
+        if (directRes.ok) {
+          merged = true;
+          status = "MERGED";
+        } else {
+          status = "PR_OPEN";
+          lastErr = directRes.error;
+        }
+      } else {
+        status = "AWAITING_CI";
+        lastErr = "Required CI checks still running or failing";
+      }
+    } else {
+      status = "PR_OPEN";
+      lastErr = autoRes.error;
+    }
+  }
+
+  appendAuditLog({
+    type: "PR_AUTO_MERGE",
+    source: branch,
+    ok: !lastErr || merged || autoMergeEnabled || status === "AWAITING_CI",
+    detail: `pr=${prNumber || prUrl || "-"} status=${status} merged=${merged} auto=${autoMergeEnabled}`,
+  }, true);
+
+  return {
+    ok: Boolean(prUrl || prNumber),
+    branchName: branch,
+    baseBranch: base,
+    prUrl,
+    prNumber,
+    autoMergeEnabled,
+    merged,
+    status,
+    error: lastErr,
+  };
+}
