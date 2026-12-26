@@ -103,10 +103,13 @@ export function getEngineeringRemainingChecklist(task) {
   const plannedFiles = (task.contract?.affectedFiles || []).map((f) => f.relPath);
   const changedSet = new Set(task.filesChanged || []);
   const remainingFiles = plannedFiles.filter((f) => !changedSet.has(f));
+  const autoRetryCount = Number(task.autoRetryCount || 0);
+  const alwaysResumable = [TASK_STATES.PAUSED, TASK_STATES.WAITING_AI_QUOTA, TASK_STATES.PLAN_READY, TASK_STATES.QUEUED];
+  const retryableFailed = [TASK_STATES.FAILED, TASK_STATES.BLOCKED];
   const isResumable =
     !task.cancelled &&
-    [TASK_STATES.PAUSED, TASK_STATES.WAITING_AI_QUOTA, TASK_STATES.BLOCKED, TASK_STATES.FAILED, TASK_STATES.PLAN_READY, TASK_STATES.QUEUED].includes(task.status) &&
-    remainingSteps.length > 0;
+    remainingSteps.length > 0 &&
+    (alwaysResumable.includes(task.status) || (retryableFailed.includes(task.status) && autoRetryCount < 2));
 
   return {
     taskId: task.taskId,
@@ -114,10 +117,12 @@ export function getEngineeringRemainingChecklist(task) {
     stopReason: task.stopReason || null,
     assignedRoleId: task.assignedRoleId || null,
     workforceJobId: task.workforceJobId || null,
+    autoRetryCount,
     completedCount: completedSteps.length,
     totalCount: steps.length,
     completedSteps,
     remainingSteps,
+    nextStep: remainingSteps[0]?.name || null,
     filesChanged: task.filesChanged || [],
     remainingFiles,
     repairCheckpoint: task.repairCheckpoint || null,
@@ -178,6 +183,7 @@ export function createEngineeringTask({
     stopReason: null,
     resumableFromStatus: null,
     lastCheckpointAt: null,
+    autoRetryCount: 0,
     cancelled: false,
     error: null,
     messages: [

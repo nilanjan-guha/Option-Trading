@@ -599,7 +599,7 @@ export async function runAutonomousDialogueStep({ force = false } = {}) {
         ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
       );
       if (!existingActive && thr.fixInstruction) {
-        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true });
+        createdTask = startNewEngineeringTask(thr.fixInstruction, { runAsync: true, autoApproveVerified: true });
       }
 
       const patchOut = await proposePatchWithRag({

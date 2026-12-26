@@ -334,6 +334,7 @@ export function DeploymentsPanel({ activeBuild, deployments = [], onRollback }) 
  */
 export function WorkflowContinuationBanner({
   continuation,
+  autopilotEnabled = false,
   newBuildAvailable = false,
   autoRefreshSec = null,
   ragStats = null,
@@ -346,16 +347,19 @@ export function WorkflowContinuationBanner({
   const c = continuation || {};
   const aiCredit = c.aiCredit || {};
   const quotaAlert = Boolean(aiCredit.creditExhausted || c.quotaStoppedCount > 0);
-  const showBanner = quotaAlert || c.hasPendingWork || newBuildAvailable;
+  const autoManaged = Boolean(autopilotEnabled && !quotaAlert && !newBuildAvailable);
+  const showBanner = quotaAlert || c.hasPendingWork || newBuildAvailable || autopilotEnabled;
   if (!showBanner && !ragStats) return null;
 
   const borderCol = quotaAlert
     ? "rgba(251,113,133,0.65)"
     : newBuildAvailable
       ? "rgba(45,212,191,0.65)"
-      : c.hasPendingWork
-        ? "rgba(250,204,21,0.55)"
-        : "rgba(56,189,248,0.22)";
+      : autoManaged
+        ? (c.hasPendingWork ? "rgba(56,189,248,0.45)" : "rgba(45,212,191,0.38)")
+        : c.hasPendingWork
+          ? "rgba(250,204,21,0.55)"
+          : "rgba(56,189,248,0.22)";
 
   return (
     <div
@@ -374,14 +378,18 @@ export function WorkflowContinuationBanner({
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <strong style={{ fontSize: "0.7rem", color: quotaAlert ? "#fda4af" : newBuildAvailable ? "#5eead4" : c.hasPendingWork ? "#fde047" : "#7dd3fc" }}>
+          <strong style={{ fontSize: "0.7rem", color: quotaAlert ? "#fda4af" : newBuildAvailable ? "#5eead4" : autoManaged ? (c.hasPendingWork ? "#7dd3fc" : "#5eead4") : c.hasPendingWork ? "#fde047" : "#7dd3fc" }}>
             {quotaAlert
               ? "AI CREDIT / QUOTA CHECKPOINT SAVED"
               : newBuildAvailable
                 ? "NEW BUILD READY — REFRESH TO LOAD LATEST UI"
-                : c.hasPendingWork
-                  ? `PENDING WORK SAVED (${c.resumableTasks?.length || 0} Tasks · ${c.pausedJobs?.length || 0} Jobs · ${c.queuedJobs || 0} Queued)`
-                  : "WORKFLOW SYNCED & READY"}
+                : autoManaged
+                  ? (c.hasPendingWork
+                      ? `AUTOPILOT AUTO-RESUMING (${c.resumableTasks?.length || 0} Tasks · ${c.pausedJobs?.length || 0} Jobs)`
+                      : "AUTOPILOT FULL-AUTO ACTIVE")
+                  : c.hasPendingWork
+                    ? `PENDING WORK SAVED (${c.resumableTasks?.length || 0} Tasks · ${c.pausedJobs?.length || 0} Jobs · ${c.queuedJobs || 0} Queued)`
+                    : "WORKFLOW SYNCED & READY"}
           </strong>
           {ragStats && (
             <span style={{ fontSize: "0.6rem", color: "#93c5fd", background: "rgba(56,189,248,0.12)", padding: "1px 6px", borderRadius: 4 }}>
@@ -447,7 +455,22 @@ export function WorkflowContinuationBanner({
             Cancel
           </button>
         )}
-        {c.hasPendingWork && onContinueAll && (
+        {autoManaged && (
+          <span
+            style={{
+              padding: "3px 9px",
+              borderRadius: 6,
+              border: "1px solid rgba(45,212,191,0.45)",
+              background: "rgba(45,212,191,0.12)",
+              color: "#5eead4",
+              fontSize: "0.62rem",
+              fontWeight: 900,
+            }}
+          >
+            AUTO-MANAGED
+          </span>
+        )}
+        {c.hasPendingWork && onContinueAll && (!autopilotEnabled || quotaAlert) && (
           <button
             type="button"
             disabled={busy}

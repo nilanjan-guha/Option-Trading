@@ -1089,3 +1089,84 @@ test("Autonomous verified core policy & CI-gated PR auto-merge guardrails", asyn
   assert.equal(okDry.ok, true);
   assert.equal(okDry.status, "DRY_RUN_AUTO_MERGE");
 });
+
+test("Zero-click Autopilot self-healing: archives stale FAILED tasks & treats active queue as running", async () => {
+  const {
+    createEngineeringTask,
+    getEngineeringTask,
+    listResumableEngineeringTasks,
+    updateEngineeringTask,
+  } = await import("../src/agent_platform/runtime/task_manager.js");
+  const {
+    getWorkflowContinuationSnapshot,
+    resumeAllRemainingWorkflows,
+  } = await import("../src/workforce/chief_orchestrator.js");
+
+  const tasksDir = path.resolve(process.cwd(), "data", "automation", "engineering_tasks");
+  const indexFile = path.join(tasksDir, "tasks_index.json");
+  const prevIndexRaw = fs.existsSync(indexFile) ? fs.readFileSync(indexFile, "utf8") : null;
+
+  const tmpTask = createEngineeringTask({
+    userRequest: "Synthetic stale failed task for zero-click archive test",
+    classified: { intent: "BUG_FIX" },
+    plan: { steps: [{ id: "S1", name: "Analyze", owner: "LEAD_ENGINEER" }] },
+  });
+  const tmpTaskFile = path.join(tasksDir, `${tmpTask.taskId}.json`);
+  const queuedJob = enqueueWorkforceJob({
+    workflow: "ZERO_CLICK_QUEUE_TEST",
+    roleId: "DATA_ENGINEER",
+    title: "Normal active queued background job",
+  });
+
+  try {
+    // Backdate as a stale FAILED task with 0 edits and 1 remaining step
+    const staleIso = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString();
+    updateEngineeringTask(tmpTask.taskId, {
+      status: TASK_STATES.FAILED,
+      edits: [],
+      error: "simulated stale failure",
+      updatedAt: staleIso,
+      createdAt: staleIso,
+    });
+    // updateEngineeringTask overwrites updatedAt; write stale timestamp directly in-memory + disk
+    const loaded = getEngineeringTask(tmpTask.taskId);
+    loaded.updatedAt = staleIso;
+    loaded.createdAt = staleIso;
+
+    assert.ok(
+      listResumableEngineeringTasks(60).some((t) => t.taskId === tmpTask.taskId),
+      "Freshly failed task (<2 retries) should be visible before auto-archive sweep"
+    );
+
+    const out = await resumeAllRemainingWorkflows({
+      includeJobs: false,
+      autoApprovePending: false,
+      unpauseGlobal: true,
+    });
+    assert.equal(out.ok, true);
+    assert.ok(out.archivedTasks.includes(tmpTask.taskId), "Stale FAILED task with 0 edits must auto-archive");
+    assert.equal(getEngineeringTask(tmpTask.taskId).status, "CANCELLED");
+    assert.equal(getEngineeringTask(tmpTask.taskId).stopReason, "AUTO_ARCHIVED_EXHAUSTED");
+    assert.equal(
+      listResumableEngineeringTasks(60).some((t) => t.taskId === tmpTask.taskId),
+      false,
+      "Archived stale FAILED task must no longer appear as resumable"
+    );
+
+    // When workforce is running and NO paused/resumable tasks remain, active queued jobs MUST NOT flag hasPendingWork
+    const cont = getWorkflowContinuationSnapshot();
+    if (cont.pendingCount === 0) {
+      assert.equal(cont.hasPendingWork, false);
+    }
+  } finally {
+    cancelWorkforceJob(queuedJob.jobId);
+    const liveTask = getEngineeringTask(tmpTask.taskId);
+    if (liveTask) {
+      updateEngineeringTask(tmpTask.taskId, { status: TASK_STATES.CANCELLED, cancelled: true });
+    }
+    try { fs.rmSync(tmpTaskFile, { force: true }); } catch { /* ignore */ }
+    if (prevIndexRaw !== null) {
+      try { fs.writeFileSync(indexFile, prevIndexRaw, "utf8"); } catch { /* ignore */ }
+    }
+  }
+});

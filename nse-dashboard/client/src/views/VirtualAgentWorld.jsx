@@ -65,6 +65,7 @@ export default function VirtualAgentWorld({
   const [events, setEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
   const [newBuildAvailable, setNewBuildAvailable] = useState(false);
+  const [autoRefreshSec, setAutoRefreshSec] = useState(null);
 
   const [reconnecting, setReconnecting] = useState(false);
   const [logFilter, setLogFilter] = useState(() => readPersistedHubState().logFilter || "ALL");
@@ -185,6 +186,27 @@ export default function VirtualAgentWorld({
 
     return () => { alive = false; clearInterval(t); clearInterval(tm); clearInterval(ts); };
   }, [loadTask, loadStrategyLab]);
+
+  useEffect(() => {
+    if (!newBuildAvailable || workforce?.autopilot?.autoRefreshUiOnBuild === false) {
+      return undefined;
+    }
+    let remaining = 6;
+    const initTimer = setTimeout(() => setAutoRefreshSec(remaining), 0);
+    const iv = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(iv);
+        window.location.reload();
+        return;
+      }
+      setAutoRefreshSec(remaining);
+    }, 1000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(iv);
+    };
+  }, [newBuildAvailable, workforce?.autopilot?.autoRefreshUiOnBuild]);
 
   useEffect(() => {
     const tid = activeTask?.taskId;
@@ -874,13 +896,18 @@ export default function VirtualAgentWorld({
 
         <WorkflowContinuationBanner
           continuation={workforce?.continuation}
+          autopilotEnabled={workforce?.autopilot?.enabled !== false}
           newBuildAvailable={newBuildAvailable}
-          autoRefreshSec={null}
+          autoRefreshSec={autoRefreshSec}
           ragStats={workforce?.ragStats}
           charter={workforce?.charter}
           busy={busy}
           onContinueAll={handleContinueAll}
           onRefreshPage={() => window.location.reload()}
+          onCancelAutoRefresh={() => {
+            setAutoRefreshSec(null);
+            setNewBuildAvailable(false);
+          }}
         />
 
         {/* Clean Accessible Tab Navigation */}

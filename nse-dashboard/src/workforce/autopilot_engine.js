@@ -44,7 +44,7 @@ const DEFAULT_STATE = {
   autoRefreshUiOnBuild: true,
   charterVersion: MISSION_CHARTER.version,
   lanes: {
-    QUOTA_AUTO_RESUME: { intervalMs: 90_000, lastRunMs: 0 },
+    QUOTA_AUTO_RESUME: { intervalMs: 45_000, lastRunMs: 0 },
     MARKET_SIGNAL_SCAN: { intervalMs: 180_000, lastRunMs: 0 },
     INTERNET_RESEARCH: { intervalMs: 600_000, lastRunMs: 0 },
     STRATEGY_EVOLUTION: { intervalMs: 420_000, lastRunMs: 0 },
@@ -145,14 +145,17 @@ export async function runAutopilotTick({
   const due = (lane) => forceLane === lane || (!forceLane && now - (st.lanes[lane]?.lastRunMs || 0) >= st.lanes[lane].intervalMs);
   const actions = [];
 
-  // 1. QUOTA_AUTO_RESUME — resume checkpointed work automatically once cooldown clears
+  // 1. QUOTA_AUTO_RESUME — resume checkpointed work, archive stale failed tasks & auto-land verified PRs
   if (due("QUOTA_AUTO_RESUME") && callbacks.getContinuation && callbacks.resumeAll && !isLlmInCooldown()) {
     st.lanes.QUOTA_AUTO_RESUME.lastRunMs = now;
     try {
       const cont = callbacks.getContinuation();
-      if (cont?.hasPendingWork) {
+      if (cont?.hasPendingWork || (cont?.autoApprovableCount || 0) > 0) {
         const res = await callbacks.resumeAll();
-        actions.push(`resumed:${(res.resumedTasks?.length || 0) + (res.resumedJobs?.length || 0)}`);
+        const resumedTotal = (res.resumedTasks?.length || 0) + (res.retriedTasks?.length || 0) + (res.resumedJobs?.length || 0);
+        if (resumedTotal > 0) actions.push(`resumed:${resumedTotal}`);
+        if (res.archivedTasks?.length) actions.push(`archived:${res.archivedTasks.length}`);
+        if (res.autoApprovedTasks?.length) actions.push(`auto_landed:${res.autoApprovedTasks.length}`);
       }
     } catch { /* ignore */ }
   }

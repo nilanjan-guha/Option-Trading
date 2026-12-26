@@ -216,6 +216,29 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(container.querySelectorAll("form").length).toBe(0);
   });
 
+  it("renders calm AUTO-MANAGED banner when autopilotEnabled without requiring Continue click", () => {
+    const { container } = render(
+      <WorkflowContinuationBanner
+        autopilotEnabled
+        continuation={{
+          aiCredit: { creditExhausted: false },
+          quotaStoppedCount: 0,
+          hasPendingWork: true,
+          resumableTasks: [{ taskId: "TASK-2002", completedCount: 5, totalCount: 8, nextStep: "TEST" }],
+          pausedJobs: [],
+          queuedJobs: 3,
+          summaryHinglish: "Autopilot 1 code task(s), 0 job(s) ko automatically handle kar raha hai.",
+        }}
+        onContinueAll={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/AUTOPILOT AUTO-RESUMING/i)).toBeInTheDocument();
+    expect(screen.getByText(/AUTO-MANAGED/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Continue What's Left/i })).not.toBeInTheDocument();
+    expect(container.querySelectorAll("input").length).toBe(0);
+    expect(container.querySelectorAll("form").length).toBe(0);
+  });
+
   it("exposes UPGRADE 3D and +HIRE buttons in 3D Studio and unread badge in OfficeChatFeed", () => {
     const onUpgrade = vi.fn();
     const onHire = vi.fn();

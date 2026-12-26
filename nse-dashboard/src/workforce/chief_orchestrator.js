@@ -8,11 +8,25 @@
  * startup crash recovery, and live SSE snapshots.
  */
 
+import fs from "fs";
 import { getAiCreditStatus, getAiRouterQueueMetrics } from "../core/ai_router.js";
+import { getOperatorToken, isImmutableSecurityPath } from "../agent_platform/policy_engine.js";
 import { getVectorRagStats, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
-import { resumeEngineeringTask } from "../agent_platform/runtime/execution_runner.js";
-import { listResumableEngineeringTasks } from "../agent_platform/runtime/task_manager.js";
+import {
+  approveAndLandEngineeringTask,
+  prepareEngineeringTaskPr,
+  resumeEngineeringTask,
+  retryFailedTaskStep,
+} from "../agent_platform/runtime/execution_runner.js";
+import {
+  getEngineeringTask,
+  listEngineeringTasks,
+  listResumableEngineeringTasks,
+  releaseTaskFileLocks,
+  updateEngineeringTask,
+} from "../agent_platform/runtime/task_manager.js";
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
+import { createOrMergeVerifiedPr } from "../agent_platform/tools/git_release_tools.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
 import {
   AGENT_STATES,
@@ -228,9 +242,30 @@ export function dispatchHealthAuditWorkflow() {
   return [jSchema, jBeacon, jCipher, jHawk, jShipper, jAstra];
 }
 
+function listAutoApprovableEngineeringTasks(limit = 10) {
+  const candidates = listEngineeringTasks(limit * 2).filter((t) => t.status === "AWAITING_APPROVAL");
+  const eligible = [];
+  for (const summary of candidates) {
+    const full = getEngineeringTask(summary.taskId);
+    if (!full?.edits?.length) continue;
+    if (!full.reviewVerdict?.approvedByLead || !full.testResults?.ok) continue;
+    const touchesImmutable = full.edits.some(
+      (e) => e.riskLevel === "DENIED" || isImmutableSecurityPath(e.relPath || e.targetFile)
+    );
+    if (touchesImmutable) continue;
+    eligible.push(full);
+    if (eligible.length >= limit) break;
+  }
+  return eligible;
+}
+
 export function getWorkflowContinuationSnapshot() {
   const aiCredit = getAiCreditStatus();
+  const controls = getWorkforceControlsSnapshot();
+  const workforcePaused = Boolean(controls.globalPaused || controls.emergencyStopped);
   const resumableTasks = listResumableEngineeringTasks(20);
+  const autoApprovable = listAutoApprovableEngineeringTasks(10);
+  const autoApprovableCount = autoApprovable.length;
   const allJobs = listWorkforceJobs(80);
   const pausedJobs = allJobs.filter((j) => [JOB_STATES.PAUSED, JOB_STATES.PAUSING].includes(j.status)).map((j) => ({
     jobId: j.jobId,
@@ -251,21 +286,29 @@ export function getWorkflowContinuationSnapshot() {
     error: j.error,
   }));
   const pendingCount = resumableTasks.length + pausedJobs.length;
-  const hasPendingWork = pendingCount > 0 || queuedJobs > 0;
+  const hasPendingWork = pendingCount > 0 || (workforcePaused && queuedJobs > 0);
   const quotaStoppedCount =
     resumableTasks.filter((t) => t.stopReason === "AI_CREDIT_EXHAUSTED").length +
     pausedJobs.filter((j) => ["AI_CREDIT_EXHAUSTED", "ROLE_BUDGET_EXHAUSTED"].includes(j.stopReason)).length;
 
-  const summaryHinglish = !hasPendingWork
-    ? "Koi pending/paused workflow nahi hai — sab updated hai."
+  const summaryHinglish = !hasPendingWork && autoApprovableCount === 0
+    ? (queuedJobs > 0
+        ? `Autopilot active — ${queuedJobs} background job(s) automatically queue me run ho rahe hain.`
+        : "Autopilot active — koi paused workflow nahi hai, sab automatically sync hai.")
     : quotaStoppedCount > 0
-      ? `AI credit/quota rukne se ${quotaStoppedCount} item(s) checkpoint par saved hain (${resumableTasks.length} code task, ${pausedJobs.length} agent job, ${queuedJobs} queued). Credits wapas aate hi Continue button dabao!`
-      : `${resumableTasks.length} code task aur ${pausedJobs.length} agent job paused hain (${queuedJobs} queued) — wahin se continue ho sakte hain.`;
+      ? `AI credit/quota rukne se ${quotaStoppedCount} item(s) checkpoint par saved hain — credits wapas aate hi Autopilot automatically resume kar dega.`
+      : `Autopilot ${resumableTasks.length} code task(s), ${pausedJobs.length} job(s)${autoApprovableCount > 0 ? ` aur ${autoApprovableCount} verified PR(s)` : ""} ko automatically handle kar raha hai.`;
 
   return {
     generatedAt: new Date().toISOString(),
     aiCredit,
     resumableTasks,
+    autoApprovableCount,
+    autoApprovableTasks: autoApprovable.map((t) => ({
+      taskId: t.taskId,
+      branchName: t.branchName,
+      filesChangedCount: t.filesChanged?.length || 0,
+    })),
     pausedJobs,
     blockedJobs,
     queuedJobs,
@@ -277,11 +320,21 @@ export function getWorkflowContinuationSnapshot() {
   };
 }
 
-export async function resumeAllRemainingWorkflows({ includeTasks = true, includeJobs = true, unpauseGlobal = true } = {}) {
+export async function resumeAllRemainingWorkflows({
+  includeTasks = true,
+  includeJobs = true,
+  unpauseGlobal = true,
+  autoApprovePending = true,
+  maxAutoRetries = 2,
+  staleFailedMs = 2 * 60 * 60 * 1000,
+} = {}) {
   if (unpauseGlobal) {
     resumeAllWorkforce();
   }
   const resumedTasks = [];
+  const retriedTasks = [];
+  const archivedTasks = [];
+  const autoApprovedTasks = [];
   const resumedJobs = [];
 
   if (includeJobs) {
@@ -294,11 +347,67 @@ export async function resumeAllRemainingWorkflows({ includeTasks = true, include
     }
   }
   if (includeTasks) {
-    const resumable = listResumableEngineeringTasks(10);
+    const resumable = listResumableEngineeringTasks(20);
     for (const t of resumable) {
-      if (t.status === "PAUSED" || t.status === "WAITING_AI_QUOTA" || t.status === "PLAN_READY") {
-        const out = await resumeEngineeringTask(t.taskId, { runAsync: true });
-        if (out?.ok) resumedTasks.push(t.taskId);
+      if (["PAUSED", "WAITING_AI_QUOTA", "PLAN_READY", "QUEUED"].includes(t.status)) {
+        if (resumedTasks.length < 2) {
+          const out = await resumeEngineeringTask(t.taskId, { runAsync: true });
+          if (out?.ok) resumedTasks.push(t.taskId);
+        }
+      } else if (["FAILED", "BLOCKED"].includes(t.status)) {
+        const full = getEngineeringTask(t.taskId);
+        if (!full) continue;
+        const ageMs = Date.now() - Date.parse(full.updatedAt || full.createdAt || 0);
+        const hasEdits = Boolean(full.edits?.length);
+        const missingWorktree = Boolean(full.worktreePath && !fs.existsSync(full.worktreePath));
+        const shouldArchive =
+          Number(full.autoRetryCount || 0) >= maxAutoRetries ||
+          (!hasEdits && (ageMs > staleFailedMs || missingWorktree));
+        if (shouldArchive) {
+          updateEngineeringTask(t.taskId, {
+            status: "CANCELLED",
+            cancelled: true,
+            paused: false,
+            stopReason: "AUTO_ARCHIVED_EXHAUSTED",
+            error: `Auto-archived stale/exhausted failed task (${full.error || "no edits"})`,
+          });
+          releaseTaskFileLocks(t.taskId);
+          archivedTasks.push(t.taskId);
+        } else if (retriedTasks.length < 1 && resumedTasks.length < 2) {
+          updateEngineeringTask(t.taskId, { autoRetryCount: Number(full.autoRetryCount || 0) + 1 });
+          const out = await retryFailedTaskStep(t.taskId, { runAsync: true });
+          if (out?.ok) retriedTasks.push(t.taskId);
+        }
+      }
+    }
+
+    if (autoApprovePending) {
+      for (const full of listAutoApprovableEngineeringTasks(5)) {
+        const opTok = getOperatorToken();
+        const prOut = prepareEngineeringTaskPr(full.taskId, { pushRemote: true, operatorToken: opTok });
+        if (prOut?.ok && prOut?.pushed) {
+          prOut.ghPr = createOrMergeVerifiedPr({
+            branchName: prOut.branchName,
+            baseBranch: "main",
+            title: prOut.prDraft?.title || full.userRequest,
+            body: prOut.prDraft?.body || "",
+            verified: true,
+            enableAutoMerge: true,
+          });
+        }
+        const landOut = await approveAndLandEngineeringTask(full.taskId, {
+          operatorToken: opTok,
+          autoDeploy: true,
+          triggerRestart: false,
+        });
+        if (landOut?.ok) {
+          updateEngineeringTask(full.taskId, {
+            prInfo: prOut?.ok ? prOut : full.prInfo,
+            stopReason: null,
+            paused: false,
+          });
+          autoApprovedTasks.push(full.taskId);
+        }
       }
     }
   }
@@ -308,12 +417,15 @@ export async function resumeAllRemainingWorkflows({ includeTasks = true, include
     department: "Executive Office",
     event: "WORKFLOW_CONTINUED",
     status: AGENT_STATES.ANALYZING,
-    message: `Continued remaining workflow: ${resumedTasks.length} task(s), ${resumedJobs.length} job(s) resumed from checkpoint.`,
+    message: `Auto-healed workflow: ${resumedTasks.length} resumed, ${retriedTasks.length} retried, ${archivedTasks.length} archived, ${autoApprovedTasks.length} auto-landed, ${resumedJobs.length} job(s) resumed.`,
   });
 
   return {
     ok: true,
     resumedTasks,
+    retriedTasks,
+    archivedTasks,
+    autoApprovedTasks,
     resumedJobs,
     continuation: getWorkflowContinuationSnapshot(),
   };
@@ -705,6 +817,21 @@ export function startWorkforceScheduler() {
   setTimeout(() => {
     try { syncCodebaseToVectorRag(false); } catch { /* ignore */ }
   }, 4_500);
+
+  // One-shot boot self-heal sweep for paused/stale/auto-approvable tasks
+  setTimeout(() => {
+    if (isExecutionPausedFor(null, null).paused) return;
+    runAutopilotTick({
+      forceLane: "QUOTA_AUTO_RESUME",
+      callbacks: {
+        getContinuation: getWorkflowContinuationSnapshot,
+        resumeAll: resumeAllRemainingWorkflows,
+        runSignalWatch: runAutonomousSignalWatch,
+        improveStrategy: runAgentStrategyImprovementCycle,
+        hireSpecialist: hireAndOnboardSpecialist,
+      },
+    }).catch(() => {});
+  }, 7_500);
 
   // Calm hands-free Autopilot heartbeat (every 60s; each lane has its own interval & pause checks)
   if (!_autopilotTimer) {

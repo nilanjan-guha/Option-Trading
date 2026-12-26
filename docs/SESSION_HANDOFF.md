@@ -6,6 +6,15 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Zero-Click Autopilot Self-Healing, Stale Task Archiving & Live UI Auto-Refresh
+
+- **Root Cause Eliminated**: `getEngineeringRemainingChecklist()` in `task_manager.js` kept old historical `FAILED` tasks (`TASK-1132`..`TASK-1110`, `0` edits) flagged `isResumable: true` while `resumeAllRemainingWorkflows()` in `chief_orchestrator.js` skipped `FAILED` and `AWAITING_APPROVAL` tasks — causing `QUOTA_AUTO_RESUME` to report `resumed:0` and leaving the yellow `PENDING WORK SAVED / Continue What's Left` banner permanently stuck.
+- **`task_manager.js`**: Added `autoRetryCount: 0` on task creation, bounded `FAILED`/`BLOCKED` resumability to `autoRetryCount < 2`, and included `nextStep` on checklist items.
+- **`chief_orchestrator.js`**: Added `listAutoApprovableEngineeringTasks()`, updated `getWorkflowContinuationSnapshot()` so normal active background `queuedJobs` when unpaused do NOT trigger paused-work alerts, upgraded `resumeAllRemainingWorkflows()` to auto-retry recent failed tasks (max 2), auto-archive stale/exhausted `FAILED`/`BLOCKED` tasks (`AUTO_ARCHIVED_EXHAUSTED`), and auto-PR + auto-land verified non-immutable `AWAITING_APPROVAL` edits. Added a 7.5s boot self-heal sweep in `startWorkforceScheduler()`.
+- **`autopilot_engine.js` & `agent_dialogue.js`**: Tuned `QUOTA_AUTO_RESUME` interval (`90s` → `45s`), triggered whenever `hasPendingWork || autoApprovableCount > 0`, logged `archived:`/`auto_landed:` actions, and passed `autoApproveVerified: true` on autonomous Solver tasks.
+- **`WorkforceCommandPanels.jsx` & `VirtualAgentWorld.jsx`**: Added `autopilotEnabled` mode showing a calm `AUTOPILOT AUTO-RESUMING` / `AUTOPILOT FULL-AUTO ACTIVE` banner with `AUTO-MANAGED` badge (preserving `Continue What's Left` only when Autopilot is OFF or quota-exhausted). Wired a 6s `autoRefreshSec` countdown with cancel button on new `buildId` when `autoRefreshUiOnBuild !== false`.
+- **Regression Tests**: Added backend stale-failed auto-archive + active-queue test (`engineering_agent.test.mjs`) and frontend `AUTO-MANAGED` banner test (`Studio.test.jsx`).
+
 ## Autonomous Verified Core Landing & CI-Gated PR Auto-Merge
 
 - **`policy_engine.js`**: Added `IMMUTABLE_SECURITY_PATHS` & `isImmutableSecurityPath()` separating immutable security/auth/secret boundaries (`policy_engine.js`, `tool_registry.js`, `orchestrator.js`, `self_patcher.js`, `redactor.js`, `server_lifecycle.js`, `mission_charter.js`, `permissions.js`, `.env*`) from verifiable application/trading/UI core files (`server.js`, `strategy.js`, `App.jsx`, `LiveHudView.jsx`, etc.).
@@ -47,8 +56,8 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 - **Backend ESM Import Sweep**: **89 files checked, 0 errors** (static + dynamic relative imports)
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **23/23 PASS** (0 fail, 0 skipped)
+- `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **9/9 PASS**
+- `nse-dashboard`: `npm test` **24/24 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass
