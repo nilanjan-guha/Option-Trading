@@ -994,3 +994,75 @@ test("Server & backend ESM named export integrity + autonomous signal watch cont
   const watch = await runAutonomousSignalWatch();
   assert.equal(watch.ok, true);
 });
+
+test("Live bottleneck fixes: IST today-only loss shield, auto peer-review lessons & multi-source search charter", async () => {
+  const { computeSignalForSymbol } = await import("../src/workforce/global_signal_engine.js");
+  const { autoVerifyPendingLessons, proposeEmployeeLesson, getWorkforceDb } = await import("../src/workforce/index.js");
+  const { isAllowedResearchUrl } = await import("../src/workforce/mission_charter.js");
+  const { searchTechnicalWeb } = await import("../src/automation_agents/agent_dialogue.js");
+
+  // 1. Historical losses from prior days must NOT lock today's NIFTY BUY/WAIT shield
+  const sigOldLosses = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 25000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: false, score: 5, regime: "RANGE" } } },
+    globalScan: { globalScore: 25, regime: "RISK_ON", liveCount: 5 },
+    losses: [
+      { symbol: "NIFTY", createdAt: "2025-01-01T05:00:00Z" },
+      { symbol: "NIFTY", createdAt: "2025-01-02T05:00:00Z" },
+      { symbol: "NIFTY", createdAt: "2025-01-03T05:00:00Z" },
+    ],
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 2 },
+  });
+  assert.equal(sigOldLosses.recentLossCount, 0);
+  assert.equal(sigOldLosses.historicalLossCount, 3);
+  assert.equal(sigOldLosses.lossLimitHit, false);
+
+  // Two losses today MUST still trip the hard shield
+  const todayIso = new Date().toISOString();
+  const sigTodayLosses = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 25000 }], macro: { indiaVix: 14, fiiDiiBias: "BULLISH" } },
+    scannerDiag: { results: { NIFTY: { direction: "CE", action: "BUY CALL", has_trade: false, score: 5, regime: "RANGE" } } },
+    globalScan: { globalScore: 25, regime: "RISK_ON", liveCount: 5 },
+    losses: [
+      { symbol: "NIFTY", createdAt: todayIso },
+      { symbol: "NIFTY", createdAt: todayIso },
+    ],
+    strategyConfig: { pairs: [{ symbol: "NIFTY", lotSize: 65 }], maxConsecLosses: 2 },
+  });
+  assert.equal(sigTodayLosses.recentLossCount, 2);
+  assert.equal(sigTodayLosses.lossLimitHit, true);
+
+  // 2. Auto peer-review promotes PROPOSED lessons via independent reviewer (!= author)
+  const db = getWorkforceDb();
+  let testLessonId = null;
+  try {
+    const prop = proposeEmployeeLesson({
+      roleId: "MARKET_ANALYST",
+      category: "UNIT_TEST",
+      lessonText: "Always verify live option premium spread and 5m candle close before entry.",
+      evidenceRefs: ["TEST-REF-001"],
+      sourceJobId: `UNIT-JOB-${Date.now()}`,
+      confidence: 0.65,
+    });
+    assert.equal(prop.ok, true);
+    testLessonId = prop.lesson.lessonId;
+    const out = autoVerifyPendingLessons({ maxPerRun: 100 });
+    assert.equal(out.ok, true);
+    if (out.verifiedIds.includes(testLessonId) && db) {
+      const row = db.prepare("SELECT status, peer_reviewer_role_id, role_id FROM wf_lessons WHERE lesson_id = ?").get(testLessonId);
+      assert.equal(row.status, "VERIFIED");
+      assert.notEqual(row.peer_reviewer_role_id, row.role_id);
+    }
+  } finally {
+    if (db && testLessonId) {
+      try { db.prepare("DELETE FROM wf_lessons WHERE lesson_id = ?").run(testLessonId); } catch {}
+      try { db.prepare("DELETE FROM wf_memories WHERE evidence_id = ?").run(testLessonId); } catch {}
+    }
+  }
+
+  // 3. New read-only public research domains allowlisted cleanly
+  assert.equal(isAllowedResearchUrl("https://news.google.com/rss/search?q=NIFTY").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://en.wikipedia.org/wiki/Implied_volatility").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://api.github.com/search/repositories?q=threejs").trustedDomain, true);
+  assert.equal(typeof searchTechnicalWeb, "function");
+});

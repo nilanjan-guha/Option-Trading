@@ -37,6 +37,13 @@ let _cachedGlobalAt = 0;
 let _cachedSignalBundle = null;
 let _cachedSignalAt = 0;
 
+function toIstDateString(val) {
+  if (val == null) return null;
+  const d = typeof val === "number" ? new Date(val) : new Date(String(val));
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+}
+
 function resolveLotSize(symbol, cfg) {
   const sym = String(symbol || "NIFTY").toUpperCase();
   const pair = (cfg?.pairs || []).find((p) => String(p.symbol || "").toUpperCase() === sym);
@@ -227,7 +234,15 @@ export function computeSignalForSymbol(
   const mlTechScore = quantSignal?.ok && quantSignal.techScore != null ? Number(quantSignal.techScore) : null;
 
   const weakBucket = (pbInfo?.weakBuckets || []).find((w) => w.symbol === sym && w.regime === regime) || null;
-  const recentLossCount = (losses || []).filter((l) => String(l.symbol || "").toUpperCase() === sym).length;
+  const todayIst = toIstDateString(Date.now());
+  const symLosses = (losses || []).filter((l) => String(l.symbol || "").toUpperCase() === sym);
+  const todayLosses = symLosses.filter((l) => {
+    const rawTs = l.createdAt || l.updatedAt || l.ts || l.closedAt;
+    if (!rawTs) return true; // minimal test records without timestamp still count as today
+    return toIstDateString(rawTs) === todayIst;
+  });
+  const recentLossCount = todayLosses.length;
+  const historicalLossCount = symLosses.length;
 
   const pillars = [];
   const blockingReasons = [];
@@ -305,20 +320,18 @@ export function computeSignalForSymbol(
       : (mlReport?.ok ? `Report only (${mlFreshness.reason}) — live /quant-signal offline/insufficient candles` : "ML sidecar offline"),
   });
 
-  // 7. Loss-Memory & Weak-Bucket Hard Shield
+  // 7. Loss-Memory & Weak-Bucket Hard Shield (today-IST consecutive losses ONLY; history informs warnings/research)
   const lossLimitHit = recentLossCount >= maxConsecLosses;
   if (weakBucket) blockingReasons.push(`Weak 2Y Vault bucket ${weakBucket.bucket} (₹${weakBucket.vaultNetPnl})`);
-  if (lossLimitHit) blockingReasons.push(`Recent loss limit hit (${recentLossCount}/${maxConsecLosses} losses on ${sym})`);
+  if (lossLimitHit) blockingReasons.push(`Today's loss limit hit (${recentLossCount}/${maxConsecLosses} losses on ${sym})`);
   pillars.push({
     name: "Loss Shield",
     status: (weakBucket || lossLimitHit) ? "BLOCK" : recentLossCount > 0 ? "WARN" : "OK",
     detail: weakBucket
       ? `BLOCKED: ${weakBucket.bucket} 2Y Vault ₹${weakBucket.vaultNetPnl}`
       : lossLimitHit
-        ? `BLOCKED: ${recentLossCount}/${maxConsecLosses} recent losses`
-        : recentLossCount > 0
-          ? `${recentLossCount} recent loss(es) studied`
-          : "Clean bucket history",
+        ? `BLOCKED: ${recentLossCount}/${maxConsecLosses} today · ${historicalLossCount} historical studied`
+        : `${recentLossCount}/${maxConsecLosses} today · ${historicalLossCount} historical studied`,
   });
 
   // Heuristic conviction score (EXPLICITLY NOT a calibrated probability!)
@@ -437,6 +450,7 @@ export function computeSignalForSymbol(
     timeWindow,
     weakBucketWarning: weakBucket,
     recentLossCount,
+    historicalLossCount,
     lossLimitHit,
     blockingReasons,
     optionEvidence,

@@ -32,7 +32,7 @@ function runGit(args = [], timeoutMs = 15_000) {
 
 export function getGitSyncStatus({ force = false } = {}) {
   const now = Date.now();
-  if (!force && _cachedGitStatus && now - _cachedGitAt < 12_000) {
+  if (!force && _cachedGitStatus && now - _cachedGitAt < 30_000) {
     return { ..._cachedGitStatus, lastFetch: _lastFetchState };
   }
   try {

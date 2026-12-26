@@ -83,18 +83,36 @@ function runQuickSecretPatternScan() {
 
 async function collectNewsResearchEvidence(executionMode = "quick") {
   const newsCache = readJsonSafe(path.join(DASHBOARD_ROOT, "data", "moneycontrol_news_cache.json"), {});
-  const rawItems = Array.isArray(newsCache?.articles)
+  const fetchedAt = newsCache?.fetchedAtMs
+    ? new Date(newsCache.fetchedAtMs).toISOString()
+    : (newsCache?.updatedAt || new Date().toISOString());
+
+  const headlineItems = Array.isArray(newsCache?.headlines) ? newsCache.headlines : [];
+  const legacyItems = Array.isArray(newsCache?.articles)
     ? newsCache.articles
     : Array.isArray(newsCache?.items)
       ? newsCache.items
       : [];
-  const articles = rawItems.slice(0, executionMode === "deep" ? 12 : 6).map((a) => ({
-    title: a.title || a.headline || "",
-    url: a.url || a.link || null,
-    publishedAt: a.publishedAt || a.date || a.ts || newsCache?.updatedAt || null,
-    theme: a.theme || a.category || null,
-    bias: a.bias || null,
-  })).filter((a) => a.title);
+  const recentTitleItems = Array.isArray(newsCache?.allRecentTitles)
+    ? newsCache.allRecentTitles.map((t) => (typeof t === "string" ? { title: t } : t))
+    : [];
+
+  const maxItems = executionMode === "deep" ? 12 : 6;
+  const seenTitles = new Set();
+  const articles = [];
+  for (const a of [...headlineItems, ...legacyItems, ...recentTitleItems]) {
+    const title = String(a?.title || a?.headline || "").trim();
+    if (!title || seenTitles.has(title)) continue;
+    seenTitles.add(title);
+    articles.push({
+      title,
+      url: a?.url || a?.link || null,
+      publishedAt: a?.publishedAt || a?.date || a?.time || a?.ts || fetchedAt,
+      theme: a?.section || a?.theme || a?.category || null,
+      bias: a?.sentiment || a?.bias || null,
+    });
+    if (articles.length >= maxItems) break;
+  }
 
   const savedCitations = getSavedResearchCitations(executionMode === "deep" ? 8 : 4);
   let liveDocs = null;
@@ -108,8 +126,13 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
   }
   return {
     source: "moneycontrol_news_cache+citations+vector_rag",
-    fetchedAt: newsCache?.updatedAt || new Date().toISOString(),
-    overallBias: newsCache?.overallBias || newsCache?.bias || null,
+    fetchedAt,
+    syncedAtIst: newsCache?.syncedAtIst || null,
+    overallBias: newsCache?.sentimentBias || newsCache?.overallBias || newsCache?.bias || null,
+    newsScore: newsCache?.newsScore ?? null,
+    totalScanned: Number(newsCache?.totalScanned || articles.length),
+    hotCauses: Array.isArray(newsCache?.hotCauses) ? newsCache.hotCauses.slice(0, 4) : [],
+    aiSynthesis: newsCache?.aiSynthesis?.marketImpactSummary || null,
     articleCount: articles.length,
     articles,
     citations: liveDocs?.citations || savedCitations,

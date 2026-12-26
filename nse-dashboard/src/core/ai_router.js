@@ -82,7 +82,7 @@ function inferTaskTier(purpose = "", explicitTier = null) {
 }
 
 function getEndpointTimeoutMs(epName, model) {
-  if (epName === "ollama-local") return 45000;
+  if (epName === "ollama-local") return 14000;
   if (epName === "openrouter-direct") return 34000;
   if (model === "@cf/meta/llama-3.3-70b-instruct-fp8-fast") return 45000;
   if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
@@ -90,6 +90,7 @@ function getEndpointTimeoutMs(epName, model) {
 }
 
 let _researchTurnCounter = 0;
+let _ollamaConsecTimeouts = 0;
 
 function parseEnvKeyList(singleVarName, multiVarName = "") {
   const raw = [getEnvVar(singleVarName, ""), multiVarName ? getEnvVar(multiVarName, "") : ""]
@@ -1093,6 +1094,7 @@ export async function chatWithFreeLLM({
           const tTok = Number(usage.total_tokens || pTok + cTok || 0);
           clearGlobalRateLimitCooldown();
           recordCircuitSuccess(ep.name);
+          if (ep.name === "ollama-local") _ollamaConsecTimeouts = 0;
           markModelStatus(mdl, true, elapsedMs);
           markProviderStatus(ep.name, true, { model: res.data.model || mdl, latencyMs: elapsedMs, tokens: tTok, status: "OK" });
           _telemetry.successfulChatCalls += 1;
@@ -1197,6 +1199,16 @@ export async function chatWithFreeLLM({
         const isTimeout = err?.name === "AbortError";
         const errTxt = isTimeout ? `timeout (${timeoutMs}ms)` : err?.message || "failed";
         recordCircuitFailure(ep.name);
+        if (ep.name === "ollama-local" && isTimeout) {
+          _ollamaConsecTimeouts += 1;
+          if (_ollamaConsecTimeouts >= 2) {
+            _endpointCooldownUntil.set("ollama-local", Date.now() + 5 * 60_000);
+            _ollamaConsecTimeouts = 0;
+            if (_aiEventListener) {
+              try { _aiEventListener({ category: "AI", source: "ollama-local", status: "COOLING", ok: false, ms: Date.now() - t0, message: "2 consecutive local timeouts — cooling 5m so cloud providers answer fast" }); } catch {}
+            }
+          }
+        }
         _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + 45_000);
         markModelStatus(mdl, false, Date.now() - t0, errTxt, isTimeout ? "TIMEOUT" : "COOLING");
         markProviderStatus(ep.name, false, { errText: errTxt, status: isTimeout ? "TIMEOUT" : "COOLING", isTimeout });

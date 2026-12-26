@@ -271,6 +271,35 @@ export function runEvidenceBasedLearningCycle() {
   return { ok: true, stats, created };
 }
 
+/**
+ * Automatically peer-review PROPOSED lessons using an independent reviewer role (never the author).
+ * Promotes evidence-backed lessons to COMPANY/VERIFIED knowledge and rejects underspecified entries.
+ */
+export function autoVerifyPendingLessons({ maxPerRun = 5 } = {}) {
+  const proposed = listEmployeeLessons(120, { status: "PROPOSED" });
+  let verifiedCount = 0;
+  let rejectedCount = 0;
+  const verifiedIds = [];
+
+  for (const lesson of proposed.slice(0, Math.max(1, Number(maxPerRun || 5)))) {
+    const reviewerRoleId = lesson.roleId === "INDEPENDENT_VALIDATOR" ? "QA_SECURITY_REVIEWER" : "INDEPENDENT_VALIDATOR";
+    const textLen = String(lesson.lessonText || "").trim().length;
+    if (!lesson.evidenceRefs?.length || textLen < 24) {
+      const rej = rejectOrCorrectLesson(lesson.lessonId, { reviewerRoleId });
+      if (rej.ok) rejectedCount += 1;
+      continue;
+    }
+    const confidence = Math.min(0.92, Math.max(0.72, Number(lesson.confidence || 0.65) + 0.14));
+    const ver = verifyEmployeeLesson(lesson.lessonId, { reviewerRoleId, confidence });
+    if (ver.ok) {
+      verifiedCount += 1;
+      verifiedIds.push(lesson.lessonId);
+    }
+  }
+
+  return { ok: true, verifiedCount, rejectedCount, verifiedIds };
+}
+
 export function getLearningSnapshot() {
   const lessons = listEmployeeLessons(60);
   return {

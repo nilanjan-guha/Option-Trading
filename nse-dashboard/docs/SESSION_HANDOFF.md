@@ -6,6 +6,14 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Live Runtime Bottleneck Fixes (All 5 Resolved)
+
+1. **Multi-Source Live Internet Research** (`agent_dialogue.js`, `mission_charter.js`): Added parallel key-free Google News RSS, arXiv Atom API, Wikipedia Search API, and GitHub Repositories Search API alongside StackOverflow + DuckDuckGo fallbacks, and allowlisted those read-only public domains in `ALLOWED_WEB_DOMAINS`. Live test verified `6` real citations ingested into Vector RAG (`multi-web:google-news-rss+arxiv+github`).
+2. **Moneycontrol News Wiring for Atlas** (`worker_runtime.js`): Fixed `collectNewsResearchEvidence()` to read real `moneycontrol_news_cache.json` keys (`headlines`, `allRecentTitles`, `fetchedAtMs`, `syncedAtIst`, `sentimentBias`, `newsScore`, `totalScanned`, `hotCauses`, `aiSynthesis.marketImpactSummary`) instead of empty `articles`/`items`.
+3. **IST Today-Only Consecutive Loss Shield** (`global_signal_engine.js`): Added `toIstDateString()` so `lossLimitHit` counts **today's (IST)** losses only — historical losses from prior days stay tracked as `historicalLossCount` without permanently locking NIFTY on `WAIT`.
+4. **Auto Peer-Review Lessons + Batch 46-Strategy Backtesting** (`agent_learning.js`, `autopilot_engine.js`): Added `autoVerifyPendingLessons()` (strictly independent reviewer `!== roleId`), added Autopilot Lane 8 (`PEER_LEARNING_REVIEW`, every 5m), tightened `STRATEGY_EVOLUTION` to 7m, and added batch Vault backtesting (up to 4 `NOT_RUN` enabled strategies per tick).
+5. **Fast Ollama Failover & Lower Event-Loop Lag** (`ai_router.js`, `git_sync_service.js`): Cut `ollama-local` timeout from `45s` → `14s`, added 5-minute soft cooldown after 2 consecutive timeouts so cloud providers (`gemini-direct`) respond immediately, and extended `getGitSyncStatus()` cache TTL from `12s` → `30s`.
+
 ## Clean Modular Folder Restructuring (Zero Loose Files)
 
 Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5 loose frontend `.jsx` files** in `nse-dashboard/client/src/` into clean domain folders using `git mv` (preserving Git history), rewrote **82 static & dynamic relative imports** across **35 files**, adjusted all **15 `__dirname` path references**, and synced `package.json`, `policy_engine.js`, `self_patcher.js`, `patch_tools.js`, `system_audit.mjs`, and `engineering_agent.test.mjs`:
@@ -28,11 +36,12 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 
 ## Verified Test & Audit Results
 
+- **Live Multi-Source Internet Research**: `ok: true` (`multi-web:google-news-rss+arxiv+github`, **6 live citations ingested into Vector RAG**)
 - **Backend ESM Import Sweep**: **89 files checked, 0 errors** (static + dynamic relative imports)
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
 - `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **21/21 PASS** (0 fail, 0 skipped)
+- `nse-dashboard`: `npm test` **22/22 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass
