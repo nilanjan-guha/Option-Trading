@@ -151,7 +151,7 @@ function runDoctor({ asJson = false } = {}) {
       required: true,
       ok: gitVer.ok,
       detail: gitVer.ok ? `${gitVer.out} (branch: ${branchRes.out || "detached"})` : "git not found",
-      fix: "Install Git and run: git clone -b feature/autonomous-ai-company-v2 --recurse-submodules https://github.com/nilanjan-guha/Option-Trading.git",
+      fix: "Install Git and run: git clone --recurse-submodules https://github.com/nilanjan-guha/Option-Trading.git",
     },
     {
       name: "Git Submodules",

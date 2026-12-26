@@ -28,7 +28,7 @@ node scripts/transfer_state.mjs import "D:\Option-Trading-Local-Backup"
 ## 2. Step 0 — Clone the Repository on the New Laptop
 
 ```powershell
-git clone -b feature/autonomous-ai-company-v2 --recurse-submodules https://github.com/nilanjan-guha/Option-Trading.git
+git clone --recurse-submodules https://github.com/nilanjan-guha/Option-Trading.git
 cd Option-Trading
 ```
 
@@ -134,7 +134,7 @@ Open **`http://localhost:5002`** in Chrome or Edge.
 ### Keeping Both Laptops Synced Later
 
 ```powershell
-git pull origin feature/autonomous-ai-company-v2
+git pull origin main
 ```
 
 Then restart `npm start`.
