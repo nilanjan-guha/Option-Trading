@@ -170,6 +170,28 @@ export function getWorkforceDb() {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS wf_dynamic_agents (
+        role_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        department TEXT NOT NULL,
+        room TEXT NOT NULL,
+        offset_json TEXT DEFAULT '[0,0.35]',
+        coat_color TEXT,
+        accent_color TEXT,
+        personality TEXT,
+        objective TEXT,
+        system_prompt TEXT,
+        tools_json TEXT DEFAULT '[]',
+        permissions_json TEXT DEFAULT '[]',
+        daily_call_budget INTEGER DEFAULT 40,
+        hired_by_role_id TEXT,
+        specialty TEXT,
+        status TEXT DEFAULT 'ACTIVE',
+        avatar_json TEXT DEFAULT '{}',
+        created_at TEXT NOT NULL
+      );
     `);
     // Safe forward migration for pre-existing workforce.db tables
     tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN conversation_id TEXT;");

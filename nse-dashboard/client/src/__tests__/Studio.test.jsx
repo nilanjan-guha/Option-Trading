@@ -5,6 +5,7 @@ import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx"
 import { clampWalkthroughCamera, findOfficePath, isPointBlocked } from "../engineering/officeNav.js";
 import OfficeMinimap from "../engineering/OfficeMinimap.jsx";
 import { ConversationsPanel, DeploymentsPanel, LearningPanel, LossInvestigationsPanel, OfficeActivityBar, StrategyLabPanel, StrategyRegistryPanel, WorkflowContinuationBanner, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
+import { OfficeChatFeed } from "../components/AiHubPanels.jsx";
 import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
@@ -205,6 +206,53 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(onContinue).toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: /Walk-Fwd BT/i })[0]);
     expect(onBt).toHaveBeenCalledWith("STRAT_01");
+    expect(container.querySelectorAll("input").length).toBe(0);
+    expect(container.querySelectorAll("form").length).toBe(0);
+  });
+
+  it("exposes UPGRADE 3D and +HIRE buttons in 3D Studio and unread badge in OfficeChatFeed", () => {
+    const onUpgrade = vi.fn();
+    const onHire = vi.fn();
+    const onScrollBot = vi.fn();
+    const { container } = render(
+      <div>
+        <EngineeringStudioCanvas
+          task={null}
+          repoStats={{ fileCount: 100 }}
+          marketSnap={{ data: [] }}
+          learning={null}
+          workforce={{
+            storageMode: "node:sqlite (WAL)",
+            officeStudio: { theme: "CORPORATE_DAYLIGHT", upgradeLevel: 3 },
+            agents: [
+              { id: "CHIEF_ORCHESTRATOR", name: "Astra", title: "Orchestrator", department: "Executive Office", room: "EXECUTIVE_HQ", offset: [0, 0.2], state: { status: "IDLE" } },
+            ],
+            messages: [],
+          }}
+          onUpgradeStudio={onUpgrade}
+          onHireAgent={onHire}
+          paused={false}
+        />
+        <OfficeChatFeed
+          teamMessages={[
+            { messageId: "M1", senderRoleId: "CHIEF_ORCHESTRATOR", recipientRoleId: "BROADCAST", messageType: "FINDING", content: "Latest standup message", ts: new Date().toISOString() },
+          ]}
+          opsMessages={[]}
+          taskMessages={[]}
+          agents={[{ id: "CHIEF_ORCHESTRATOR", name: "Astra", title: "Orchestrator" }]}
+          showScrollDown
+          unreadCount={2}
+          onScrollBottom={onScrollBot}
+        />
+      </div>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /UPGRADE 3D/i }));
+    expect(onUpgrade).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /\+3D Artist/i }));
+    expect(onHire).toHaveBeenCalledWith("STUDIO_3D_ARTIST");
+    expect(screen.getByText(/Latest standup message/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Latest messages \(2\)/i }));
+    expect(onScrollBot).toHaveBeenCalled();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
   });

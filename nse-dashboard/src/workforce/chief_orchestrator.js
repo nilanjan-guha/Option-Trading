@@ -14,7 +14,18 @@ import { resumeEngineeringTask } from "../agent_platform/runtime/execution_runne
 import { listResumableEngineeringTasks } from "../agent_platform/runtime/task_manager.js";
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
-import { AGENT_STATES, getRegisteredAgentsSnapshot, OFFICE_ROOMS, updateAgentState } from "./agent_registry.js";
+import {
+  AGENT_STATES,
+  getAllActiveRoles,
+  getRegisteredAgentsSnapshot,
+  hireDynamicAgent,
+  listDynamicAgents,
+  OFFICE_ROOMS,
+  retireDynamicAgent,
+  updateAgentState,
+} from "./agent_registry.js";
+import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
+import { getOfficeStudioState } from "./office_studio_manager.js";
 import { getLearningSnapshot } from "./agent_learning.js";
 import { getBudgetSnapshot } from "./budget_manager.js";
 import { emitWorkforceEvent, getRecentWorkforceEvents, subscribeWorkforceEvents } from "./event_bus.js";
@@ -38,6 +49,9 @@ import { getWorkforceStorageMode } from "./workforce_db.js";
 import { runOneWorkforceJob } from "./worker_runtime.js";
 
 let _workforceTimer = null;
+let _studioTimer = null;
+let _signalWatchTimer = null;
+let _lastAlertedSignalKey = "";
 let _activeWorkers = 0;
 const MAX_CONCURRENT_WORKERS = 2;
 
@@ -419,6 +433,160 @@ export function runAgentStrategyImprovementCycle({
   };
 }
 
+export function hireAndOnboardSpecialist({
+  specialty = "SIGNAL_SCOUT",
+  name = null,
+  objective = null,
+  initialTaskTitle = null,
+  hiredByRoleId = "CHIEF_ORCHESTRATOR",
+} = {}) {
+  const hired = hireDynamicAgent({ specialty, name, objective, hiredByRoleId });
+  if (!hired.ok) return hired;
+  const agent = hired.agent;
+  const convId = `CONV-HIRE-${Date.now()}`;
+  sendAgentMessage({
+    senderRoleId: hiredByRoleId,
+    recipientRoleId: agent.id,
+    conversationId: convId,
+    messageType: MESSAGE_TYPES.TASK_HANDOFF,
+    content: `Welcome aboard ${agent.name} (${agent.title} in ${agent.department})! Assigned desk in ${agent.room}. Objective: ${agent.objective}`,
+    providerUsed: "orchestrator",
+  });
+  emitWorkforceEvent({
+    roleId: hiredByRoleId,
+    department: "Executive Office",
+    event: "AGENT_HIRED",
+    status: AGENT_STATES.ANALYZING,
+    message: `Hired ${agent.name} (${agent.title}) -> ${agent.room}`,
+    meta: { roleId: agent.id, name: agent.name, specialty: agent.specialty, room: agent.room },
+  });
+  const firstJob = enqueueWorkforceJob({
+    workflow: agent.specialty === "STUDIO_3D_ARTIST" ? "STUDIO_UPGRADE" : "SPECIALIST_TASK",
+    roleId: agent.id,
+    title: String(initialTaskTitle || (agent.specialty === "STUDIO_3D_ARTIST" ? "Evolve 3D office atmosphere & lighting" : `Initial ${agent.title} scan`)).slice(0, 120),
+    payload: { allowFollowup: false },
+    priority: 3,
+    conversationId: convId,
+    assignedByRoleId: hiredByRoleId,
+  });
+  return { ok: true, agent, firstJob };
+}
+
+export function delegateWorkforceTask({
+  title,
+  targetRoleId = null,
+  specialty = null,
+  autoHireIfBusy = true,
+  assignedByRoleId = "CHIEF_ORCHESTRATOR",
+} = {}) {
+  const cleanTitle = String(title || "").trim();
+  if (!cleanTitle) return { ok: false, error: "Task title is required" };
+  const allRoles = getAllActiveRoles();
+  const busyRoles = new Set(listWorkforceJobs(30).filter((j) => j.status === JOB_STATES.RUNNING).map((j) => j.roleId));
+
+  let chosenRole = targetRoleId ? allRoles.find((r) => r.id === targetRoleId) : null;
+  if (!chosenRole && specialty) {
+    const specUpper = String(specialty).toUpperCase();
+    chosenRole = allRoles.find((r) => r.specialty === specUpper && !busyRoles.has(r.id))
+      || allRoles.find((r) => r.specialty === specUpper);
+  }
+
+  let hiredAgent = null;
+  if ((!chosenRole || busyRoles.has(chosenRole.id)) && autoHireIfBusy) {
+    const inferredSpec = specialty
+      || (chosenRole?.id === "FRONTEND_DEVELOPER" ? "STUDIO_3D_ARTIST"
+        : chosenRole?.id === "BACKEND_DEVELOPER" ? "BACKEND_HELPER"
+          : chosenRole?.id === "QA_SECURITY_REVIEWER" ? "QA_AUTOMATION"
+            : chosenRole?.id === "OPTIONS_FLOW_ANALYST" ? "OPTIONS_QUANT"
+              : chosenRole?.id === "STRATEGY_RESEARCHER" ? "STRATEGY_BUILDER"
+                : "SIGNAL_SCOUT");
+    const h = hireDynamicAgent({ specialty: inferredSpec, hiredByRoleId: assignedByRoleId });
+    if (h.ok) {
+      chosenRole = h.agent;
+      hiredAgent = h.agent;
+      emitWorkforceEvent({
+        roleId: assignedByRoleId,
+        department: "Executive Office",
+        event: "AGENT_HIRED",
+        status: AGENT_STATES.ANALYZING,
+        message: `Auto-hired ${hiredAgent.name} (${hiredAgent.title}) to handle delegated workload`,
+        meta: { roleId: hiredAgent.id, name: hiredAgent.name, specialty: hiredAgent.specialty },
+      });
+    }
+  }
+  if (!chosenRole) return { ok: false, error: "No matching agent role available" };
+
+  const convId = `CONV-DEL-${Date.now()}`;
+  const job = enqueueWorkforceJob({
+    workflow: chosenRole.specialty === "STUDIO_3D_ARTIST" ? "STUDIO_UPGRADE" : "DELEGATED_TASK",
+    roleId: chosenRole.id,
+    title: cleanTitle.slice(0, 120),
+    payload: { allowFollowup: false },
+    priority: 2,
+    conversationId: convId,
+    assignedByRoleId,
+  });
+  sendAgentMessage({
+    senderRoleId: assignedByRoleId,
+    recipientRoleId: chosenRole.id,
+    conversationId: convId,
+    messageType: MESSAGE_TYPES.TASK_HANDOFF,
+    content: `Delegated task to ${chosenRole.name}: ${cleanTitle}`,
+    providerUsed: "orchestrator",
+  });
+  return { ok: true, assignedRole: chosenRole, hiredAgent, job };
+}
+
+export function dismissDynamicSpecialist(roleId, actorRoleId = "CHIEF_ORCHESTRATOR") {
+  const out = retireDynamicAgent(roleId, actorRoleId);
+  if (out.ok) {
+    emitWorkforceEvent({
+      roleId: actorRoleId,
+      department: "Executive Office",
+      event: "AGENT_RETIRED",
+      status: AGENT_STATES.IDLE,
+      message: `Retired dynamic specialist ${roleId}`,
+      meta: { roleId },
+    });
+  }
+  return out;
+}
+
+export async function runAutonomousSignalWatch() {
+  try {
+    const snap = await getEndToEndSignalSnapshot({ forceGlobal: false });
+    const best = snap?.bestSignal;
+    if (!best) return { ok: true, alerted: false };
+    const isActionable = (best.action === "BUY CE" || best.action === "BUY PE") && Boolean(best.liveOptionVerified);
+    if (!isActionable) return { ok: true, alerted: false, action: best.action || "WAIT" };
+    const sigKey = `${best.symbol}:${best.action}:${best.contract}:${best.entry ?? ""}`;
+    if (sigKey === _lastAlertedSignalKey) return { ok: true, alerted: false, deduped: true };
+    _lastAlertedSignalKey = sigKey;
+
+    const alertText = `SIGNAL ALIGNED (Paper/Advisory): ${best.symbol} ${best.action} · ${best.contract || "--"} | Entry ₹${best.entry ?? "--"} SL ₹${best.sl ?? "--"} Target ₹${best.target ?? "--"} | ${best.reasonHinglish || ""}`;
+    sendAgentMessage({
+      senderRoleId: "MARKET_ANALYST",
+      recipientRoleId: "BROADCAST",
+      conversationId: `CONV-SIG-${Date.now()}`,
+      messageType: MESSAGE_TYPES.FINDING,
+      content: alertText.slice(0, 320),
+      evidenceRefs: [`signal:${best.symbol}`],
+      providerUsed: "signal-watch",
+    });
+    emitWorkforceEvent({
+      roleId: "MARKET_ANALYST",
+      department: "Market Intelligence",
+      event: "TRADE_SIGNAL_ALIGNED",
+      status: AGENT_STATES.ANALYZING,
+      message: alertText.slice(0, 180),
+      meta: { symbol: best.symbol, action: best.action, contract: best.contract, entry: best.entry, sl: best.sl, target: best.target },
+    });
+    return { ok: true, alerted: true, signal: best };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Signal watch error" };
+  }
+}
+
 export function getWorkforceSnapshot() {
   const agents = getRegisteredAgentsSnapshot();
   const activeMeetings = getActiveMeetingRoomActivity({ windowMs: 120_000 });
@@ -445,6 +613,8 @@ export function getWorkforceSnapshot() {
     aiCredit: continuation.aiCredit,
     continuation,
     ragStats: getVectorRagStats(),
+    officeStudio: getOfficeStudioState(),
+    dynamicAgentCount: listDynamicAgents({ includeRetired: false }).length,
     rooms: Object.values(OFFICE_ROOMS),
     agents,
     sessionPlan: getCurrentMarketSessionPlan(),
@@ -507,4 +677,35 @@ export function startWorkforceScheduler() {
       dispatchHealthAuditWorkflow();
     }
   }, 3_500);
+
+  // Autonomous 3D Studio evolution cycle (every 8 min when enabled & unpaused)
+  if (!_studioTimer) {
+    _studioTimer = setInterval(() => {
+      if (isExecutionPausedFor(null, "Engineering").paused) return;
+      if (!getOfficeStudioState().autoUpgradeEnabled) return;
+      const artist = listDynamicAgents({ includeRetired: false }).find((a) => a.specialty === "STUDIO_3D_ARTIST");
+      const actorId = artist ? artist.id : "FRONTEND_DEVELOPER";
+      const hasPendingStudio = listWorkforceJobs(20).some((j) => j.workflow === "STUDIO_UPGRADE" && ["QUEUED", "PENDING", "RUNNING"].includes(j.status));
+      if (!hasPendingStudio) {
+        enqueueWorkforceJob({
+          workflow: "STUDIO_UPGRADE",
+          roleId: actorId,
+          title: "Scheduled 3D office lighting, theme & decor polish",
+          payload: { allowFollowup: false, cycleTheme: false },
+          priority: 6,
+          assignedByRoleId: "CHIEF_ORCHESTRATOR",
+        });
+      }
+    }, 8 * 60_000);
+  }
+
+  // Calm market-hours advisory trade-signal watch (every 3 min — NEVER places live orders!)
+  if (!_signalWatchTimer) {
+    _signalWatchTimer = setInterval(() => {
+      if (isExecutionPausedFor(null, "Market Intelligence").paused) return;
+      const plan = getCurrentMarketSessionPlan();
+      if (plan.session !== "MARKET_HOURS") return;
+      runAutonomousSignalWatch().catch(() => {});
+    }, 3 * 60_000);
+  }
 }

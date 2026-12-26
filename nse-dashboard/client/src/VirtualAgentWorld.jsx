@@ -49,6 +49,8 @@ export default function VirtualAgentWorld({
   const feedBoxRef = useRef(null);
   const autoFollowRef = useRef(true);
   const [showScrollDown, setShowScrollDown] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const lastChatSigRef = useRef("");
 
   const persistedRef = useRef(readPersistedHubState());
   const initialBuildIdRef = useRef(null);
@@ -295,18 +297,29 @@ export default function VirtualAgentWorld({
   const teamMessages = workforce?.messages || [];
   const taskMessages = activeTask?.messages || [];
 
+  const latestTeam = teamMessages.at(-1);
+  const latestOps = opsMessages.at(-1);
+  const latestTaskMsg = taskMessages.at(-1);
+  const latestChatSignature = `${teamMessages.length}:${latestTeam?.messageId || ""}:${latestTeam?.ts || ""}|${opsMessages.length}:${latestOps?.id || ""}:${latestOps?.tsMs || ""}|${taskMessages.length}:${latestTaskMsg?.id || ""}`;
+
   const handleFeedScroll = () => {
     const el = feedBoxRef.current;
     if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 70;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 75;
     autoFollowRef.current = nearBottom;
-    setShowScrollDown(!nearBottom && (opsMessages.length + teamMessages.length + taskMessages.length > 0));
+    if (nearBottom) {
+      setUnreadCount(0);
+      setShowScrollDown(false);
+    } else if (opsMessages.length + teamMessages.length + taskMessages.length > 0) {
+      setShowScrollDown(true);
+    }
   };
 
   const scrollFeedToBottom = () => {
     const el = feedBoxRef.current;
     if (!el) return;
     autoFollowRef.current = true;
+    setUnreadCount(0);
     el.scrollTop = el.scrollHeight;
     setShowScrollDown(false);
   };
@@ -314,13 +327,34 @@ export default function VirtualAgentWorld({
   useEffect(() => {
     const el = feedBoxRef.current;
     if (!el) return;
+    const changed = latestChatSignature !== lastChatSigRef.current;
+    lastChatSigRef.current = latestChatSignature;
     if (autoFollowRef.current) {
-      el.scrollTop = el.scrollHeight;
+      const raf = requestAnimationFrame(() => {
+        if (feedBoxRef.current) feedBoxRef.current.scrollTop = feedBoxRef.current.scrollHeight;
+      });
+      setUnreadCount(0);
       setShowScrollDown(false);
-    } else {
+      return () => cancelAnimationFrame(raf);
+    }
+    if (changed) {
+      setUnreadCount((c) => c + 1);
       setShowScrollDown(true);
     }
-  }, [opsMessages.length, teamMessages.length, taskMessages.length]);
+    return undefined;
+  }, [latestChatSignature]);
+
+  // Snap to bottom when switching back to OFFICE tab or changing chat filter
+  useEffect(() => {
+    if (hubTab !== "OFFICE") return undefined;
+    autoFollowRef.current = true;
+    setUnreadCount(0);
+    setShowScrollDown(false);
+    const raf = requestAnimationFrame(() => {
+      if (feedBoxRef.current) feedBoxRef.current.scrollTop = feedBoxRef.current.scrollHeight;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [hubTab, feedFilter]);
 
   const toggleAutoSafe = async () => {
     const next = !snap?.patches?.autoApplySafeEnabled;
@@ -690,6 +724,66 @@ export default function VirtualAgentWorld({
     } finally { setBusy(false); }
   };
 
+  const handleUpgradeOfficeStudio = async () => {
+    setBusy(true);
+    try {
+      const artist = (workforce?.agents || []).find((a) => a.specialty === "STUDIO_3D_ARTIST");
+      const res = await operatorFetch(`/api/workforce/office-studio/evolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorRoleId: artist?.id || "FRONTEND_DEVELOPER", cycleTheme: true }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.ok ? `3D Office upgraded -> Lv.${j.state?.upgradeLevel} (${j.state?.theme})` : (j?.error || "Upgrade failed"));
+    } finally { setBusy(false); }
+  };
+
+  const handleCycleStudioTheme = async () => {
+    setBusy(true);
+    try {
+      const themes = ["CORPORATE_DAYLIGHT", "WARM_ARCHITECTURAL", "SUNSET_TRADING_FLOOR", "SLATE_EXECUTIVE"];
+      const cur = workforce?.officeStudio?.theme || themes[0];
+      const next = themes[(themes.indexOf(cur) + 1) % themes.length];
+      const res = await operatorFetch(`/api/workforce/office-studio/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: next }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(`Theme: ${next}`);
+    } finally { setBusy(false); }
+  };
+
+  const handleHireSpecialist = async (specialty) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/agents/hire`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ specialty, hiredByRoleId: "CHIEF_ORCHESTRATOR" }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.ok ? `Hired ${j.agent?.name} (${j.agent?.title})` : (j?.error || "Hire failed"));
+    } finally { setBusy(false); }
+  };
+
+  const handleRetireAgent = async (roleId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/agents/${encodeURIComponent(roleId)}/retire`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorRoleId: "CHIEF_ORCHESTRATOR" }),
+      });
+      const j = await res.json();
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.ok ? `Retired ${roleId}` : (j?.error || "Retire failed"));
+    } finally { setBusy(false); }
+  };
+
   const TABS = [
     { id: "OFFICE", label: "3D Office & Chat", badge: `${agents.length || 20}` },
     { id: "LOG_FIX", label: "Live Log & Self-Fix", badge: `${rag.openCount ?? 0}/${rag.fixedCount ?? 0}` },
@@ -803,6 +897,10 @@ export default function VirtualAgentWorld({
                 strategyCatalogSummary={strategyCatalog}
                 onAssignRoleJob={assignRoleJob}
                 onControlRole={handleControlRole}
+                onUpgradeStudio={handleUpgradeOfficeStudio}
+                onCycleStudioTheme={handleCycleStudioTheme}
+                onHireAgent={handleHireSpecialist}
+                onRetireAgent={handleRetireAgent}
                 paused={paused}
               />
             </div>
@@ -825,6 +923,7 @@ export default function VirtualAgentWorld({
               feedRef={feedBoxRef}
               onScroll={handleFeedScroll}
               showScrollDown={showScrollDown}
+              unreadCount={unreadCount}
               onScrollBottom={scrollFeedToBottom}
             />
           </div>

@@ -51,7 +51,7 @@ export const WORKFORCE_ROLES = [
     objective: "Assign work, verify dependencies, synthesize department findings, and flag approvals.",
     systemPrompt: "You are Astra, Chief AI Orchestrator of a disciplined Indian index options trading & engineering firm. Synthesize ONLY real upstream tool/worker evidence, surface blockers honestly, and propose the single clearest next action. Never fabricate metrics.",
     tools: ["dispatch_job", "read_workforce", "getMarketSnapshot", "getStrategyLeaderboard"],
-    permissions: ["orchestrate", "read_all"], dailyCallBudget: 80, canVetoCandidate: false,
+    permissions: ["orchestrate", "read_all", "hire_agent", "delegate_job", "upgrade_office_studio"], dailyCallBudget: 80, canVetoCandidate: false,
   },
   // Market Intelligence (4)
   {
@@ -206,7 +206,7 @@ export const WORKFORCE_ROLES = [
     objective: "Investigate whole-repository root causes and draft minimal implementation contracts.",
     systemPrompt: "You are Blueprint, Software Architect. Analyze repository index/dependency findings and propose clean, minimal changes respecting protected files and worktree isolation.",
     tools: ["repo_search", "repo_read", "repo_deps", "git_context"],
-    permissions: ["read_code", "plan_code", "orchestrate"], dailyCallBudget: 70, canVetoCandidate: false,
+    permissions: ["read_code", "plan_code", "orchestrate", "hire_agent", "delegate_job"], dailyCallBudget: 70, canVetoCandidate: false,
   },
   {
     id: "BACKEND_DEVELOPER", name: "Builder", title: "Backend Developer",
@@ -226,7 +226,7 @@ export const WORKFORCE_ROLES = [
     objective: "Build accessible dashboards, 3D office visuals, and clean UI controls with zero page jumps.",
     systemPrompt: "You are Pixel, Frontend Developer. Focus on React 19, Three.js R3F, zero-scroll-jump UX, clean 2D fallbacks, and oxlint-clean components.",
     tools: ["repo_read", "git_context", "create_coding_task", "run_tests"],
-    permissions: ["read_code", "edit_worktree", "run_tests"], dailyCallBudget: 70, canVetoCandidate: false,
+    permissions: ["read_code", "edit_worktree", "run_tests", "upgrade_office_studio", "hire_agent"], dailyCallBudget: 70, canVetoCandidate: false,
   },
   {
     id: "QA_SECURITY_REVIEWER", name: "Hawk", title: "QA & Security Reviewer",
@@ -250,7 +250,271 @@ export const WORKFORCE_ROLES = [
   },
 ];
 
+export const MAX_DYNAMIC_AGENTS = 10;
+
+export const SPECIALIST_TEMPLATES = {
+  STUDIO_3D_ARTIST: {
+    specialty: "STUDIO_3D_ARTIST",
+    names: ["Aura", "Vex", "Luma", "Kira"],
+    title: "3D Studio Artist",
+    department: "Engineering",
+    room: "FRONTEND_STUDIO",
+    coatColor: "#047857",
+    accentColor: "#6ee7b7",
+    personality: "Artistic lighting, shader, and spatial layout specialist obsessed with photorealistic workspaces.",
+    objective: "Continuously upgrade the 3D office lighting, themes, greenery, furniture, and visual realism.",
+    systemPrompt: "You are a 3D Studio Artist evolving the real-time virtual trading headquarters. Report real architectural, lighting, and decor upgrades honestly.",
+    tools: ["repo_read", "officeStudio"],
+    permissions: ["read_code", "upgrade_office_studio"],
+    dailyCallBudget: 40,
+    avatarPreset: { h: 1.71, build: 0.9, skin: "#dfa983", hair: "#3b2316", hairStyle: "layered_mid", outfit: "cardigan", suit: "#047857", shirt: "#ecfdf5", pants: "#1e293b", shoes: "#111827", glasses: true, tablet: true, lanyard: true, beard: false },
+  },
+  SIGNAL_SCOUT: {
+    specialty: "SIGNAL_SCOUT",
+    names: ["Echo", "Kairo", "Riva", "Nolan"],
+    title: "Intraday Signal Scout",
+    department: "Market Intelligence",
+    room: "MARKET_FLOOR",
+    coatColor: "#0284c7",
+    accentColor: "#38bdf8",
+    personality: "Fast, disciplined scanner tracking confluence across indices, VIX, and strategy regimes.",
+    objective: "Continuously monitor live regime alignment and flag high-conviction verified trade setups (never place live trades).",
+    systemPrompt: "You are an Intraday Signal Scout. Cross-check live market snapshots, order flow, and strategy intelligence strictly from real data. Default to WAIT when any gate fails.",
+    tools: ["getMarketSnapshot", "getOrderFlowSnapshot", "strategyIntelligence"],
+    permissions: ["read_market"],
+    dailyCallBudget: 45,
+    avatarPreset: { h: 1.78, build: 0.96, skin: "#c9926b", hair: "#1a1412", hairStyle: "short_fade", outfit: "polo", suit: "#0284c7", shirt: "#e0f2fe", pants: "#0f172a", shoes: "#1e293b", glasses: false, headset: true, watch: true, beard: true },
+  },
+  OPTIONS_QUANT: {
+    specialty: "OPTIONS_QUANT",
+    names: ["Delta", "Vega", "Tara", "Aarav"],
+    title: "Options Microstructure Quant",
+    department: "Market Intelligence",
+    room: "OPTIONS_ROOM",
+    coatColor: "#0369a1",
+    accentColor: "#22d3ee",
+    personality: "Analytical options specialist studying OI walls, PCR shifts, spreads, and liquidity traps.",
+    objective: "Inspect option-chain quality, bid-ask spreads, OI buildup, and 5m order-flow traps.",
+    systemPrompt: "You are an Options Microstructure Quant. Evaluate only real option-chain and order-flow data. Flag missing/stale quotes as DATA_UNAVAILABLE.",
+    tools: ["getOrderFlowSnapshot", "getMarketSnapshot", "strategyIntelligence"],
+    permissions: ["read_market", "read_research"],
+    dailyCallBudget: 40,
+    avatarPreset: { h: 1.72, build: 0.91, skin: "#e6b995", hair: "#2b1b12", hairStyle: "bob", outfit: "blazer", suit: "#0369a1", shirt: "#f0f9ff", tie: "#22d3ee", pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, beard: false },
+  },
+  STRATEGY_BUILDER: {
+    specialty: "STRATEGY_BUILDER",
+    names: ["Vector", "Rhea", "Zane", "Ishaan"],
+    title: "Strategy Lab Specialist",
+    department: "Quant Research",
+    room: "RESEARCH_LIBRARY",
+    coatColor: "#4338ca",
+    accentColor: "#a5b4fc",
+    personality: "Hypothesis-driven researcher testing bounded variations of the 54-strategy catalog.",
+    objective: "Analyze strategy backtest results, propose versioned improvements, and prepare walk-forward runs.",
+    systemPrompt: "You are a Strategy Lab Specialist. Propose evidence-backed bounded improvements without touching blind holdout or claiming unverified profitability.",
+    tools: ["getStrategyLeaderboard", "getBacktestEvidence"],
+    permissions: ["read_research", "propose_strategy"],
+    dailyCallBudget: 40,
+    avatarPreset: { h: 1.80, build: 0.98, skin: "#be865f", hair: "#1f1916", hairStyle: "swept_wave", outfit: "vest", suit: "#312e81", shirt: "#f8fafc", tie: "#818cf8", pants: "#0f172a", shoes: "#1e293b", glasses: true, tablet: true, beard: false },
+  },
+  QA_AUTOMATION: {
+    specialty: "QA_AUTOMATION",
+    names: ["Trace", "Mina", "Devon", "Kabir"],
+    title: "QA Automation Specialist",
+    department: "Engineering",
+    room: "QA_RELEASE_ROOM",
+    coatColor: "#6b21a8",
+    accentColor: "#d8b4fe",
+    personality: "Methodical verifier checking edge cases, regressions, and honest NOT_VERIFIED statuses.",
+    objective: "Verify syntax, tests, and audit hygiene on active tasks without bypassing human approvals.",
+    systemPrompt: "You are a QA Automation Specialist. Report exact pass/fail/not-verified results honestly. Never approve your own work or weaken security checks.",
+    tools: ["repo_read", "git_context"],
+    permissions: ["read_code", "run_tests"],
+    dailyCallBudget: 35,
+    avatarPreset: { h: 1.74, build: 0.93, skin: "#d6a078", hair: "#261b14", hairStyle: "ponytail", outfit: "jacket", suit: "#581c87", shirt: "#faf5ff", pants: "#18181b", shoes: "#1f2937", glasses: true, lanyard: true, beard: false },
+  },
+  BACKEND_HELPER: {
+    specialty: "BACKEND_HELPER",
+    names: ["Node", "Soren", "Meera", "Arjun"],
+    title: "Backend Systems Assistant",
+    department: "Engineering",
+    room: "DEV_FLOOR",
+    coatColor: "#065f46",
+    accentColor: "#34d399",
+    personality: "Focused Node/Python assistant helping Blueprint and Builder clear engineering queues.",
+    objective: "Inspect backend dependencies, shard health, and prepare clean isolated worktree changes.",
+    systemPrompt: "You are a Backend Systems Assistant. Inspect repo context honestly and keep changes minimal, safe, and tested.",
+    tools: ["repo_read", "git_context"],
+    permissions: ["read_code", "edit_worktree", "run_tests"],
+    dailyCallBudget: 40,
+    avatarPreset: { h: 1.79, build: 1.0, skin: "#b9805a", hair: "#161210", hairStyle: "curly_crop", outfit: "hoodie", suit: "#065f46", shirt: "#d1fae5", pants: "#18181b", shoes: "#111827", glasses: false, headset: true, watch: true, beard: true },
+  },
+};
+
+const _memDynamicAgents = new Map();
 const _memFallbackStates = new Map();
+
+function rowToDynamicRole(row) {
+  let offset = [0.9, 0.5];
+  let tools = [];
+  let permissions = [];
+  let avatarProfile = null;
+  try { offset = JSON.parse(row.offset_json || "[0.9,0.5]"); } catch { /* ignore */ }
+  try { tools = JSON.parse(row.tools_json || "[]"); } catch { /* ignore */ }
+  try { permissions = JSON.parse(row.permissions_json || "[]"); } catch { /* ignore */ }
+  try { avatarProfile = JSON.parse(row.avatar_json || "null"); } catch { avatarProfile = null; }
+  return {
+    id: row.role_id,
+    name: row.name,
+    title: row.title,
+    department: row.department,
+    room: row.room,
+    offset,
+    coatColor: row.coat_color || "#0284c7",
+    accentColor: row.accent_color || "#38bdf8",
+    personality: row.personality || "",
+    objective: row.objective || "",
+    systemPrompt: row.system_prompt || "",
+    tools,
+    permissions: permissions.filter((p) => p !== "veto_candidate" && p !== "approve_live_trade"),
+    dailyCallBudget: Number(row.daily_call_budget || 40),
+    canVetoCandidate: false,
+    isDynamic: true,
+    hiredByRoleId: row.hired_by_role_id || "CHIEF_ORCHESTRATOR",
+    specialty: row.specialty || "SIGNAL_SCOUT",
+    statusFlag: row.status || "ACTIVE",
+    spawnedAt: row.created_at,
+    avatarProfile,
+  };
+}
+
+export function listDynamicAgents({ includeRetired = false } = {}) {
+  const db = getWorkforceDb();
+  if (db) {
+    try {
+      const rows = includeRetired
+        ? db.prepare("SELECT * FROM wf_dynamic_agents ORDER BY created_at ASC").all()
+        : db.prepare("SELECT * FROM wf_dynamic_agents WHERE status = 'ACTIVE' ORDER BY created_at ASC").all();
+      return rows.map(rowToDynamicRole);
+    } catch { /* fall through */ }
+  }
+  const all = [..._memDynamicAgents.values()];
+  return includeRetired ? all : all.filter((a) => a.statusFlag !== "RETIRED");
+}
+
+export function getAllActiveRoles() {
+  return [...WORKFORCE_ROLES, ...listDynamicAgents({ includeRetired: false })];
+}
+
+function pickNextDeskOffset(roomId, existingRoles) {
+  const countInRoom = existingRoles.filter((r) => r.room === roomId).length;
+  const slots = [
+    [1.35, -0.55], [-1.35, -0.55], [1.35, 0.78], [-1.35, 0.78], [0, -0.68], [0, 0.92],
+  ];
+  return slots[countInRoom % slots.length];
+}
+
+export function hireDynamicAgent({
+  specialty = "SIGNAL_SCOUT",
+  name = null,
+  title = null,
+  department = null,
+  room = null,
+  objective = null,
+  hiredByRoleId = "CHIEF_ORCHESTRATOR",
+} = {}) {
+  const hirer = getRoleById(hiredByRoleId);
+  if (!hirer || !Array.isArray(hirer.permissions) || !hirer.permissions.includes("hire_agent")) {
+    return { ok: false, blocked: true, error: `Role ${hiredByRoleId} lacks 'hire_agent' permission` };
+  }
+  const activeDynamic = listDynamicAgents({ includeRetired: false });
+  if (activeDynamic.length >= MAX_DYNAMIC_AGENTS) {
+    return { ok: false, blocked: true, error: `Dynamic agent cap reached (${MAX_DYNAMIC_AGENTS})` };
+  }
+  const specKey = SPECIALIST_TEMPLATES[String(specialty || "").toUpperCase()]
+    ? String(specialty).toUpperCase()
+    : "SIGNAL_SCOUT";
+  const tpl = SPECIALIST_TEMPLATES[specKey];
+  const allActive = [...WORKFORCE_ROLES, ...activeDynamic];
+  const usedNames = new Set(allActive.map((a) => String(a.name || "").toLowerCase()));
+  const chosenName = String(name || "").trim()
+    || tpl.names.find((n) => !usedNames.has(n.toLowerCase()))
+    || `${tpl.names[0]}-${activeDynamic.length + 1}`;
+  const cleanRoom = room && OFFICE_ROOMS[room] ? room : tpl.room;
+  const offset = pickNextDeskOffset(cleanRoom, allActive);
+  const roleId = `DYN_${specKey}_${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+  const now = new Date().toISOString();
+  const safePerms = tpl.permissions.filter((p) => p !== "veto_candidate" && p !== "approve_live_trade");
+  const agent = {
+    id: roleId,
+    name: chosenName,
+    title: String(title || tpl.title).trim(),
+    department: String(department || tpl.department).trim(),
+    room: cleanRoom,
+    offset,
+    coatColor: tpl.coatColor,
+    accentColor: tpl.accentColor,
+    personality: tpl.personality,
+    objective: String(objective || tpl.objective).trim(),
+    systemPrompt: tpl.systemPrompt,
+    tools: [...tpl.tools],
+    permissions: safePerms,
+    dailyCallBudget: tpl.dailyCallBudget,
+    canVetoCandidate: false,
+    isDynamic: true,
+    hiredByRoleId,
+    specialty: specKey,
+    statusFlag: "ACTIVE",
+    spawnedAt: now,
+    avatarProfile: { ...tpl.avatarPreset },
+  };
+
+  const db = getWorkforceDb();
+  if (db) {
+    db.prepare(`
+      INSERT INTO wf_dynamic_agents (
+        role_id, name, title, department, room, offset_json, coat_color, accent_color,
+        personality, objective, system_prompt, tools_json, permissions_json,
+        daily_call_budget, hired_by_role_id, specialty, status, avatar_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+    `).run(
+      agent.id, agent.name, agent.title, agent.department, agent.room,
+      JSON.stringify(agent.offset), agent.coatColor, agent.accentColor,
+      agent.personality, agent.objective, agent.systemPrompt,
+      JSON.stringify(agent.tools), JSON.stringify(agent.permissions),
+      agent.dailyCallBudget, agent.hiredByRoleId, agent.specialty,
+      JSON.stringify(agent.avatarProfile), now
+    );
+    db.prepare(`
+      INSERT OR IGNORE INTO wf_role_states (role_id, status, current_task_id, last_action, last_finding, last_model, tasks_completed, tasks_failed, updated_at)
+      VALUES (?, ?, NULL, ?, NULL, NULL, 0, 0, ?)
+    `).run(agent.id, AGENT_STATES.IDLE, `Hired by ${hirer.name} — onboarding`, now);
+  } else {
+    _memDynamicAgents.set(agent.id, agent);
+    _memFallbackStates.set(agent.id, { status: AGENT_STATES.IDLE, currentTaskId: null, lastAction: `Hired by ${hirer.name} — onboarding`, tasksCompleted: 0, tasksFailed: 0, updatedAt: now });
+  }
+  return { ok: true, agent };
+}
+
+export function retireDynamicAgent(roleId, actorRoleId = "CHIEF_ORCHESTRATOR") {
+  if (WORKFORCE_ROLES.some((r) => r.id === roleId)) {
+    return { ok: false, blocked: true, error: "Founding 20 employees cannot be retired" };
+  }
+  const actor = getRoleById(actorRoleId);
+  if (!actor || !Array.isArray(actor.permissions) || !actor.permissions.includes("hire_agent")) {
+    return { ok: false, blocked: true, error: `Role ${actorRoleId} lacks 'hire_agent' permission` };
+  }
+  const db = getWorkforceDb();
+  if (db) {
+    const res = db.prepare("UPDATE wf_dynamic_agents SET status = 'RETIRED' WHERE role_id = ? AND status = 'ACTIVE'").run(roleId);
+    if (!res?.changes) return { ok: false, error: `Dynamic agent ${roleId} not found or already retired` };
+    return { ok: true, roleId };
+  }
+  const cur = _memDynamicAgents.get(roleId);
+  if (!cur || cur.statusFlag === "RETIRED") return { ok: false, error: `Dynamic agent ${roleId} not found` };
+  cur.statusFlag = "RETIRED";
+  return { ok: true, roleId };
+}
 
 function ensureRoleRows(db) {
   const now = new Date().toISOString();
@@ -258,7 +522,7 @@ function ensureRoleRows(db) {
     INSERT OR IGNORE INTO wf_role_states (role_id, status, current_task_id, last_action, last_finding, last_model, tasks_completed, tasks_failed, updated_at)
     VALUES (?, ?, NULL, 'Standing by for real event trigger', NULL, NULL, 0, 0, ?)
   `);
-  for (const r of WORKFORCE_ROLES) stmt.run(r.id, AGENT_STATES.IDLE, now);
+  for (const r of getAllActiveRoles()) stmt.run(r.id, AGENT_STATES.IDLE, now);
 }
 
 export function loadWorkforceState() {
@@ -325,7 +589,7 @@ export function updateAgentState(roleId, patch = {}) {
 
 export function getRegisteredAgentsSnapshot() {
   const st = loadWorkforceState();
-  return WORKFORCE_ROLES.map((r) => ({
+  return getAllActiveRoles().map((r) => ({
     id: r.id,
     name: r.name,
     title: r.title,
@@ -342,10 +606,17 @@ export function getRegisteredAgentsSnapshot() {
     permissions: r.permissions,
     dailyCallBudget: r.dailyCallBudget,
     canVetoCandidate: r.canVetoCandidate,
+    isDynamic: Boolean(r.isDynamic),
+    hiredByRoleId: r.hiredByRoleId || null,
+    specialty: r.specialty || null,
+    spawnedAt: r.spawnedAt || null,
+    avatarProfile: r.avatarProfile || null,
     state: st.agents[r.id] || { status: AGENT_STATES.IDLE, lastAction: "Idle" },
   }));
 }
 
 export function getRoleById(roleId) {
-  return WORKFORCE_ROLES.find((r) => r.id === roleId) || null;
+  return WORKFORCE_ROLES.find((r) => r.id === roleId)
+    || listDynamicAgents({ includeRetired: false }).find((r) => r.id === roleId)
+    || null;
 }

@@ -763,3 +763,71 @@ test("Autonomous Company v2: Runtime permissions, fail-closed Risk, Vector RAG, 
     assert.fail("BUY signal MUST NEVER be emitted without verified live option evidence!");
   }
 });
+
+test("Living 3D Office Studio evolution, dynamic agent hiring, delegation & clean retirement", async () => {
+  const {
+    getOfficeStudioState,
+    runOfficeStudioUpgradeCycle,
+    updateOfficeStudioConfig,
+    hireDynamicAgent,
+    retireDynamicAgent,
+    listDynamicAgents,
+    delegateWorkforceTask,
+    getWorkforceDb,
+  } = await import("../src/workforce/index.js");
+
+  const prevStudio = getOfficeStudioState();
+  const createdIds = [];
+  const createdJobs = [];
+  try {
+    // 1. Unauthorized role cannot evolve studio or hire agents
+    assert.equal(runOfficeStudioUpgradeCycle({ actorRoleId: "MARKET_ANALYST" }).blocked, true);
+    assert.equal(hireDynamicAgent({ specialty: "SIGNAL_SCOUT", hiredByRoleId: "MARKET_ANALYST" }).blocked, true);
+
+    // 2. Authorized Pixel evolves 3D office and config persists
+    const up = runOfficeStudioUpgradeCycle({ actorRoleId: "FRONTEND_DEVELOPER", note: "Unit test studio polish", cycleTheme: true });
+    assert.equal(up.ok, true);
+    assert.ok(up.state.history.length >= 1);
+    const cfg = updateOfficeStudioConfig({ theme: "SLATE_EXECUTIVE", lightingMode: "NIGHT_DESK" });
+    assert.equal(cfg.ok, true);
+    assert.equal(getOfficeStudioState().theme, "SLATE_EXECUTIVE");
+
+    // 3. Astra hires a 3D Studio Artist & refuses retiring founding 20 roles
+    const hired = hireDynamicAgent({ specialty: "STUDIO_3D_ARTIST", name: "TestAura", hiredByRoleId: "CHIEF_ORCHESTRATOR" });
+    assert.equal(hired.ok, true);
+    createdIds.push(hired.agent.id);
+    assert.equal(hired.agent.isDynamic, true);
+    assert.equal(hired.agent.permissions.includes("veto_candidate"), false);
+    assert.ok(listDynamicAgents().some((a) => a.id === hired.agent.id));
+    assert.ok(getRegisteredAgentsSnapshot().length >= 21);
+
+    // Dynamic 3D artist can evolve studio!
+    const artistUp = runOfficeStudioUpgradeCycle({ actorRoleId: hired.agent.id, note: "Artist studio check", cycleTheme: false });
+    assert.equal(artistUp.ok, true);
+
+    // Delegation assigns job to dynamic hire
+    const del = delegateWorkforceTask({ title: "Test lighting pass", specialty: "STUDIO_3D_ARTIST", autoHireIfBusy: false });
+    assert.equal(del.ok, true);
+    createdJobs.push(del.job.jobId);
+
+    // Founding role cannot be retired
+    assert.equal(retireDynamicAgent("MARKET_ANALYST", "CHIEF_ORCHESTRATOR").blocked, true);
+
+    // Retiring dynamic hire succeeds & restores founding 20 count
+    const ret = retireDynamicAgent(hired.agent.id, "CHIEF_ORCHESTRATOR");
+    assert.equal(ret.ok, true);
+    assert.equal(listDynamicAgents().some((a) => a.id === hired.agent.id), false);
+  } finally {
+    for (const jid of createdJobs) cancelWorkforceJob(jid);
+    const db = getWorkforceDb();
+    if (db) {
+      for (const id of createdIds) {
+        try { db.prepare("DELETE FROM wf_dynamic_agents WHERE role_id = ?").run(id); } catch { /* ignore */ }
+        try { db.prepare("DELETE FROM wf_role_states WHERE role_id = ?").run(id); } catch { /* ignore */ }
+      }
+      try { db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('office_studio_state', ?)").run(JSON.stringify(prevStudio)); } catch { /* ignore */ }
+    }
+    const studioFallback = path.resolve(process.cwd(), "data", "shards", "office_studio_state.json");
+    try { fs.writeFileSync(studioFallback, JSON.stringify(prevStudio, null, 2), "utf8"); } catch { /* ignore */ }
+  }
+});

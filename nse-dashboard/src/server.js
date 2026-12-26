@@ -113,6 +113,8 @@ import {
 } from "./agent_platform/index.js";
 import {
   cancelWorkforceJob,
+  delegateWorkforceTask,
+  dismissDynamicSpecialist,
   dispatchEngineeringWorkflow,
   dispatchHealthAuditWorkflow,
   dispatchMarketIntelligenceWorkflow,
@@ -125,11 +127,14 @@ import {
   getEndToEndSignalSnapshot,
   getLearningSnapshot,
   getOfficeHuddleStatus,
+  getOfficeStudioState,
   getRecentWorkforceEvents,
   getWorkflowContinuationSnapshot,
   getWorkforceSnapshot,
   handleTradeClosedWithLoss,
+  hireAndOnboardSpecialist,
   listAgentMessages,
+  listDynamicAgents,
   listLossInvestigations,
   pauseAllWorkforce,
   pauseDepartment,
@@ -146,7 +151,9 @@ import {
   runAgentStrategyImprovementCycle,
   runEvidenceBasedLearningCycle,
   runOfficeHuddleRound,
+  runOfficeStudioUpgradeCycle,
   selectBestStrategyForMarket,
+  updateOfficeStudioConfig,
   setOfficeHuddleEnabled,
   startOfficeHuddleScheduler,
   startWorkforceScheduler,
@@ -3019,6 +3026,55 @@ app.post("/api/workforce/jobs", requireOperatorAuth, (req, res) => {
   const title = String(req.body?.title || "On-demand specialist review").slice(0, 140);
   const job = enqueueWorkforceJob({ workflow: "ON_DEMAND", roleId, title, priority: 1 });
   res.status(202).json({ success: true, job, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/office-studio", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, studio: getOfficeStudioState() });
+});
+
+app.post("/api/workforce/office-studio/evolve", requireOperatorAuth, (req, res) => {
+  const out = runOfficeStudioUpgradeCycle({
+    actorRoleId: String(req.body?.actorRoleId || "FRONTEND_DEVELOPER"),
+    note: req.body?.note || null,
+    cycleTheme: req.body?.cycleTheme !== false,
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/office-studio/config", requireOperatorAuth, (req, res) => {
+  const out = updateOfficeStudioConfig(req.body || {});
+  res.json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/agents/dynamic", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, agents: listDynamicAgents({ includeRetired: false }) });
+});
+
+app.post("/api/workforce/agents/hire", requireOperatorAuth, (req, res) => {
+  const out = hireAndOnboardSpecialist({
+    specialty: String(req.body?.specialty || "SIGNAL_SCOUT"),
+    name: req.body?.name || null,
+    objective: req.body?.objective || null,
+    initialTaskTitle: req.body?.initialTaskTitle || null,
+    hiredByRoleId: String(req.body?.hiredByRoleId || "CHIEF_ORCHESTRATOR"),
+  });
+  res.status(out.ok ? 201 : out.blocked ? 403 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/agents/:roleId/retire", requireOperatorAuth, (req, res) => {
+  const out = dismissDynamicSpecialist(String(req.params.roleId || ""), String(req.body?.actorRoleId || "CHIEF_ORCHESTRATOR"));
+  res.status(out.ok ? 200 : out.blocked ? 403 : 404).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/delegate", requireOperatorAuth, (req, res) => {
+  const out = delegateWorkforceTask({
+    title: String(req.body?.title || ""),
+    targetRoleId: req.body?.targetRoleId || null,
+    specialty: req.body?.specialty || null,
+    autoHireIfBusy: req.body?.autoHireIfBusy !== false,
+    assignedByRoleId: String(req.body?.assignedByRoleId || "CHIEF_ORCHESTRATOR"),
+  });
+  res.status(out.ok ? 202 : 400).json({ success: out.ok, ...out, snapshot: getWorkforceSnapshot() });
 });
 
 app.post("/api/workforce/jobs/:jobId/pause", requireOperatorAuth, (req, res) => {

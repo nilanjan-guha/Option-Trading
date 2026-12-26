@@ -8,10 +8,19 @@ Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` use
 
 ## Verified Test & Audit Results
 
-- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS** (`1.30s`)
-- `nse-dashboard/client`: `npm run lint` **0 errors** (25 warnings), `npm test` (Vitest) **7/7 PASS**, `npm run build` **PASS** (`1.94s`)
-- `nse-dashboard`: `npm test` **17/17 PASS** (0 fail, 0 skipped, `94.4s`) — includes Stage 4-6 isolated worktree E2E, Autonomous Company v2 integration test, and all 7 `strategy_engine.test.mjs` tests (including real `historical_vault` deduplication + backtest)
-- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
+- `nse-dashboard/client`: `npm run lint` **0 errors** (30 warnings), `npm test` (Vitest) **8/8 PASS**, `npm run build` **PASS** (`2.10s`)
+- `nse-dashboard`: `npm test` **18/18 PASS** (0 fail, 0 skipped) — includes Stage 4-6 isolated worktree E2E, Autonomous Company v2 integration test, Living 3D Office Studio & Dynamic Hiring test, and all 7 `strategy_engine.test.mjs` tests
+- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (95 JS files syntax-checked, 117 files secret-scanned; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+
+## Living 3D Office, Compact Speech, Chat Auto-Scroll & Dynamic Hiring
+
+- Procedural canvas PBR textures (`officeTextures.js`), fabric weave, blinking eyelids, talking mouth animation, contoured shoes/shoulders, front-door walk-in for new hires, and teammate collaboration walk-over (`HumanoidRig.jsx`).
+- Replaced oversized speech boxes with compact frosted pills capped to the top 3 recent speakers within 22s (plus selected speaker within 60s).
+- Reception desk, espresso coffee lounge, acoustic walnut slat walls, warm desk lamps, ergonomic caster chairs, greenery levels, IST-clock lighting, and live `3D STUDIO Lv.X` plaque (`OfficeArchitecture.jsx`).
+- Persistent `office_studio_manager.js` (`wf_meta` + JSON fallback) + scheduled 8-min evolution cycle by Pixel / dynamic `STUDIO_3D_ARTIST` (`UPGRADE 3D` & `THEME` buttons).
+- Dynamic specialist hiring, task delegation & safe retirement (`wf_dynamic_agents`, cap `MAX_DYNAMIC_AGENTS = 10`, founding 20 protected, no `veto_candidate` escalation for hires) + 7 authenticated `/api/workforce/*` routes + calm 3-min market-hours advisory signal watch.
+- Fixed right-side live chat auto-scroll using `latestChatSignature` + `requestAnimationFrame` + unread count button (`↓ Latest messages (N)`).
 
 ## What Was Fixed In Final Verification
 

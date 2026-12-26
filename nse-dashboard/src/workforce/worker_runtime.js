@@ -31,7 +31,9 @@ import {
 } from "../agent_platform/tools/market_context_tools.js";
 import { getSavedResearchCitations, searchExternalDocumentation } from "../agent_platform/tools/research_tools.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
-import { AGENT_STATES, getRoleById, updateAgentState, WORKFORCE_ROLES } from "./agent_registry.js";
+import { AGENT_STATES, getAllActiveRoles, getRoleById, hireDynamicAgent, updateAgentState } from "./agent_registry.js";
+import { runOfficeStudioUpgradeCycle } from "./office_studio_manager.js";
+import { selectBestStrategyForMarket } from "./strategy_intelligence.js";
 import { checkAndConsumeRoleBudget } from "./budget_manager.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { retrieveWorkforceMemories, saveWorkforceMemory } from "./memory_store.js";
@@ -183,6 +185,18 @@ async function gatherRealToolEvidence(role, job, emit, signal) {
   } else if (rid === "SECURITY_AUDITOR") {
     await runTool("securityScan", () => runQuickSecretPatternScan());
   } else if (rid === "GITOPS_RELEASE_ENGINEER") {
+    await runTool("gitContext", () => getGitContext());
+  } else if (role.specialty === "STUDIO_3D_ARTIST" || job.workflow === "STUDIO_UPGRADE") {
+    await runTool("officeStudio", () => runOfficeStudioUpgradeCycle({ actorRoleId: role.id, note: job.payload?.studioNote || null, cycleTheme: job.payload?.cycleTheme !== false }));
+  } else if (role.specialty === "SIGNAL_SCOUT" || role.specialty === "OPTIONS_QUANT") {
+    await runTool("marketSnapshot", () => getMarketSnapshot());
+    await runTool("orderFlowSnapshot", () => getOrderFlowSnapshot());
+    await runTool("strategyIntelligence", () => selectBestStrategyForMarket({ symbol: "NIFTY", market: "NSE_BSE", timeframe: "5m", candles: [] }));
+  } else if (role.specialty === "STRATEGY_BUILDER") {
+    await runTool("strategyLeaderboard", () => getStrategyLeaderboard());
+    await runTool("backtestEvidence", () => getBacktestEvidence({ limit: 6 }));
+  } else if (role.specialty === "BACKEND_HELPER" || role.specialty === "QA_AUTOMATION") {
+    await runTool("repoIndex", () => getWholeProjectIndexStats());
     await runTool("gitContext", () => getGitContext());
   } else if (["SOFTWARE_ARCHITECT", "BACKEND_DEVELOPER", "FRONTEND_DEVELOPER", "QA_SECURITY_REVIEWER"].includes(rid)) {
     await runTool("repoIndex", () => getWholeProjectIndexStats());
@@ -436,7 +450,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
     let finalSummary = summarizeEvidenceDeterministic(role, evidence);
     let aiFinding = null;
     let providerUsed = bridgeOut?.handled ? "engineering-command-center" : "tools-only";
-    const allowedPeerIds = WORKFORCE_ROLES.map((r) => r.id).filter((id) => id !== role.id);
+    const allowedPeerIds = getAllActiveRoles().map((r) => r.id).filter((id) => id !== role.id);
 
     if (!skipLlm && !bridgeOut?.handled) {
       const budget = checkAndConsumeRoleBudget(role.id, { calls: 1 });
@@ -483,7 +497,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
             role.systemPrompt,
             `Personality: ${role.personality}`,
             `Other colleagues you may message: ${allowedPeerIds.slice(0, 12).join(", ")}.`,
-            'Return ONLY JSON: { "summary": "concise factual summary citing ONLY real facts in evidence", "finding": "key insight, risk or cited source", "rootCauseCategory": "optional category if trade loss", "nextAction": "single concrete next step", "messageToPeer": { "recipientRoleId": "optional ROLE_ID", "messageType": "QUESTION|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF", "content": "short evidence-backed note" } }',
+            'Return ONLY JSON: { "summary": "concise factual summary citing ONLY real facts in evidence", "finding": "key insight, risk or cited source", "rootCauseCategory": "optional category if trade loss", "nextAction": "single concrete next step", "messageToPeer": { "recipientRoleId": "optional ROLE_ID", "messageType": "QUESTION|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF", "content": "short evidence-backed note" }, "hireSpecialist": { "specialty": "optional STUDIO_3D_ARTIST|SIGNAL_SCOUT|OPTIONS_QUANT|STRATEGY_BUILDER|QA_AUTOMATION|BACKEND_HELPER", "reason": "why needed", "initialTask": "short job title" } }',
           ].join("\n"),
           userPrompt: JSON.stringify({
             jobTitle: job.title,
@@ -604,6 +618,42 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
         content: `${role.name} (${role.title}): ${aiFinding?.finding || finalSummary}`,
         tags: [job.workflow],
       });
+    }
+
+    const hireReq = aiFinding?.hireSpecialist;
+    if (hireReq?.specialty && role.permissions?.includes("hire_agent")) {
+      const hired = hireDynamicAgent({
+        specialty: hireReq.specialty,
+        objective: hireReq.reason || null,
+        hiredByRoleId: role.id,
+      });
+      if (hired.ok) {
+        sendAgentMessage({
+          senderRoleId: role.id,
+          recipientRoleId: hired.agent.id,
+          conversationId: job.conversationId,
+          messageType: MESSAGE_TYPES.TASK_HANDOFF,
+          content: `Welcome ${hired.agent.name} (${hired.agent.title})! ${hireReq.reason || "Helping clear active team workload."}`,
+          providerUsed,
+        });
+        emitWorkforceEvent({
+          roleId: role.id,
+          department: role.department,
+          event: "AGENT_HIRED",
+          status: AGENT_STATES.ANALYZING,
+          message: `${role.name} hired ${hired.agent.name} (${hired.agent.title})`,
+          meta: { agent: hired.agent },
+        });
+        enqueueWorkforceJob({
+          workflow: hired.agent.specialty === "STUDIO_3D_ARTIST" ? "STUDIO_UPGRADE" : "SPECIALIST_TASK",
+          roleId: hired.agent.id,
+          title: String(hireReq.initialTask || `First check for ${hired.agent.title}`).slice(0, 100),
+          payload: { allowFollowup: false },
+          priority: 4,
+          conversationId: job.conversationId,
+          assignedByRoleId: role.id,
+        });
+      }
     }
 
     const output = {

@@ -1,4 +1,5 @@
 import { Html } from "@react-three/drei";
+import { getFloorTileTexture, getMonitorTexture, getWhiteboardTexture, getWoodSlatTexture } from "./officeTextures.js";
 
 /**
  * Complete Architectural Corporate Office Building & Exterior Campus
@@ -50,57 +51,151 @@ function BollardLight({ pos }) {
   );
 }
 
-function Workstation({ pos, accent = "#38bdf8", active = false }) {
+function Workstation({ pos, accent = "#38bdf8", active = false, monitorVariant = "TRADING", deskLamp = true }) {
+  const monTex = getMonitorTexture(monitorVariant);
   return (
     <group position={pos}>
       <mesh position={[0, 0.72, -0.58]} castShadow receiveShadow>
-        <boxGeometry args={[1.32, 0.05, 0.62]} />
-        <meshStandardMaterial color="#273244" roughness={0.55} metalness={0.18} />
+        <boxGeometry args={[1.36, 0.05, 0.64]} />
+        <meshStandardMaterial color="#3b2f26" roughness={0.5} metalness={0.14} />
       </mesh>
-      {[-0.58, 0.58].map((lx) => (
+      {[-0.6, 0.6].map((lx) => (
         <mesh key={lx} position={[lx, 0.35, -0.58]} castShadow>
-          <boxGeometry args={[0.05, 0.70, 0.52]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.6} metalness={0.5} />
+          <boxGeometry args={[0.045, 0.70, 0.52]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.55} metalness={0.55} />
         </mesh>
       ))}
-      {[-0.28, 0.28].map((mx, i) => (
-        <group key={mx} position={[mx, 0.99, -0.76]} rotation={[0, i === 0 ? 0.14 : -0.14, 0]}>
+      {[-0.29, 0.29].map((mx, i) => (
+        <group key={mx} position={[mx, 0.99, -0.76]} rotation={[0, i === 0 ? 0.16 : -0.16, 0]}>
           <mesh castShadow>
-            <boxGeometry args={[0.50, 0.30, 0.025]} />
-            <meshStandardMaterial color="#020617" roughness={0.3} metalness={0.5} />
+            <boxGeometry args={[0.52, 0.31, 0.024]} />
+            <meshStandardMaterial color="#020617" roughness={0.28} metalness={0.55} />
           </mesh>
-          <mesh position={[0, 0, 0.014]}>
-            <planeGeometry args={[0.46, 0.26]} />
-            <meshStandardMaterial color="#0a1628" emissive={active ? accent : "#1e293b"} emissiveIntensity={active ? 0.95 : 0.22} />
+          <mesh position={[0, 0, 0.013]}>
+            <planeGeometry args={[0.48, 0.27]} />
+            <meshStandardMaterial
+              color={monTex ? "#ffffff" : "#0a1628"}
+              map={monTex || null}
+              emissive={active ? accent : "#1e293b"}
+              emissiveIntensity={active ? 0.48 : 0.16}
+            />
           </mesh>
           <mesh position={[0, -0.19, -0.02]}>
             <boxGeometry args={[0.04, 0.12, 0.04]} />
-            <meshStandardMaterial color="#334155" metalness={0.6} />
+            <meshStandardMaterial color="#475569" metalness={0.65} />
           </mesh>
         </group>
       ))}
+      {/* Warm architectural desk lamp */}
+      {deskLamp && (
+        <group position={[-0.54, 0.745, -0.68]}>
+          <mesh position={[0, 0.14, 0]}>
+            <cylinderGeometry args={[0.012, 0.015, 0.28, 8]} />
+            <meshStandardMaterial color="#334155" metalness={0.7} />
+          </mesh>
+          <mesh position={[0.04, 0.27, 0.03]}>
+            <coneGeometry args={[0.065, 0.09, 10]} />
+            <meshStandardMaterial color="#fde68a" emissive="#fbbf24" emissiveIntensity={active ? 0.9 : 0.45} />
+          </mesh>
+        </group>
+      )}
       <mesh position={[0, 0.752, -0.44]}>
-        <boxGeometry args={[0.38, 0.015, 0.12]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.5} />
+        <boxGeometry args={[0.40, 0.014, 0.13]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.48} />
       </mesh>
-      <mesh position={[0.48, 0.785, -0.45]}>
+      <mesh position={[0.31, 0.75, -0.44]}>
+        <boxGeometry args={[0.14, 0.006, 0.14]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.7} />
+      </mesh>
+      <mesh position={[0.50, 0.785, -0.46]}>
         <cylinderGeometry args={[0.032, 0.028, 0.08, 12]} />
         <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
       </mesh>
-      <group position={[0, 0, 0.02]}>
+      {/* Ergonomic mesh-back swivel chair with 5-star caster wheels */}
+      <group position={[0, 0, 0.04]}>
         <mesh position={[0, 0.44, 0]} castShadow>
           <boxGeometry args={[0.44, 0.06, 0.42]} />
-          <meshStandardMaterial color="#111827" roughness={0.75} />
+          <meshStandardMaterial color="#111827" roughness={0.78} />
         </mesh>
-        <mesh position={[0, 0.74, 0.18]} castShadow>
-          <boxGeometry args={[0.42, 0.56, 0.05]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.72} />
+        <mesh position={[0, 0.76, 0.19]} castShadow>
+          <boxGeometry args={[0.42, 0.56, 0.045]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.7} />
         </mesh>
         <mesh position={[0, 0.22, 0]}>
-          <cylinderGeometry args={[0.03, 0.03, 0.44, 8]} />
-          <meshStandardMaterial color="#475569" metalness={0.7} />
+          <cylinderGeometry args={[0.028, 0.028, 0.42, 8]} />
+          <meshStandardMaterial color="#64748b" metalness={0.75} />
         </mesh>
+        {[0, 1, 2, 3, 4].map((k) => {
+          const ang = (k / 5) * Math.PI * 2;
+          return (
+            <mesh key={k} position={[Math.cos(ang) * 0.16, 0.04, Math.sin(ang) * 0.16]} rotation={[0, -ang, 0]}>
+              <boxGeometry args={[0.22, 0.025, 0.03]} />
+              <meshStandardMaterial color="#334155" metalness={0.6} />
+            </mesh>
+          );
+        })}
       </group>
+    </group>
+  );
+}
+
+function ReceptionDesk({ pos }) {
+  const slatTex = getWoodSlatTexture();
+  return (
+    <group position={pos}>
+      <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.3, 1.04, 0.72]} />
+        <meshStandardMaterial color={slatTex ? "#ffffff" : "#6b472b"} map={slatTex || null} roughness={0.62} />
+      </mesh>
+      <mesh position={[0, 1.06, 0]} castShadow>
+        <boxGeometry args={[2.42, 0.06, 0.82]} />
+        <meshStandardMaterial color="#e2e8f0" roughness={0.32} metalness={0.1} />
+      </mesh>
+      <mesh position={[0, 1.24, 0.08]}>
+        <boxGeometry args={[0.48, 0.28, 0.025]} />
+        <meshStandardMaterial color="#0f172a" emissive="#0284c7" emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+function CoffeeLounge({ pos }) {
+  return (
+    <group position={pos}>
+      {/* Espresso counter */}
+      <mesh position={[0, 0.48, 0.25]} castShadow receiveShadow>
+        <boxGeometry args={[2.1, 0.96, 0.62]} />
+        <meshStandardMaterial color="#273244" roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 0.98, 0.25]}>
+        <boxGeometry args={[2.18, 0.05, 0.68]} />
+        <meshStandardMaterial color="#d6d3d1" roughness={0.35} />
+      </mesh>
+      {/* Espresso machine */}
+      <mesh position={[-0.42, 1.18, 0.24]} castShadow>
+        <boxGeometry args={[0.46, 0.36, 0.34]} />
+        <meshStandardMaterial color="#334155" metalness={0.78} roughness={0.25} />
+      </mesh>
+      {/* Cups */}
+      {[0.25, 0.42, 0.58].map((cx) => (
+        <mesh key={cx} position={[cx, 1.05, 0.26]}>
+          <cylinderGeometry args={[0.04, 0.032, 0.09, 10]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.3} />
+        </mesh>
+      ))}
+      {/* Two compact lounge chairs */}
+      {[-0.65, 0.65].map((lx) => (
+        <group key={lx} position={[lx, 0, -0.58]}>
+          <mesh position={[0, 0.28, 0]} castShadow>
+            <boxGeometry args={[0.56, 0.22, 0.52]} />
+            <meshStandardMaterial color="#0f766e" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.52, -0.22]} castShadow>
+            <boxGeometry args={[0.56, 0.38, 0.12]} />
+            <meshStandardMaterial color="#115e59" roughness={0.85} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -138,11 +233,12 @@ function Planter({ pos }) {
 }
 
 function Whiteboard({ pos, rotY = 0 }) {
+  const wbTex = getWhiteboardTexture();
   return (
     <group position={pos} rotation={[0, rotY, 0]}>
       <mesh>
         <boxGeometry args={[1.3, 0.76, 0.04]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
+        <meshStandardMaterial color={wbTex ? "#ffffff" : "#e2e8f0"} map={wbTex || null} roughness={0.3} />
       </mesh>
       <mesh position={[0, 0, -0.025]}>
         <boxGeometry args={[1.38, 0.84, 0.02]} />
@@ -221,7 +317,13 @@ export default function OfficeArchitecture({
   signalBundle = null,
   strategyCatalogSummary = null,
   activeTask = null,
+  officeStudio = null,
 }) {
+  const studioTheme = officeStudio?.theme || "CORPORATE_DAYLIGHT";
+  const decor = officeStudio?.decorProps || {};
+  const greeneryLevel = Number(decor.greeneryLevel ?? 2);
+  const floorTex = getFloorTileTexture(studioTheme);
+  const slatTex = getWoodSlatTexture();
   const indices = Array.isArray(marketSnap?.data) ? marketSnap.data : [];
   const nifty = indices.find((i) => i.symbol === "NIFTY") || indices[0];
   const roi = learning?.state?.bestRoiPct;
@@ -322,9 +424,41 @@ export default function OfficeArchitecture({
       {/* Main Interior Corporate Floor Slab & Connecting Corridors */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0.2]} receiveShadow>
         <boxGeometry args={[28.4, 21.1, 0.08]} />
-        <meshStandardMaterial color="#172033" roughness={0.62} metalness={0.18} />
+        <meshStandardMaterial color={floorTex ? "#ffffff" : "#172033"} map={floorTex || null} roughness={0.58} metalness={0.14} />
       </mesh>
       <gridHelper args={[28, 28, "#334155", "#1e293b"]} position={[0, 0.005, 0.2]} />
+
+      {/* Reception Desk & Breakout Coffee Lounge (off-center so entrance corridor stays clear) */}
+      {decor.receptionDesk !== false && <ReceptionDesk pos={[-4.6, 0, 9.55]} />}
+      {decor.loungeCoffeeBar !== false && <CoffeeLounge pos={[4.7, 0, 9.55]} />}
+
+      {/* Acoustic walnut wood slat accent walls along north lobby backdrop */}
+      {decor.acousticSlats !== false && (
+        <>
+          <mesh position={[-6.4, 1.5, -10.12]}>
+            <boxGeometry args={[4.4, 2.7, 0.08]} />
+            <meshStandardMaterial color={slatTex ? "#ffffff" : "#6b472b"} map={slatTex || null} roughness={0.68} />
+          </mesh>
+          <mesh position={[6.4, 1.5, -10.12]}>
+            <boxGeometry args={[4.4, 2.7, 0.08]} />
+            <meshStandardMaterial color={slatTex ? "#ffffff" : "#6b472b"} map={slatTex || null} roughness={0.68} />
+          </mesh>
+        </>
+      )}
+
+      {/* Extra studio greenery driven by officeStudio.decorProps.greeneryLevel */}
+      {greeneryLevel >= 2 && (
+        <>
+          <Planter pos={[-6.4, 0, 5.2]} />
+          <Planter pos={[6.4, 0, 5.2]} />
+        </>
+      )}
+      {greeneryLevel >= 3 && (
+        <>
+          <Planter pos={[-6.4, 0, -4.1]} />
+          <Planter pos={[6.4, 0, -4.1]} />
+        </>
+      )}
 
       {/* Removable Architectural Roof (Exterior View vs Interior Cutaway) */}
       {roofVisible && (
@@ -389,8 +523,25 @@ export default function OfficeArchitecture({
                 pos={[ag.offset?.[0] ?? 0, 0, ag.offset?.[1] ?? 0.35]}
                 accent={rm.color}
                 active={["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(ag.state?.status)}
+                deskLamp={decor.deskLamps !== false}
+                monitorVariant={
+                  rm.id === "FRONTEND_STUDIO"
+                    ? "STUDIO"
+                    : ["DEV_FLOOR", "QA_RELEASE_ROOM", "DATA_CENTRE", "NOC_ROOM", "ML_LAB"].includes(rm.id)
+                      ? "CODE"
+                      : "TRADING"
+                }
               />
             ))}
+
+            {rm.id === "FRONTEND_STUDIO" && (
+              <Html position={[-w / 2 + 0.26, 1.32, 0]} center distanceFactor={14} style={{ pointerEvents: "none" }}>
+                <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 6.8, color: "#ecfdf5", background: "rgba(4,20,16,0.92)", border: "1px solid rgba(52,211,153,0.55)", borderRadius: 4, padding: "3px 6px", lineHeight: 1.3, minWidth: 96, textAlign: "center" }}>
+                  <div style={{ color: "#34d399", fontWeight: 900 }}>3D STUDIO Lv.{officeStudio?.upgradeLevel ?? 2}</div>
+                  <div>{String(studioTheme).replace(/_/g, " ").slice(0, 18)}</div>
+                </div>
+              </Html>
+            )}
 
             {(rm.id === "RESEARCH_LIBRARY" || rm.id === "BACKTEST_LAB" || rm.id === "DEV_FLOOR") && (
               <Whiteboard pos={[-w / 2 + 0.14, 1.15, 0]} rotY={Math.PI / 2} />

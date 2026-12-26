@@ -181,9 +181,27 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
   return null;
 }
 
+function getStudioLighting(studioTheme = "CORPORATE_DAYLIGHT", lightingMode = "AUTO_IST_CLOCK") {
+  let effectiveMode = lightingMode;
+  if (lightingMode === "AUTO_IST_CLOCK") {
+    const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(new Date()));
+    effectiveMode = h >= 18 || h < 6 ? "NIGHT_DESK" : h >= 16 ? "GOLDEN_HOUR" : "DAYLIGHT";
+  }
+  if (studioTheme === "WARM_ARCHITECTURAL" || effectiveMode === "GOLDEN_HOUR") {
+    return { sky: "#382c32", amb: 0.92, dir: 1.55, dirCol: "#ffd7aa", fogFar: 82 };
+  }
+  if (studioTheme === "SUNSET_TRADING_FLOOR") {
+    return { sky: "#26233d", amb: 0.88, dir: 1.4, dirCol: "#fed7aa", fogFar: 78 };
+  }
+  if (studioTheme === "SLATE_EXECUTIVE" || effectiveMode === "NIGHT_DESK") {
+    return { sky: "#10192b", amb: 0.82, dir: 1.25, dirCol: "#cfe4ff", fogFar: 74 };
+  }
+  return { sky: "#274160", amb: 1.0, dir: 1.6, dirCol: "#fff8eb", fogFar: 92 };
+}
+
 function CompanyFloorScene({
-  agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary,
-  cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole,
+  agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary, officeStudio,
+  cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole, collaboratePosByRole,
   livePositionsRef, camResetKey,
 }) {
   const controlsRef = useRef(null);
@@ -199,14 +217,15 @@ function CompanyFloorScene({
   }, [livePositionsRef]);
 
   const isExterior = cameraMode === "EXTERIOR";
-  const skyColor = isExterior ? "#335273" : "#122036";
+  const lit = getStudioLighting(officeStudio?.theme, officeStudio?.lightingMode);
+  const skyColor = isExterior ? "#3a5c80" : lit.sky;
 
   return (
     <>
       <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[skyColor, isExterior ? 42 : 34, isExterior ? 105 : 72]} />
-      <ambientLight intensity={isExterior ? 1.05 : 0.92} />
-      <directionalLight position={[22, 32, 24]} intensity={isExterior ? 1.7 : 1.35} castShadow shadow-mapSize={[1024, 1024]} />
+      <fog attach="fog" args={[skyColor, isExterior ? 42 : 34, isExterior ? 105 : lit.fogFar]} />
+      <ambientLight intensity={isExterior ? 1.05 : lit.amb} />
+      <directionalLight color={lit.dirCol} position={[22, 32, 24]} intensity={isExterior ? 1.7 : lit.dir} castShadow shadow-mapSize={[1024, 1024]} />
       <hemisphereLight args={[isExterior ? "#e0f2fe" : "#bae6fd", isExterior ? "#1e3a2f" : "#1e293b", isExterior ? 0.72 : 0.55]} />
       <pointLight position={[-9.8, 4.2, -6.5]} intensity={0.85} color="#38bdf8" distance={14} />
       <pointLight position={[9.8, 4.2, 3.2]} intensity={0.85} color="#10b981" distance={14} />
@@ -226,6 +245,7 @@ function CompanyFloorScene({
         signalBundle={signalBundle}
         strategyCatalogSummary={strategyCatalogSummary}
         activeTask={task}
+        officeStudio={officeStudio}
       />
 
       {agents.map((ag) => {
@@ -244,6 +264,7 @@ function CompanyFloorScene({
             agent={ag}
             homePos={homePos}
             meetingPos={meetingPos}
+            collaboratePos={collaboratePosByRole?.[ag.id] || null}
             inMeeting={inMeeting}
             latestSpeech={latestSpeechByRole[ag.id] || null}
             onPositionUpdate={handlePos}
@@ -307,7 +328,8 @@ function Studio2DFallback({ agents, selectedId, onSelect, heightPx = 560 }) {
 }
 
 export default function EngineeringStudioCanvas({
-  task, repoStats, marketSnap, learning, workforce, signalBundle = null, strategyCatalogSummary = null, onAssignRoleJob, onControlRole, paused,
+  task, repoStats, marketSnap, learning, workforce, signalBundle = null, strategyCatalogSummary = null,
+  onAssignRoleJob, onControlRole, onUpgradeStudio, onCycleStudioTheme, onHireAgent, onRetireAgent, paused,
 }) {
   const [viewMode, setViewMode] = useState("3D");
   const [webglFailed, setWebglFailed] = useState(false);
@@ -329,7 +351,7 @@ export default function EngineeringStudioCanvas({
   // Periodically sample live character coordinates & speech recency cutoff (keeps render pure!)
   useEffect(() => {
     const syncTick = () => {
-      setSpeechCutoffMs(Date.now() - 240_000);
+      setSpeechCutoffMs(Date.now() - 22_000);
       if (Object.keys(livePositionsRef.current).length) {
         setMinimapPos({ ...livePositionsRef.current });
       }
@@ -339,17 +361,44 @@ export default function EngineeringStudioCanvas({
     return () => { clearTimeout(init); clearInterval(t); };
   }, []);
 
-  // Derive real latest speech bubbles only from recent `wf_messages` (<= 4 minutes old, zero fake dialogue!)
+  // Strict speech bubble cap: top 3 most recent speakers within 22s (+ selected agent within 60s)
   const latestSpeechByRole = useMemo(() => {
-    const out = {};
-    for (const m of (workforce?.messages || [])) {
+    const nowRef = speechCutoffMs + 22_000;
+    const recent = [];
+    const seen = new Set();
+    const msgs = [...(workforce?.messages || [])].reverse();
+    for (const m of msgs) {
+      if (!m?.senderRoleId || !m?.content || seen.has(m.senderRoleId)) continue;
       const ts = Date.parse(m.ts || "") || 0;
-      if (speechCutoffMs === 0 || ts >= speechCutoffMs) {
-        if (m.senderRoleId && m.content) out[m.senderRoleId] = m.content;
+      const isSelectedRecent = m.senderRoleId === selectedId && (speechCutoffMs === 0 || ts >= nowRef - 60_000);
+      const isFresh = speechCutoffMs === 0 || ts >= speechCutoffMs;
+      if (isSelectedRecent || (isFresh && recent.length < 3)) {
+        seen.add(m.senderRoleId);
+        recent.push([m.senderRoleId, m.content]);
       }
+      if (recent.length >= 4) break;
+    }
+    return Object.fromEntries(recent);
+  }, [workforce?.messages, speechCutoffMs, selectedId]);
+
+  // Direct teammate collaboration walking target (for non-broadcast messages <= 25s old)
+  const collaboratePosByRole = useMemo(() => {
+    const out = {};
+    const msgs = [...(workforce?.messages || [])].slice(-6);
+    for (const m of msgs) {
+      if (!m?.senderRoleId || !m?.recipientRoleId || m.recipientRoleId === "BROADCAST") continue;
+      const ts = Date.parse(m.ts || "") || 0;
+      if (speechCutoffMs > 0 && ts < speechCutoffMs - 3_000) continue;
+      const target = agents.find((a) => a.id === m.recipientRoleId);
+      if (!target) continue;
+      const rm = ROOM_BY_ID[target.room];
+      if (!rm) continue;
+      out[m.senderRoleId] = [rm.pos[0] + (target.offset?.[0] ?? 0) + 0.72, 0, rm.pos[2] + (target.offset?.[1] ?? 0.35) + 0.4];
     }
     return out;
-  }, [workforce?.messages, speechCutoffMs]);
+  }, [workforce?.messages, speechCutoffMs, agents]);
+
+  const officeStudio = workforce?.officeStudio || null;
 
   const meetingInfo = workforce?.activeMeetings || { active: false, participants: [], conversations: [] };
   const controls = workforce?.controls || { globalPaused: false, emergencyStopped: false, pausedDepartments: [], pausedRoles: [] };
@@ -425,6 +474,29 @@ export default function EngineeringStudioCanvas({
             <button type="button" onClick={() => setRoofVisible((r) => !r)} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: roofVisible ? "rgba(148,163,184,0.26)" : "rgba(5,10,22,0.92)", color: "#e2e8f0", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
               ROOF:{roofVisible ? "ON" : "OFF"}
             </button>
+            {onUpgradeStudio && (
+              <button type="button" onClick={onUpgradeStudio} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(52,211,153,0.55)", background: "rgba(16,185,129,0.18)", color: "#6ee7b7", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+                UPGRADE 3D (Lv.{officeStudio?.upgradeLevel ?? 2})
+              </button>
+            )}
+            {onCycleStudioTheme && (
+              <button type="button" onClick={onCycleStudioTheme} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(167,139,250,0.45)", background: "rgba(5,10,22,0.92)", color: "#ddd6fe", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+                THEME
+              </button>
+            )}
+            {onHireAgent && (
+              <>
+                <button type="button" onClick={() => onHireAgent("STUDIO_3D_ARTIST")} style={{ padding: "4px 7px", borderRadius: 6, border: "1px solid rgba(52,211,153,0.45)", background: "rgba(5,10,22,0.92)", color: "#6ee7b7", fontSize: "0.59rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+                  +3D Artist
+                </button>
+                <button type="button" onClick={() => onHireAgent("SIGNAL_SCOUT")} style={{ padding: "4px 7px", borderRadius: 6, border: "1px solid rgba(56,189,248,0.45)", background: "rgba(5,10,22,0.92)", color: "#7dd3fc", fontSize: "0.59rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+                  +Signal Scout
+                </button>
+                <button type="button" onClick={() => onHireAgent("OPTIONS_QUANT")} style={{ padding: "4px 7px", borderRadius: 6, border: "1px solid rgba(34,211,238,0.45)", background: "rgba(5,10,22,0.92)", color: "#67e8f9", fontSize: "0.59rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
+                  +Quant
+                </button>
+              </>
+            )}
             <button type="button" onClick={() => { switchMode("ARCH"); setCamResetKey((k) => k + 1); }} style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(5,10,22,0.92)", color: "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
               RESET CAM
             </button>
@@ -465,6 +537,7 @@ export default function EngineeringStudioCanvas({
             <div style={{ fontSize: "0.62rem", color: "#94a3b8", marginBottom: 4 }}>
               {selectedAgent.department} · {selectedAgent.room}
               {selectedAgent.canVetoCandidate && <span style={{ color: "#fb7185", fontWeight: 900 }}> · VETO POWER</span>}
+              {selectedAgent.isDynamic && <span style={{ color: "#6ee7b7", fontWeight: 900 }}> · HIRED BY {selectedAgent.hiredByRoleId || "ASTRA"}</span>}
             </div>
             {selectedAgent.personality && <div style={{ fontSize: "0.62rem", color: "#cbd5e1", fontStyle: "italic", marginBottom: 5 }}>{selectedAgent.personality}</div>}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", marginBottom: 5 }}>
@@ -513,6 +586,11 @@ export default function EngineeringStudioCanvas({
                   STOP
                 </button>
               )}
+              {selectedAgent.isDynamic && onRetireAgent && (
+                <button type="button" onClick={() => { onRetireAgent(selectedAgent.id); setSelectedId(null); }} style={{ padding: "4px 7px", borderRadius: 5, border: "1px solid rgba(239,68,68,0.6)", background: "rgba(127,29,29,0.28)", color: "#fca5a5", fontSize: "0.6rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                  RETIRE
+                </button>
+              )}
             </div>
 
             {selectedMsgs.length > 0 && (
@@ -559,12 +637,14 @@ export default function EngineeringStudioCanvas({
                 learning={learning}
                 signalBundle={signalBundle}
                 strategyCatalogSummary={strategyCatalogSummary}
+                officeStudio={officeStudio}
                 cameraMode={cameraMode}
                 focusRoomId={focusRoomId}
                 roofVisible={roofVisible}
                 paused={paused}
                 meetingInfo={meetingInfo}
                 latestSpeechByRole={latestSpeechByRole}
+                collaboratePosByRole={collaboratePosByRole}
                 livePositionsRef={livePositionsRef}
                 camResetKey={camResetKey}
               />

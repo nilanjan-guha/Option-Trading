@@ -86,6 +86,7 @@ export function OfficeChatFeed({
   feedRef,
   onScroll,
   showScrollDown = false,
+  unreadCount = 0,
   onScrollBottom,
 }) {
   const merged = [
@@ -257,7 +258,7 @@ export function OfficeChatFeed({
 
         {showScrollDown && (
           <button type="button" className="hub-btn" onClick={onScrollBottom} style={{ position: "absolute", bottom: 8, left: "50%", transform: "translateX(-50%)", background: "rgba(4,9,20,0.95)", borderColor: "#38bdf8", color: "#7dd3fc" }}>
-            ↓ Latest messages
+            ↓ Latest messages{unreadCount > 0 ? ` (${unreadCount})` : ""}
           </button>
         )}
       </div>

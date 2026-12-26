@@ -37,6 +37,11 @@ export const ROLE_TOOL_PERMISSIONS = {
   train_ml: "train_ml",
   validate_oos: "validate_oos",
   orchestrate: "orchestrate",
+  hire_agent: "hire_agent",
+  delegate_job: "delegate_job",
+  upgrade_office_studio: "upgrade_office_studio",
+  strategyIntelligence: "read_market",
+  officeStudio: "upgrade_office_studio",
 };
 
 export function checkRolePermission(roleId, permission) {

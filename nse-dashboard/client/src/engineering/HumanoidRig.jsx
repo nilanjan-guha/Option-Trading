@@ -4,6 +4,7 @@ import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { findOfficePath } from "./officeNav.js";
+import { getFabricTexture } from "./officeTextures.js";
 
 /**
  * Distinct Rigged Skinned Humanoid Character System (`HumanoidRig.jsx`)
@@ -54,6 +55,32 @@ export const AVATAR_PROFILES = {
   QA_SECURITY_REVIEWER: { h: 1.75, build: 0.95, skin: "#b07651", hair: "#1d1715", hairStyle: "layered_mid", outfit: "vest", suit: "#6b21a8", shirt: "#f8fafc", tie: "#c084fc", pants: "#0f172a", shoes: "#111827", glasses: true, lanyard: true, tablet: true, beard: false },
   GITOPS_RELEASE_ENGINEER: { h: 1.77, build: 0.98, skin: "#cf9972", hair: "#2b1e16", hairStyle: "short_fade", outfit: "polo", suit: "#581c87", shirt: "#e879f9", tie: null, pants: "#0f172a", shoes: "#1e293b", glasses: false, headset: true, watch: true, beard: false },
 };
+
+const DYNAMIC_SKIN_POOL = ["#dfa983", "#c9926b", "#e6b995", "#be865f", "#d6a078", "#a96e4b"];
+const DYNAMIC_HAIR_POOL = ["short_fade", "bob", "layered_mid", "ponytail", "swept_wave", "curly_crop"];
+
+export function getAvatarProfileForAgent(agent) {
+  if (AVATAR_PROFILES[agent?.id]) return AVATAR_PROFILES[agent.id];
+  if (agent?.avatarProfile && typeof agent.avatarProfile === "object") return agent.avatarProfile;
+  const seed = String(agent?.id || agent?.name || "x").split("").reduce((s, ch) => s + ch.charCodeAt(0), 0);
+  return {
+    h: 1.7 + (seed % 14) * 0.01,
+    build: 0.9 + (seed % 12) * 0.012,
+    skin: DYNAMIC_SKIN_POOL[seed % DYNAMIC_SKIN_POOL.length],
+    hair: "#241913",
+    hairStyle: DYNAMIC_HAIR_POOL[seed % DYNAMIC_HAIR_POOL.length],
+    outfit: "blazer",
+    suit: agent?.coatColor || "#0284c7",
+    shirt: "#f1f5f9",
+    tie: agent?.accentColor || "#38bdf8",
+    pants: "#111827",
+    shoes: "#0f172a",
+    glasses: seed % 2 === 0,
+    lanyard: true,
+    tablet: seed % 3 === 0,
+    beard: seed % 4 === 0,
+  };
+}
 
 let _manifestPromise = null;
 const _gltfCache = new Map();
@@ -148,12 +175,14 @@ function buildSkinnedHumanoid(profile) {
   root.scale.setScalar(hScale);
   root.add(hips);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: profile.skin, roughness: 0.56, metalness: 0.02 });
-  const suitMat = new THREE.MeshStandardMaterial({ color: profile.suit, roughness: 0.68, metalness: 0.08 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: profile.shirt, roughness: 0.72, metalness: 0.04 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: profile.pants, roughness: 0.78, metalness: 0.04 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: profile.shoes, roughness: 0.42, metalness: 0.16 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: profile.hair, roughness: 0.85, metalness: 0.05 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: profile.skin, roughness: 0.52, metalness: 0.02 });
+  const suitTex = getFabricTexture(profile.suit);
+  const pantsTex = getFabricTexture(profile.pants);
+  const suitMat = new THREE.MeshStandardMaterial({ color: suitTex ? "#ffffff" : profile.suit, map: suitTex || null, roughness: 0.72, metalness: 0.06 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: profile.shirt, roughness: 0.74, metalness: 0.03 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsTex ? "#ffffff" : profile.pants, map: pantsTex || null, roughness: 0.8, metalness: 0.03 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: profile.shoes, roughness: 0.36, metalness: 0.22 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: profile.hair, roughness: 0.86, metalness: 0.04 });
 
   // Skinned Torso bound to [hips, spine, chest]
   const torsoGeo = buildSculptedTorsoGeometry(bScale);
@@ -210,18 +239,37 @@ function buildSkinnedHumanoid(profile) {
   mouth.position.set(0, 0.042, 0.104);
   head.add(lEar, rEar, nose, mouth);
 
-  // Eyes (sclera + dark iris)
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.145 * bScale, 0.148 * bScale, 0.038, 16), new THREE.MeshStandardMaterial({ color: "#1c1917", roughness: 0.4, metalness: 0.2 }));
+  belt.scale.set(1.12, 1, 0.66);
+  belt.position.set(0, 0.02, 0);
+  hips.add(belt);
+  // Contoured shoulders
+  [-0.205 * bScale, 0.205 * bScale].forEach((sx) => {
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.068 * bScale, 12, 10), suitMat);
+    sh.position.set(sx, 0.20, 0);
+    chest.add(sh);
+  });
+
+  // Eyes (sclera + dark iris + blinking eyelids)
   const scleraMat = new THREE.MeshBasicMaterial({ color: "#f8fafc" });
   const irisMat = new THREE.MeshBasicMaterial({ color: "#1e1b18" });
+  const lids = [];
   [-0.036, 0.036].forEach((ex) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), scleraMat);
     eye.position.set(ex, 0.102, 0.097); eye.scale.set(1.1, 0.85, 0.6);
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 8), irisMat);
     iris.position.set(ex, 0.102, 0.105);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.031, 0.022, 0.008), skinMat);
+    lid.position.set(ex, 0.114, 0.106);
+    lid.scale.y = 0.05;
+    lids.push(lid);
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.007, 0.01), hairMat);
     brow.position.set(ex, 0.123, 0.099);
-    head.add(eye, iris, brow);
+    head.add(eye, iris, lid, brow);
   });
+  bones.lLid = lids[0];
+  bones.rLid = lids[1];
+  bones.mouth = mouth;
 
   if (profile.beard) {
     const beard = new THREE.Mesh(new THREE.SphereGeometry(0.094, 14, 10, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.4), hairMat);
@@ -303,8 +351,10 @@ function buildSkinnedHumanoid(profile) {
     tMesh.position.set(0, -0.21, 0); tMesh.castShadow = true; tBone.add(tMesh);
     const cMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.054 * bScale, 0.29, 8, 12), pantsMat);
     cMesh.position.set(0, -0.20, 0); cMesh.castShadow = true; cBone.add(cMesh);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.058, 0.19), shoeMat);
-    shoe.position.set(0, -0.015, 0.042); shoe.castShadow = true; fBone.add(shoe);
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.115, 6, 10), shoeMat);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.scale.set(1.22, 1, 0.85);
+    shoe.position.set(0, -0.016, 0.044); shoe.castShadow = true; fBone.add(shoe);
   };
   addLeg(lThigh, lCalf, lFoot);
   addLeg(rThigh, rCalf, rFoot);
@@ -316,6 +366,7 @@ export default function HumanoidRig({
   agent,
   homePos = [0, 0, 0],
   meetingPos = null,
+  collaboratePos = null,
   inMeeting = false,
   latestSpeech = null,
   onPositionUpdate = null,
@@ -326,10 +377,15 @@ export default function HumanoidRig({
   const containerRef = useRef(null);
   const ringRef = useRef(null);
   const gltfSlotRef = useRef(null);
-  const posRef = useRef(new THREE.Vector3(homePos[0], 0, homePos[2]));
+  const isFreshHireRef = useRef(Boolean(agent?.isDynamic && agent?.spawnedAt && (Date.now() - Date.parse(agent.spawnedAt) < 90_000)));
+  const posRef = useRef(new THREE.Vector3(
+    isFreshHireRef.current ? 0 : homePos[0],
+    0,
+    isFreshHireRef.current ? 11.0 : homePos[2]
+  ));
   const waypointsRef = useRef([]);
   const lastGoalKeyRef = useRef("");
-  const profile = AVATAR_PROFILES[agent.id] || AVATAR_PROFILES.CHIEF_ORCHESTRATOR;
+  const profile = useMemo(() => getAvatarProfileForAgent(agent), [agent]);
 
   const built = useMemo(() => buildSkinnedHumanoid(profile), [profile]);
   const status = agent.state?.status || "IDLE";
@@ -362,7 +418,7 @@ export default function HumanoidRig({
     const wrap = containerRef.current;
     if (!wrap) return;
 
-    const targetArr = inMeeting && meetingPos ? meetingPos : homePos;
+    const targetArr = inMeeting && meetingPos ? meetingPos : collaboratePos || homePos;
     const goalKey = `${targetArr[0].toFixed(1)},${targetArr[2].toFixed(1)}`;
     if (goalKey !== lastGoalKeyRef.current) {
       lastGoalKeyRef.current = goalKey;
@@ -477,11 +533,25 @@ export default function HumanoidRig({
       rForearm.rotation.set(-0.12, 0, 0);
     }
 
+    // Natural blinking + talking mouth animation driven by real speech state
+    const blinkPhase = (t + Math.abs(homePos[0]) * 1.7 + Math.abs(homePos[2])) % 4.6;
+    const lidScale = blinkPhase > 4.44 ? 1.0 : 0.05;
+    if (built.bones.lLid) built.bones.lLid.scale.y = THREE.MathUtils.lerp(built.bones.lLid.scale.y, lidScale, 0.45);
+    if (built.bones.rLid) built.bones.rLid.scale.y = THREE.MathUtils.lerp(built.bones.rLid.scale.y, lidScale, 0.45);
+    if (built.bones.mouth) {
+      const talkY = latestSpeech && status !== "PAUSED" ? 1.0 + Math.abs(Math.sin(t * 15)) * 1.4 : 1.0;
+      built.bones.mouth.scale.y = THREE.MathUtils.lerp(built.bones.mouth.scale.y, talkY, 0.4);
+    }
+
     if (ringRef.current) {
       const s = status === "BLOCKED" ? 1 + Math.sin(t * 7) * 0.14 : isBusy ? 1 + Math.sin(t * 2.5) * 0.07 : 1;
       ringRef.current.scale.set(s, s, 1);
     }
   });
+
+  const compactSpeech = latestSpeech
+    ? (String(latestSpeech).trim().length > 52 ? `${String(latestSpeech).trim().slice(0, 51)}…` : String(latestSpeech).trim())
+    : null;
 
   return (
     <group
@@ -493,43 +563,53 @@ export default function HumanoidRig({
       }}
     >
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
-        <ringGeometry args={[0.32, 0.46, 28]} />
-        <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.96 : isBusy || inMeeting ? 0.85 : 0.36} />
+        <ringGeometry args={[0.32, 0.45, 28]} />
+        <meshBasicMaterial color={ringColor} transparent opacity={selected ? 0.96 : isBusy || inMeeting ? 0.8 : 0.28} />
       </mesh>
       <primitive object={built.root} />
       <group ref={gltfSlotRef} />
-      <Html position={[0, (profile.h || 1.76) + 0.28, 0]} center distanceFactor={17} style={{ pointerEvents: "none" }}>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
-          {latestSpeech && (
-            <div style={{
-              fontFamily: "ui-monospace, monospace",
-              fontSize: 7.4,
-              maxWidth: 165,
-              color: "#0f172a",
-              background: "rgba(248,250,252,0.96)",
-              border: `1.5px solid ${ringColor}`,
-              borderRadius: 7,
-              padding: "3px 6px",
-              lineHeight: 1.25,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.45)",
-              whiteSpace: "normal",
-              textAlign: "center",
-            }}>
-              {String(latestSpeech).slice(0, 78)}
+      <Html position={[0, (profile.h || 1.76) + 0.24, 0]} center distanceFactor={12} style={{ pointerEvents: "none" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+          {compactSpeech && (
+            <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <div style={{
+                fontFamily: "system-ui, -apple-system, sans-serif",
+                fontSize: 6.1,
+                fontWeight: 600,
+                maxWidth: 122,
+                color: "#f1f5f9",
+                background: "rgba(9,16,30,0.88)",
+                backdropFilter: "blur(4px)",
+                border: `1px solid ${ringColor}bb`,
+                borderRadius: 10,
+                padding: "2px 6px",
+                lineHeight: 1.22,
+                boxShadow: "0 3px 10px rgba(0,0,0,0.4)",
+                whiteSpace: "normal",
+                textAlign: "center",
+                display: "flex",
+                alignItems: "center",
+                gap: 3,
+              }}>
+                <span style={{ width: 4, height: 4, borderRadius: "50%", background: ringColor, flexShrink: 0 }} />
+                <span>{compactSpeech}</span>
+              </div>
+              <div style={{ width: 0, height: 0, borderLeft: "3px solid transparent", borderRight: "3px solid transparent", borderTop: `3.5px solid ${ringColor}bb` }} />
             </div>
           )}
           <div style={{
             fontFamily: "ui-monospace, monospace",
-            fontSize: 8.2,
-            fontWeight: 900,
+            fontSize: 6.8,
+            fontWeight: 800,
+            opacity: selected || isBusy || inMeeting || compactSpeech ? 1 : 0.72,
             color: selected ? "#060913" : ringColor,
-            background: selected ? "#facc15" : "rgba(2,6,18,0.9)",
-            border: `1px solid ${ringColor}99`,
-            padding: "1px 5px",
+            background: selected ? "#facc15" : "rgba(2,6,18,0.82)",
+            border: `1px solid ${ringColor}88`,
+            padding: "1px 4px",
             borderRadius: 4,
             whiteSpace: "nowrap",
           }}>
-            {agent.name} · {inMeeting ? "MEET" : status.slice(0, 4)}
+            {agent.name} · {inMeeting ? "MEET" : status.slice(0, 4)}{agent.isDynamic ? " · NEW" : ""}
           </div>
         </div>
       </Html>
