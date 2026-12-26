@@ -172,7 +172,6 @@ const PROTECTED_CRITICAL_PATHS = new Set([
 ]);
 
 const MODIFIABLE_MEDIUM_PREFIXES = [
-  "src/ai_stock_bot/",
   "src/agent_platform/agents/",
   "src/agent_platform/planner/",
   "src/agent_platform/repository/",

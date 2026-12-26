@@ -18,6 +18,7 @@ import { searchWholeRepository } from "../repository/code_search.js";
 import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository/git_manager.js";
 import { syncWorkforceFromEngineeringTask } from "../../workforce/chief_orchestrator.js";
 import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
+import { getOperatorToken } from "../policy_engine.js";
 import { prepareFeatureBranchPr } from "../tools/git_release_tools.js";
 import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
 import { deployApprovedTask } from "../tools/deployment_manager.js";
@@ -95,6 +96,7 @@ export function startNewEngineeringTask(
     workforceJobId = null,
     conversationId = null,
     executionMode = "standard",
+    autoApproveVerified = false,
   } = {}
 ) {
   const classified = classifyEngineeringIntent(userRequest);
@@ -108,6 +110,9 @@ export function startNewEngineeringTask(
     conversationId,
     executionMode,
   });
+  if (autoApproveVerified) {
+    updateEngineeringTask(task.taskId, { autoApproveVerified: true });
+  }
 
   emitAndRecord(task.taskId, {
     agentId: "PLANNER",
@@ -403,7 +408,41 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
       }
     }
 
-    const hasPendingEdits = Boolean((getEngineeringTask(taskId)?.edits || []).length);
+    const latestDone = getEngineeringTask(taskId);
+    const hasPendingEdits = Boolean((latestDone?.edits || []).length);
+    const canAutoApprove =
+      hasPendingEdits &&
+      Boolean(latestDone?.autoApproveVerified) &&
+      Boolean(latestDone?.reviewVerdict?.approvedByLead) &&
+      Boolean(latestDone?.testResults?.ok) &&
+      (latestDone?.edits || []).every((e) => e.riskLevel !== "CRITICAL" && e.riskLevel !== "DENIED");
+
+    if (canAutoApprove) {
+      const opTok = getOperatorToken();
+      const prOut = prepareEngineeringTaskPr(taskId, { pushRemote: true, operatorToken: opTok });
+      const landOut = await approveAndLandEngineeringTask(taskId, {
+        operatorToken: opTok,
+        autoDeploy: true,
+        triggerRestart: false,
+      });
+      const doneTask = updateEngineeringTask(taskId, {
+        status: landOut?.ok ? TASK_STATES.COMPLETED : TASK_STATES.AWAITING_APPROVAL,
+        prInfo: prOut?.ok ? prOut : latestDone.prInfo,
+        stopReason: null,
+        paused: false,
+      });
+      syncWorkforceFromEngineeringTask(doneTask);
+      emitAndRecord(taskId, {
+        agentId: "SHIPPER",
+        event: landOut?.ok ? "TASK_AUTO_APPROVED_AND_DEPLOYED" : "AWAITING_APPROVAL",
+        status: doneTask.status,
+        message: landOut?.ok
+          ? `Autopilot landed & deployed verified LOW/MEDIUM edits (${doneTask.branchName}${prOut?.pushed ? ", pushed to origin" : ""}).`
+          : `Auto-land held for review: ${landOut?.error || "unknown"}`,
+      });
+      return getEngineeringTask(taskId);
+    }
+
     const finalStatus = hasPendingEdits ? TASK_STATES.AWAITING_APPROVAL : TASK_STATES.COMPLETED;
     const finalTask = updateEngineeringTask(taskId, { status: finalStatus, stopReason: null, paused: false });
     syncWorkforceFromEngineeringTask(finalTask);

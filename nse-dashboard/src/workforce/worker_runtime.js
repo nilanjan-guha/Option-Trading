@@ -34,6 +34,7 @@ import { readJsonSafe } from "../automation_agents/redactor.js";
 import { AGENT_STATES, getAllActiveRoles, getRoleById, hireDynamicAgent, updateAgentState } from "./agent_registry.js";
 import { runOfficeStudioUpgradeCycle } from "./office_studio_manager.js";
 import { selectBestStrategyForMarket } from "./strategy_intelligence.js";
+import { CORE_MISSION_DIRECTIVE } from "./mission_charter.js";
 import { checkAndConsumeRoleBudget } from "./budget_manager.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { retrieveWorkforceMemories, saveWorkforceMemory } from "./memory_store.js";
@@ -275,6 +276,7 @@ async function maybeExecuteEngineeringBridge(role, job, emit) {
           workforceJobId: job.jobId,
           conversationId: job.conversationId,
           executionMode: job.payload?.executionMode || "standard",
+          autoApproveVerified: Boolean(job.payload?.autoApproveVerified ?? true),
         });
 
     if (!engTask) return { handled: true, blocked: true, error: "Engineering task failed to start" };
@@ -500,6 +502,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
           priority: Math.max(1, Math.min(9, job.priority || 5)),
           signal: controller.signal,
           systemPrompt: [
+            CORE_MISSION_DIRECTIVE,
             role.systemPrompt,
             `Personality: ${role.personality}`,
             `Other colleagues you may message: ${allowedPeerIds.slice(0, 12).join(", ")}.`,

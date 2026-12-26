@@ -9,9 +9,17 @@ Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` use
 ## Verified Test & Audit Results
 
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (31 warnings), `npm test` (Vitest) **8/8 PASS**, `npm run build` **PASS** (`2.73s`)
-- `nse-dashboard`: `npm test` **19/19 PASS** (0 fail, 0 skipped) — includes Mission Charter scope/SSRF/internet RAG/Autopilot test, Living 3D Office Studio & Dynamic Hiring test, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
-- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (97 JS files syntax-checked, 119 files secret-scanned; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+- `nse-dashboard/client`: `npm run lint` **0 errors** (37 warnings), `npm test` (Vitest) **8/8 PASS**
+- `nse-dashboard`: `npm test` **20/20 PASS** (0 fail, 0 skipped) — includes `delete_dir` safety, `safePushFeatureBranch` protection, `CORE_MISSION_DIRECTIVE`, live `dataFreshness`, Mission Charter, Autopilot, Living 3D Studio, Stage 4-6 isolated worktree E2E, and all 7 `strategy_engine.test.mjs` tests
+- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (89 JS files syntax-checked, 110 files secret-scanned, Vite build OK; pre-existing negative 2Y Vault buckets: `NIFTY.TRENDING` ₹-5270.15, `BANKNIFTY.TRENDING` ₹-4359.39, `BANKNIFTY.EXPIRY` ₹-835.35)
+
+## AI Bot Removal, Full-Op Cleanup, Auto-Push & Global Auto-Refresh
+
+- Removed legacy `AI BOT` tab (`client/src/AiBotView.jsx`), `src/ai_stock_bot/*`, and `/api/ai-bot/*` routes cleanly (leaving only `LIVE HUD` and `AI HUB`).
+- Added `op: "delete_dir"` (protected-dir guard + rollback recreation) in `patch_tools.js` and `autoApproveVerified` for verified `LOW`/`MEDIUM` autonomous worktree edits (pushing isolated `agent/*` branch & landing safely; `CRITICAL` files & `main` stay protected).
+- Added `safePushFeatureBranch()` in `git_sync_service.js` and wired into Autopilot `GIT_SAFE_SYNC` lane.
+- Added `CORE_MISSION_DIRECTIVE` across developer/workforce/huddle prompts and live `dataFreshness` auto-refresh (>90s) inside `global_signal_engine.js`.
+- Added global `App.jsx` auto-refresh countdown on new `buildId`, preserving `activeTab`, `activeSymbol`, `selectedDate`, and re-hydrating live running trades/signals automatically.
 
 ## Mission Charter, Safe Internet RAG & Hands-Free Autopilot
 

@@ -24,6 +24,7 @@ import { listEngineeringTasks } from "../agent_platform/index.js";
 import { AGENT_STATES, getRoleById, updateAgentState } from "./agent_registry.js";
 import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
+import { CORE_MISSION_DIRECTIVE } from "./mission_charter.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 import { isExecutionPausedFor } from "./workforce_controls.js";
 
@@ -192,6 +193,7 @@ export async function runOfficeHuddleRound({ force = false, topic = null } = {})
         maxTokens: 580,
         temperature: 0.45,
         systemPrompt: [
+          CORE_MISSION_DIRECTIVE,
           "You are writing ONE realistic, natural, casual-yet-sharp Indian trading/engineering office huddle in Hinglish (mix of Hindi + English tech terms like 'abhi kya chal raha hai', 'kya fix karna hai', 'global cues weak lag rahe hain', 'patch ready hai', 'audit pass hua').",
           "Use ONLY real facts from the provided LIVE_BRIEF JSON. NEVER invent fake trades, fake prices, fake crashes, or fake profits.",
           "Pick 5 distinct employee turns from these exact role IDs:",

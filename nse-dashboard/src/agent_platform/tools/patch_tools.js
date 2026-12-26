@@ -13,6 +13,16 @@ import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 
 const TASK_BACKUP_DIR = path.join(DASHBOARD_ROOT, "data", "automation", "task_backups");
 
+const PROTECTED_DIRS = new Set([
+  "", ".", "src", "client", "client/src", "data", "tests", "scripts", "docs",
+  "ml_service", ".git", "node_modules", "client/node_modules", "src/agent_platform", "src/workforce",
+]);
+
+function isProtectedDirectory(relPath = "") {
+  const norm = String(relPath || "").replace(/\\/g, "/").replace(/^nse-dashboard\//, "").replace(/^\/+|\/+$/g, "");
+  return PROTECTED_DIRS.has(norm);
+}
+
 /**
  * Apply multi-file edits (create, update, rename, delete) inside an isolated Git worktree.
  * Unlimited edit batch count within repo safety policy.
@@ -43,6 +53,25 @@ export function applyEditsInWorktree(edits = [], worktreeDashboardPath) {
           isProtected: target.risk.isProtected,
           content,
           explanation: String(ed.explanation || `Create ${target.relPath}`),
+        });
+      } else if (op === "delete_dir") {
+        if (isProtectedDirectory(target.relPath)) {
+          throw new Error(`Refusing to delete protected directory: ${target.relPath}`);
+        }
+        if (!fs.existsSync(target.absPath)) throw new Error(`Missing directory for delete_dir: ${target.relPath}`);
+        if (!fs.statSync(target.absPath).isDirectory()) throw new Error(`Target is not a directory: ${target.relPath}`);
+        const remaining = fs.readdirSync(target.absPath);
+        if (remaining.length > 0) {
+          throw new Error(`Directory not empty (${remaining.length} entries left): ${target.relPath} — delete contained files first in the same batch.`);
+        }
+        rollbackBuf.push({ kind: "recreate_dir", absPath: target.absPath });
+        fs.rmdirSync(target.absPath);
+        applied.push({
+          op: "delete_dir",
+          relPath: target.relPath,
+          riskLevel: target.risk.riskLevel,
+          isProtected: target.risk.isProtected,
+          explanation: String(ed.explanation || `Delete empty directory ${target.relPath}`),
         });
       } else if (op === "delete") {
         if (!fs.existsSync(target.absPath)) throw new Error(`Missing file for delete: ${target.relPath}`);
@@ -101,6 +130,7 @@ export function applyEditsInWorktree(edits = [], worktreeDashboardPath) {
     for (const rb of rollbackBuf.reverse()) {
       try {
         if (rb.kind === "delete_created" && fs.existsSync(rb.absPath)) fs.unlinkSync(rb.absPath);
+        else if (rb.kind === "recreate_dir") fs.mkdirSync(rb.absPath, { recursive: true });
         else if (rb.kind === "restore") fs.writeFileSync(rb.absPath, rb.original, "utf8");
         else if (rb.kind === "undo_rename") {
           if (fs.existsSync(rb.destAbs)) fs.unlinkSync(rb.destAbs);
@@ -211,6 +241,14 @@ export function landApprovedTaskEdits({ taskId, edits = [], baseCommit = "", bas
         backups.push({ kind: "delete_created", relPath: target.relPath, absPath: target.absPath });
         fs.writeFileSync(target.absPath, String(ed.content ?? ed.replaceWith ?? ""), "utf8");
         written.push(target.relPath);
+      } else if (op === "delete_dir") {
+        if (isProtectedDirectory(target.relPath)) throw new Error(`Refusing to delete protected directory: ${target.relPath}`);
+        if (!fs.existsSync(target.absPath)) throw new Error(`Directory missing for delete_dir: ${target.relPath}`);
+        const entries = fs.readdirSync(target.absPath);
+        if (entries.length > 0) throw new Error(`Directory not empty: ${target.relPath}`);
+        backups.push({ kind: "recreate_dir", relPath: target.relPath, absPath: target.absPath });
+        fs.rmdirSync(target.absPath);
+        written.push(`rmdir:${target.relPath}`);
       } else if (op === "delete") {
         if (!fs.existsSync(target.absPath)) throw new Error(`Target missing for delete: ${target.relPath}`);
         const original = fs.readFileSync(target.absPath, "utf8");
@@ -251,6 +289,7 @@ export function landApprovedTaskEdits({ taskId, edits = [], baseCommit = "", bas
     for (const b of backups.reverse()) {
       try {
         if (b.kind === "delete_created" && fs.existsSync(b.absPath)) fs.unlinkSync(b.absPath);
+        else if (b.kind === "recreate_dir") fs.mkdirSync(b.absPath, { recursive: true });
         else if (b.kind === "undo_rename") {
           if (fs.existsSync(b.absPath)) fs.unlinkSync(b.absPath);
           fs.writeFileSync(b.srcAbsPath, fs.readFileSync(b.bakPath, "utf8"), "utf8");
@@ -272,6 +311,9 @@ export function rollbackLandedTaskEdits({ taskId, backups = [] } = {}) {
     if (b.kind === "delete_created") {
       if (fs.existsSync(target.absPath)) fs.unlinkSync(target.absPath);
       restored.push(`removed:${b.relPath}`);
+    } else if (b.kind === "recreate_dir") {
+      fs.mkdirSync(target.absPath, { recursive: true });
+      restored.push(`recreated:${b.relPath}`);
     } else if (b.kind === "undo_rename" && b.fromRelPath && b.bakPath && fs.existsSync(b.bakPath)) {
       if (fs.existsSync(target.absPath)) fs.unlinkSync(target.absPath);
       const src = resolveSafeRepoPath(b.fromRelPath, DASHBOARD_ROOT);

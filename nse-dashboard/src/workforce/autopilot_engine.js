@@ -12,7 +12,7 @@
  */
 
 import { isLlmInCooldown } from "../ai_router.js";
-import { safeGitFetch } from "../agent_platform/tools/git_sync_service.js";
+import { safeGitFetch, safePushFeatureBranch } from "../agent_platform/tools/git_sync_service.js";
 import { deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
 import { getStrategyCatalog } from "../strategy_catalog.js";
 import { AGENT_STATES, listDynamicAgents } from "./agent_registry.js";
@@ -230,12 +230,15 @@ export async function runAutopilotTick({
     } catch { /* ignore */ }
   }
 
-  // 7. GIT_SAFE_SYNC — safe fetch only (never touches main)
+  // 7. GIT_SAFE_SYNC — safe fetch + push on non-protected feature/agent branch (never touches main)
   if (due("GIT_SAFE_SYNC")) {
     st.lanes.GIT_SAFE_SYNC.lastRunMs = now;
     try {
       const f = safeGitFetch();
       actions.push(f?.ok ? "git_fetch:OK" : "git_fetch:OFFLINE");
+      const p = safePushFeatureBranch();
+      if (p?.pushed) actions.push(`git_push:${p.branch}(+${p.ahead})`);
+      else if (p?.blocked) actions.push("git_push:BLOCKED_MAIN");
     } catch { /* ignore */ }
   }
 

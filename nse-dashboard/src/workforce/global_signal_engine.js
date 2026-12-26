@@ -459,17 +459,20 @@ export function computeSignalForSymbol(
   };
 }
 
-export async function getEndToEndSignalSnapshot({ forceGlobal = false } = {}) {
+export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStaleRefresh = false } = {}) {
   const now = Date.now();
   if (!forceGlobal && _cachedSignalBundle && now - _cachedSignalAt < 18_000) {
     return _cachedSignalBundle;
   }
 
+  const globalAgeMs = _cachedGlobalAt > 0 ? now - _cachedGlobalAt : Infinity;
+  const shouldRefreshGlobal = forceGlobal || (!skipStaleRefresh && globalAgeMs > 90_000);
+
   const [marketSnap, scannerDiag, orderFlow, globalScan] = await Promise.all([
     Promise.resolve().then(() => getMarketSnapshot()).catch(() => null),
     Promise.resolve().then(() => getScannerDiagnostics()).catch(() => null),
     Promise.resolve().then(() => getOrderFlowSnapshot()).catch(() => null),
-    getGlobalMarketScan({ force: forceGlobal }).catch(() => buildNodeFallbackGlobalSnapshot(null)),
+    getGlobalMarketScan({ force: shouldRefreshGlobal }).catch(() => buildNodeFallbackGlobalSnapshot(null)),
   ]);
 
   const strategyConfig = loadStrategyConfig();
@@ -506,9 +509,15 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false } = {}) {
     return rank(b) - rank(a);
   })[0];
 
+  const finalGlobalAgeSec = _cachedGlobalAt > 0 ? Math.round((Date.now() - _cachedGlobalAt) / 1000) : null;
   const bundle = {
     ok: true,
     updatedAt: new Date().toISOString(),
+    dataFreshness: {
+      globalAgeSec: finalGlobalAgeSec,
+      generatedAt: new Date().toISOString(),
+      isFresh: finalGlobalAgeSec !== null && finalGlobalAgeSec <= 120 && !globalScan?.cached,
+    },
     bestSignal,
     signals,
     globalScan,

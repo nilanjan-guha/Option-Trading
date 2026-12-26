@@ -204,8 +204,6 @@ import {
 } from "./timing_watcher.js";
 import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./groww.js";
 import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
-import { clearBotHistory, getAiBotOverviewState, runAiStockBotQuery, searchBotStocks } from "./ai_stock_bot/bot_engine.js";
-import { addCustomSource, removeCustomSource, toggleCustomSource } from "./ai_stock_bot/web_scanner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -2466,76 +2464,6 @@ app.get("/api/groww/status", async (_req, res) => {
 app.post("/api/groww/sync", async (_req, res) => {
   const snap = await syncGrowwAccountSnapshot(true);
   res.json({ success: true, ...snap });
-});
-
-app.get("/api/ai-bot/state", async (_req, res) => {
-  try {
-    const overview = await getAiBotOverviewState();
-    res.json({ success: true, ...overview });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err?.message || "Failed to load AI Bot state" });
-  }
-});
-
-app.post("/api/ai-bot/ask", async (req, res) => {
-  try {
-    const { question, extraUrls, model } = req.body || {};
-    const bestSnap = buildBestSignalPayload();
-    const liveContext = {
-      bestSignal: bestSnap.trade || null,
-      activeTrade: bestSnap.activeTrade || null,
-      pendingPlan: bestSnap.pendingPlan || null,
-      agentThought: bestSnap.agentThought || "",
-      gapOutlook: bestSnap.gapOutlook || null,
-      timingRadar: bestSnap.timingRadar || null,
-      scannerBySymbol: Object.fromEntries(
-        Object.entries(_scannerState.results || {}).map(([s, v]) => [s, { regime: v?.regime, action: v?.action, score: v?.score, hasTrade: Boolean(v?.has_trade) }])
-      ),
-    };
-    const report = await runAiStockBotQuery({
-      question,
-      extraUrls: Array.isArray(extraUrls) ? extraUrls : [],
-      model: model || null,
-      macro: getMacroContext(),
-      token: getUpstoxToken(),
-      liveContext,
-    });
-    const overview = await getAiBotOverviewState();
-    res.json({ success: true, report, ...overview });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err?.message || "AI Bot scan failed" });
-  }
-});
-
-app.post("/api/ai-bot/sources", (req, res) => {
-  try {
-    const { action, id, enabled, url, label } = req.body || {};
-    const sources = action === "toggle"
-      ? toggleCustomSource(id, enabled)
-      : addCustomSource({ url, label });
-    res.json({ success: true, sources });
-  } catch (err) {
-    res.status(400).json({ success: false, error: err?.message || "Invalid website URL" });
-  }
-});
-
-app.delete("/api/ai-bot/sources/:id", (req, res) => {
-  const sources = removeCustomSource(req.params.id);
-  res.json({ success: true, sources });
-});
-
-app.post("/api/ai-bot/history/clear", (_req, res) => {
-  clearBotHistory();
-  res.json({ success: true, history: [] });
-});
-
-app.get("/api/ai-bot/stocks", async (req, res) => {
-  try {
-    const out = await searchBotStocks(req.query.q || "");
-    res.json({ success: true, ...out });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err?.message || "Stock catalog lookup failed" });
-  }
 });
 
 app.get("/api/learning", async (_req, res) => {

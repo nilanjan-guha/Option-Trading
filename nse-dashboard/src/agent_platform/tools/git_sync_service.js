@@ -148,3 +148,39 @@ export function safeGitFetch() {
     return { ok: false, error: msg, fetch: _lastFetchState, git: getGitSyncStatus() };
   }
 }
+
+const PROTECTED_PUSH_BRANCHES = new Set(["main", "master", "production", "prod"]);
+
+/**
+ * Safely push local commits on an isolated feature/agent branch ONLY.
+ * Strictly refuses protected branches (`main`, `master`, `production`, `prod`).
+ */
+export function safePushFeatureBranch({ branchOverride = null } = {}) {
+  try {
+    const branch = String(branchOverride || runGit(["rev-parse", "--abbrev-ref", "HEAD"], 5000)).trim();
+    if (!branch || PROTECTED_PUSH_BRANCHES.has(branch.toLowerCase())) {
+      return { ok: false, blocked: true, branch, error: `Refusing autonomous push to protected branch '${branch || "empty"}'` };
+    }
+    let ahead = 0;
+    try {
+      ahead = Number(runGit(["rev-list", "--count", "@{u}..HEAD"], 4000) || 0);
+    } catch {
+      ahead = 1; // no upstream yet -> push sets upstream
+    }
+    if (ahead === 0) {
+      return { ok: true, skipped: true, branch, ahead: 0, summary: `${branch} already up to date on origin` };
+    }
+    runGit(["push", "-u", "origin", branch], 25_000);
+    recordRuntimeEvent({
+      category: "GIT",
+      source: "shipper-gitops",
+      status: "OK",
+      ok: true,
+      message: `Pushed ${ahead} commit(s) on ${branch} to origin`,
+    });
+    return { ok: true, pushed: true, branch, ahead, summary: `Pushed ${ahead} commit(s) on ${branch}` };
+  } catch (err) {
+    const msg = redactSecrets(err?.stderr?.toString() || err?.message || "git push failed").slice(0, 220);
+    return { ok: false, pushed: false, error: msg };
+  }
+}

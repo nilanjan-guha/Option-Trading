@@ -11,6 +11,7 @@
  */
 
 import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../ai_router.js";
+import { CORE_MISSION_DIRECTIVE } from "../../workforce/mission_charter.js";
 import { readRepoFile } from "../repository/file_reader.js";
 import {
   captureBaseFileHashes,
@@ -158,9 +159,10 @@ export async function runDeveloperImplementation({
         maxTokens: 2000,
         temperature: 0.1,
         systemPrompt: [
+          CORE_MISSION_DIRECTIVE,
           roleHeader,
           "Execute the ImplementationContract inside an isolated Git worktree.",
-          "Supported edit operations: op='update' (targetFile, findExact, replaceWith), op='create' (targetFile, content), op='rename' (targetFile, newTargetFile), op='delete' (targetFile).",
+          "Supported edit operations: op='update' (targetFile, findExact, replaceWith), op='create' (targetFile, content), op='rename' (targetFile, newTargetFile), op='delete' (targetFile), op='delete_dir' (empty/cleared non-protected targetFile directory).",
           "Rules:",
           "1. Edit existing modules surgically without duplicating functionality.",
           "2. Update/create unit tests when behavior changes.",

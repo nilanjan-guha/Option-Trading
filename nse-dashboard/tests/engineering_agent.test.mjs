@@ -889,3 +889,47 @@ test("Mission Charter scope policy, safe HTTPS internet RAG ingestion & Autopilo
     }
   }
 });
+
+test("Full repo delete_dir safety, safePushFeatureBranch protection, CORE_MISSION_DIRECTIVE & live dataFreshness", async () => {
+  const { applyEditsInWorktree } = await import("../src/agent_platform/tools/patch_tools.js");
+  const { safePushFeatureBranch } = await import("../src/agent_platform/tools/git_sync_service.js");
+  const { CORE_MISSION_DIRECTIVE } = await import("../src/workforce/mission_charter.js");
+  const { getEndToEndSignalSnapshot } = await import("../src/workforce/global_signal_engine.js");
+
+  // 1. CORE_MISSION_DIRECTIVE emphasizes trading signal & fresh dynamic data
+  assert.match(CORE_MISSION_DIRECTIVE, /signal/i);
+  assert.match(CORE_MISSION_DIRECTIVE, /fresh dynamic/i);
+
+  // 2. safePushFeatureBranch strictly blocks protected branches
+  assert.equal(safePushFeatureBranch({ branchOverride: "main" }).blocked, true);
+  assert.equal(safePushFeatureBranch({ branchOverride: "master" }).blocked, true);
+
+  // 3. applyEditsInWorktree supports create -> delete -> delete_dir inside a temp sandbox directory
+  const tmpDir = path.join(process.cwd(), "src", `__tmp_del_${Date.now()}`);
+  const relDir = path.relative(process.cwd(), tmpDir).replace(/\\/g, "/");
+  const relFile = `${relDir}/obsolete.js`;
+  try {
+    // Protected dir MUST be refused
+    const badDel = applyEditsInWorktree([{ op: "delete_dir", targetFile: "src" }], process.cwd());
+    assert.equal(badDel.ok, false);
+
+    // Valid batch: create file -> delete file -> delete empty dir
+    const okCreate = applyEditsInWorktree([{ op: "create", targetFile: relFile, content: "export const x = 1;\n" }], process.cwd());
+    assert.equal(okCreate.ok, true);
+    assert.equal(fs.existsSync(tmpDir), true);
+
+    const okClean = applyEditsInWorktree([
+      { op: "delete", targetFile: relFile },
+      { op: "delete_dir", targetFile: relDir },
+    ], process.cwd());
+    assert.equal(okClean.ok, true);
+    assert.equal(fs.existsSync(tmpDir), false);
+  } finally {
+    if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 4. Signal engine reports explicit dataFreshness metadata
+  const sig = await getEndToEndSignalSnapshot({ forceGlobal: false, skipStaleRefresh: true });
+  assert.equal(sig.ok, true);
+  assert.ok(sig.dataFreshness && typeof sig.dataFreshness.generatedAt === "string");
+});
