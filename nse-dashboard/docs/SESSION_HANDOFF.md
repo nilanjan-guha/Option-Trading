@@ -6,6 +6,15 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Lifelike Sculpted Human Avatars (`officeTextures.js`, `HumanoidRig.jsx`)
+
+- **Procedural Facial, Skin & Hair Canvas Textures (`officeTextures.js`)**: Added `getSkinTexture()`, `getHairTexture()` (anisotropic layered strand shading), and `getFaceTexture()` (front-centered equirectangular map with organic cheek blush, arched eyebrows, almond eyes with radial iris & corneal catchlights, soft nose shading, sculpted smiling lips, and blended beard/mustache gradient; returns `null` safely in jsdom).
+- **Anatomical Sculpted Geometry (`HumanoidRig.jsx`)**:
+  - Replaced cone nose, boxy brows/lips/hands, and uniform capsule arms/legs with vertex-sculpted `SphereGeometry` head ( cheekbones, tapered jaw/chin, subtle eye sockets, sculpted 3D nose bridge), UV seam hidden at `-Z`.
+  - Added distinct `gender` silhouette proportions on torso (`LatheGeometry` waist/shoulder drape), tapered `LatheGeometry` upper arms/forearms/thighs/calves, contoured leather shoes with distinct heels, and 5-digit curved human hands (rounded palm + 4 fingers + opposable thumb).
+  - Upgraded layered hair silhouettes (`ponytail`, `bun`, `bob`, `layered_mid`, `executive_part`, `swept_wave`, `curly_crop`, `short_fade`) with nape coverage, side strands, and subtle strand sheen.
+  - Stored `bonesRef` cleanly inside `useEffect` (eliminating both React Compiler `immutability` lint warnings: `oxlint` warnings dropped `21 → 19`, `0` errors) and added subtle ribcage breathing, hip sway, ankle pitch, and natural blinking/talking animations strictly tied to real backend state.
+
 ## Path-Normalization Guard & Stale Patch Auto-Pruning
 
 - **`policy_engine.js`**: Normalized backend subfolder paths (`core/`, `market/`, `trading/`, `learning/`, `workforce/`, `agent_platform/`, `automation_agents/`, `mcp/`) to `src/<subpath>` inside `normalizeDashboardRelPath()` so LLM edits target real modules (e.g. `src/core/ai_router.js`, `CRITICAL`) instead of spawning stray top-level directories.
@@ -74,7 +83,7 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 - **Backend ESM Import Sweep**: **89 files checked, 0 errors** (static + dynamic relative imports)
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **9/9 PASS**
+- `nse-dashboard/client`: `npm run lint` **0 errors** (19 warnings), `npm test` (Vitest) **9/9 PASS**
 - `nse-dashboard`: `npm test` **25/25 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
