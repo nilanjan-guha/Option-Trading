@@ -6,6 +6,38 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Portable New-Laptop Setup & Private DB Transfer
+
+- **`docs/NEW_LAPTOP_SETUP.md`**: AI-ready setup manual with copy-paste onboarding prompt, clone command, automated install checklist, and clear explanation of why `.env` and live SQLite WAL databases must never be pushed to the public GitHub repository.
+- **`scripts/transfer_state.mjs`**: Zero-dependency Node.js 22+ CLI supporting `doctor [--json]`, `export [destDir]` (WAL-checkpoints `workforce.db` & `rag_vectors.db`, copies Vault/caches/`.env` outside the repo, excludes `.operator_token` and `.agent_worktrees/`), and `import <srcDir>` (restores everything and re-runs `doctor`). Verified **13/13 `[OK]`**.
+
+## Lifelike Sculpted Human Avatars (`officeTextures.js`, `HumanoidRig.jsx`)
+
+- **Procedural Facial, Skin & Hair Canvas Textures (`officeTextures.js`)**: Added `getSkinTexture()`, `getHairTexture()` (anisotropic layered strand shading), and `getFaceTexture()` (front-centered equirectangular map with organic cheek blush, arched eyebrows, almond eyes with radial iris & corneal catchlights, soft nose shading, sculpted smiling lips, and blended beard/mustache gradient; returns `null` safely in jsdom).
+- **Anatomical Sculpted Geometry (`HumanoidRig.jsx`)**:
+  - Replaced cone nose, boxy brows/lips/hands, and uniform capsule arms/legs with vertex-sculpted `SphereGeometry` head ( cheekbones, tapered jaw/chin, subtle eye sockets, sculpted 3D nose bridge), UV seam hidden at `-Z`.
+  - Added distinct `gender` silhouette proportions on torso (`LatheGeometry` waist/shoulder drape), tapered `LatheGeometry` upper arms/forearms/thighs/calves, contoured leather shoes with distinct heels, and 5-digit curved human hands (rounded palm + 4 fingers + opposable thumb).
+  - Upgraded layered hair silhouettes (`ponytail`, `bun`, `bob`, `layered_mid`, `executive_part`, `swept_wave`, `curly_crop`, `short_fade`) with nape coverage, side strands, and subtle strand sheen.
+  - Stored `bonesRef` cleanly inside `useEffect` (eliminating both React Compiler `immutability` lint warnings: `oxlint` warnings dropped `21 → 19`, `0` errors) and added subtle ribcage breathing, hip sway, ankle pitch, and natural blinking/talking animations strictly tied to real backend state.
+
+## Path-Normalization Guard & Stale Patch Auto-Pruning
+
+- **`policy_engine.js`**: Normalized backend subfolder paths (`core/`, `market/`, `trading/`, `learning/`, `workforce/`, `agent_platform/`, `automation_agents/`, `mcp/`) to `src/<subpath>` inside `normalizeDashboardRelPath()` so LLM edits target real modules (e.g. `src/core/ai_router.js`, `CRITICAL`) instead of spawning stray top-level directories.
+- **`patch_tools.js`**: Enforced `ALLOWED_CREATE_ROOTS` (`src/`, `client/src/`, `tests/`, `scripts/`, `docs/`, `ml_service/`, `.github/`) inside `applyEditsInWorktree` `op: "create"`. Removed the stray untracked `nse-dashboard/core/` directory created earlier by a live run.
+- **`self_patcher.js`, `agent_dialogue.js`, `chief_orchestrator.js`**: Exported `markPatchRoutedToWorktree()` (called immediately when Solver forwards a validated diff into an isolated worktree using `op: "update"`) and `pruneStalePendingPatches()` (wired into `resumeAllRemainingWorkflows()` to auto-archive stale/superseded `NEEDS_APPROVAL` patches).
+
+## Full Autonomous Code Modification & Living 3D Simulation (Lv.1–12)
+
+- **Code-Mutation Intent Fix (`intent_classifier.js`, `execution_runner.js`)**: Expanded `CODE_FIX` / `FEATURE_ADD` verbs (`wrap`, `replace`, `refactor`, `guard`, `optimize`, `upgrade`, `enhance`, `polish`, `animate`, etc.) and added `forceMutate` so code tasks never misclassify as read-only `BUG_DIAGNOSIS` (`filesChanged: 0`).
+- **Solver Verified Diff Routing (`agent_dialogue.js`)**: `SOLVER_PATCH` now runs `proposePatchWithRag()` first and forwards validated non-immutable surgical diffs as `explicitEdits` straight into isolated Git worktrees (`forceMutate: true, autoApproveVerified: true`) for automated testing, independent Hawk review, landing, push, and CI-gated PRs.
+- **Autopilot Lane 9 (`PROACTIVE_CODE_UPGRADE`) (`chief_orchestrator.js`, `autopilot_engine.js`)**: Added `dispatchProactiveUpgradeTask()` rotating across Pixel (3D UI polish), Forge (causal strategy refinement), and Builder (runtime resilience) every 20m inside `MISSION_CHARTER` boundaries; tuned `STUDIO_3D_EVOLUTION` to every 5m.
+- **Progressive Lv.1–12 3D Studio & Real-Life Simulation (`office_studio_manager.js`, `OfficeArchitecture.jsx`, `EngineeringStudioCanvas.jsx`)**:
+  - Removed the Lv.8→Lv.3 reset loop; `upgradeLevel` now advances monotonically up to Lv.12 with `iterationCount` and `nextUpgradePreview` cycling through 10 architectural upgrades.
+  - Added animated **`LiveCommsBeams`** (curved Bezier arcs + traveling glowing data packets driven strictly by real `wf_messages`, max 5 beams within 45s, proper `BufferGeometry` disposal).
+  - Added **`HoloStrategyCore`** (rotating wireframe icosahedron + inner crystal, Lv.5+), **`CourtyardReflectingPool`** with teak plaza benches (Lv.6+), **`AtriumPendantLight`** brass/glass rings (Lv.4+), **Live North-Wall LED Ticker Ribbon** (Lv.3+), and **Floor Data-Flow Conduits** (Lv.5+).
+  - Upgraded `CameraController` to framerate-independent exponential damping, added **`AUTO CAM`** live director toggle tracking real meetings/coders/speakers, and added a live backend event pulse strip next to **MOTIVE**.
+- **Regression Tests**: Added backend test (`engineering_agent.test.mjs`) for mutation classification, `PROACTIVE_CODE_UPGRADE` offline dry-run, and monotonic Lv.1–12 studio progression; added frontend `AUTO CAM` toggle assertion (`Studio.test.jsx`).
+
 ## Zero-Click Autopilot Self-Healing, Stale Task Archiving & Live UI Auto-Refresh
 
 - **Root Cause Eliminated**: `getEngineeringRemainingChecklist()` in `task_manager.js` kept old historical `FAILED` tasks (`TASK-1132`..`TASK-1110`, `0` edits) flagged `isResumable: true` while `resumeAllRemainingWorkflows()` in `chief_orchestrator.js` skipped `FAILED` and `AWAITING_APPROVAL` tasks — causing `QUOTA_AUTO_RESUME` to report `resumed:0` and leaving the yellow `PENDING WORK SAVED / Continue What's Left` banner permanently stuck.
@@ -56,8 +88,8 @@ Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5
 - **Backend ESM Import Sweep**: **89 files checked, 0 errors** (static + dynamic relative imports)
 - **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
 - `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
-- `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **9/9 PASS**
-- `nse-dashboard`: `npm test` **24/24 PASS** (0 fail, 0 skipped)
+- `nse-dashboard/client`: `npm run lint` **0 errors** (19 warnings), `npm test` (Vitest) **9/9 PASS**
+- `nse-dashboard`: `npm test` **25/25 PASS** (0 fail, 0 skipped)
 - `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass

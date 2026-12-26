@@ -360,6 +360,45 @@ export function rollbackPatchById(patchId, { approvalId = null, systemEmergencyR
   return { ok: true, patch };
 }
 
+export function markPatchRoutedToWorktree(patchId, { taskId = null, branchName = null } = {}) {
+  loadPatchState();
+  const patch = _patchState.patches.find((p) => p.id === patchId);
+  if (!patch) return { ok: false, error: "Patch not found" };
+  patch.status = "ROUTED_TO_WORKTREE";
+  patch.worktreeTaskId = taskId || null;
+  patch.verifyResult = `Routed to isolated worktree ${taskId || ""}${branchName ? ` (${branchName})` : ""}`.trim();
+  savePatchState();
+  return { ok: true, patch };
+}
+
+export function pruneStalePendingPatches({ maxAgeMs = 2 * 60 * 60 * 1000 } = {}) {
+  loadPatchState();
+  const now = Date.now();
+  let prunedCount = 0;
+  for (const patch of _patchState.patches) {
+    if (patch.status !== "NEEDS_APPROVAL" && patch.status !== "PROPOSED") continue;
+    const ageMs = now - Date.parse(patch.createdAt || 0);
+    const target = resolveSafeSrcFile(patch.targetFile);
+    let stillApplicable = false;
+    if (target && patch.findExact) {
+      try {
+        const text = fs.readFileSync(target.abs, "utf8");
+        stillApplicable = text.split(patch.findExact).length - 1 === 1;
+      } catch {
+        stillApplicable = false;
+      }
+    }
+    if (ageMs > maxAgeMs || !stillApplicable) {
+      patch.status = "SUPERSEDED";
+      patch.verifyResult = "Auto-archived stale/superseded patch (handled by isolated worktree pipeline)";
+      prunedCount += 1;
+    }
+  }
+  if (prunedCount > 0) savePatchState();
+  const remainingPending = _patchState.patches.filter((p) => p.status === "NEEDS_APPROVAL" || p.status === "PROPOSED").length;
+  return { ok: true, prunedCount, remainingPending };
+}
+
 export function getPatchSnapshot() {
   loadPatchState();
   return {

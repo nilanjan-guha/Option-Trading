@@ -279,6 +279,9 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(onUpgrade).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /\+3D Artist/i }));
     expect(onHire).toHaveBeenCalledWith("STUDIO_3D_ARTIST");
+    const autoCamBtn = screen.getByRole("button", { name: /^AUTO CAM$/i });
+    fireEvent.click(autoCamBtn);
+    expect(screen.getByRole("button", { name: /AUTO CAM: ON/i })).toBeInTheDocument();
     expect(screen.getByText(/Latest standup message/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Latest messages \(2\)/i }));
     expect(onScrollBot).toHaveBeenCalled();

@@ -97,9 +97,12 @@ export function startNewEngineeringTask(
     conversationId = null,
     executionMode = "standard",
     autoApproveVerified = false,
+    forceMutate = false,
   } = {}
 ) {
-  const classified = classifyEngineeringIntent(userRequest);
+  const classified = classifyEngineeringIntent(userRequest, {
+    forceMutate: Boolean(forceMutate || (Array.isArray(explicitEdits) && explicitEdits.length > 0)),
+  });
   const plan = buildDynamicExecutionPlan(classified);
   const task = createEngineeringTask({
     userRequest,

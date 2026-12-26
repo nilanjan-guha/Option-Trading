@@ -33,6 +33,7 @@ const DEFAULT_STUDIO_STATE = {
   theme: "CORPORATE_DAYLIGHT",
   lightingMode: "AUTO_IST_CLOCK",
   upgradeLevel: 2,
+  iterationCount: 0,
   autoUpgradeEnabled: true,
   decorProps: {
     loungeCoffeeBar: true,
@@ -44,6 +45,11 @@ const DEFAULT_STUDIO_STATE = {
     receptionDesk: true,
     wallArt: true,
     ambientTicker: true,
+    liveTickerRibbon: true,
+    atriumChandeliers: true,
+    dataConduits: true,
+    courtyardFountain: true,
+    holoStrategyCore: true,
   },
   lastUpgradedAt: null,
   lastUpgradedBy: "FRONTEND_DEVELOPER",
@@ -57,6 +63,10 @@ const UPGRADE_PLAYBOOK = [
   { key: "monitors", label: "Refreshed live dual-monitor trading/code/3D viewport textures" },
   { key: "lounge", label: "Polished breakout espresso bar & modern lounge seating" },
   { key: "facade", label: "Enhanced glass mullions, brushed steel frames & exterior plaza" },
+  { key: "ticker", label: "Activated live north-wall LED market & strategy ticker ribbon" },
+  { key: "chandeliers", label: "Suspended brass-and-glass atrium pendant rings above Executive HQ" },
+  { key: "conduits", label: "Illuminated animated floor data conduits & courtyard reflecting pool" },
+  { key: "holocore", label: "Activated rotating 3D holographic strategy intelligence core" },
 ];
 
 function cloneDefault() {
@@ -113,7 +123,13 @@ function writeRawState(state) {
 }
 
 export function getOfficeStudioState() {
-  return readRawState();
+  const st = readRawState();
+  const iter = Number(st.iterationCount || 0);
+  const nextItem = UPGRADE_PLAYBOOK[iter % UPGRADE_PLAYBOOK.length];
+  return {
+    ...st,
+    nextUpgradePreview: nextItem?.label || null,
+  };
 }
 
 export function updateOfficeStudioConfig(patch = {}) {
@@ -126,7 +142,7 @@ export function updateOfficeStudioConfig(patch = {}) {
   if (patch.lightingMode && LIGHTING_MODES.includes(patch.lightingMode)) next.lightingMode = patch.lightingMode;
   if (typeof patch.autoUpgradeEnabled === "boolean") next.autoUpgradeEnabled = patch.autoUpgradeEnabled;
   if (Number.isFinite(Number(patch.upgradeLevel))) {
-    next.upgradeLevel = Math.max(1, Math.min(8, Math.round(Number(patch.upgradeLevel))));
+    next.upgradeLevel = Math.max(1, Math.min(12, Math.round(Number(patch.upgradeLevel))));
   }
   if (Number.isFinite(Number(patch.greeneryLevel))) {
     next.decorProps.greeneryLevel = Math.max(1, Math.min(3, Math.round(Number(patch.greeneryLevel))));
@@ -155,10 +171,11 @@ export function runOfficeStudioUpgradeCycle({
   }
   const actor = getRoleById(actorRoleId);
   const cur = readRawState();
-  const nextLevel = cur.upgradeLevel >= 8 ? 3 : cur.upgradeLevel + 1;
+  const prevIter = Number(cur.iterationCount || 0);
+  const nextLevel = Math.min(12, cur.upgradeLevel + 1);
   const themeIdx = STUDIO_THEMES.indexOf(cur.theme);
   const nextTheme = cycleTheme ? STUDIO_THEMES[(themeIdx + 1) % STUDIO_THEMES.length] : cur.theme;
-  const playItem = UPGRADE_PLAYBOOK[nextLevel % UPGRADE_PLAYBOOK.length];
+  const playItem = UPGRADE_PLAYBOOK[prevIter % UPGRADE_PLAYBOOK.length];
   const nextGreenery = Math.max(1, Math.min(3, (cur.decorProps.greeneryLevel % 3) + 1));
   const now = new Date().toISOString();
   const summaryText = note || playItem.label;
@@ -168,6 +185,7 @@ export function runOfficeStudioUpgradeCycle({
     actorRoleId,
     actorName: actor?.name || actorRoleId,
     upgradeLevel: nextLevel,
+    iteration: prevIter + 1,
     theme: nextTheme,
     greeneryLevel: nextGreenery,
     note: summaryText,
@@ -178,6 +196,7 @@ export function runOfficeStudioUpgradeCycle({
     ...cur,
     theme: nextTheme,
     upgradeLevel: nextLevel,
+    iterationCount: prevIter + 1,
     decorProps: {
       ...cur.decorProps,
       loungeCoffeeBar: true,
@@ -188,6 +207,11 @@ export function runOfficeStudioUpgradeCycle({
       receptionDesk: true,
       wallArt: true,
       ambientTicker: true,
+      liveTickerRibbon: true,
+      atriumChandeliers: true,
+      dataConduits: true,
+      courtyardFountain: true,
+      holoStrategyCore: true,
       greeneryLevel: nextGreenery,
     },
     lastUpgradedAt: now,

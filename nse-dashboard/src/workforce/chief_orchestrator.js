@@ -11,12 +11,13 @@
 import fs from "fs";
 import { getAiCreditStatus, getAiRouterQueueMetrics } from "../core/ai_router.js";
 import { getOperatorToken, isImmutableSecurityPath } from "../agent_platform/policy_engine.js";
-import { getVectorRagStats, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
+import { getVectorRagStats, hybridRagSearch, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
 import {
   approveAndLandEngineeringTask,
   prepareEngineeringTaskPr,
   resumeEngineeringTask,
   retryFailedTaskStep,
+  startNewEngineeringTask,
 } from "../agent_platform/runtime/execution_runner.js";
 import {
   getEngineeringTask,
@@ -28,6 +29,7 @@ import {
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
 import { createOrMergeVerifiedPr } from "../agent_platform/tools/git_release_tools.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
+import { pruneStalePendingPatches } from "../automation_agents/self_patcher.js";
 import {
   AGENT_STATES,
   getAllActiveRoles,
@@ -412,12 +414,14 @@ export async function resumeAllRemainingWorkflows({
     }
   }
 
+  const prunedPatches = pruneStalePendingPatches();
+
   emitWorkforceEvent({
     roleId: "CHIEF_ORCHESTRATOR",
     department: "Executive Office",
     event: "WORKFLOW_CONTINUED",
     status: AGENT_STATES.ANALYZING,
-    message: `Auto-healed workflow: ${resumedTasks.length} resumed, ${retriedTasks.length} retried, ${archivedTasks.length} archived, ${autoApprovedTasks.length} auto-landed, ${resumedJobs.length} job(s) resumed.`,
+    message: `Auto-healed workflow: ${resumedTasks.length} resumed, ${retriedTasks.length} retried, ${archivedTasks.length} archived, ${autoApprovedTasks.length} auto-landed, ${prunedPatches.prunedCount || 0} stale patch(es) pruned, ${resumedJobs.length} job(s) resumed.`,
   });
 
   return {
@@ -426,6 +430,7 @@ export async function resumeAllRemainingWorkflows({
     retriedTasks,
     archivedTasks,
     autoApprovedTasks,
+    prunedPatchesCount: prunedPatches.prunedCount || 0,
     resumedJobs,
     continuation: getWorkflowContinuationSnapshot(),
   };
@@ -792,6 +797,77 @@ export function subscribeWorkforceSse(req, res) {
   });
 }
 
+export function dispatchProactiveUpgradeTask({ cursor = 0, offline = false } = {}) {
+  const activeTask = listEngineeringTasks(12).find((t) =>
+    ["QUEUED", "ANALYZING", "PLAN_READY", "IMPLEMENTING", "TESTING", "REVIEWING"].includes(t.status)
+  );
+  if (activeTask) {
+    return { ok: true, skipped: true, reason: `Engineering runner already busy (${activeTask.taskId})` };
+  }
+
+  const slot = Math.abs(Number(cursor || 0)) % 3;
+  const studio = getOfficeStudioState();
+  const learning = getLearningSnapshot();
+  let roleId = "FRONTEND_DEVELOPER";
+  let track = "UI_3D_REALISM";
+  let instruction = "";
+
+  if (slot === 0) {
+    roleId = "FRONTEND_DEVELOPER";
+    track = "UI_3D_REALISM";
+    const rag = hybridRagSearch("React Three Fiber realistic lighting animation", { topK: 2, autoSyncCode: false });
+    const hint = rag?.hits?.[0]?.sourcePath || "client/src/engineering/OfficeArchitecture.jsx";
+    instruction = `Upgrade the 3D AI office visual polish and smooth animation in client/src/engineering/officeTextures.js or client/src/engineering/OfficeArchitecture.jsx (current Studio Lv.${studio.upgradeLevel}, theme ${studio.theme}, context ${hint}). Keep zero <input>/<form> elements, preserve 2D fallback, and pass oxlint + Vitest + Vite build.`;
+  } else if (slot === 1) {
+    roleId = "BACKTEST_ENGINEER";
+    track = "STRATEGY_REFINEMENT";
+    const verifiedLesson = (learning?.recentLessons || []).find((l) => l.status === "VERIFIED")?.lessonText || "tighten volatility and spread guards without look-ahead bias";
+    instruction = `Optimize causal trading strategy validation and signal quality in src/trading/strategy_library.js or src/workforce/global_signal_engine.js informed by verified lesson: "${String(verifiedLesson).slice(0, 120)}". Never fabricate option premiums or bypass risk guards.`;
+  } else {
+    roleId = "BACKEND_DEVELOPER";
+    track = "RUNTIME_RESILIENCE";
+    const mem = retrieveWorkforceMemories({ query: "scanner latency cache timeout", limit: 1 });
+    const finding = mem?.[0]?.content || "reduce API polling latency and tighten error handling";
+    instruction = `Optimize runtime caching, timeout handling, or resilience in src/workforce/global_signal_engine.js or src/automation_agents/agent_dialogue.js to address: "${String(finding).slice(0, 120)}". Keep all security guards intact.`;
+  }
+
+  const scope = enforceMissionScope(instruction, { context: "proactive_upgrade", actorRoleId: roleId, persistAudit: true });
+  if (!scope.allowed) {
+    return { ok: false, blocked: true, error: scope.reason, roleId, track };
+  }
+
+  if (offline) {
+    return { ok: true, dryRun: true, roleId, track, instruction };
+  }
+
+  const task = startNewEngineeringTask(instruction, {
+    runAsync: true,
+    assignedRoleId: roleId,
+    forceMutate: true,
+    autoApproveVerified: true,
+  });
+
+  sendAgentMessage({
+    senderRoleId: "CHIEF_ORCHESTRATOR",
+    recipientRoleId: roleId,
+    conversationId: `CONV-PROACT-${Date.now()}`,
+    messageType: MESSAGE_TYPES.TASK_HANDOFF,
+    content: `Proactive upgrade assigned (${track} · ${task.taskId}): ${instruction.slice(0, 190)}`,
+    evidenceRefs: [task.taskId],
+    providerUsed: "autopilot-upgrade-lane",
+  });
+  emitWorkforceEvent({
+    roleId,
+    department: roleId === "BACKTEST_ENGINEER" ? "Quant Research" : "Engineering",
+    event: "PROACTIVE_UPGRADE_DISPATCHED",
+    status: AGENT_STATES.CODING,
+    taskId: task.taskId,
+    message: `Started proactive ${track} task ${task.taskId}`,
+  });
+
+  return { ok: true, task, roleId, track, instruction };
+}
+
 export function startWorkforceScheduler() {
   if (_workforceTimer) return;
   const recovered = recoverInterruptedWorkforceJobs();
@@ -829,6 +905,7 @@ export function startWorkforceScheduler() {
         runSignalWatch: runAutonomousSignalWatch,
         improveStrategy: runAgentStrategyImprovementCycle,
         hireSpecialist: hireAndOnboardSpecialist,
+        dispatchProactiveUpgrade: dispatchProactiveUpgradeTask,
       },
     }).catch(() => {});
   }, 7_500);
@@ -844,6 +921,7 @@ export function startWorkforceScheduler() {
           runSignalWatch: runAutonomousSignalWatch,
           improveStrategy: runAgentStrategyImprovementCycle,
           hireSpecialist: hireAndOnboardSpecialist,
+          dispatchProactiveUpgrade: dispatchProactiveUpgradeTask,
         },
       }).catch(() => {});
     }, 60_000);

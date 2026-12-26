@@ -220,6 +220,9 @@ const MODIFIABLE_MEDIUM_PREFIXES = [
 export function normalizeDashboardRelPath(rawPath = "") {
   let rel = String(rawPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
   if (rel.startsWith("nse-dashboard/")) rel = rel.slice("nse-dashboard/".length);
+  if (/^(core|market|trading|learning|workforce|agent_platform|automation_agents|mcp)\//.test(rel)) {
+    rel = `src/${rel}`;
+  }
   if (!rel.includes("/") && !rel.startsWith("package") && !rel.startsWith(".env") && !rel.startsWith(".git") && /\.(js|mjs)$/i.test(rel)) {
     rel = `src/${rel}`;
   }
