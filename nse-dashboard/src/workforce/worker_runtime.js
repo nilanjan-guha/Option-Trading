@@ -7,7 +7,7 @@
 
 import fs from "fs";
 import path from "path";
-import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../ai_router.js";
+import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../core/ai_router.js";
 import { getChampionSummary } from "../agent_platform/data_store/champion_manager.js";
 import { getGitContext } from "../agent_platform/repository/git_manager.js";
 import { DASHBOARD_ROOT, getWholeProjectIndexStats } from "../agent_platform/repository/project_indexer.js";

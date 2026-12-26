@@ -6,7 +6,7 @@
  * indices `<= i`. Zero look-ahead bias!
  */
 
-import { getLocalSessionClock } from "./session_calendars.js";
+import { getLocalSessionClock } from "../core/session_calendars.js";
 
 const nOpen = (b) => Number(b?.o ?? b?.open ?? 0);
 const nHigh = (b) => Number(b?.h ?? b?.high ?? 0);

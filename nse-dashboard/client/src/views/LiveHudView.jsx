@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AutoScanTerminal, EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "./HudWidgets.jsx";
-import OrderFlowFootprint3D from "./OrderFlowFootprint3D.jsx";
+import { AutoScanTerminal, EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "../components/HudWidgets.jsx";
+import OrderFlowFootprint3D from "../components/OrderFlowFootprint3D.jsx";
 
 function fmtOI(val) {
   if (val === null || val === undefined) return "--";

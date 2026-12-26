@@ -16,19 +16,19 @@ import {
   precomputeIndicators,
   roundTick,
   saveStrategyConfig,
-} from "./strategy.js";
-import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./constituents.js";
-import { resolveIndexFuturesContracts } from "./futures_flow.js";
+} from "./trading/strategy.js";
+import { analyzeConstituentsForIndex, resolveIndexConstituents } from "./market/constituents.js";
+import { resolveIndexFuturesContracts } from "./market/futures_flow.js";
 import {
   analyze5mFootprint,
   analyzeOrderBookDepth,
   analyzeSubBarFootprint,
   buildUnifiedOrderFlowIntel,
-} from "./order_flow_footprint.js";
-import { loadStrategyPlaybook } from "./strategy_library.js";
-import { loadVaultManifest, runVaultBatch, vaultState } from "./historical_vault.js";
-import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learner.js";
-import { benchmarkLocalOllama, chatWithFreeLLM, getAiRouterQueueMetrics, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./ai_router.js";
+} from "./market/order_flow_footprint.js";
+import { loadStrategyPlaybook } from "./trading/strategy_library.js";
+import { loadVaultManifest, runVaultBatch, vaultState } from "./trading/historical_vault.js";
+import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learning/learner.js";
+import { benchmarkLocalOllama, chatWithFreeLLM, getAiRouterQueueMetrics, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./core/ai_router.js";
 import {
   applyPatchById,
   askAutomationAgent,
@@ -176,14 +176,14 @@ import {
   loadAiResearchMemory,
   researchState,
   runWebStrategyResearch,
-} from "./ai_research_agent.js";
+} from "./learning/ai_research_agent.js";
 import {
   evaluateCounterfactualOutcomes,
   getBehaviorLearningContext,
   observeLiveMarketSnapshot,
   recordCounterfactualEvent,
   recordPreMoveWatchEvent,
-} from "./market_behavior_learner.js";
+} from "./learning/market_behavior_learner.js";
 import {
   fetchGlobalMacroCues,
   fetchParticipantOiData,
@@ -196,14 +196,14 @@ import {
   runDeepGapScan,
   updateIntradayGapPreview,
   verifyPendingGapPrediction,
-} from "./gap_predictor.js";
+} from "./market/gap_predictor.js";
 import {
   getTimingRadarForUi,
   observeKeyTimingsInScanner,
   verifyPendingTimingSnapshots,
-} from "./timing_watcher.js";
-import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./groww.js";
-import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
+} from "./market/timing_watcher.js";
+import { getGrowwSnapshotForUi, syncGrowwAccountSnapshot } from "./market/groww.js";
+import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./market/moneycontrol_news.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -3270,7 +3270,7 @@ app.post("/api/ai/research/run", async (_req, res) => {
   if (researchState.isResearching) {
     return res.json({ success: true, alreadyRunning: true, message: "AI Strategy Research cycle already active" });
   }
-  const { runPlaybookEvolutionCycle } = await import("./strategy_agent.js");
+  const { runPlaybookEvolutionCycle } = await import("./learning/strategy_agent.js");
   learnerState.iteration += 1;
   runPlaybookEvolutionCycle(getUpstoxToken(), learnerState.iteration, {
     forceDeepAi: true,

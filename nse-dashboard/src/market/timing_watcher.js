@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 import { fetchFuturesInstitutionalFlow } from "./futures_flow.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, "..", "data");
+const DATA_DIR = path.resolve(__dirname, "..", "..", "data");
 const JOURNAL_FILE = path.join(DATA_DIR, "timing_flow_journal.json");
 
 let _journalCache = null;

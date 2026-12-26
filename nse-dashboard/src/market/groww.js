@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { recordLiveTradeMemory } from "./learner.js";
+import { recordLiveTradeMemory } from "../learning/learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GROWW_BASE = "https://api.groww.in";
@@ -10,7 +10,7 @@ const GROWW_BASE = "https://api.groww.in";
 function readDotEnvKey(name) {
   if (process.env[name]) return process.env[name];
   try {
-    const envPath = path.resolve(__dirname, "..", "..", ".env");
+    const envPath = path.resolve(__dirname, "..", "..", "..", ".env");
     const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
     for (const line of lines) {
       if (!line.includes("=") || line.trim().startsWith("#")) continue;

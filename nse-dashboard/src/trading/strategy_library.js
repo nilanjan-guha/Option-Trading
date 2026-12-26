@@ -3,8 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const STRATEGY_PLAYBOOK_FILE = path.join(__dirname, "..", "data", "strategy_playbook.json");
-export const AI_CUSTOM_STRATEGIES_FILE = path.join(__dirname, "..", "data", "ai_custom_strategies.json");
+export const STRATEGY_PLAYBOOK_FILE = path.join(__dirname, "..", "..", "data", "strategy_playbook.json");
+export const AI_CUSTOM_STRATEGIES_FILE = path.join(__dirname, "..", "..", "data", "ai_custom_strategies.json");
 
 export const ALL_STRATEGY_SETUPS = [
   "15m ORB Break",

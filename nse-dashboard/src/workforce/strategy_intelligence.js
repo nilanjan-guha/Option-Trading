@@ -11,9 +11,9 @@
  * - Never forces a daily trade.
  */
 
-import { calcAtr } from "../indicators.js";
-import { getLocalSessionClock } from "../session_calendars.js";
-import { getStrategyCatalog } from "../strategy_catalog.js";
+import { calcAtr } from "../trading/indicators.js";
+import { getLocalSessionClock } from "../core/session_calendars.js";
+import { getStrategyCatalog } from "../trading/strategy_catalog.js";
 
 const REGIME_CATEGORIES = {
   TRENDING: new Set(["Trend Following", "Breakout", "Smart Money / ICT / SMC"]),

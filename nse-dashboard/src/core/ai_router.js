@@ -12,7 +12,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_ENV_PATH = path.resolve(__dirname, "..", "..", ".env");
+const ROOT_ENV_PATH = path.resolve(__dirname, "..", "..", "..", ".env");
 const DEFAULT_TIMEOUT_MS = 30000;
 
 // Live-verified free Cloudflare Workers AI (@cf/*) models (excluding paid 403 & empty-content models)

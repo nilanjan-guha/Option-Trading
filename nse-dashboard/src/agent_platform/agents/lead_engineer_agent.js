@@ -7,7 +7,7 @@
  * live Market & Strategy Learning MCP context tools, and official documentation search.
  */
 
-import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../ai_router.js";
+import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../core/ai_router.js";
 import { getRagTrackerSnapshot } from "../../automation_agents/rag_issue_agent.js";
 import { getSentinelSnapshot } from "../../automation_agents/runtime_sentinel.js";
 import { sanitizeUntrustedContent } from "../policy_engine.js";

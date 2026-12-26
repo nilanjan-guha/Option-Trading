@@ -102,8 +102,8 @@ import {
   verifyEmployeeLesson,
   WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
-import { sanitizePlaybookForLlmResearch } from "../src/ai_research_agent.js";
-import { getAiRouterConfigSummary, getAiRouterQueueMetrics } from "../src/ai_router.js";
+import { sanitizePlaybookForLlmResearch } from "../src/learning/ai_research_agent.js";
+import { getAiRouterConfigSummary, getAiRouterQueueMetrics } from "../src/core/ai_router.js";
 import { applyPatchById } from "../src/automation_agents/self_patcher.js";
 import { invokeTool } from "../src/agent_platform/tool_registry.js";
 
@@ -113,14 +113,14 @@ test("Stage 1 Security: Default-deny file risk & centralized patcher authorizati
   assert.equal(classifyPathRisk("data/dataset_cache.json").allowed, false);
 
   for (const criticalPath of [
-    "src/strategy.js",
+    "src/trading/strategy.js",
     "src/server.js",
-    "src/ai_router.js",
+    "src/core/ai_router.js",
     "src/agent_platform/policy_engine.js",
     "src/agent_platform/tool_registry.js",
     "src/agent_platform/orchestrator.js",
     "data/strategy_config.json",
-    "client/src/LiveHudView.jsx",
+    "client/src/views/LiveHudView.jsx",
     "client/src/App.jsx",
   ]) {
     const r = classifyPathRisk(criticalPath);
@@ -199,10 +199,10 @@ test("Stage 2 Repository & Multi-JSON Shards: Submodules, shard append/query & d
   assert.ok(uiHits.some((h) => h.relPath.startsWith("client/src/")));
 
   const deps = getFileDependencies("src/server.js");
-  assert.ok(deps.imports.includes("src/strategy.js"));
+  assert.ok(deps.imports.includes("src/trading/strategy.js"));
 
   assert.equal(readRepoFile(".env").ok, false);
-  assert.equal(readRepoFile("src/strategy.js", { startLine: 1, endLine: 20 }).ok, true);
+  assert.equal(readRepoFile("src/trading/strategy.js", { startLine: 1, endLine: 20 }).ok, true);
 
   // Multi-JSON sharded storage append & bounded query (clean up temp shard afterward)
   const tag = `test_ev_${Date.now()}`;

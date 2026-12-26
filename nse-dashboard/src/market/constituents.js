@@ -4,7 +4,7 @@ import zlib from "zlib";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CONSTITUENTS_CACHE_FILE = path.join(__dirname, "..", "data", "constituents_cache.json");
+const CONSTITUENTS_CACHE_FILE = path.join(__dirname, "..", "..", "data", "constituents_cache.json");
 const CACHE_TTL_MS = 24 * 3600_000;
 
 const NIFTY_INDICES_CSV = {

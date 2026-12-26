@@ -10,7 +10,7 @@
  *   - Enforces dirty-tree guard & records baseCommit + baseFileHashes for stale-drift prevention
  */
 
-import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../ai_router.js";
+import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../core/ai_router.js";
 import { CORE_MISSION_DIRECTIVE } from "../../workforce/mission_charter.js";
 import { readRepoFile } from "../repository/file_reader.js";
 import {

@@ -13,7 +13,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../ai_router.js";
+import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../core/ai_router.js";
 import {
   appendAuditLog,
   authorizePatchServiceCall,
@@ -34,13 +34,13 @@ export const PATCH_HISTORY_FILE = path.join(AUTO_DIR, "patch_history.json");
 
 // Kept exported / visible for audit invariant parity alongside policy_engine's expanded PROTECTED_CRITICAL_PATHS
 const PROTECTED_CORE_FILES = new Set([
-  "strategy.js",
-  "order_flow_footprint.js",
-  "gap_predictor.js",
-  "learner.js",
-  "strategy_agent.js",
-  "strategy_library.js",
-  "ai_router.js",
+  "trading/strategy.js",
+  "market/order_flow_footprint.js",
+  "market/gap_predictor.js",
+  "learning/learner.js",
+  "learning/strategy_agent.js",
+  "trading/strategy_library.js",
+  "core/ai_router.js",
   "server.js",
   "automation_agents/self_patcher.js",
   "automation_agents/redactor.js",

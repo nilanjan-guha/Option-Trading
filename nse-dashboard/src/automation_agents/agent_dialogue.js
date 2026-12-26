@@ -12,7 +12,7 @@
 
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../ai_router.js";
+import { chatJsonWithFreeLLM, chatWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../core/ai_router.js";
 import { retrieveRelevantMemories } from "../agent_platform/memory_engine.js";
 import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
 import { retrieveRelevantChunks } from "./rag_code_index.js";

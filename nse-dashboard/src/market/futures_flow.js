@@ -4,7 +4,7 @@ import zlib from "zlib";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FUT_CONTRACT_CACHE_FILE = path.join(__dirname, "..", "data", "futures_contracts_cache.json");
+const FUT_CONTRACT_CACHE_FILE = path.join(__dirname, "..", "..", "data", "futures_contracts_cache.json");
 
 const INSTRUMENT_URLS = {
   NSE_FO: "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz",

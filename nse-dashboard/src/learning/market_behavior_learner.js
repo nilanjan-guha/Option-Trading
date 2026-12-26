@@ -14,7 +14,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const BEHAVIOR_MEMORY_FILE = path.join(__dirname, "..", "data", "live_behavior_memory.json");
+export const BEHAVIOR_MEMORY_FILE = path.join(__dirname, "..", "..", "data", "live_behavior_memory.json");
 
 function getIstParts() {
   const sv = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" });

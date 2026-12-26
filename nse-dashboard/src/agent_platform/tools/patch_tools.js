@@ -14,8 +14,10 @@ import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 const TASK_BACKUP_DIR = path.join(DASHBOARD_ROOT, "data", "automation", "task_backups");
 
 const PROTECTED_DIRS = new Set([
-  "", ".", "src", "client", "client/src", "data", "tests", "scripts", "docs",
-  "ml_service", ".git", "node_modules", "client/node_modules", "src/agent_platform", "src/workforce",
+  "", ".", "src", "client", "client/src", "client/src/views", "client/src/components",
+  "data", "tests", "scripts", "docs", "ml_service", ".git", "node_modules", "client/node_modules",
+  "src/core", "src/market", "src/trading", "src/learning",
+  "src/agent_platform", "src/automation_agents", "src/workforce", "src/mcp",
 ]);
 
 function isProtectedDirectory(relPath = "") {

@@ -6,7 +6,7 @@
  * forbidden secret/SL tampering patterns, and real test pass outputs.
  */
 
-import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../ai_router.js";
+import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../core/ai_router.js";
 import { classifyPathRisk } from "../policy_engine.js";
 
 const DANGEROUS_DIFF_REMOVALS = [

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import LabHudView from "./LabHudView.jsx";
-import LiveHudView from "./LiveHudView.jsx";
+import LabHudView from "./views/LabHudView.jsx";
+import LiveHudView from "./views/LiveHudView.jsx";
 
 const API = import.meta.env?.DEV ? "http://localhost:5002" : (typeof window !== "undefined" ? window.location.origin : "http://localhost:5002");
 const APP_STATE_KEY = "nse_dashboard_app_state_v1";

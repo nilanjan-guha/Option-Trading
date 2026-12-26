@@ -10,9 +10,9 @@ import path from "path";
 import { getRagTrackerSnapshot } from "../../automation_agents/rag_issue_agent.js";
 import { getSentinelSnapshot } from "../../automation_agents/runtime_sentinel.js";
 import { readJsonSafe } from "../../automation_agents/redactor.js";
-import { learnerState, loadLearnedPatterns, loadLiveTradeMemory } from "../../learner.js";
-import { loadStrategyConfig } from "../../strategy.js";
-import { loadStrategyPlaybook } from "../../strategy_library.js";
+import { learnerState, loadLearnedPatterns, loadLiveTradeMemory } from "../../learning/learner.js";
+import { loadStrategyConfig } from "../../trading/strategy.js";
+import { loadStrategyPlaybook } from "../../trading/strategy_library.js";
 import { queryJsonShard, queryLargeMarketArtifact } from "../data_store/json_shard_store.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 

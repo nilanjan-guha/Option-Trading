@@ -17,16 +17,16 @@ import {
   precomputeIndicators,
   roundTick,
   saveStrategyConfig,
-} from "./strategy.js";
-import { resolveIndexConstituents } from "./constituents.js";
-import { getPlaybookRule, resolveRuleForDirection } from "./strategy_library.js";
-import { chatWithFreeLLM } from "./ai_router.js";
-import { shouldRunHeavyStrategyCycle } from "./workforce/scheduler.js";
+} from "../trading/strategy.js";
+import { resolveIndexConstituents } from "../market/constituents.js";
+import { getPlaybookRule, resolveRuleForDirection } from "../trading/strategy_library.js";
+import { chatWithFreeLLM } from "../core/ai_router.js";
+import { shouldRunHeavyStrategyCycle } from "../workforce/scheduler.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const LEARNED_FILE = path.join(__dirname, "..", "data", "learned_patterns.json");
-const DATASET_CACHE_FILE = path.join(__dirname, "..", "data", "dataset_cache.json");
-const LIVE_MEMORY_FILE = path.join(__dirname, "..", "data", "live_trade_memory.json");
+const LEARNED_FILE = path.join(__dirname, "..", "..", "data", "learned_patterns.json");
+const DATASET_CACHE_FILE = path.join(__dirname, "..", "..", "data", "dataset_cache.json");
+const LIVE_MEMORY_FILE = path.join(__dirname, "..", "..", "data", "live_trade_memory.json");
 const LIVE_TRADE_WEIGHT = 2;
 
 export function loadLiveTradeMemory() {

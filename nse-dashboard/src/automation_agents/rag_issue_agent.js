@@ -11,7 +11,7 @@
 
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../ai_router.js";
+import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../core/ai_router.js";
 import { getRagIndexStats, retrieveRelevantChunks } from "./rag_code_index.js";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "./redactor.js";
 import { getRawIssuesMap, recordRuntimeEvent } from "./runtime_sentinel.js";

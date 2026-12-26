@@ -15,7 +15,7 @@
  *   - Persists turns into `wf_messages` so speech bubbles inside the 3D Office react live!
  */
 
-import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../ai_router.js";
+import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../core/ai_router.js";
 import { getRagTrackerSnapshot } from "../automation_agents/rag_issue_agent.js";
 import { getSentinelSnapshot } from "../automation_agents/runtime_sentinel.js";
 import { getPatchSnapshot } from "../automation_agents/self_patcher.js";

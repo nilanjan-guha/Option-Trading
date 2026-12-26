@@ -11,11 +11,11 @@ import {
   buildStrategyLeaderboard,
   getAllStrategyArchetypes,
 } from "./strategy_library.js";
-import { evaluateStrategyOnDataset } from "./learner.js";
+import { evaluateStrategyOnDataset } from "../learning/learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const VAULT_DIR = path.join(__dirname, "..", "data", "historical_vault");
-const MANIFEST_FILE = path.join(__dirname, "..", "data", "vault_manifest.json");
+const VAULT_DIR = path.join(__dirname, "..", "..", "data", "historical_vault");
+const MANIFEST_FILE = path.join(__dirname, "..", "..", "data", "vault_manifest.json");
 
 function ensureVaultDir() {
   if (!fs.existsSync(VAULT_DIR)) {

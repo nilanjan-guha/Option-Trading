@@ -6,12 +6,12 @@ import {
   OfficeChatFeed,
   PlaybookCompactPanel,
   TeamRosterPanel,
-} from "./components/AiHubPanels.jsx";
-import AgentStatusPanel from "./engineering/AgentStatusPanel.jsx";
-import { ApprovalCenter, CodeDiffViewer } from "./engineering/CodeDiffViewer.jsx";
-import EngineeringStudioCanvas from "./engineering/EngineeringStudioCanvas.jsx";
-import TaskTimeline from "./engineering/TaskTimeline.jsx";
-import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "./engineering/authClient.js";
+} from "../components/AiHubPanels.jsx";
+import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
+import { ApprovalCenter, CodeDiffViewer } from "../engineering/CodeDiffViewer.jsx";
+import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
+import TaskTimeline from "../engineering/TaskTimeline.jsx";
+import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "../engineering/authClient.js";
 import {
   DeploymentsPanel,
   LearningPanel,
@@ -21,7 +21,7 @@ import {
   StrategyRegistryPanel,
   WorkflowContinuationBanner,
   WorkforceControlsBar,
-} from "./engineering/WorkforceCommandPanels.jsx";
+} from "../engineering/WorkforceCommandPanels.jsx";
 
 const HUB_STORAGE_KEY = "nse_ai_hub_state_v1";
 function readPersistedHubState() {

@@ -7,7 +7,7 @@
  */
 
 import path from "path";
-import { chatWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../ai_router.js";
+import { chatWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../../core/ai_router.js";
 import { gatherEngineeringEvidence, runLeadEngineerAnalysis } from "../agents/lead_engineer_agent.js";
 import { runDeveloperImplementation } from "../agents/developer_agent.js";
 import { runIndependentLeadReview } from "../agents/reviewer.js";

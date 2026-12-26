@@ -21,17 +21,17 @@ import {
   isSchemaEcho,
   sanitizeLlmText,
   searchWithFreeLLM,
-} from "./ai_router.js";
+} from "../core/ai_router.js";
 import {
   ALL_STRATEGY_SETUPS,
   getAllStrategyArchetypes,
   sanitizeStrategyGenes,
   upsertCustomArchetype,
-} from "./strategy_library.js";
+} from "../trading/strategy_library.js";
 import { getBehaviorLearningContext } from "./market_behavior_learner.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const AI_RESEARCH_MEMORY_FILE = path.join(__dirname, "..", "data", "ai_research_memory.json");
+export const AI_RESEARCH_MEMORY_FILE = path.join(__dirname, "..", "..", "data", "ai_research_memory.json");
 
 let _routerStatusCache = { ts: 0, online: false, status: null };
 const _liveVerdictCache = new Map();

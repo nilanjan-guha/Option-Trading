@@ -16,8 +16,8 @@
  */
 
 import path from "path";
-import { DASHBOARD_ROOT } from "./agent_platform/repository/project_indexer.js";
-import { readJsonSafe, writeJsonAtomic } from "./automation_agents/redactor.js";
+import { DASHBOARD_ROOT } from "../agent_platform/repository/project_indexer.js";
+import { readJsonSafe, writeJsonAtomic } from "../automation_agents/redactor.js";
 import {
   calcAdx,
   calcAtr,
@@ -46,7 +46,7 @@ import {
   detectStructureBreak,
   findSwingPivots,
 } from "./indicators.js";
-import { getExchangeCalendar, getLocalSessionClock } from "./session_calendars.js";
+import { getExchangeCalendar, getLocalSessionClock } from "../core/session_calendars.js";
 
 const VERSIONS_FILE = path.join(DASHBOARD_ROOT, "data", "shards", "strategy_catalog_versions.json");
 

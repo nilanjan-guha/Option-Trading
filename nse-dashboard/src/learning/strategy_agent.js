@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { DEFAULT_STRATEGY_CONFIG, getConfigHash, loadStrategyConfig } from "./strategy.js";
+import { DEFAULT_STRATEGY_CONFIG, getConfigHash, loadStrategyConfig } from "../trading/strategy.js";
 import {
   ALL_STRATEGY_SETUPS,
   REGIMES,
@@ -13,7 +13,7 @@ import {
   sanitizeStrategyGenes,
   saveStrategyPlaybook,
   upsertCustomArchetype,
-} from "./strategy_library.js";
+} from "../trading/strategy_library.js";
 import {
   addLog,
   evaluateStrategyOnDataset,
@@ -24,7 +24,7 @@ import {
   refreshMarketDataset,
   saveLearnedPatterns,
 } from "./learner.js";
-import { loadStratifiedVaultCache, loadVaultManifest, runVaultBatch } from "./historical_vault.js";
+import { loadStratifiedVaultCache, loadVaultManifest, runVaultBatch } from "../trading/historical_vault.js";
 import {
   buildBucketForensics,
   generateDailyMarketBriefWithLLM,
@@ -37,21 +37,21 @@ import {
   runWebStrategyResearch,
   sanitizePlaybookForLlmResearch,
 } from "./ai_research_agent.js";
-import { recordDatasetVersion } from "./agent_platform/data_store/dataset_versioner.js";
+import { recordDatasetVersion } from "../agent_platform/data_store/dataset_versioner.js";
 import {
   advanceToBacktested,
   advanceToHoldoutPassed,
   enterPaperTrading,
   getChampionSummary,
   registerStrategyCandidate,
-} from "./agent_platform/data_store/champion_manager.js";
+} from "../agent_platform/data_store/champion_manager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function getCliToken() {
   if (process.env.UPSTOX_ACCESS_TOKEN) return process.env.UPSTOX_ACCESS_TOKEN;
   try {
-    const envPath = path.resolve(__dirname, "..", "..", ".env");
+    const envPath = path.resolve(__dirname, "..", "..", "..", ".env");
     const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
     for (const line of lines) {
       const m = line.match(/^\s*UPSTOX_ACCESS_TOKEN\s*=\s*(.+)\s*$/);

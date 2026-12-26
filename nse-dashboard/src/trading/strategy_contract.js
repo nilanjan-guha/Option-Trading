@@ -17,10 +17,10 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { calcAtr } from "./indicators.js";
-import { getLocalSessionClock } from "./session_calendars.js";
+import { getLocalSessionClock } from "../core/session_calendars.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const VAULT_DIR = path.resolve(__dirname, "../data/historical_vault");
+const VAULT_DIR = path.resolve(__dirname, "../../data/historical_vault");
 
 export const BACKTEST_ENGINE_VERSION = "2.0.0";
 

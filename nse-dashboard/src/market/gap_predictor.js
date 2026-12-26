@@ -1,15 +1,15 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "./ai_router.js";
+import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown, searchWithFreeLLM } from "../core/ai_router.js";
 import { fetchFuturesInstitutionalFlow } from "./futures_flow.js";
 import { fetchMoneycontrolMarketNews, getCachedMoneycontrolNews } from "./moneycontrol_news.js";
 import { getTimingOrderFlowBoost, verifyPendingTimingSnapshots } from "./timing_watcher.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const GAP_MEMORY_FILE = path.join(__dirname, "..", "data", "gap_predictions.json");
-const GAP_CANDLE_STATS_FILE = path.join(__dirname, "..", "data", "gap_candle_stats.json");
-const VAULT_DIR = path.join(__dirname, "..", "data", "historical_vault");
+export const GAP_MEMORY_FILE = path.join(__dirname, "..", "..", "data", "gap_predictions.json");
+const GAP_CANDLE_STATS_FILE = path.join(__dirname, "..", "..", "data", "gap_candle_stats.json");
+const VAULT_DIR = path.join(__dirname, "..", "..", "data", "historical_vault");
 const GAP_MODEL_VERSION = 8;
 
 const GLOBAL_SYMBOLS = [

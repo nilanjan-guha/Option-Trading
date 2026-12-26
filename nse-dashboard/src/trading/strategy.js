@@ -2,11 +2,11 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { ALL_STRATEGY_SETUPS, getPlaybookRule, loadStrategyPlaybook, resolveRuleForDirection } from "./strategy_library.js";
-import { getSetupLiveEdge } from "./market_behavior_learner.js";
-import { evaluateHumanBrainDecision } from "./market_mind.js";
+import { getSetupLiveEdge } from "../learning/market_behavior_learner.js";
+import { evaluateHumanBrainDecision } from "../learning/market_mind.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const STRATEGY_CONFIG_FILE = path.join(__dirname, "..", "data", "strategy_config.json");
+export const STRATEGY_CONFIG_FILE = path.join(__dirname, "..", "..", "data", "strategy_config.json");
 
 export const DEFAULT_STRATEGY_CONFIG = {
   version: 1,
@@ -144,7 +144,7 @@ let _learnedStatCache = { mtimeMs: 0, data: null };
 
 function getLearnedStat(symbol, setupName, cfgHash) {
   try {
-    const p = path.join(__dirname, "..", "data", "learned_patterns.json");
+    const p = path.join(__dirname, "..", "..", "data", "learned_patterns.json");
     if (!fs.existsSync(p)) return null;
     const stat = fs.statSync(p);
     let data = _learnedStatCache.data;

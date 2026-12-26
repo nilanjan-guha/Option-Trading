@@ -11,7 +11,7 @@ import path from "path";
 import { loadChampionLifecycleState } from "../agent_platform/data_store/champion_manager.js";
 import { DASHBOARD_ROOT } from "../agent_platform/repository/project_indexer.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
-import { AI_CUSTOM_STRATEGIES_FILE, STRATEGY_ARCHETYPES, STRATEGY_PLAYBOOK_FILE } from "../strategy_library.js";
+import { AI_CUSTOM_STRATEGIES_FILE, STRATEGY_ARCHETYPES, STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 
 const LIVE_TRADE_MEMORY_FILE = path.join(DASHBOARD_ROOT, "data", "live_trade_memory.json");

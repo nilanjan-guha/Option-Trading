@@ -11,10 +11,10 @@
  *   7. GIT_SAFE_SYNC       — safe `git fetch` on origin without touching `main`
  */
 
-import { isLlmInCooldown } from "../ai_router.js";
+import { isLlmInCooldown } from "../core/ai_router.js";
 import { safeGitFetch, safePushFeatureBranch } from "../agent_platform/tools/git_sync_service.js";
 import { deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
-import { getStrategyCatalog } from "../strategy_catalog.js";
+import { getStrategyCatalog } from "../trading/strategy_catalog.js";
 import { AGENT_STATES, listDynamicAgents } from "./agent_registry.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";

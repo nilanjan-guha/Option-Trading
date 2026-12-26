@@ -8,7 +8,7 @@
  * startup crash recovery, and live SSE snapshots.
  */
 
-import { getAiCreditStatus, getAiRouterQueueMetrics } from "../ai_router.js";
+import { getAiCreditStatus, getAiRouterQueueMetrics } from "../core/ai_router.js";
 import { getVectorRagStats, syncCodebaseToVectorRag } from "../agent_platform/repository/vector_rag_store.js";
 import { resumeEngineeringTask } from "../agent_platform/runtime/execution_runner.js";
 import { listResumableEngineeringTasks } from "../agent_platform/runtime/task_manager.js";
@@ -36,8 +36,8 @@ import { getActiveMeetingRoomActivity, listAgentMessages, MESSAGE_TYPES, sendAge
 import { getOfficeHuddleStatus } from "./office_huddle.js";
 import { getCurrentMarketSessionPlan } from "./scheduler.js";
 import { getFullStrategyRegistrySnapshot } from "./strategy_registry.js";
-import { createStrategyVersion, getExecutableStrategy, recordStrategyBacktestSummary, reviewStrategyVersion } from "../strategy_catalog.js";
-import { loadVaultCandlesForBacktest, runWalkForwardBacktest } from "../strategy_contract.js";
+import { createStrategyVersion, getExecutableStrategy, recordStrategyBacktestSummary, reviewStrategyVersion } from "../trading/strategy_catalog.js";
+import { loadVaultCandlesForBacktest, runWalkForwardBacktest } from "../trading/strategy_contract.js";
 import {
   enqueueWorkforceJob,
   JOB_STATES,

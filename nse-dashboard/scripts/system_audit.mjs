@@ -13,14 +13,14 @@ import {
   analyzeIntradaySignal,
   calcRealNseOptionCharges,
   validateLiveOptionEvidence,
-} from "../src/strategy.js";
+} from "../src/trading/strategy.js";
 import {
   aggregate1mTo5mBars,
   analyze5mFootprint,
   analyzeOrderBookDepth,
   buildUnifiedOrderFlowIntel,
   computeBvcVpin,
-} from "../src/order_flow_footprint.js";
+} from "../src/market/order_flow_footprint.js";
 import { redactSecrets } from "../src/automation_agents/redactor.js";
 import {
   clearSentinelForTest,
@@ -147,7 +147,7 @@ for (const [sym, regs] of Object.entries(pb.playbook || {})) {
 
 // 6. Live server & gap-predictor wiring parity check (source invariants)
 const serverTxt = fs.readFileSync(path.join(SRC, "server.js"), "utf8");
-const gapTxt = fs.readFileSync(path.join(SRC, "gap_predictor.js"), "utf8");
+const gapTxt = fs.readFileSync(path.join(SRC, "market", "gap_predictor.js"), "utf8");
 assert(
   serverTxt.includes("getTodayRiskState") &&
     serverTxt.includes("calcRealNseOptionCharges") &&
@@ -380,7 +380,7 @@ assert(
 // 11b. Autonomous Two-Agent Dialogue + Safe Self-Restart + Zero Hardcoded Prompt Chips
 const supTxt = fs.readFileSync(path.join(ROOT, "scripts", "supervisor.mjs"), "utf8");
 const dlgTxt = fs.readFileSync(path.join(SRC, "automation_agents", "agent_dialogue.js"), "utf8");
-const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "VirtualAgentWorld.jsx"), "utf8");
+const worldJsx = fs.readFileSync(path.join(CLIENT_SRC, "views", "VirtualAgentWorld.jsx"), "utf8");
 const panelJsx = fs.readFileSync(path.join(CLIENT_SRC, "engineering", "AgentStatusPanel.jsx"), "utf8");
 const fakeHttp = { close: () => {} };
 registerServerRuntime({ httpServer: fakeHttp, getActiveTradesCount: () => 1 });

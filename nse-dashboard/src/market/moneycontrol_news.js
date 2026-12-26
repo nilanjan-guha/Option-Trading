@@ -3,12 +3,12 @@ import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { fileURLToPath } from "url";
-import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "./ai_router.js";
+import { chatJsonWithFreeLLM, getAiRouterStatus, isLlmInCooldown } from "../core/ai_router.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const NEWS_CACHE_FILE = path.join(__dirname, "..", "data", "moneycontrol_news_cache.json");
-const CLONED_MC_API_SRC = path.resolve(__dirname, "..", "..", "Moneycontrol_api", "src");
+const NEWS_CACHE_FILE = path.join(__dirname, "..", "..", "data", "moneycontrol_news_cache.json");
+const CLONED_MC_API_SRC = path.resolve(__dirname, "..", "..", "..", "Moneycontrol_api", "src");
 
 const MC_SECTIONS = [
   { id: "LATEST", label: "Latest News", url: "https://www.moneycontrol.com/news/" },

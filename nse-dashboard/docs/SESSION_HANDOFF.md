@@ -6,6 +6,19 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Clean Modular Folder Restructuring (Zero Loose Files)
+
+Reorganized all **20 loose backend `.js` files** in `nse-dashboard/src/` and **5 loose frontend `.jsx` files** in `nse-dashboard/client/src/` into clean domain folders using `git mv` (preserving Git history), rewrote **82 static & dynamic relative imports** across **35 files**, adjusted all **15 `__dirname` path references**, and synced `package.json`, `policy_engine.js`, `self_patcher.js`, `patch_tools.js`, `system_audit.mjs`, and `engineering_agent.test.mjs`:
+
+- `nse-dashboard/src/core/` — `ai_router.js`, `session_calendars.js`
+- `nse-dashboard/src/market/` — `constituents.js`, `futures_flow.js`, `gap_predictor.js`, `groww.js`, `moneycontrol_news.js`, `order_flow_footprint.js`, `timing_watcher.js`
+- `nse-dashboard/src/trading/` — `historical_vault.js`, `indicators.js`, `strategy.js`, `strategy_catalog.js`, `strategy_contract.js`, `strategy_library.js`
+- `nse-dashboard/src/learning/` — `ai_research_agent.js`, `learner.js`, `market_behavior_learner.js`, `market_mind.js`, `strategy_agent.js`
+- `nse-dashboard/src/` root — only `server.js` entrypoint (+ `agent_platform/`, `automation_agents/`, `mcp/`, `workforce/`)
+- `nse-dashboard/client/src/views/` — `LiveHudView.jsx`, `LabHudView.jsx`, `VirtualAgentWorld.jsx`
+- `nse-dashboard/client/src/components/` — `HudWidgets.jsx`, `OrderFlowFootprint3D.jsx`, `AiHubPanels.jsx`
+- `nse-dashboard/client/src/` root — only `App.jsx`, `main.jsx`, `index.css` (+ `engineering/`, `__tests__/`)
+
 ## Photorealistic 3D Office, Working Characters & Persistent Motive Upgrade
 
 1. **Bright Architectural Daylight & IBL Lighting**: Added `RoomEnvironment` PMREM studio IBL inside `EngineeringStudioCanvas.jsx`, upgraded `getStudioLighting()` default `CORPORATE_DAYLIGHT` to bright crisp daylight (`2048x2048` shadows, `exposure: 1.16`, closer `ARCH VIEW`), and polished warm travertine/stone floor tiles + natural American walnut desk textures (`officeTextures.js`).
@@ -15,10 +28,12 @@ Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` use
 
 ## Verified Test & Audit Results
 
-- **Live HTTP Boot Smoke Test (`PORT=5098 node src/server.js`)**: `HOME_STATUS: 200`, `WF_STATUS: 200`, `charter.primaryMotive` active
+- **Backend ESM Import Sweep**: **89 files checked, 0 errors** (static + dynamic relative imports)
+- **Live `supervisor.mjs` Boot Smoke Test (`PORT=5098`)**: **13/13 HTTP 200 OK**, clean stderr (0 fatal JS / 0 `ENOENT`)
+- `python -m unittest discover -s ml_service/tests -v`: **4/4 PASS**
 - `nse-dashboard/client`: `npm run lint` **0 errors** (21 warnings), `npm test` (Vitest) **8/8 PASS**
-- `nse-dashboard`: `npm test` **21/21 PASS** (20/21 on live DB before updating `getRegisteredAgentsSnapshot().length >= WORKFORCE_ROLES.length` to account for live Autopilot dynamic hires; re-verified `P0 Isolation` PASS)
-- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK with `RoomEnvironment`; pre-existing negative 2Y Vault buckets only)
+- `nse-dashboard`: `npm test` **21/21 PASS** (0 fail, 0 skipped)
+- `nse-dashboard`: `npm run audit` **26 PASS / 0 FAIL / 3 WARN** (Vite production build OK; pre-existing negative 2Y Vault buckets only)
 
 ## Final Bug-Fix & Live-Boot Hardening Pass
 

@@ -6,7 +6,7 @@ import { clampWalkthroughCamera, findOfficePath, isPointBlocked } from "../engin
 import OfficeMinimap from "../engineering/OfficeMinimap.jsx";
 import { ConversationsPanel, DeploymentsPanel, LearningPanel, LossInvestigationsPanel, OfficeActivityBar, StrategyLabPanel, StrategyRegistryPanel, WorkflowContinuationBanner, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
 import { OfficeChatFeed } from "../components/AiHubPanels.jsx";
-import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
+import VirtualAgentWorld from "../views/VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
   it("AgentStatusPanel exposes PAUSE during active execution and RESUME when paused", () => {

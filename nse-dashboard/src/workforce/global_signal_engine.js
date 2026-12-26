@@ -25,8 +25,8 @@ import {
 } from "../agent_platform/tools/market_context_tools.js";
 import { checkMlReportFreshness, fetchQuantSignalFromMlService, getLatestMlReport } from "../agent_platform/tools/ml_bridge.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
-import { loadStrategyConfig, validateLiveOptionEvidence } from "../strategy.js";
-import { STRATEGY_PLAYBOOK_FILE } from "../strategy_library.js";
+import { loadStrategyConfig, validateLiveOptionEvidence } from "../trading/strategy.js";
+import { STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 
 const ML_BASE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8010";
