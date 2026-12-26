@@ -6,6 +6,11 @@ Date: 2026-12-26
 Branch: `feature/autonomous-ai-company-v2` (branched from `feature/office-building-nav-learning` at `0de0fdf`)
 Note: `main` was NOT modified; `.env.example` and all `nse-dashboard/data/*` user files were preserved untouched and unstaged; no live trades, auto-deploy, or auto-merge were performed.
 
+## Portable New-Laptop Setup & Private DB Transfer
+
+- **`docs/NEW_LAPTOP_SETUP.md`**: AI-ready setup manual with copy-paste onboarding prompt, clone command, automated install checklist, and clear explanation of why `.env` and live SQLite WAL databases must never be pushed to the public GitHub repository.
+- **`scripts/transfer_state.mjs`**: Zero-dependency Node.js 22+ CLI supporting `doctor [--json]`, `export [destDir]` (WAL-checkpoints `workforce.db` & `rag_vectors.db`, copies Vault/caches/`.env` outside the repo, excludes `.operator_token` and `.agent_worktrees/`), and `import <srcDir>` (restores everything and re-runs `doctor`). Verified **13/13 `[OK]`**.
+
 ## Lifelike Sculpted Human Avatars (`officeTextures.js`, `HumanoidRig.jsx`)
 
 - **Procedural Facial, Skin & Hair Canvas Textures (`officeTextures.js`)**: Added `getSkinTexture()`, `getHairTexture()` (anisotropic layered strand shading), and `getFaceTexture()` (front-centered equirectangular map with organic cheek blush, arched eyebrows, almond eyes with radial iris & corneal catchlights, soft nose shading, sculpted smiling lips, and blended beard/mustache gradient; returns `null` safely in jsdom).
