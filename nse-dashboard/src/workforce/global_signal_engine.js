@@ -1,31 +1,47 @@
 /**
- * End-to-End Global Market Scan & Multi-Pillar Trade Signal Engine
+ * End-to-End Global Market Scan & Fail-Safe Multi-Pillar Trade Signal Engine
  * (src/workforce/global_signal_engine.js)
  *
  * Bridges Python FastAPI `/global-scan` + `/quant-signal` (yfinance + pandas + LightGBM)
  * with live Node runtime data (NSE indices, option chain, PCR, OI walls, 5m OFI/VPIN,
- * FII/DII, Moneycontrol news, strategy playbook & loss-investigation guardrails)
- * to produce ONE clear End-to-End Trade Signal Ticket + Global Market Pulse.
+ * FII/DII, Moneycontrol news, strategy playbook & loss-investigation guardrails).
+ *
+ * STRICT SAFETY & HONESTY INVARIANTS:
+ *   - Real directional `mlProbUp` comes ONLY from Python `/quant-signal` inference (NEVER fake 0.5 or AUC!).
+ *   - Lot sizes & risk thresholds read dynamically from `loadStrategyConfig()`.
+ *   - Missing/stale live option contract, premium, bid/ask spread, liquidity, VIX >= 25,
+ *     weak 2Y Vault bucket, or repeated-loss limit ALWAYS downgrade BUY -> WAIT / SETUP_PENDING.
+ *   - Global daily Yahoo Finance cues are separated clearly from live intraday execution evidence.
  */
 
 import path from "path";
 import { DASHBOARD_ROOT } from "../agent_platform/repository/project_indexer.js";
 import {
+  getIndexCandlesSnapshot,
   getMarketSnapshot,
+  getOptionChainSnapshot,
   getOrderFlowSnapshot,
   getScannerDiagnostics,
 } from "../agent_platform/tools/market_context_tools.js";
+import { checkMlReportFreshness, fetchQuantSignalFromMlService, getLatestMlReport } from "../agent_platform/tools/ml_bridge.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
+import { loadStrategyConfig, validateLiveOptionEvidence } from "../strategy.js";
 import { STRATEGY_PLAYBOOK_FILE } from "../strategy_library.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 
 const ML_BASE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8010";
-const LOT_SIZES = { NIFTY: 65, BANKNIFTY: 30, SENSEX: 20 };
+const FALLBACK_LOT_SIZES = { NIFTY: 65, BANKNIFTY: 30, SENSEX: 20 };
 
 let _cachedGlobalScan = null;
 let _cachedGlobalAt = 0;
 let _cachedSignalBundle = null;
 let _cachedSignalAt = 0;
+
+function resolveLotSize(symbol, cfg) {
+  const sym = String(symbol || "NIFTY").toUpperCase();
+  const pair = (cfg?.pairs || []).find((p) => String(p.symbol || "").toUpperCase() === sym);
+  return Number(pair?.lotSize || FALLBACK_LOT_SIZES[sym] || 0);
+}
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 12_000) {
   const ctrl = new AbortController();
@@ -49,9 +65,6 @@ export async function runPythonLossAnalysis(trade, globalScore = null) {
   }, 6000);
 }
 
-/**
- * Node-side fallback global market snapshot when Python ML sidecar on port 8010 is stopped.
- */
 function buildNodeFallbackGlobalSnapshot(marketSnap = null) {
   const gapGlobal = readJsonSafe(path.join(DASHBOARD_ROOT, "data", "gap_predictions.json"), {});
   const rawCues = gapGlobal?.activePrediction?.globalCues || gapGlobal?.lastGlobalCues || [];
@@ -98,6 +111,7 @@ function buildNodeFallbackGlobalSnapshot(marketSnap = null) {
   return {
     ok: instruments.length > 0,
     engine: "node-gap-fallback",
+    dataGranularity: "daily_context_only",
     cached: true,
     fetchedAt: new Date().toISOString(),
     totalTickers: instruments.length,
@@ -105,7 +119,7 @@ function buildNodeFallbackGlobalSnapshot(marketSnap = null) {
     globalScore: finalScore,
     regime,
     summaryHinglish: instruments.length
-      ? `Global Mood (cached node feed): ${regime} (Score ${finalScore >= 0 ? "+" : ""}${finalScore}/100, ${instruments.filter((i) => i.ok).length} feeds).`
+      ? `Global Mood (cached daily macro context): ${regime} (Score ${finalScore >= 0 ? "+" : ""}${finalScore}/100, ${instruments.filter((i) => i.ok).length} feeds).`
       : "Global live feed abhi idle hai — Python sidecar (port 8010) ya GLOBAL SCAN button chalao.",
     topBullDrivers: instruments.filter((i) => i.indiaImpact === "BULL").slice(0, 3),
     topBearDrivers: instruments.filter((i) => i.indiaImpact === "BEAR").slice(0, 3),
@@ -121,9 +135,10 @@ export async function getGlobalMarketScan({ force = false } = {}) {
 
   const pyRes = await fetchJsonWithTimeout(`${ML_BASE_URL}/global-scan?force=${force ? "true" : "false"}`, {}, 15_000);
   if (pyRes?.ok && Array.isArray(pyRes.instruments) && pyRes.instruments.length > 0) {
-    _cachedGlobalScan = pyRes;
+    const tagged = { ...pyRes, dataGranularity: "daily_context_only" };
+    _cachedGlobalScan = tagged;
     _cachedGlobalAt = now;
-    return pyRes;
+    return tagged;
   }
 
   const marketSnap = await Promise.resolve().then(() => getMarketSnapshot()).catch(() => null);
@@ -159,37 +174,75 @@ function loadPlaybookWarnings() {
   };
 }
 
-function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, globalScan, pbInfo, losses, mlReport }) {
-  const sym = symbol.toUpperCase();
-  const lotSize = LOT_SIZES[sym] || 65;
-  const sc = scannerDiag?.results?.[sym] || {};
-  const ofi = orderFlow?.bySymbol?.[sym] || orderFlow?.[sym] || null;
-  const spotIdx = (marketSnap?.indices || []).find((x) => x.symbol === sym) || null;
-  const spot = Number(spotIdx?.last ?? sc?.spot ?? sc?.price ?? 0);
+function findVerifiedOptionRow(ocSnapshot, optType, strikeHint, spot, sym) {
+  const rows = Array.isArray(ocSnapshot?.rows) ? ocSnapshot.rows : [];
+  if (!rows.length || !optType) return null;
+  const strikeStep = sym === "NIFTY" ? 50 : 100;
+  const targetStrike = strikeHint || (spot > 0 ? Math.round(spot / strikeStep) * strikeStep : null);
+  if (!targetStrike) return null;
+  return rows.find((r) => Number(r.strike) === Number(targetStrike)) || null;
+}
+
+export function computeSignalForSymbol(
+  symbol,
+  {
+    marketSnap = null,
+    scannerDiag = null,
+    orderFlow = null,
+    globalScan = null,
+    pbInfo = { weakBuckets: [] },
+    losses = [],
+    mlReport = null,
+    quantSignal = null,
+    optionChain = null,
+    strategyConfig = null,
+  } = {}
+) {
+  const cfg = strategyConfig || loadStrategyConfig();
+  const sym = String(symbol || "NIFTY").toUpperCase();
+  const lotSize = resolveLotSize(sym, cfg);
+  const maxConsecLosses = Math.max(1, Number(cfg?.maxConsecLosses || 2));
+  const maxSpreadPct = Number(cfg?.maxSpreadPct || 0.025);
+
+  // Support both scannerDiag.results[sym] (legacy) and scannerDiag.diagnostics[] (market_context_tools shape)
+  const scFromList = Array.isArray(scannerDiag?.diagnostics)
+    ? scannerDiag.diagnostics.find((d) => String(d.symbol || "").toUpperCase() === sym)
+    : null;
+  const sc = scannerDiag?.results?.[sym] || scFromList || {};
+  const ofi = orderFlow?.symbols?.[sym] || orderFlow?.bySymbol?.[sym] || orderFlow?.[sym] || null;
+  const spotIdx = Array.isArray(marketSnap?.indices)
+    ? marketSnap.indices.find((x) => String(x.symbol || "").toUpperCase() === sym)
+    : null;
+  const spot = Number(spotIdx?.last ?? optionChain?.spot ?? sc?.spot ?? sc?.price ?? 0);
   const regime = String(sc?.regime || "UNKNOWN").toUpperCase();
   const vix = Number(marketSnap?.macro?.indiaVix ?? 0);
   const fiiBias = String(marketSnap?.macro?.fiiDiiBias || "").toUpperCase();
   const globalScore = Number(globalScan?.globalScore ?? 0);
-  const mlProbUp = mlReport?.valAuc > 0.52 && sym === (mlReport?.symbol || "NIFTY") ? 0.5 : null;
 
-  // Check if this symbol+regime bucket lost money on 2Y Vault
-  const weakBucket = pbInfo.weakBuckets.find((w) => w.symbol === sym && w.regime === regime) || null;
-  const recentLossCount = losses.filter((l) => l.symbol === sym).length;
+  // REAL directional ML probability ONLY from live `/quant-signal` inference — NEVER fake 0.5 or AUC!
+  const mlFreshness = checkMlReportFreshness(mlReport);
+  const mlProbUp = quantSignal?.ok && quantSignal.mlProbUp != null && mlFreshness.fresh
+    ? Number(quantSignal.mlProbUp)
+    : null;
+  const mlTechScore = quantSignal?.ok && quantSignal.techScore != null ? Number(quantSignal.techScore) : null;
 
-  // 7-Pillar Conviction Calculation (-100 bearish .. +100 bullish)
+  const weakBucket = (pbInfo?.weakBuckets || []).find((w) => w.symbol === sym && w.regime === regime) || null;
+  const recentLossCount = (losses || []).filter((l) => String(l.symbol || "").toUpperCase() === sym).length;
+
   const pillars = [];
+  const blockingReasons = [];
   let netBias = 0;
 
-  // 1. Global Markets (22% weight)
-  const gContrib = Math.round(globalScore * 0.25);
+  // 1. Global Markets (daily macro context — NOT intraday trigger)
+  const gContrib = Math.round(globalScore * 0.22);
   netBias += gContrib;
   pillars.push({
-    name: "Global Cues",
+    name: "Global Cues (Daily Context)",
     status: globalScore >= 15 ? "BULL" : globalScore <= -15 ? "BEAR" : "FLAT",
     detail: `Score ${globalScore >= 0 ? "+" : ""}${globalScore}/100 (${globalScan?.regime || "MIXED"}, ${globalScan?.liveCount || 0} feeds)`,
   });
 
-  // 2. Institutional FII/DII Flow (15% weight)
+  // 2. Institutional FII/DII Flow
   const fiiScore = fiiBias.includes("BULL") ? 14 : fiiBias.includes("BEAR") ? -14 : 0;
   netBias += fiiScore;
   pillars.push({
@@ -198,17 +251,21 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
     detail: fiiBias || "Awaiting latest institutional print",
   });
 
-  // 3. India VIX & Volatility Guard (10% weight)
-  const vixHigh = vix >= 21;
+  // 3. India VIX Risk Guard
+  const vixExtreme = vix >= 25;
+  const vixHigh = vix >= 21 && vix < 25;
+  if (vixExtreme) blockingReasons.push(`Extreme India VIX (${vix} >= 25)`);
   pillars.push({
     name: "India VIX",
-    status: vix === 0 ? "FLAT" : vixHigh ? "WARN" : "OK",
-    detail: vix > 0 ? `${vix}${vixHigh ? " (High vol — tighten lot/SL)" : " (Tradeable range)"}` : "Feed idle",
+    status: vix === 0 ? "FLAT" : vixExtreme ? "BLOCK" : vixHigh ? "WARN" : "OK",
+    detail: vix > 0
+      ? `${vix}${vixExtreme ? " (BLOCKED — extreme vol >=25)" : vixHigh ? " (HIGH VOL — require higher score & half size)" : " (Tradeable range)"}`
+      : "Feed idle",
   });
 
-  // 4. Scanner Setup & Direction (23% weight)
+  // 4. Intraday Scanner Setup (5m confirmation)
   const scDir = String(sc?.direction || sc?.action || "").toUpperCase();
-  const scHasTrade = Boolean(sc?.has_trade);
+  const scHasTrade = Boolean(sc?.has_trade ?? sc?.hasTrade);
   const scScore = Number(sc?.score ?? 0);
   const sContrib = scDir.includes("CE") || scDir.includes("BULL") || scDir.includes("BUY CALL")
     ? (scHasTrade ? 24 : 10)
@@ -217,13 +274,13 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
       : 0;
   netBias += sContrib;
   pillars.push({
-    name: "Intraday Setup",
+    name: "Intraday Setup (5m)",
     status: sContrib > 0 ? "BULL" : sContrib < 0 ? "BEAR" : "FLAT",
     detail: sc?.action ? `${sc.action} (Score ${scScore}, ${regime})` : `${regime} — scanning`,
   });
 
-  // 5. Option Chain & 5m OFI/VPIN Microstructure (20% weight)
-  const ofiVal = Number(ofi?.ofi ?? ofi?.netOfi ?? 0);
+  // 5. Option Chain & 5m OFI/VPIN Microstructure
+  const ofiVal = Number(ofi?.futDepth?.ofiNorm ?? ofi?.ofi ?? ofi?.netOfi ?? 0);
   const buyerPct = Number(ofi?.buyerPct ?? sc?.buyerPct ?? 50);
   let flowContrib = 0;
   if (buyerPct >= 58 || ofiVal > 0.2) flowContrib = 18;
@@ -235,40 +292,52 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
     detail: `Buyer ${buyerPct}%${ofi?.vpin != null ? ` · VPIN ${Number(ofi.vpin).toFixed(2)}` : ""}${ofi?.trapWarning ? ` · ⚠ ${ofi.trapWarning}` : ""}`,
   });
 
-  // 6. Python ML Model Health
+  // 6. Real Python Directional ML Model Output
+  if (mlProbUp != null) {
+    const mlContrib = Math.round((mlProbUp - 0.5) * 32);
+    netBias += mlContrib;
+  }
   pillars.push({
-    name: "Python ML",
-    status: mlReport?.valAuc > 0.54 ? "OK" : mlReport?.ok ? "WARN" : "FLAT",
-    detail: mlReport?.ok ? `${mlReport.engine} AUC ${mlReport.valAuc} (Blind tail sealed)` : "Training/offline",
+    name: "Python ML (/quant-signal)",
+    status: mlProbUp != null ? (mlProbUp >= 0.55 ? "BULL" : mlProbUp <= 0.45 ? "BEAR" : "FLAT") : mlReport?.ok ? "WARN" : "FLAT",
+    detail: mlProbUp != null
+      ? `probUp ${(mlProbUp * 100).toFixed(1)}% · tech ${mlTechScore ?? "--"} (${mlFreshness.ageHours}h old)`
+      : (mlReport?.ok ? `Report only (${mlFreshness.reason}) — live /quant-signal offline/insufficient candles` : "ML sidecar offline"),
   });
 
-  // 7. Loss-Memory & Weak-Bucket Shield
-  const guardWarn = Boolean(weakBucket || recentLossCount >= 2);
+  // 7. Loss-Memory & Weak-Bucket Hard Shield
+  const lossLimitHit = recentLossCount >= maxConsecLosses;
+  if (weakBucket) blockingReasons.push(`Weak 2Y Vault bucket ${weakBucket.bucket} (₹${weakBucket.vaultNetPnl})`);
+  if (lossLimitHit) blockingReasons.push(`Recent loss limit hit (${recentLossCount}/${maxConsecLosses} losses on ${sym})`);
   pillars.push({
     name: "Loss Shield",
-    status: guardWarn ? "WARN" : "OK",
+    status: (weakBucket || lossLimitHit) ? "BLOCK" : recentLossCount > 0 ? "WARN" : "OK",
     detail: weakBucket
-      ? `BLOCK/CAUTION: ${weakBucket.bucket} 2Y Vault ₹${weakBucket.vaultNetPnl}`
-      : recentLossCount > 0
-        ? `${recentLossCount} recent loss(es) studied`
-        : "Clean bucket history",
+      ? `BLOCKED: ${weakBucket.bucket} 2Y Vault ₹${weakBucket.vaultNetPnl}`
+      : lossLimitHit
+        ? `BLOCKED: ${recentLossCount}/${maxConsecLosses} recent losses`
+        : recentLossCount > 0
+          ? `${recentLossCount} recent loss(es) studied`
+          : "Clean bucket history",
   });
 
-  // Determine exact verdict
-  const conviction = Math.min(96, Math.max(12, Math.abs(netBias) + (scHasTrade ? 18 : 0) + (globalScore !== 0 && Math.sign(globalScore) === Math.sign(netBias) ? 10 : 0)));
-  let action = "WAIT";
-  if (scHasTrade && sContrib !== 0 && !weakBucket && Math.abs(netBias) >= 24) {
-    action = sContrib > 0 ? "BUY CE" : "BUY PE";
-  } else if (Math.abs(netBias) >= 42 && !weakBucket) {
-    action = netBias > 0 ? "WATCH CE" : "WATCH PE";
-  }
+  // Heuristic conviction score (EXPLICITLY NOT a calibrated probability!)
+  const convictionScore = Math.min(
+    96,
+    Math.max(12, Math.abs(netBias) + (scHasTrade ? 18 : 0) + (globalScore !== 0 && Math.sign(globalScore) === Math.sign(netBias) ? 8 : 0))
+  );
 
-  // Exact Entry / SL / T1 / T2 Plan (uses real option LTP if scanner provided one, otherwise clear index reference!)
-  const realOptEntry = Number(sc?.optionLtp ?? sc?.entry ?? 0);
-  const strikeStep = sym === "NIFTY" ? 50 : 100;
-  const approxStrike = spot > 0 ? Math.round(spot / strikeStep) * strikeStep : null;
-  const optType = action.includes("PE") ? "PE" : action.includes("CE") ? "CE" : null;
-  const contractLabel = sc?.contract || (approxStrike && optType ? `${sym} ${approxStrike} ${optType}` : `${sym} ATM (awaiting breakout)`);
+  // Determine candidate option direction
+  const candidateOptType = sContrib > 0 ? "CE" : sContrib < 0 ? "PE" : (netBias > 0 ? "CE" : netBias < 0 ? "PE" : null);
+  const ocRow = findVerifiedOptionRow(optionChain, candidateOptType, sc?.strike, spot, sym);
+  const isCe = candidateOptType === "CE";
+  const realOptEntry = Number(sc?.optionLtp ?? sc?.entry ?? (ocRow ? (isCe ? ocRow.ce_ltp : ocRow.pe_ltp) : 0));
+  const optBid = Number(sc?.bid ?? (ocRow ? (isCe ? ocRow.ce_bid : ocRow.pe_bid) : 0));
+  const optAsk = Number(sc?.ask ?? (ocRow ? (isCe ? ocRow.ce_ask : ocRow.pe_ask) : 0));
+  const optVol = Number(sc?.volume ?? (ocRow ? (isCe ? (ocRow.ce_vol ?? ocRow.ce_oi) : (ocRow.pe_vol ?? ocRow.pe_oi)) : 0));
+  const optKey = sc?.option_instrument_key || (ocRow ? (isCe ? ocRow.ce_instrument_key : ocRow.pe_instrument_key) : null);
+  const optStrike = sc?.strike || ocRow?.strike || null;
+  const spreadPct = realOptEntry > 0 && optAsk >= optBid && optBid > 0 ? (optAsk - optBid) / realOptEntry : null;
 
   let entryLow = null;
   let entryHigh = null;
@@ -278,16 +347,59 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
   let rrRatio = null;
   let maxRiskRs = null;
 
-  if (realOptEntry > 0 && optType) {
+  if (realOptEntry > 0 && candidateOptType) {
+    const slCap = Number(cfg?.maxStopPct || 0.15);
     entryLow = Number((realOptEntry * 0.985).toFixed(1));
     entryHigh = Number((realOptEntry * 1.015).toFixed(1));
-    stopLoss = Number(Math.max(1, realOptEntry * 0.85).toFixed(1)); // strict 15% premium SL guard
+    stopLoss = Number(Math.max(1, realOptEntry * (1 - slCap)).toFixed(1));
     const riskPts = realOptEntry - stopLoss;
     target1 = Number((realOptEntry + riskPts * 1.8).toFixed(1));
     target2 = Number((realOptEntry + riskPts * 3.0).toFixed(1));
     rrRatio = "1 : 1.8 / 3.0";
     maxRiskRs = Math.round(riskPts * lotSize);
   }
+
+  // Validate real option contract, expiry, premium, spread, liquidity & complete risk plan before ANY BUY verdict!
+  const optionEvidence = candidateOptType
+    ? validateLiveOptionEvidence({
+        symbol: sym,
+        optType: candidateOptType,
+        strike: optStrike,
+        instrumentKey: optKey,
+        bid: optBid,
+        ask: optAsk,
+        ltp: realOptEntry,
+        spreadPct,
+        volume: optVol,
+        expiry: optionChain?.expiry || sc?.expiry || null,
+        fetchedAt: optionChain?.fetchedAt || sc?.fetchedAt || null,
+        entry: realOptEntry,
+        sl: stopLoss,
+        target: target1,
+        lotSize,
+        maxSpreadPct,
+      })
+    : { ok: false, status: "WAIT", reasons: ["no directional option candidate"] };
+
+  const minBiasThreshold = vixHigh ? 38 : 24;
+  let action = "WAIT";
+
+  if (blockingReasons.length > 0) {
+    action = "WAIT";
+  } else if (scHasTrade && sContrib !== 0 && Math.abs(netBias) >= minBiasThreshold) {
+    if (optionEvidence.ok && realOptEntry > 0 && stopLoss > 0 && target1 > 0) {
+      action = sContrib > 0 ? "BUY CE" : "BUY PE";
+    } else {
+      action = "SETUP_PENDING";
+      blockingReasons.push(`Option evidence incomplete: ${optionEvidence.reasons.join("; ")}`);
+    }
+  } else if (Math.abs(netBias) >= 42) {
+    action = netBias > 0 ? "WATCH CE" : "WATCH PE";
+  }
+
+  const strikeStep = sym === "NIFTY" ? 50 : 100;
+  const approxStrike = optStrike || (spot > 0 ? Math.round(spot / strikeStep) * strikeStep : null);
+  const contractLabel = sc?.contract || (approxStrike && candidateOptType ? `${sym} ${approxStrike} ${candidateOptType}` : `${sym} ATM (awaiting breakout)`);
 
   const timeWindow =
     regime === "TRENDING"
@@ -297,10 +409,12 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
         : "Pullback only · 09:45–12:15 IST";
 
   const reasonHinglish = action === "WAIT"
-    ? (weakBucket
-      ? `${sym}.${regime} 2Y Vault me negative (₹${weakBucket.vaultNetPnl}) hai + clear confluence nahi hai — CAPITAL SAFE rakho, WAIT karo.`
-      : `Abhi ${sym} me strong multi-pillar alignment nahi hai (Global ${globalScore >= 0 ? "+" : ""}${globalScore}, Buyer ${buyerPct}%). Confirmed breakout/pullback ka wait karo.`)
-    : `${action} bias on ${contractLabel}: Global ${globalScore >= 0 ? "+" : ""}${globalScore}, Buyer ${buyerPct}%, Score ${scScore}, Conviction ${conviction}%. ${realOptEntry > 0 ? `Buy ₹${entryLow}–₹${entryHigh}, SL ₹${stopLoss}, T1 ₹${target1}, T2 ₹${target2}.` : "Option premium live feed aate hi exact ₹ trigger lock hoga."}`;
+    ? (blockingReasons.length
+      ? `${sym} BLOCKED / WAIT: ${blockingReasons.join(" · ")}. Capital safe rakho.`
+      : `Abhi ${sym} me strong multi-pillar alignment nahi hai (Global ${globalScore >= 0 ? "+" : ""}${globalScore}, Buyer ${buyerPct}%). Confirmed 5m setup ka wait karo.`)
+    : action === "SETUP_PENDING"
+      ? `${sym} setup active hai par live option contract/premium/spread verify nahi hua (${optionEvidence.reasons.join("; ")}) — isliye BUY lock nahi kiya, SETUP_PENDING hai.`
+      : `${action} on ${contractLabel}: Global ${globalScore >= 0 ? "+" : ""}${globalScore}, Buyer ${buyerPct}%, Score ${scScore}, Heuristic ${convictionScore}%. ${realOptEntry > 0 ? `Buy ₹${entryLow}–₹${entryHigh}, SL ₹${stopLoss}, T1 ₹${target1}, T2 ₹${target2}.` : "Awaiting verified live premium."}`;
 
   return {
     symbol: sym,
@@ -309,7 +423,9 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
     regime,
     action,
     contract: contractLabel,
-    conviction,
+    conviction: convictionScore,
+    convictionScore,
+    convictionType: "HEURISTIC_SCORE", // explicitly NOT a calibrated win probability
     netBias,
     entryLow,
     entryHigh,
@@ -321,9 +437,25 @@ function computeSignalForSymbol(symbol, { marketSnap, scannerDiag, orderFlow, gl
     timeWindow,
     weakBucketWarning: weakBucket,
     recentLossCount,
+    lossLimitHit,
+    blockingReasons,
+    optionEvidence,
+    globalContext: {
+      granularity: globalScan?.dataGranularity || "daily_context_only",
+      globalScore,
+      regime: globalScan?.regime || "MIXED",
+    },
+    intradayExecutionEvidence: {
+      scannerHasTrade: scHasTrade,
+      scannerScore: scScore,
+      hasVerifiedOptionQuote: Boolean(optionEvidence.ok),
+      mlSignalConnected: Boolean(mlProbUp != null),
+    },
     pillars,
     reasonHinglish,
     mlProbUp,
+    mlTechScore,
+    mlFreshness,
   };
 }
 
@@ -340,17 +472,37 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false } = {}) {
     getGlobalMarketScan({ force: forceGlobal }).catch(() => buildNodeFallbackGlobalSnapshot(null)),
   ]);
 
+  const strategyConfig = loadStrategyConfig();
   const pbInfo = loadPlaybookWarnings();
   const losses = listLossInvestigations(30);
-  const mlReport = readJsonSafe(path.join(DASHBOARD_ROOT, "data", "shards", "ml_service", "model_report.json"), null);
+  const mlReport = getLatestMlReport();
+  const symbols = (strategyConfig?.pairs || []).map((p) => p.symbol);
+  const targetSyms = symbols.length ? symbols : ["NIFTY", "BANKNIFTY", "SENSEX"];
 
-  const signals = ["NIFTY", "BANKNIFTY", "SENSEX"].map((sym) =>
-    computeSignalForSymbol(sym, { marketSnap, scannerDiag, orderFlow, globalScan, pbInfo, losses, mlReport })
+  const signals = await Promise.all(
+    targetSyms.map(async (sym) => {
+      const candles = getIndexCandlesSnapshot(sym);
+      const optionChain = getOptionChainSnapshot(sym);
+      const quantSignal = candles.length >= 16
+        ? await fetchQuantSignalFromMlService({ symbol: sym, candles }).catch(() => null)
+        : null;
+      return computeSignalForSymbol(sym, {
+        marketSnap,
+        scannerDiag,
+        orderFlow,
+        globalScan,
+        pbInfo,
+        losses,
+        mlReport,
+        quantSignal,
+        optionChain,
+        strategyConfig,
+      });
+    })
   );
 
-  // Pick single best end-to-end opportunity (prioritise actionable BUY CE/PE, then highest conviction non-weak bucket)
   const bestSignal = [...signals].sort((a, b) => {
-    const rank = (s) => (s.action.startsWith("BUY") ? 300 : s.action.startsWith("WATCH") ? 150 : 0) + s.conviction - (s.weakBucketWarning ? 80 : 0);
+    const rank = (s) => (s.action.startsWith("BUY") ? 350 : s.action === "SETUP_PENDING" ? 200 : s.action.startsWith("WATCH") ? 150 : 0) + s.conviction - (s.weakBucketWarning ? 80 : 0) - (s.lossLimitHit ? 80 : 0);
     return rank(b) - rank(a);
   })[0];
 
@@ -362,6 +514,7 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false } = {}) {
     globalScan,
     playbook: pbInfo,
     mlReport,
+    mlFreshness: checkMlReportFreshness(mlReport),
     marketStatus: {
       indiaVix: marketSnap?.macro?.indiaVix ?? null,
       fiiDiiBias: marketSnap?.macro?.fiiDiiBias ?? null,

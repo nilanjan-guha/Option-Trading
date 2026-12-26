@@ -53,6 +53,12 @@ class TestMlService(unittest.TestCase):
                 self.assertTrue(report["rollingNewestWindow"])
                 self.assertTrue(report["blindHoldoutExcluded"])
                 self.assertEqual(report["blindHoldoutFilesCount"], 2)
+                self.assertIn("walkForward", report)
+                self.assertIn("blindEvaluation", report)
+                self.assertTrue(report["blindEvaluation"]["evaluatedPostFreeze"])
+                self.assertIn("profitFactor", report["blindEvaluation"])
+                self.assertIn("maxDrawdownPct", report["blindEvaluation"])
+                self.assertIn("expectancyPct", report["blindEvaluation"])
 
                 pred = trainer.predict_candles(candles)
                 self.assertTrue(pred["ok"])

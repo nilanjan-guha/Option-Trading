@@ -12,6 +12,7 @@ import { fileURLToPath } from "url";
 import {
   analyzeIntradaySignal,
   calcRealNseOptionCharges,
+  validateLiveOptionEvidence,
 } from "../src/strategy.js";
 import {
   aggregate1mTo5mBars,
@@ -244,6 +245,15 @@ assert(pmFlat.preMoveWatch?.active === false, "PRE-MOVE WATCH stays silent on fl
 // 9. Real NSE Budget 2024+ option charges check
 const chg = calcRealNseOptionCharges(100, 120, 65, 0.0025, 40);
 assert(chg > 80 && chg < 140, "Real NSE option charges calc", `₹${chg} (100→120 x 65)`);
+
+const evidenceMissing = validateLiveOptionEvidence({ symbol: "NIFTY", optType: "CE" });
+const evidenceOk = validateLiveOptionEvidence({
+  symbol: "NIFTY", optType: "CE", strike: 25000, instrumentKey: "NSE_FO|TEST", bid: 100, ask: 101,
+  ltp: 100.5, spreadPct: 0.01, volume: 1000, expiry: "2027-01-01", fetchedAt: new Date().toISOString(),
+  entry: 100, sl: 90, target: 120, lotSize: 65,
+});
+assert(!evidenceMissing.ok && evidenceMissing.status === "WAIT", "Option evidence gate fails closed", evidenceMissing.reasons.join(", "));
+assert(evidenceOk.ok && evidenceOk.status === "ELIGIBLE", "Option evidence gate accepts complete live contract", evidenceOk.status);
 
 // 10. Live signal L2/5m block, boost, and score-text parity check
 const candles = [];

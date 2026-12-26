@@ -219,6 +219,8 @@ export default function OfficeArchitecture({
   roofVisible = false,
   showExterior = true,
   signalBundle = null,
+  strategyCatalogSummary = null,
+  activeTask = null,
 }) {
   const indices = Array.isArray(marketSnap?.data) ? marketSnap.data : [];
   const nifty = indices.find((i) => i.symbol === "NIFTY") || indices[0];
@@ -394,6 +396,28 @@ export default function OfficeArchitecture({
               <Whiteboard pos={[-w / 2 + 0.14, 1.15, 0]} rotY={Math.PI / 2} />
             )}
 
+            {rm.id === "BACKTEST_LAB" && (
+              <Html position={[-w / 2 + 0.24, 1.22, 0]} center distanceFactor={14} style={{ pointerEvents: "none" }}>
+                <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 7.2, color: "#e2e8f0", background: "rgba(2,8,23,0.92)", border: "1px solid rgba(167,139,250,0.55)", borderRadius: 4, padding: "3px 6px", lineHeight: 1.3, minWidth: 96, textAlign: "center" }}>
+                  <div style={{ color: "#c4b5fd", fontWeight: 900 }}>STRATEGY LAB</div>
+                  <div>{strategyCatalogSummary?.total || 54} STRATS · {strategyCatalogSummary?.enabledCount ?? "--"} ON</div>
+                  <div style={{ color: "#34d399" }}>BT:{strategyCatalogSummary?.backtestedCount ?? 0} VAL:{strategyCatalogSummary?.verified ?? 0}</div>
+                </div>
+              </Html>
+            )}
+
+            {rm.id === "DEV_FLOOR" && (
+              <Html position={[-w / 2 + 0.24, 1.22, 0]} center distanceFactor={14} style={{ pointerEvents: "none" }}>
+                <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 7.2, color: "#e2e8f0", background: "rgba(2,8,23,0.92)", border: "1px solid rgba(56,189,248,0.55)", borderRadius: 4, padding: "3px 6px", lineHeight: 1.3, minWidth: 100, textAlign: "center" }}>
+                  <div style={{ color: "#7dd3fc", fontWeight: 900 }}>ENG FLOOR</div>
+                  <div>{activeTask?.taskId || "NO ACTIVE TASK"}</div>
+                  <div style={{ color: activeTask?.edits?.length ? "#34d399" : "#94a3b8" }}>
+                    {activeTask?.status || "IDLE"} · {activeTask?.edits?.length || 0}F
+                  </div>
+                </div>
+              </Html>
+            )}
+
             {(rm.id === "DATA_CENTRE" || rm.id === "NOC_ROOM" || rm.id === "ML_LAB") && (
               <>
                 <ServerRack pos={[-w / 2 + 0.50, 0, -d / 2 + 0.44]} ledColor={rm.color} />
@@ -411,6 +435,19 @@ export default function OfficeArchitecture({
                   <boxGeometry args={[2.0, 0.7, 0.55]} />
                   <meshStandardMaterial color="#111827" roughness={0.5} metalness={0.4} />
                 </mesh>
+                {/* Conference Chairs around Executive Table */}
+                {[-1.1, 0, 1.1].map((cx) => (
+                  <group key={`ch-n-${cx}`}>
+                    <mesh position={[cx, 0.38, -1.02]} castShadow>
+                      <boxGeometry args={[0.42, 0.08, 0.4]} />
+                      <meshStandardMaterial color="#1e293b" roughness={0.7} />
+                    </mesh>
+                    <mesh position={[cx, 0.38, 1.02]} castShadow>
+                      <boxGeometry args={[0.42, 0.08, 0.4]} />
+                      <meshStandardMaterial color="#1e293b" roughness={0.7} />
+                    </mesh>
+                  </group>
+                ))}
                 {/* Live Holographic Table Ring during meetings/huddles */}
                 {meetingInfo?.active && (
                   <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.77, 0]}>

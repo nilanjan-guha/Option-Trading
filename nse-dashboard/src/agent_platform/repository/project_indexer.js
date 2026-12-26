@@ -66,6 +66,7 @@ const SUBMODULE_SKIP_DIRS = new Set([
   ".next",
 ]);
 const SUBMODULE_DIRS = ["freellmapi", "Moneycontrol_api", "fii-dii-activity-api", "nse-mcp", "ml_service"];
+const DEFAULT_MAX_SUBMODULE_FILES = Math.max(0, Number(process.env.REPO_INDEX_MAX_SUBMODULE_FILES || 150));
 const CHUNK_LINES = 50;
 const CHUNK_STRIDE = 38;
 
@@ -77,15 +78,17 @@ let _repoIndexCache = {
   chunks: [],
   df: new Map(),
   avgLen: 1,
+  fileHashes: new Map(),
+  incrementalDiff: { added: 0, modified: 0, removed: 0, unchanged: 0 },
 };
 
 function classifyFileKind(rel) {
-  if (rel.startsWith("tests/") || rel.includes(".test.") || rel.includes("/tests/")) return "TEST";
+  if (rel.startsWith("tests/") || rel.includes(".test.") || rel.includes("/tests/") || rel.includes("/__tests__/")) return "TEST";
   if (rel.startsWith("scripts/") || rel.includes("/scripts/")) return "SCRIPT";
   if (rel.startsWith(".github/") || rel.endsWith(".yml") || rel.endsWith(".yaml")) return "CI";
   if (rel.endsWith(".py")) return "PYTHON";
   if (rel.endsWith(".css")) return "STYLE";
-  if (rel.endsWith(".jsx") || rel.endsWith(".tsx") || (rel.includes("/client/") && (rel.endsWith(".js") || rel.endsWith(".html"))) || rel.startsWith("client/")) return "FRONTEND";
+  if (rel.endsWith(".jsx") || rel.endsWith(".tsx") || (rel.includes("/client/") && (rel.endsWith(".js") || rel.endsWith(".ts") || rel.endsWith(".html"))) || rel.startsWith("client/")) return "FRONTEND";
   if (SUBMODULE_DIRS.some((m) => rel.startsWith(`${m}/`))) return "SUBMODULE";
   if (rel.startsWith("src/")) return "BACKEND";
   if (rel.endsWith(".json")) return "CONFIG";
@@ -117,9 +120,9 @@ function extractSymbols(text = "", kind = "") {
   return syms.slice(0, 24);
 }
 
-function collectFiles(dir, out = [], { isSubmodule = false, maxSubmoduleFiles = 45 } = {}) {
+function collectFiles(dir, out = [], { isSubmodule = false, maxSubmoduleFiles = DEFAULT_MAX_SUBMODULE_FILES } = {}) {
   if (!fs.existsSync(dir)) return out;
-  if (isSubmodule && out.length >= maxSubmoduleFiles) return out;
+  if (isSubmodule && maxSubmoduleFiles > 0 && out.length >= maxSubmoduleFiles) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     if (isSubmodule && SUBMODULE_SKIP_DIRS.has(entry.name)) continue;
@@ -135,7 +138,7 @@ function collectFiles(dir, out = [], { isSubmodule = false, maxSubmoduleFiles = 
       const stat = fs.statSync(full);
       if (stat.size > 350_000) continue;
       out.push(full);
-      if (isSubmodule && out.length >= maxSubmoduleFiles) return out;
+      if (isSubmodule && maxSubmoduleFiles > 0 && out.length >= maxSubmoduleFiles) return out;
     }
   }
   return out;
@@ -149,7 +152,10 @@ function getCurrentGitHead() {
   }
 }
 
-export function buildWholeProjectIndex(force = false) {
+export function buildWholeProjectIndex(force = false, options = {}) {
+  const maxSubmoduleFiles = options?.maxSubmoduleFiles !== undefined
+    ? Math.max(0, Number(options.maxSubmoduleFiles))
+    : DEFAULT_MAX_SUBMODULE_FILES;
   const roots = [
     path.join(DASHBOARD_ROOT, "src"),
     path.join(DASHBOARD_ROOT, "client", "src"),
@@ -160,7 +166,10 @@ export function buildWholeProjectIndex(force = false) {
     path.join(DASHBOARD_ROOT, "package.json"),
     path.join(DASHBOARD_ROOT, "data", "strategy_config.json"),
     path.join(REPO_ROOT, ".github"),
+    path.join(REPO_ROOT, ".gitmodules"),
     path.join(REPO_ROOT, ".gitignore"),
+    path.join(REPO_ROOT, "docs"),
+    path.join(REPO_ROOT, "scripts"),
   ];
 
   const absFiles = [];
@@ -173,8 +182,18 @@ export function buildWholeProjectIndex(force = false) {
   for (const m of SUBMODULE_DIRS) {
     const subDir = path.join(REPO_ROOT, m);
     if (fs.existsSync(subDir)) {
-      const subCollected = collectFiles(subDir, [], { isSubmodule: true, maxSubmoduleFiles: 35 });
+      const subCollected = collectFiles(subDir, [], { isSubmodule: true, maxSubmoduleFiles });
       absFiles.push(...subCollected);
+    }
+  }
+  // Include Python ML tests explicitly even when SUBMODULE_SKIP_DIRS skips generic `tests/`
+  const mlTestsDir = path.join(REPO_ROOT, "ml_service", "tests");
+  if (fs.existsSync(mlTestsDir)) {
+    for (const f of fs.readdirSync(mlTestsDir)) {
+      if (f.endsWith(".py")) {
+        const full = path.join(mlTestsDir, f);
+        if (!absFiles.includes(full)) absFiles.push(full);
+      }
     }
   }
 
@@ -251,6 +270,22 @@ export function buildWholeProjectIndex(force = false) {
     }
   }
 
+  const prevHashes = _repoIndexCache.fileHashes || new Map();
+  const nextHashes = new Map();
+  let added = 0;
+  let modified = 0;
+  let unchanged = 0;
+  for (const fe of fileEntries) {
+    nextHashes.set(fe.rel, fe.sha256);
+    if (!prevHashes.has(fe.rel)) added += 1;
+    else if (prevHashes.get(fe.rel) !== fe.sha256) modified += 1;
+    else unchanged += 1;
+  }
+  let removed = 0;
+  for (const k of prevHashes.keys()) {
+    if (!nextHashes.has(k)) removed += 1;
+  }
+
   _repoIndexCache = {
     signature,
     gitHead,
@@ -259,6 +294,8 @@ export function buildWholeProjectIndex(force = false) {
     chunks,
     df,
     avgLen: chunks.length ? totalTokens / chunks.length : 1,
+    fileHashes: nextHashes,
+    incrementalDiff: { added, modified, removed, unchanged },
   };
   return _repoIndexCache;
 }
@@ -278,5 +315,6 @@ export function getWholeProjectIndexStats() {
     chunkCount: idx.chunks.length,
     byKind,
     byModule,
+    incrementalDiff: idx.incrementalDiff || null,
   };
 }

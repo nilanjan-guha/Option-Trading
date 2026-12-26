@@ -178,14 +178,18 @@ const MODIFIABLE_MEDIUM_PREFIXES = [
   "src/agent_platform/repository/",
   "src/agent_platform/runtime/",
   "src/agent_platform/tools/",
+  "src/workforce/",
   "src/automation_agents/agent_dialogue.js",
   "src/automation_agents/agent_chat.js",
   "src/automation_agents/rag_code_index.js",
   "src/automation_agents/rag_issue_agent.js",
   "src/automation_agents/runtime_sentinel.js",
   "client/src/engineering/",
+  "client/src/components/",
   "client/src/VirtualAgentWorld.jsx",
   "tests/",
+  "ml_service/",
+  "docs/",
 ];
 
 /**
@@ -195,7 +199,7 @@ const MODIFIABLE_MEDIUM_PREFIXES = [
 export function normalizeDashboardRelPath(rawPath = "") {
   let rel = String(rawPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
   if (rel.startsWith("nse-dashboard/")) rel = rel.slice("nse-dashboard/".length);
-  if (!rel.includes("/") && !rel.startsWith("package") && !rel.startsWith(".env") && rel.endsWith(".js")) {
+  if (!rel.includes("/") && !rel.startsWith("package") && !rel.startsWith(".env") && !rel.startsWith(".git") && /\.(js|mjs)$/i.test(rel)) {
     rel = `src/${rel}`;
   }
   return rel;

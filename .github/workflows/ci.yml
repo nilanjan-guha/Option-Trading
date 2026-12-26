@@ -2,9 +2,9 @@ name: NSE Dashboard CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
 
 jobs:
   verify:
@@ -42,9 +42,11 @@ jobs:
       - name: Run engineering agent unit & security tests
         run: npm test
 
-      - name: Run frontend React + 3D Studio Vitest suite
+      - name: Run frontend React lint & Vitest suite
         working-directory: nse-dashboard/client
-        run: npm test
+        run: |
+          npm run lint
+          npm test
 
       - name: Run full system invariant audit & client build
         run: npm run audit

@@ -1,8 +1,43 @@
 /**
- * Workforce Role Permissions & Risk/Security Veto Enforcement (src/workforce/permissions.js)
+ * Workforce Role Permissions & Fail-Closed Risk/Security Veto Enforcement
+ * (src/workforce/permissions.js)
  */
 
+import { appendAuditLog } from "../agent_platform/policy_engine.js";
 import { getRoleById } from "./agent_registry.js";
+
+export const ROLE_TOOL_PERMISSIONS = {
+  // Market & Research tools
+  marketSnapshot: "read_market",
+  scannerDiagnostics: "read_market",
+  orderFlowSnapshot: "read_market",
+  dataSourceHealth: "read_ops",
+  newsResearch: "web_research",
+  strategyLeaderboard: "read_research",
+  learningState: "read_research",
+  backtestEvidence: "read_research",
+  vaultCoverage: "read_data",
+  tradeOutcomeMemory: "read_research",
+  championSummary: "read_research",
+  mlHealth: "read_research",
+  mlReport: "read_research",
+  riskVeto: "veto_candidate",
+  liveRiskAudit: "read_all",
+  // Engineering & Code tools
+  repoIndex: "read_code",
+  gitContext: "read_code",
+  securityScan: "read_code",
+  plan_code: "plan_code",
+  create_coding_task: "edit_worktree",
+  edit_worktree: "edit_worktree",
+  run_tests: "run_tests",
+  review_diff: "review_diff",
+  prepare_pr: "prepare_pr",
+  run_backtest: "run_backtest",
+  train_ml: "train_ml",
+  validate_oos: "validate_oos",
+  orchestrate: "orchestrate",
+};
 
 export function checkRolePermission(roleId, permission) {
   const role = getRoleById(roleId);
@@ -22,34 +57,83 @@ export function checkRolePermission(roleId, permission) {
 }
 
 /**
- * Guardian (Chief Risk Officer) independent veto gate: blocks any strategy candidate with
- * missing holdout evidence, excessive stop-loss / drawdown risk, or poor profit factor.
+ * Mandatory runtime gate before executing any workforce tool or engineering action.
+ */
+export function enforceRoleToolPermission(roleId, toolOrAction, { persistAudit = false } = {}) {
+  const requiredPerm = ROLE_TOOL_PERMISSIONS[toolOrAction] || toolOrAction;
+  const check = checkRolePermission(roleId, requiredPerm);
+  if (!check.allowed) {
+    appendAuditLog({
+      type: "WORKFORCE_PERMISSION_DENIED",
+      source: `${roleId}:${toolOrAction}`,
+      ok: false,
+      detail: check.reason,
+    }, persistAudit);
+  }
+  return check;
+}
+
+/**
+ * Guardian (Chief Risk Officer) FAIL-CLOSED independent veto gate:
+ * blocks any strategy candidate or risk approval request whenever evidence is missing,
+ * stale, incomplete, or violates stop-loss / drawdown / profit-factor invariants.
  */
 export function evaluateRiskOfficerVeto({
   candidateConfig = null,
   backtestMetrics = null,
   validationMetrics = null,
   blindHoldoutMetrics = null,
+  marketSnapshot = null,
+  tradeOutcomeMemory = null,
+  learningState = null,
+  requireCandidateEvidence = true,
 } = {}) {
   const reasons = [];
-  if (!backtestMetrics || Number(backtestMetrics.trades || 0) < 10) {
-    reasons.push("Insufficient backtest sample (<10 trades)");
+
+  if (requireCandidateEvidence || candidateConfig) {
+    if (!candidateConfig) {
+      reasons.push("Missing candidateConfig payload (fail-closed)");
+    }
+    if (!backtestMetrics || Number(backtestMetrics.trades || 0) < 10) {
+      reasons.push("Insufficient backtest sample (<10 trades)");
+    }
+    if (!validationMetrics || validationMetrics.netPnl == null || Number(validationMetrics.netPnl) <= 0) {
+      reasons.push("Missing or negative chronological validation holdout PnL");
+    }
+    if (!blindHoldoutMetrics || blindHoldoutMetrics.netPnl == null || Number(blindHoldoutMetrics.pf ?? blindHoldoutMetrics.profitFactor ?? 0) < 1.0) {
+      reasons.push("Missing or failing untouched blind holdout PF (<1.0)");
+    }
+    if (candidateConfig) {
+      const slAtr = Number(candidateConfig.slAtrMult ?? 1.5);
+      if (slAtr > 3.0) reasons.push(`Stop-loss ATR multiplier too wide (${slAtr} > 3.0)`);
+      const minScore = Number(candidateConfig.minScore ?? 7);
+      if (minScore < 4) reasons.push(`Entry minScore too loose (${minScore} < 4)`);
+    }
   }
-  if (!validationMetrics || validationMetrics.netPnl == null || Number(validationMetrics.netPnl) <= 0) {
-    reasons.push("Missing or negative chronological validation holdout PnL");
+
+  // Live trading risk invariants when market/trade context is supplied
+  const vix = Number(marketSnapshot?.macro?.indiaVix ?? 0);
+  if (vix >= 25) {
+    reasons.push(`Extreme India VIX (${vix} >= 25) — risk gate blocks aggressive entries`);
   }
-  if (!blindHoldoutMetrics || blindHoldoutMetrics.netPnl == null || Number(blindHoldoutMetrics.pf ?? blindHoldoutMetrics.profitFactor ?? 0) < 1.0) {
-    reasons.push("Missing or failing untouched blind holdout PF (<1.0)");
+  const guards = learningState?.riskGuards || {};
+  const liveTrades = Array.isArray(tradeOutcomeMemory?.liveTrades) ? tradeOutcomeMemory.liveTrades : [];
+  if (liveTrades.length > 0 && guards.maxConsecLosses > 0) {
+    let consecLosses = 0;
+    for (const t of liveTrades) {
+      const pnl = Number(t?.netLotPnl ?? t?.netPnl ?? t?.lotPnl ?? 0);
+      if (pnl < 0) consecLosses += 1;
+      else break;
+    }
+    if (consecLosses >= guards.maxConsecLosses) {
+      reasons.push(`Consecutive loss limit reached (${consecLosses}/${guards.maxConsecLosses})`);
+    }
   }
-  if (candidateConfig) {
-    const slAtr = Number(candidateConfig.slAtrMult ?? 1.5);
-    if (slAtr > 3.0) reasons.push(`Stop-loss ATR multiplier too wide (${slAtr} > 3.0)`);
-    const minScore = Number(candidateConfig.minScore ?? 7);
-    if (minScore < 4) reasons.push(`Entry minScore too loose (${minScore} < 4)`);
-  }
+
   return {
     vetoed: reasons.length > 0,
     approved: reasons.length === 0,
+    failClosed: true,
     officerRole: "RISK_OFFICER",
     reasons,
     checkedAt: new Date().toISOString(),

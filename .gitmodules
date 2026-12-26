@@ -1,0 +1,12 @@
+[submodule "Moneycontrol_api"]
+	path = Moneycontrol_api
+	url = https://github.com/ArabianCoconut/Moneycontrol_api.git
+[submodule "fii-dii-activity-api"]
+	path = fii-dii-activity-api
+	url = https://github.com/chirag127/fii-dii-activity-api.git
+[submodule "freellmapi"]
+	path = freellmapi
+	url = https://github.com/tashfeenahmed/freellmapi.git
+[submodule "nse-mcp"]
+	path = nse-mcp
+	url = https://github.com/manitgupta/nse-mcp.git

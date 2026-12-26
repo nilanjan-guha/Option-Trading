@@ -17,6 +17,7 @@ import { getFileDependencies } from "../repository/dependency_mapper.js";
 import { readRepoFile } from "../repository/file_reader.js";
 import { getGitContext } from "../repository/git_manager.js";
 import { buildWholeProjectIndex } from "../repository/project_indexer.js";
+import { hybridRagSearch } from "../repository/vector_rag_store.js";
 import {
   getBacktestEvidence,
   getDataSourceHealth,
@@ -65,8 +66,9 @@ export function gatherEngineeringEvidence({ taskId, classified, emitEvent = null
   const wantFrontend = classified.subsystems.includes("ui") || classified.intent === "FEATURE_ADD";
   const kinds = wantFrontend ? ["FRONTEND", "BACKEND", "STYLE", "TEST", "CONFIG", "SUBMODULE"] : null;
 
-  emit({ agentId: "LEAD_ENGINEER", event: "REPO_SEARCH", message: `Searching ${repoIdx.files.length} indexed files across root + submodules (${repoIdx.chunks.length} chunks)...` });
+  emit({ agentId: "LEAD_ENGINEER", event: "REPO_SEARCH", message: `Searching ${repoIdx.files.length} indexed files via Hybrid Vector+BM25 RAG (${repoIdx.chunks.length} chunks)...` });
   const hits = searchWholeRepository(classified.searchQuery || classified.normalizedRequest, { topK: 8, kinds });
+  const hybridKnowledge = hybridRagSearch(classified.searchQuery || classified.normalizedRequest, { namespace: "knowledge", topK: 4, autoSyncCode: false });
   const grepHits = grepRepository(classified.subsystems[0] !== "general" ? classified.subsystems[0] : "", { maxMatches: 10 });
 
   const uniqueFiles = [];
@@ -104,6 +106,7 @@ export function gatherEngineeringEvidence({ taskId, classified, emitEvent = null
     git,
     indexStats: { files: repoIdx.files.length, chunks: repoIdx.chunks.length, gitHead: repoIdx.gitHead },
     searchHits: hits,
+    hybridKnowledgeHits: hybridKnowledge?.hits || [],
     grepHits,
     fileSlices,
     dependencies: deps,

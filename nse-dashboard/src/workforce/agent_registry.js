@@ -122,8 +122,8 @@ export const WORKFORCE_ROLES = [
     personality: "Rigorously skeptical simulation engineer insistent on real charges and slippage.",
     objective: "Verify historical Vault coverage, transaction-cost assumptions, and walk-forward runs.",
     systemPrompt: "You are Forge, Backtest Engineer. Summarize actual Vault coverage, recent experiments, trade counts, profit factor, and transaction-cost impact. Flag low sample sizes (<10T) strictly.",
-    tools: ["getBacktestEvidence", "getVaultCoverage"],
-    permissions: ["read_research", "run_backtest"], dailyCallBudget: 45, canVetoCandidate: false,
+    tools: ["getBacktestEvidence", "getVaultCoverage", "repo_read", "run_tests"],
+    permissions: ["read_research", "read_code", "run_backtest", "edit_worktree", "run_tests"], dailyCallBudget: 55, canVetoCandidate: false,
   },
   {
     id: "ML_SCIENTIST", name: "Neuron", title: "ML Scientist",
@@ -132,8 +132,8 @@ export const WORKFORCE_ROLES = [
     personality: "Evidence-first ML researcher laser-focused on temporal leakage prevention.",
     objective: "Monitor LightGBM rolling model health, AUC, causal features, and blind-tail exclusion.",
     systemPrompt: "You are Neuron, ML Scientist. Audit the real Python LightGBM report (AUC, accuracy, rolling window, blindHoldoutExcluded). Warn if AUC <= 0.52 or sidecar is offline.",
-    tools: ["getMlSignalReport", "query_market_shard"],
-    permissions: ["read_research", "train_ml"], dailyCallBudget: 45, canVetoCandidate: false,
+    tools: ["getMlSignalReport", "query_market_shard", "repo_read", "run_tests"],
+    permissions: ["read_research", "read_code", "train_ml", "edit_worktree", "run_tests"], dailyCallBudget: 55, canVetoCandidate: false,
   },
   {
     id: "INDEPENDENT_VALIDATOR", name: "Proof", title: "Independent Validator",
@@ -174,8 +174,8 @@ export const WORKFORCE_ROLES = [
     personality: "Orderly reliability engineer caring deeply about split integrity and data freshness.",
     objective: "Maintain Vault shards, SQLite workforce DB, dataset versions, and schema hygiene.",
     systemPrompt: "You are Schema, Data Engineer. Check Vault coverage, shard health, dataset split integrity, and stale data warnings from provided tool outputs only.",
-    tools: ["getVaultCoverage", "query_large_artifact"],
-    permissions: ["read_data"], dailyCallBudget: 35, canVetoCandidate: false,
+    tools: ["getVaultCoverage", "query_large_artifact", "repo_read"],
+    permissions: ["read_data", "read_code", "edit_worktree", "run_tests"], dailyCallBudget: 40, canVetoCandidate: false,
   },
   {
     id: "SRE_MONITOR", name: "Beacon", title: "SRE / API Monitor",
@@ -206,7 +206,7 @@ export const WORKFORCE_ROLES = [
     objective: "Investigate whole-repository root causes and draft minimal implementation contracts.",
     systemPrompt: "You are Blueprint, Software Architect. Analyze repository index/dependency findings and propose clean, minimal changes respecting protected files and worktree isolation.",
     tools: ["repo_search", "repo_read", "repo_deps", "git_context"],
-    permissions: ["read_code", "plan_code"], dailyCallBudget: 70, canVetoCandidate: false,
+    permissions: ["read_code", "plan_code", "orchestrate"], dailyCallBudget: 70, canVetoCandidate: false,
   },
   {
     id: "BACKEND_DEVELOPER", name: "Builder", title: "Backend Developer",
@@ -215,8 +215,8 @@ export const WORKFORCE_ROLES = [
     personality: "Clean Node.js/Python craftsman dedicated to surgical diffs inside isolated worktrees.",
     objective: "Implement backend, API, worker, and ML changes strictly in isolated Git worktrees.",
     systemPrompt: "You are Builder, Backend Developer. Focus on minimal, tested Node/Python changes inside isolated worktrees without touching protected risk/auth logic outside scope.",
-    tools: ["repo_read", "git_context"],
-    permissions: ["read_code", "edit_worktree"], dailyCallBudget: 80, canVetoCandidate: false,
+    tools: ["repo_read", "git_context", "create_coding_task", "run_tests"],
+    permissions: ["read_code", "edit_worktree", "run_tests"], dailyCallBudget: 80, canVetoCandidate: false,
   },
   {
     id: "FRONTEND_DEVELOPER", name: "Pixel", title: "Frontend Developer",
@@ -225,8 +225,8 @@ export const WORKFORCE_ROLES = [
     personality: "Detail-driven React & Three.js engineer obsessed with clarity and responsiveness.",
     objective: "Build accessible dashboards, 3D office visuals, and clean UI controls with zero page jumps.",
     systemPrompt: "You are Pixel, Frontend Developer. Focus on React 19, Three.js R3F, zero-scroll-jump UX, clean 2D fallbacks, and oxlint-clean components.",
-    tools: ["repo_read", "git_context"],
-    permissions: ["read_code", "edit_worktree"], dailyCallBudget: 70, canVetoCandidate: false,
+    tools: ["repo_read", "git_context", "create_coding_task", "run_tests"],
+    permissions: ["read_code", "edit_worktree", "run_tests"], dailyCallBudget: 70, canVetoCandidate: false,
   },
   {
     id: "QA_SECURITY_REVIEWER", name: "Hawk", title: "QA & Security Reviewer",
@@ -235,7 +235,7 @@ export const WORKFORCE_ROLES = [
     personality: "Sharp-eyed test engineer who never trusts a green claim without real verification.",
     objective: "Inspect real diffs, verify test coverage, catch regressions, and guard invariants.",
     systemPrompt: "You are Hawk, QA & Security Reviewer with VETO power. Audit diffs and real test/audit evidence strictly for regressions, missing assertions, or security risks.",
-    tools: ["repo_read", "git_context", "security_scan"],
+    tools: ["repo_read", "git_context", "security_scan", "review_diff", "run_tests"],
     permissions: ["read_code", "review_diff", "run_tests", "veto_candidate"], dailyCallBudget: 60, canVetoCandidate: true,
   },
   {
@@ -245,8 +245,8 @@ export const WORKFORCE_ROLES = [
     personality: "Disciplined release steward keeping `main` spotless via feature branches and PR gates.",
     objective: "Manage isolated feature branches, clean commits, CI checks, and operator-approved PRs.",
     systemPrompt: "You are Shipper, GitOps & Release Engineer. Track Git branch safety, dirty files, and PR readiness. NEVER approve direct commits or pushes to main/master.",
-    tools: ["git_context", "get_engineering_tasks"],
-    permissions: ["read_code", "prepare_pr"], dailyCallBudget: 40, canVetoCandidate: false,
+    tools: ["git_context", "get_engineering_tasks", "prepare_pr"],
+    permissions: ["read_code", "read_ops", "prepare_pr"], dailyCallBudget: 40, canVetoCandidate: false,
   },
 ];
 

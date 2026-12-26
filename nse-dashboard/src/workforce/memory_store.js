@@ -4,6 +4,7 @@
  */
 
 import { appendToJsonShard, queryJsonShard } from "../agent_platform/data_store/json_shard_store.js";
+import { hybridRagSearch, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import { redactSecrets } from "../automation_agents/redactor.js";
 import { getWorkforceDb } from "./workforce_db.js";
 
@@ -33,6 +34,16 @@ export function saveWorkforceMemory({
       id, scope: cleanScope, roleId, category, evidenceId, content: cleanContent, tags: tagStr, createdAt,
     }, { maxItems: 300 });
   }
+  try {
+    upsertKnowledgeDocument({
+      id,
+      namespace: "knowledge",
+      sourcePath: `${cleanScope}:${roleId || "company"}:${category}`,
+      kind: "MEMORY",
+      text: cleanContent,
+      meta: { roleId, category, evidenceId, tags: tagStr, createdAt },
+    });
+  } catch { /* non-blocking vector sync */ }
   return { id, scope: cleanScope, roleId, category, evidenceId, content: cleanContent, tags: tagStr, createdAt };
 }
 
@@ -64,10 +75,13 @@ export function retrieveWorkforceMemories({ roleId = null, query = "", limit = 6
   }
 
   if (!qTerms.length) return rows.slice(0, maxN);
+  const semanticHits = hybridRagSearch(query, { namespace: "knowledge", topK: maxN, autoSyncCode: false })?.hits || [];
+  const semanticBoostById = new Map(semanticHits.map((h) => [String(h.chunkId).replace(/^knowledge:/, ""), h.vectorScore || 0]));
   const scored = rows.map((r) => {
     const hay = `${r.category} ${r.content} ${r.tags}`.toLowerCase();
     const hits = qTerms.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-    return { ...r, _score: hits + (r.roleId === roleId ? 0.5 : 0) };
+    const vecBoost = (semanticBoostById.get(r.id) || 0) * 2.5;
+    return { ...r, _score: hits + vecBoost + (r.roleId === roleId ? 0.5 : 0) };
   });
   return scored
     .sort((a, b) => b._score - a._score || String(b.createdAt).localeCompare(String(a.createdAt)))

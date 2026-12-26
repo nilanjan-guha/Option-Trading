@@ -8,20 +8,24 @@ import path from "path";
 import { classifyPathRisk, normalizeDashboardRelPath } from "../policy_engine.js";
 import { buildWholeProjectIndex, DASHBOARD_ROOT, REPO_ROOT } from "./project_indexer.js";
 
-const ROOT_LEVEL_MODULES = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", "ml_service/", ".github/"];
+const ROOT_LEVEL_MODULES = ["freellmapi/", "Moneycontrol_api/", "fii-dii-activity-api/", "nse-mcp/", "ml_service/", ".github/", "docs/", "scripts/"];
 
 export function resolveSafeRepoPath(rawPath = "", baseRoot = DASHBOARD_ROOT) {
   const norm = normalizeDashboardRelPath(rawPath);
   const risk = classifyPathRisk(norm);
   if (!risk.allowed) return { ok: false, error: risk.reason, risk };
 
-  // Root-level modules, ml_service/ & .github/ live directly under the effective repo/worktree root
+  // Root-level modules, ml_service/, docs/ & .github/ live directly under the effective repo/worktree root
   // (NEVER leaking back to original REPO_ROOT when operating inside an isolated Git worktree!)
-  const isRootScoped = ROOT_LEVEL_MODULES.some((m) => norm.startsWith(m)) || norm === ".gitignore";
   const resolvedBase = path.resolve(baseRoot || DASHBOARD_ROOT);
   const effectiveRepoRoot = path.basename(resolvedBase) === "nse-dashboard"
     ? path.dirname(resolvedBase)
     : REPO_ROOT;
+  const isRootScoped =
+    (norm.startsWith("scripts/") && !fs.existsSync(path.join(resolvedBase, norm)) && fs.existsSync(path.join(effectiveRepoRoot, "scripts"))) ||
+    ROOT_LEVEL_MODULES.filter((m) => m !== "scripts/").some((m) => norm.startsWith(m)) ||
+    norm === ".gitignore" ||
+    norm === ".gitmodules";
   const root = isRootScoped ? effectiveRepoRoot : resolvedBase;
   const abs = path.resolve(root, norm);
   if (!abs.startsWith(root + path.sep) && abs !== root) {

@@ -23,6 +23,7 @@ import {
   getFileDependencies,
   getLatestMlReport,
   getOperatorToken,
+  getEngineeringRecoverySnapshot,
   getWholeProjectIndexStats,
   handleTaskFollowupMessage,
   isAllowedOrigin,
@@ -257,6 +258,12 @@ test("Stage 3 Planner & MCP Server: Dynamic intents & live InMemory MCP tool cal
   assert.equal(classifyEngineeringIntent("What did you change?").intent, "DIFF_REVIEW");
   assert.equal(classifyEngineeringIntent("Why did the test fail?").intent, "TEST_FAILURE");
   assert.equal(classifyEngineeringIntent("Undo your last changes").intent, "UNDO_ROLLBACK");
+
+  const recovery = getEngineeringRecoverySnapshot();
+  assert.ok(recovery.git && typeof recovery.git.branch === "string");
+  assert.ok(Array.isArray(recovery.resumable));
+  assert.ok(Array.isArray(recovery.blocked));
+  assert.match(recovery.exactNextAction, /task|engineering/i);
 });
 
 test("Stage 4-6 E2E: Representative fix inside isolated Git worktree -> test -> review -> approval gate", { skip: Boolean(process.env.NSE_NESTED_TEST) }, async () => {
@@ -681,4 +688,78 @@ test("Hinglish Office Huddle, End-to-End Global Signals, Git Sync & Shard Hygien
   // 4. Corrupt objectObject.json shard files MUST NOT exist
   assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "strategy_promotions", "objectObject.json")), false);
   assert.equal(fs.existsSync(path.resolve(process.cwd(), "data", "shards", "dataset_versions", "objectObject.json")), false);
+});
+
+test("Autonomous Company v2: Runtime permissions, fail-closed Risk, Vector RAG, Specialist dispatch & honest testing", async () => {
+  const { enforceRoleToolPermission } = await import("../src/workforce/permissions.js");
+  const { selectSpecialistCodingRole, dispatchEngineeringWorkflow, getWorkflowContinuationSnapshot } = await import("../src/workforce/chief_orchestrator.js");
+  const { hybridRagSearch, upsertKnowledgeDocument, getVectorRagStats } = await import("../src/agent_platform/repository/vector_rag_store.js");
+  const { computeSourceTreeHash } = await import("../src/agent_platform/tools/deployment_manager.js");
+  const { runAllowlistedPythonChecks, runAllowlistedSyntaxCheck } = await import("../src/agent_platform/tools/testing_tools.js");
+  const { getEndToEndSignalSnapshot } = await import("../src/workforce/global_signal_engine.js");
+
+  // 1. Runtime permission gate blocks unauthorized tool calls
+  const deny = enforceRoleToolPermission("MARKET_ANALYST", "edit_worktree");
+  assert.equal(deny.allowed, false);
+  const allowDev = enforceRoleToolPermission("BACKEND_DEVELOPER", "edit_worktree");
+  assert.equal(allowDev.allowed, true);
+
+  // 2. Fail-closed Risk Officer vetoes missing candidate metrics & extreme VIX
+  const vetoMissing = evaluateRiskOfficerVeto({});
+  assert.equal(vetoMissing.vetoed, true);
+  assert.equal(vetoMissing.failClosed, true);
+  const vetoVix = evaluateRiskOfficerVeto({
+    candidateConfig: { slAtrMult: 1.5, minScore: 7 },
+    backtestMetrics: { trades: 40 },
+    validationMetrics: { netPnl: 1000, pf: 1.4 },
+    blindHoldoutMetrics: { netPnl: 800, pf: 1.3 },
+    marketSnapshot: { macro: { indiaVix: 28 } },
+  });
+  assert.equal(vetoVix.vetoed, true);
+
+  // 3. Specialist role routing & multi-department engineering dispatch
+  assert.equal(selectSpecialistCodingRole("Update React 3D office panel"), "FRONTEND_DEVELOPER");
+  assert.equal(selectSpecialistCodingRole("Fix LightGBM trainer.py holdout"), "ML_SCIENTIST");
+  assert.equal(selectSpecialistCodingRole("Add ORB breakout strategy"), "BACKTEST_ENGINEER");
+  const disp = dispatchEngineeringWorkflow({ instruction: "Check API health route", offline: true });
+  assert.equal(disp.ok, true);
+  assert.equal(disp.jobs.length, 6);
+  for (const j of disp.jobs) cancelWorkforceJob(j.jobId);
+
+  const cont = getWorkflowContinuationSnapshot();
+  assert.ok(cont && typeof cont.hasPendingWork === "boolean");
+  assert.ok(cont.aiCredit && typeof cont.summaryHinglish === "string");
+
+  // 4. Hybrid Vector + BM25 RAG store
+  const up = upsertKnowledgeDocument({
+    id: "unit-rag-v2-test",
+    namespace: "test_doc",
+    sourcePath: "tests/rag_protocol.md",
+    kind: "KNOWLEDGE",
+    text: "Blind Holdout Verification Protocol: Always evaluate sealed newest 15 percent blind holdout strictly after freezing model weights.",
+  });
+  assert.equal(up.ok, true);
+  const ragRes = hybridRagSearch("sealed blind holdout after freezing model", { topK: 3, autoSyncCode: false });
+  assert.equal(ragRes.ok, true);
+  assert.ok(ragRes.hits.length >= 1);
+  assert.ok(getVectorRagStats().totalChunks >= 1);
+
+  // 5. Deployment source tree hash is deterministic 16-char hex
+  const h1 = computeSourceTreeHash();
+  assert.ok(h1 && h1.length === 16);
+
+  // 6. Syntax checks honestly report missing targets (never fake pass) & real Python ML tests pass
+  const pyMissing = runAllowlistedSyntaxCheck(["ml_service/does_not_exist_xyz.py"]);
+  assert.equal(pyMissing.ok, false);
+  const pyReal = runAllowlistedPythonChecks();
+  assert.equal(pyReal.ok, true);
+  assert.equal(pyReal.status, "PASS");
+
+  // 7. Signal engine never fakes mlProbUp=0.5 without fresh /quant-signal & labels heuristic conviction honestly
+  const e2e = await getEndToEndSignalSnapshot({ forceGlobal: false });
+  assert.equal(e2e.ok, true);
+  assert.ok(e2e.bestSignal.convictionType === "HEURISTIC_SCORE" || e2e.bestSignal.convictionType === "MODEL_PROBABILITY");
+  if (!e2e.bestSignal.liveOptionVerified && e2e.bestSignal.action?.startsWith("BUY")) {
+    assert.fail("BUY signal MUST NEVER be emitted without verified live option evidence!");
+  }
 });

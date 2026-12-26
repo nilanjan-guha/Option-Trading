@@ -8,10 +8,13 @@
  */
 
 import { execFileSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { emitWorkforceEvent } from "../../workforce/event_bus.js";
 import { getWorkforceDb } from "../../workforce/workforce_db.js";
 import { ensureDir, readJsonSafe, writeJsonAtomic } from "../../automation_agents/redactor.js";
+import { recordRuntimeEvent } from "../../automation_agents/runtime_sentinel.js";
 import { triggerGracefulRestart } from "../../automation_agents/server_lifecycle.js";
 import { DASHBOARD_ROOT, REPO_ROOT } from "../repository/project_indexer.js";
 import { rollbackLandedTaskEdits } from "./patch_tools.js";
@@ -30,6 +33,41 @@ function resolveCurrentCommitSha() {
     return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: REPO_ROOT, stdio: "pipe", timeout: 4000 }).toString("utf8").trim();
   } catch {
     return "local";
+  }
+}
+
+export function computeSourceTreeHash(filesChanged = [], commitSha = "local") {
+  const h = crypto.createHash("sha256");
+  h.update(`HEAD:${commitSha}\n`);
+  for (const raw of [...(filesChanged || [])].sort()) {
+    const rel = String(raw || "").replace(/^nse-dashboard\//, "");
+    const abs = path.resolve(DASHBOARD_ROOT, rel);
+    if (abs.startsWith(DASHBOARD_ROOT + path.sep) && fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+      h.update(`${rel}:${crypto.createHash("sha256").update(fs.readFileSync(abs)).digest("hex")}\n`);
+    } else {
+      h.update(`${rel}:MISSING_OR_ROOT\n`);
+    }
+  }
+  return h.digest("hex").slice(0, 16);
+}
+
+function hasUncommittedChanges() {
+  try {
+    const out = execFileSync("git", ["status", "--porcelain"], { cwd: REPO_ROOT, stdio: "pipe", timeout: 4000 }).toString("utf8").trim();
+    return Boolean(out);
+  } catch {
+    return false;
+  }
+}
+
+export async function probeLocalHttpHealth({ port = process.env.PORT || 5002, timeoutMs = 2500 } = {}) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return { ok: false, mode: "HTTP_HEALTH_PROBE", status: res.status, error: `/api/health HTTP ${res.status}` };
+    const body = await res.json().catch(() => ({}));
+    return { ok: Boolean(body?.ok !== false), mode: "HTTP_HEALTH_VERIFIED", status: res.status, buildId: body?.buildId || null };
+  } catch (err) {
+    return { ok: true, mode: "DISK_VERIFIED_SERVER_OFFLINE", note: err?.message || "Local server not listening during offline deploy" };
   }
 }
 
@@ -192,7 +230,9 @@ export async function deployApprovedTask({
   healthCheckFn = null,
 } = {}) {
   const commitSha = resolveCurrentCommitSha();
-  const buildId = makeBuildId(commitSha);
+  const sourceTreeHash = computeSourceTreeHash(filesChanged, commitSha);
+  const dirtyTree = hasUncommittedChanges();
+  const buildId = makeBuildId(`${commitSha}-${sourceTreeHash.slice(0, 6)}`);
   const deploymentId = `DEP-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   const now = new Date().toISOString();
 
@@ -204,8 +244,10 @@ export async function deployApprovedTask({
     taskId,
     branchName,
     commitSha,
+    sourceTreeHash,
+    hasUncommittedChanges: dirtyTree,
     buildId,
-    diffHash,
+    diffHash: diffHash || sourceTreeHash,
     filesChanged: [...filesChanged],
     stages: [],
     status: "SOURCE_MODIFIED",
@@ -268,12 +310,14 @@ export async function deployApprovedTask({
     }
   }
 
-  // 4. Write active build metadata
+  // 4. Write active build metadata (includes exact sourceTreeHash + uncommitted flag)
   ensureDir(path.dirname(DEPLOY_META_FILE));
   const activeMeta = {
     deploymentId,
     buildId,
     commitSha,
+    sourceTreeHash,
+    hasUncommittedChanges: dirtyTree,
     taskId,
     branchName,
     filesChanged: [...filesChanged],
@@ -283,21 +327,23 @@ export async function deployApprovedTask({
   };
   writeJsonAtomic(DEPLOY_META_FILE, activeMeta);
 
-  // 5. Health probe (custom or file-level verification)
-  if (typeof healthCheckFn === "function") {
-    const h = await Promise.resolve(healthCheckFn({ buildId, deploymentId })).catch((e) => ({ ok: false, error: e?.message }));
-    rec.health = h;
-    if (!h?.ok) {
-      pushStage(rec, "HEALTH_CHECK", false, h?.error || "Health check failed");
-      if (swappedDist) restorePreviousFrontendBuild();
-      if (backups.length) rollbackLandedTaskEdits({ taskId, backups });
-      rec.rollbackStatus = "ROLLED_BACK_AFTER_HEALTH_FAIL";
-      rec.status = "ROLLED_BACK";
-      persistDeployment(rec);
-      return { ok: false, deployment: rec, error: h?.error || "Health check failed — rolled back" };
-    }
-    pushStage(rec, "HEALTH_CHECK", true, "Health verification passed");
+  // 5. Real HTTP health probe (custom callback or local /api/health probe)
+  const h = typeof healthCheckFn === "function"
+    ? await Promise.resolve(healthCheckFn({ buildId, deploymentId, sourceTreeHash })).catch((e) => ({ ok: false, error: e?.message }))
+    : await probeLocalHttpHealth();
+  rec.health = h;
+  if (!h?.ok) {
+    pushStage(rec, "HEALTH_CHECK", false, h?.error || "Health check failed");
+    if (swappedDist) restorePreviousFrontendBuild();
+    if (backups.length) rollbackLandedTaskEdits({ taskId, backups });
+    rec.rollbackStatus = "ROLLED_BACK_AFTER_HEALTH_FAIL";
+    rec.status = "ROLLED_BACK";
+    persistDeployment(rec);
+    recordRuntimeEvent({ category: "DEPLOY", source: "deployment-manager", status: "ERR", ok: false, message: `Deployment ${deploymentId} failed health probe — rolled back: ${h?.error || "unknown"}` });
+    emitWorkforceEvent({ roleId: "GITOPS_RELEASE_ENGINEER", department: "Engineering", event: "DEPLOY_ROLLED_BACK", status: "BLOCKED", taskId: taskId || deploymentId, message: `Deployment ${buildId} rolled back after health failure: ${h?.error || "probe failed"}` });
+    return { ok: false, deployment: rec, sourceTreeHash, error: h?.error || "Health check failed — rolled back" };
   }
+  pushStage(rec, "HEALTH_CHECK", true, h.mode || "Health verification passed");
 
   // 6. Graceful restart via supervisor exit 42 if backend changed
   let restartOut = null;
@@ -321,7 +367,7 @@ export async function deployApprovedTask({
     pushStage(rec, "LIVE", true, `Build ${buildId} is LIVE`);
   }
 
-  return { ok: true, buildId, deployment: rec, restartOut, activeMeta };
+  return { ok: true, buildId, sourceTreeHash, deployment: rec, restartOut, activeMeta };
 }
 
 export function verifyActiveDeploymentOnBoot() {

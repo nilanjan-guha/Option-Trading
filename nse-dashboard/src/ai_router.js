@@ -13,7 +13,7 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_ENV_PATH = path.resolve(__dirname, "..", "..", ".env");
-const DEFAULT_TIMEOUT_MS = 22000;
+const DEFAULT_TIMEOUT_MS = 30000;
 
 // Live-verified free Cloudflare Workers AI (@cf/*) models (excluding paid 403 & empty-content models)
 const CF_FAST_MODELS = [
@@ -84,6 +84,7 @@ function inferTaskTier(purpose = "", explicitTier = null) {
 function getEndpointTimeoutMs(epName, model) {
   if (epName === "ollama-local") return 45000;
   if (epName === "openrouter-direct") return 34000;
+  if (model === "@cf/meta/llama-3.3-70b-instruct-fp8-fast") return 45000;
   if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
   return DEFAULT_TIMEOUT_MS;
 }
@@ -572,6 +573,53 @@ export function getAiTelemetry() {
 
 export function isLlmInCooldown() {
   return Date.now() < _chatRateLimitUntil;
+}
+
+export function classifyAiFailure(resOrErr = null) {
+  const status = Number(resOrErr?.status || 0);
+  const msg = String(resOrErr?.reason || resOrErr?.error || resOrErr?.message || "").toLowerCase();
+  const isCreditOrQuota = Boolean(
+    resOrErr?.rateLimited ||
+    resOrErr?.creditExhausted ||
+    status === 402 ||
+    status === 429 ||
+    /\b(402|429|quota|credit|billing|insufficient_quota|rate[- ]?limit|rpd|tpm|neuron|exceeded|exhausted|cooldown)\b/.test(msg)
+  );
+  if (isCreditOrQuota) return "QUOTA_EXHAUSTED";
+  if (status === 401 || status === 403 || /\b(401|403|invalid api key|unauthorized|forbidden)\b/.test(msg)) return "AUTH_ERROR";
+  if (resOrErr?.cancelled || /abort|cancel/i.test(msg)) return "CANCELLED";
+  return "PROVIDER_OFFLINE";
+}
+
+export function getAiCreditStatus() {
+  const inCooldown = isLlmInCooldown();
+  const cooldownSecondsLeft = inCooldown ? Math.ceil((_chatRateLimitUntil - Date.now()) / 1000) : 0;
+  const coolingProviders = [..._endpointCooldownUntil.entries()]
+    .filter(([, until]) => until > Date.now())
+    .map(([provider, until]) => ({
+      provider,
+      secondsLeft: Math.ceil((until - Date.now()) / 1000),
+      status: _telemetry.providerStats[provider]?.lastStatus || "COOLING",
+      reason: _telemetry.providerStats[provider]?.lastError || "cooldown",
+    }));
+  const providers = _aiRouterCache.status?.providers || [];
+  const readyProviders = providers
+    .filter((p) => p.online && getEndpointCoolingSeconds(p.name) === 0)
+    .map((p) => p.name);
+  const creditExhausted = Boolean(
+    inCooldown ||
+    coolingProviders.some((c) => ["QUOTA", "BILLING"].includes(c.status)) ||
+    (providers.length > 0 && readyProviders.length === 0 && _telemetry.failedChatCalls > 0)
+  );
+  return {
+    available: !inCooldown && (providers.length === 0 || readyProviders.length > 0),
+    inCooldown,
+    cooldownSecondsLeft,
+    creditExhausted,
+    readyProviders,
+    coolingProviders,
+    hint: _telemetry.rateLimitHint || _telemetry.lastError || null,
+  };
 }
 
 // Clear ONLY the global pause after another healthy provider succeeds —
@@ -1098,6 +1146,15 @@ export async function chatWithFreeLLM({
           break; // Jump straight to next provider!
         }
 
+        if (res.status === 402 || /insufficient_quota|credit balance|billing|exceeded your current quota|payment required/i.test(errMsg)) {
+          sawRateLimit = true;
+          lastRateMsg = errMsg || `HTTP ${res.status} credit/quota exhausted`;
+          _endpointCooldownUntil.set(ep.name, Date.now() + 30 * 60_000);
+          markModelStatus(mdl, false, elapsedMs, `Quota/Credit exhausted: ${errMsg}`, "BILLING");
+          markProviderStatus(ep.name, false, { errText: `Credit/Quota exhausted (30m): ${errMsg}`, status: "BILLING" });
+          break;
+        }
+
         if (res.status === 403) {
           const isPlanGate = /not available on the workers free plan|paid plan|upgrade/i.test(errMsg);
           _modelCooldownUntil.set(`${ep.name}:${mdl}`, Date.now() + (isPlanGate ? 6 * 3600_000 : 30 * 60_000));
@@ -1170,6 +1227,7 @@ export async function chatWithFreeLLM({
   return {
     ok: false,
     rateLimited: isLlmInCooldown(),
+    creditExhausted: sawRateLimit || isLlmInCooldown(),
     reason: isLlmInCooldown()
       ? _telemetry.rateLimitHint
       : errors[0] || "No LLM provider is currently reachable.",
@@ -1245,7 +1303,16 @@ export async function chatJsonWithFreeLLM({
     priority,
     signal,
   });
-  if (!res.ok) return { ok: false, rateLimited: res.rateLimited, data: null, raw: null, error: res.reason };
+  if (!res.ok) {
+    return {
+      ok: false,
+      rateLimited: Boolean(res.rateLimited),
+      creditExhausted: Boolean(res.creditExhausted || res.rateLimited),
+      data: null,
+      raw: null,
+      error: res.reason,
+    };
+  }
 
   let parsed = extractJsonFromLLM(res.content);
   if (parsed) {

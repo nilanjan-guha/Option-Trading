@@ -17,9 +17,21 @@ import {
   LearningPanel,
   LossInvestigationsPanel,
   OfficeActivityBar,
+  StrategyLabPanel,
   StrategyRegistryPanel,
+  WorkflowContinuationBanner,
   WorkforceControlsBar,
 } from "./engineering/WorkforceCommandPanels.jsx";
+
+const HUB_STORAGE_KEY = "nse_ai_hub_state_v1";
+function readPersistedHubState() {
+  try {
+    const raw = window.localStorage.getItem(HUB_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
  * Clean Unified AI Hub — 3D Autonomous Office, Hinglish Team Chat,
@@ -38,19 +50,24 @@ export default function VirtualAgentWorld({
   const autoFollowRef = useRef(true);
   const [showScrollDown, setShowScrollDown] = useState(false);
 
-  const [hubTab, setHubTab] = useState("OFFICE"); // OFFICE | LOG_FIX | SIGNALS | LOSS_LAB | TEAM
+  const persistedRef = useRef(readPersistedHubState());
+  const initialBuildIdRef = useRef(null);
+  const [hubTab, setHubTab] = useState(persistedRef.current.hubTab || "OFFICE"); // OFFICE | LOG_FIX | SIGNALS | STRATEGY_LAB | LOSS_LAB | TEAM
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
   const [workforce, setWorkforce] = useState(null);
   const [marketSnap, setMarketSnap] = useState(null);
   const [signalBundle, setSignalBundle] = useState(null);
+  const [strategyCatalog, setStrategyCatalog] = useState(null);
+  const [strategyIntel, setStrategyIntel] = useState(null);
   const [activeTask, setActiveTask] = useState(null);
   const [events, setEvents] = useState([]);
   const [sseConnected, setSseConnected] = useState(false);
+  const [newBuildAvailable, setNewBuildAvailable] = useState(false);
 
   const [reconnecting, setReconnecting] = useState(false);
-  const [logFilter, setLogFilter] = useState("ALL");
-  const [feedFilter, setFeedFilter] = useState("ALL");
+  const [logFilter, setLogFilter] = useState(persistedRef.current.logFilter || "ALL");
+  const [feedFilter, setFeedFilter] = useState(persistedRef.current.feedFilter || "ALL");
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
@@ -67,6 +84,34 @@ export default function VirtualAgentWorld({
       if (j?.success && j.task) {
         setActiveTask(j.task);
         if (Array.isArray(j.events)) setEvents(j.events);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HUB_STORAGE_KEY, JSON.stringify({
+        hubTab,
+        logFilter,
+        feedFilter,
+        activeTaskId: activeTask?.taskId || null,
+      }));
+    } catch { /* ignore storage quota */ }
+  }, [hubTab, logFilter, feedFilter, activeTask?.taskId]);
+
+  const loadStrategyLab = useCallback(async () => {
+    try {
+      const [cRes, iRes] = await Promise.all([
+        operatorFetch(`/api/strategies/catalog`),
+        operatorFetch(`/api/strategies/intelligence?symbol=NIFTY`),
+      ]);
+      if (cRes.ok) {
+        const cj = await cRes.json().catch(() => null);
+        if (cj?.success) setStrategyCatalog(cj);
+      }
+      if (iRes.ok) {
+        const ij = await iRes.json().catch(() => null);
+        if (ij?.success) setStrategyIntel(ij.intelligence);
       }
     } catch { /* ignore */ }
   }, []);
@@ -89,12 +134,22 @@ export default function VirtualAgentWorld({
         if (!alive) return;
         setReconnecting(false);
         if (sJson?.ok) setSnap(sJson);
-        if (wJson?.success) setWorkforce(wJson);
+        if (wJson?.success) {
+          setWorkforce(wJson);
+          const bid = wJson.buildInfo?.buildId || null;
+          if (bid) {
+            if (!initialBuildIdRef.current) initialBuildIdRef.current = bid;
+            else if (initialBuildIdRef.current !== bid) setNewBuildAvailable(true);
+          }
+        }
         if (oJson?.success) {
           setOverview(oJson);
           setActiveTask((prev) => {
             if (prev?.taskId) return prev;
-            const firstId = oJson.tasks?.[0]?.taskId;
+            const preferredId = persistedRef.current.activeTaskId;
+            const firstId = (preferredId && oJson.tasks?.some((t) => t.taskId === preferredId))
+              ? preferredId
+              : oJson.tasks?.[0]?.taskId;
             if (firstId) loadTask(firstId);
             return prev;
           });
@@ -104,7 +159,9 @@ export default function VirtualAgentWorld({
       }
     };
     pullAll();
+    loadStrategyLab();
     const t = setInterval(pullAll, 3200);
+    const ts = setInterval(loadStrategyLab, 20_000);
 
     const pullMarketAndSignals = async () => {
       try {
@@ -125,73 +182,113 @@ export default function VirtualAgentWorld({
     pullMarketAndSignals();
     const tm = setInterval(pullMarketAndSignals, 12_000);
 
-    return () => { alive = false; clearInterval(t); clearInterval(tm); };
-  }, [loadTask]);
+    return () => { alive = false; clearInterval(t); clearInterval(tm); clearInterval(ts); };
+  }, [loadTask, loadStrategyLab]);
 
   useEffect(() => {
     const tid = activeTask?.taskId;
     if (!tid) return undefined;
     let closed = false;
     let es = null;
-    mintTaskSseUrl(tid)
-      .then((sseUrl) => {
-        if (closed) return;
-        es = new EventSource(sseUrl);
-        es.onopen = () => setSseConnected(true);
-        es.onerror = () => setSseConnected(false);
-        es.addEventListener("task_event", (msg) => {
-          try {
-            const ev = JSON.parse(msg.data);
-            setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev, ev].slice(-120)));
-            if (["STEP_COMPLETED", "PLAN_READY", "AWAITING_APPROVAL", "TASK_COMPLETED", "STEP_FAILED", "TASK_LANDED", "TASK_ROLLED_BACK", "TASK_PAUSED", "TASK_RESUMED"].includes(ev.event)) {
-              loadTask(tid);
+    let retryTimer = null;
+    let attempts = 0;
+
+    const connect = () => {
+      if (closed) return;
+      mintTaskSseUrl(tid)
+        .then((sseUrl) => {
+          if (closed) return;
+          es = new EventSource(sseUrl);
+          es.onopen = () => { attempts = 0; setSseConnected(true); };
+          es.onerror = () => {
+            setSseConnected(false);
+            es?.close();
+            if (!closed) {
+              const delay = Math.min(15_000, 1200 * Math.pow(1.8, attempts++));
+              retryTimer = setTimeout(connect, delay);
             }
-          } catch { /* ignore */ }
+          };
+          es.addEventListener("task_event", (msg) => {
+            try {
+              const ev = JSON.parse(msg.data);
+              setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev, ev].slice(-120)));
+              if (["STEP_COMPLETED", "PLAN_READY", "AWAITING_APPROVAL", "TASK_COMPLETED", "STEP_FAILED", "TASK_LANDED", "TASK_ROLLED_BACK", "TASK_PAUSED", "TASK_RESUMED", "TASK_WAITING_AI_QUOTA"].includes(ev.event)) {
+                loadTask(tid);
+              }
+            } catch { /* ignore */ }
+          });
+        })
+        .catch(() => {
+          setSseConnected(false);
+          if (!closed) {
+            const delay = Math.min(15_000, 1500 * Math.pow(1.8, attempts++));
+            retryTimer = setTimeout(connect, delay);
+          }
         });
-      })
-      .catch(() => setSseConnected(false));
-    return () => { closed = true; es?.close(); setSseConnected(false); };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(retryTimer); es?.close(); setSseConnected(false); };
   }, [activeTask?.taskId, loadTask]);
 
   useEffect(() => {
     let closed = false;
     let es = null;
-    mintWorkforceSseUrl()
-      .then((sseUrl) => {
-        if (closed) return;
-        es = new EventSource(sseUrl);
-        es.addEventListener("workforce_event", (msg) => {
-          try {
-            const ev = JSON.parse(msg.data);
-            setWorkforce((prev) => {
-              if (!prev) return prev;
-              const prevEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
-              const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 80);
-              const nextAgents = (prev.agents || []).map((a) =>
-                a.id === ev.roleId ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } } : a
-              );
-              let nextMessages = prev.messages || [];
-              if (ev.event === "AGENT_MESSAGE" && ev.meta?.messageId && !nextMessages.some((m) => m.messageId === ev.meta.messageId)) {
-                nextMessages = [...nextMessages, {
-                  messageId: ev.meta.messageId,
-                  conversationId: ev.meta.conversationId,
-                  taskId: ev.taskId,
-                  senderRoleId: ev.roleId,
-                  recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
-                  messageType: ev.meta.messageType || "FINDING",
-                  content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
-                  evidenceRefs: ev.meta.evidenceRefs || [],
-                  providerUsed: ev.meta.providerUsed || null,
-                  ts: ev.ts,
-                }].slice(-70);
-              }
-              return { ...prev, recentEvents: nextEvs, agents: nextAgents, messages: nextMessages };
-            });
-          } catch { /* ignore */ }
+    let retryTimer = null;
+    let attempts = 0;
+
+    const connect = () => {
+      if (closed) return;
+      mintWorkforceSseUrl()
+        .then((sseUrl) => {
+          if (closed) return;
+          es = new EventSource(sseUrl);
+          es.onopen = () => { attempts = 0; };
+          es.onerror = () => {
+            es?.close();
+            if (!closed) {
+              const delay = Math.min(15_000, 1500 * Math.pow(1.8, attempts++));
+              retryTimer = setTimeout(connect, delay);
+            }
+          };
+          es.addEventListener("workforce_event", (msg) => {
+            try {
+              const ev = JSON.parse(msg.data);
+              setWorkforce((prev) => {
+                if (!prev) return prev;
+                const prevEvs = Array.isArray(prev.recentEvents) ? prev.recentEvents : [];
+                const nextEvs = prevEvs.some((x) => x.id === ev.id) ? prevEvs : [ev, ...prevEvs].slice(0, 80);
+                const nextAgents = (prev.agents || []).map((a) =>
+                  a.id === ev.roleId ? { ...a, state: { ...a.state, status: ev.status || a.state?.status, lastAction: ev.message || a.state?.lastAction, updatedAt: ev.ts } } : a
+                );
+                let nextMessages = prev.messages || [];
+                if (ev.event === "AGENT_MESSAGE" && ev.meta?.messageId && !nextMessages.some((m) => m.messageId === ev.meta.messageId)) {
+                  nextMessages = [...nextMessages, {
+                    messageId: ev.meta.messageId,
+                    conversationId: ev.meta.conversationId,
+                    taskId: ev.taskId,
+                    senderRoleId: ev.roleId,
+                    recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
+                    messageType: ev.meta.messageType || "FINDING",
+                    content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
+                    evidenceRefs: ev.meta.evidenceRefs || [],
+                    providerUsed: ev.meta.providerUsed || null,
+                    ts: ev.ts,
+                  }].slice(-70);
+                }
+                return { ...prev, recentEvents: nextEvs, agents: nextAgents, messages: nextMessages };
+              });
+            } catch { /* ignore */ }
+          });
+        })
+        .catch(() => {
+          if (!closed) {
+            const delay = Math.min(15_000, 1800 * Math.pow(1.8, attempts++));
+            retryTimer = setTimeout(connect, delay);
+          }
         });
-      })
-      .catch(() => {});
-    return () => { closed = true; es?.close(); };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(retryTimer); es?.close(); };
   }, []);
 
   const opsMessages = snap?.dialogue?.messages || [];
@@ -539,10 +636,65 @@ export default function VirtualAgentWorld({
   const bestSig = signalBundle?.bestSignal || null;
   const gScore = signalBundle?.globalScan?.globalScore;
 
+  const handleContinueAll = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workflow/continue-all`, { method: "POST" });
+      const j = await res.json();
+      setWfNotice(`Resumed ${j?.resumedTasks?.length || 0} task(s), ${j?.resumedJobs?.length || 0} job(s)`);
+    } finally { setBusy(false); }
+  };
+
+  const handleStrategyBacktest = async (strategyId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/strategies/${encodeURIComponent(strategyId)}/backtest`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: "NIFTY", useVault: true, walkForward: true }),
+      });
+      const j = await res.json();
+      setWfNotice(j?.success ? `${strategyId} BT: PF=${j.result?.metrics?.profitFactor ?? "--"} Net=₹${j.result?.metrics?.netPnl ?? 0}` : `${strategyId}: ${j?.result?.status || j?.error || "unavailable"}`);
+      await loadStrategyLab();
+    } finally { setBusy(false); }
+  };
+
+  const handleStrategyImprove = async (strategyId) => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/strategies/${encodeURIComponent(strategyId)}/improve`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: "NIFTY" }),
+      });
+      const j = await res.json();
+      setWfNotice(j?.success ? `${strategyId} v${j.candidateVersion}: ${j.approved ? "APPROVED" : "REJECTED"} by ${j.reviewerRoleId}` : `${strategyId}: ${j?.error || "unavailable"}`);
+      await loadStrategyLab();
+    } finally { setBusy(false); }
+  };
+
+  const handleToggleStrategy = async (strategyId, enabled) => {
+    setBusy(true);
+    try {
+      await operatorFetch(`/api/strategies/${encodeURIComponent(strategyId)}/toggle`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }),
+      });
+      await loadStrategyLab();
+    } finally { setBusy(false); }
+  };
+
+  const handleRollbackStrategy = async (strategyId) => {
+    setBusy(true);
+    try {
+      await operatorFetch(`/api/strategies/${encodeURIComponent(strategyId)}/rollback`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ targetVersion: "1.0.0" }),
+      });
+      setWfNotice(`${strategyId} rolled back to v1.0.0`);
+      await loadStrategyLab();
+    } finally { setBusy(false); }
+  };
+
   const TABS = [
     { id: "OFFICE", label: "3D Office & Chat", badge: `${agents.length || 20}` },
     { id: "LOG_FIX", label: "Live Log & Self-Fix", badge: `${rag.openCount ?? 0}/${rag.fixedCount ?? 0}` },
     { id: "SIGNALS", label: "Signals & Global", badge: bestSig?.action || "WAIT" },
+    { id: "STRATEGY_LAB", label: "54-Strategy Lab", badge: `${strategyCatalog?.total || 54}` },
     { id: "LOSS_LAB", label: "Loss Lab & Learning", badge: `${(workforce?.lossInvestigations || []).length}` },
     { id: "TEAM", label: "Team & System", badge: `${(workforce?.jobs || []).length}Q` },
   ];
@@ -595,7 +747,16 @@ export default function VirtualAgentWorld({
           </div>
         </div>
 
-        {/* Clean 5-Section Accessible Tab Navigation */}
+        <WorkflowContinuationBanner
+          continuation={workforce?.continuation}
+          newBuildAvailable={newBuildAvailable}
+          ragStats={workforce?.ragStats}
+          busy={busy}
+          onContinueAll={handleContinueAll}
+          onRefreshPage={() => window.location.reload()}
+        />
+
+        {/* Clean Accessible Tab Navigation */}
         <div role="tablist" aria-label="AI Hub sections" className="hub-tablist">
           {TABS.map((t) => (
             <button
@@ -639,6 +800,7 @@ export default function VirtualAgentWorld({
                 learning={learning}
                 workforce={workforce}
                 signalBundle={signalBundle}
+                strategyCatalogSummary={strategyCatalog}
                 onAssignRoleJob={assignRoleJob}
                 onControlRole={handleControlRole}
                 paused={paused}
@@ -802,6 +964,22 @@ export default function VirtualAgentWorld({
             triggerAiResearch={triggerAiResearch}
             triggerVaultScan={triggerVaultScan}
             toggleVaultAuto={toggleVaultAuto}
+          />
+        </div>
+      )}
+
+      {/* TAB: 54-Strategy Laboratory & Market Regime Intelligence */}
+      {hubTab === "STRATEGY_LAB" && (
+        <div role="tabpanel" className="hub-surface">
+          <StrategyLabPanel
+            catalog={strategyCatalog}
+            intelligence={strategyIntel}
+            busy={busy}
+            onRunBacktest={handleStrategyBacktest}
+            onAiImprove={handleStrategyImprove}
+            onToggleStrategy={handleToggleStrategy}
+            onRollback={handleRollbackStrategy}
+            onRefreshIntelligence={loadStrategyLab}
           />
         </div>
       )}

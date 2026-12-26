@@ -1039,6 +1039,27 @@ function extractOptionContractMetrics(row, optType) {
   };
 }
 
+/** Final live-ticket evidence gate; offline/backtest callers do not opt in. */
+export function validateLiveOptionEvidence({ symbol, optType, strike, instrumentKey, bid, ask, ltp, spreadPct, volume, expiry, fetchedAt, entry, sl, target, lotSize, maxSpreadPct = 0.04, maxQuoteAgeMs = 20_000 } = {}) {
+  const reasons = [];
+  if (!symbol || !["CE", "PE"].includes(String(optType || "").toUpperCase())) reasons.push("invalid option side");
+  if (!(Number(strike) > 0)) reasons.push("missing strike");
+  if (!instrumentKey) reasons.push("missing contract instrument key");
+  if (!expiry || !/^\d{4}-\d{2}-\d{2}/.test(String(expiry))) reasons.push("missing/invalid expiry");
+  else if (new Date(`${String(expiry).slice(0, 10)}T23:59:59+05:30`).getTime() < Date.now()) reasons.push("expired contract");
+  if (!(Number(ltp) > 0)) reasons.push("missing live premium");
+  if (!(Number(bid) > 0) || !(Number(ask) >= Number(bid))) reasons.push("missing/invalid bid ask");
+  if (Number(spreadPct) > Number(maxSpreadPct)) reasons.push(`spread ${(Number(spreadPct) * 100).toFixed(2)}% exceeds limit`);
+  if (!(Number(volume) > 0)) reasons.push("missing liquidity volume");
+  const quoteMs = fetchedAt ? Date.parse(fetchedAt) : NaN;
+  if (!Number.isFinite(quoteMs) || Date.now() - quoteMs > maxQuoteAgeMs) reasons.push("stale option quote");
+  const risk = Number(entry) - Number(sl);
+  const reward = Number(target) - Number(entry);
+  if (!(risk > 0) || !(reward > 0) || reward / risk < 1) reasons.push("invalid entry stop or target risk reward");
+  if (!(Number(lotSize) > 0)) reasons.push("missing lot size");
+  return { ok: reasons.length === 0, reasons, status: reasons.length ? "WAIT" : "ELIGIBLE" };
+}
+
 /**
  * Analyze the Option Premium's own 5m candle chart S/R, S/R flips, Demand zones, and Volume Buyer Flow.
  * Used identically by both live analyzeIntradaySignal() and historical learner.js backtester.
@@ -2116,6 +2137,13 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     };
   }
 
+  const evidence = macroContext?.optionEvidence?.live
+    ? validateLiveOptionEvidence({ symbol, optType, strike, instrumentKey: optionInstrumentKey, bid: optBid, ask: optAsk, ltp: entry, spreadPct, volume: optType === "CE" ? chosenRow?.ce_vol : chosenRow?.pe_vol, expiry: macroContext.optionEvidence.expiry, fetchedAt: macroContext.optionEvidence.fetchedAt, entry: plannedEntry, sl, target: tp1Price, lotSize: pairLotSize, maxSpreadPct: maxSpread * 1.5 })
+    : { ok: true, status: "BACKTEST_OR_OFFLINE", reasons: [] };
+  if (!evidence.ok) {
+    return { has_trade: false, symbol, trend, regime, score: finalScore, confidence: "WAIT (OPTION EVIDENCE)", setup: chosen.name, action: `WAIT: ${symbol} ${strike} ${optType} (${evidence.reasons.join("; ")})`, strike, option_type: optType, option_instrument_key: optionInstrumentKey, liveLtp: entry, candleTime: curr.ts, hwBreakdown, optionEvidence: evidence, entry: null, sl: null, tp1: null, tp2: null, tp3: null, pcr: pcrVal, stages: { stage1: stage1Text, stage2: stage2Text, stage3: `Fail-closed option evidence gate: ${evidence.reasons.join("; ")}`, stage4: "Awaiting complete live contract evidence" }, reason: `Option evidence incomplete: ${evidence.reasons.join("; ")}` };
+  }
+
   return {
     has_trade: true,
     isPreMove: Boolean(chosen.isPreMove || chosen.name === "Pre-Move Coil"),
@@ -2165,6 +2193,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     structureNote: optStruct.structureNote,
     greeks: { delta: Number(optDelta.toFixed(2)), theta: Number(optTheta.toFixed(1)), iv: Number(optIv.toFixed(1)), bid: optBid, ask: optAsk, spreadPct: Number((spreadPct * 100).toFixed(2)) },
     optionPricingEdge,
+    optionEvidence: evidence,
     hwBreakdown,
     optAtr: Number(optAtr.toFixed(2)),
     optEma20: Number(optEma20.toFixed(2)),

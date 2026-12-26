@@ -2,7 +2,7 @@
  * Optional Python ML Sidecar Bridge (agent_platform/tools/ml_bridge.js)
  *
  * Connects Node/MCP agents cleanly to the local FastAPI LightGBM service (`127.0.0.1:8010`)
- * AND reads the persisted multi-JSON training report without blocking when the ML sidecar is stopped.
+ * AND reads the persisted multi-JSON training report with freshness validation.
  */
 
 import path from "path";
@@ -15,6 +15,24 @@ const ML_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8010";
 export function getLatestMlReport() {
   const rep = readJsonSafe(ML_REPORT_FILE, null);
   return rep || { ok: false, offlineReport: true, message: "Run `python -m ml_service.trainer` to generate ML report." };
+}
+
+export function checkMlReportFreshness(report, maxAgeHours = 168) {
+  if (!report?.ok || !report?.trainedAt) {
+    return { fresh: false, ageHours: null, reason: "Missing trainedAt timestamp or report unavailable" };
+  }
+  const trainedMs = Date.parse(report.trainedAt);
+  if (!Number.isFinite(trainedMs)) {
+    return { fresh: false, ageHours: null, reason: "Invalid trainedAt timestamp" };
+  }
+  const ageHours = Number(((Date.now() - trainedMs) / 3_600_000).toFixed(1));
+  const fresh = ageHours >= 0 && ageHours <= maxAgeHours;
+  return {
+    fresh,
+    ageHours,
+    maxAgeHours,
+    reason: fresh ? `Model fresh (${ageHours}h old)` : `Model stale (${ageHours}h > ${maxAgeHours}h)`,
+  };
 }
 
 export async function getMlServiceHealth() {
@@ -43,5 +61,49 @@ export async function scoreCandlesWithMlService(candles = []) {
     return await res.json();
   } catch (err) {
     return { ok: false, online: false, report: getLatestMlReport(), error: err?.message || "ML sidecar offline" };
+  }
+}
+
+/**
+ * Call Python FastAPI `/quant-signal` with real symbol + candle bars.
+ * NEVER substitutes validation AUC for a directional trade probability.
+ */
+export async function fetchQuantSignalFromMlService({ symbol = "NIFTY", candles = [] } = {}) {
+  const report = getLatestMlReport();
+  const freshness = checkMlReportFreshness(report);
+  if (!Array.isArray(candles) || candles.length < 16) {
+    return {
+      ok: false,
+      symbol: String(symbol || "NIFTY").toUpperCase(),
+      mlProbUp: null,
+      freshness,
+      error: `Need >=16 candles for /quant-signal (got ${Array.isArray(candles) ? candles.length : 0})`,
+    };
+  }
+  try {
+    const res = await fetch(`${ML_URL}/quant-signal`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: String(symbol || "NIFTY").toUpperCase(), candles: candles.slice(-120) }),
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) {
+      return { ok: false, symbol, mlProbUp: null, freshness, error: `ML /quant-signal HTTP ${res.status}` };
+    }
+    const data = await res.json();
+    return {
+      ...data,
+      mlProbUp: data?.mlProbUp != null && Number.isFinite(Number(data.mlProbUp)) ? Number(data.mlProbUp) : null,
+      freshness,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      online: false,
+      symbol: String(symbol || "NIFTY").toUpperCase(),
+      mlProbUp: null,
+      freshness,
+      error: err?.message || "ML sidecar offline",
+    };
   }
 }

@@ -22,10 +22,24 @@ let _runtimeAccessors = {
   getOrderFlowIntel: () => ({}),
   getGrowwSnapshot: () => null,
   getGapSnapshot: () => null,
+  getIndexCandles: () => [],
+  getOptionChainRows: () => null,
 };
 
 export function registerTradingRuntimeAccessors(accessors = {}) {
   _runtimeAccessors = { ..._runtimeAccessors, ...accessors };
+}
+
+export function getIndexCandlesSnapshot(symbol = "NIFTY") {
+  const sym = String(symbol || "NIFTY").toUpperCase();
+  const bars = _runtimeAccessors.getIndexCandles?.(sym);
+  return Array.isArray(bars) ? bars : [];
+}
+
+export function getOptionChainSnapshot(symbol = "NIFTY") {
+  const sym = String(symbol || "NIFTY").toUpperCase();
+  const oc = _runtimeAccessors.getOptionChainRows?.(sym);
+  return oc && typeof oc === "object" ? oc : null;
 }
 
 export function getMarketSnapshot({ symbol = null } = {}) {

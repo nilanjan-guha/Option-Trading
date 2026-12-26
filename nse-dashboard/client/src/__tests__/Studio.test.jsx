@@ -4,7 +4,7 @@ import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
 import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
 import { clampWalkthroughCamera, findOfficePath, isPointBlocked } from "../engineering/officeNav.js";
 import OfficeMinimap from "../engineering/OfficeMinimap.jsx";
-import { ConversationsPanel, DeploymentsPanel, LearningPanel, LossInvestigationsPanel, OfficeActivityBar, StrategyRegistryPanel, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
+import { ConversationsPanel, DeploymentsPanel, LearningPanel, LossInvestigationsPanel, OfficeActivityBar, StrategyLabPanel, StrategyRegistryPanel, WorkflowContinuationBanner, WorkforceControlsBar } from "../engineering/WorkforceCommandPanels.jsx";
 import VirtualAgentWorld from "../VirtualAgentWorld.jsx";
 
 describe("Unified Engineering & Ops UI Components", () => {
@@ -135,7 +135,8 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(screen.getByText(/FLOOR PLAN/i)).toBeInTheDocument();
   });
 
-  it("VirtualAgentWorld renders 5 clean accessible AI Hub tabs and switches cleanly", () => {
+  it("VirtualAgentWorld renders 6 clean accessible AI Hub tabs and switches cleanly", () => {
+    window.localStorage.clear();
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, json: async () => ({ ok: true, token: "t", success: true, data: [] }) }));
     try {
@@ -145,11 +146,66 @@ describe("Unified Engineering & Ops UI Components", () => {
       fireEvent.click(sigTab);
       expect(sigTab).toHaveAttribute("aria-selected", "true");
       expect(screen.getByText(/End-to-End Best Trade Signal/i)).toBeInTheDocument();
+      const stratTab = screen.getByRole("tab", { name: /54-Strategy Lab/i });
+      fireEvent.click(stratTab);
+      expect(stratTab).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText(/STRATEGY INTELLIGENCE:/i)).toBeInTheDocument();
       const teamTab = screen.getByRole("tab", { name: /Team & System/i });
       fireEvent.click(teamTab);
       expect(screen.getByText(/Workforce Job Queue/i)).toBeInTheDocument();
+      // localStorage remembers last tab across browser refresh
+      expect(JSON.parse(window.localStorage.getItem("nse_ai_hub_state_v1")).hubTab).toBe("TEAM");
     } finally {
+      window.localStorage.clear();
       globalThis.fetch = origFetch;
     }
+  });
+
+  it("renders WorkflowContinuationBanner and StrategyLabPanel with zero inputs/forms", () => {
+    const onContinue = vi.fn();
+    const onBt = vi.fn();
+    const { container } = render(
+      <div>
+        <WorkflowContinuationBanner
+          continuation={{
+            aiCredit: { creditExhausted: true },
+            quotaStoppedCount: 1,
+            hasPendingWork: true,
+            resumableTasks: [{ taskId: "TASK-2001", completedCount: 2, totalCount: 5, nextStep: "RUN_TESTS" }],
+            pausedJobs: [],
+            queuedJobs: 1,
+            summaryHinglish: "AI credit checkpoint saved",
+          }}
+          newBuildAvailable
+          ragStats={{ totalChunks: 120, storageMode: "node:sqlite (WAL)" }}
+          onContinueAll={onContinue}
+          onRefreshPage={() => {}}
+        />
+        <StrategyLabPanel
+          catalog={{
+            total: 2,
+            enabledCount: 1,
+            backtestedCount: 1,
+            verified: 0,
+            unavailableData: 1,
+            byCategory: { "Trend Following": 1, "Order Flow / Footprint": 1 },
+            strategies: [
+              { strategyId: "STRAT_01", name: "Trend Following", category: "Trend Following", timeframe: "5m/15m", requiredIndicators: ["20 EMA", "50 EMA"], dataAvailability: "AVAILABLE_WITH_FEED", implementationStatus: "IMPLEMENTED_UNVERIFIED", backtestStatus: "BACKTESTED", enabled: true, version: "1.0.0", performanceHistory: [{ metrics: { trades: 8, profitFactor: 1.4, netPnl: 2500 } }], changeHistory: [] },
+              { strategyId: "STRAT_44", name: "Bookmap Heatmap", category: "Order Flow / Footprint", timeframe: "1m", requiredIndicators: ["DOM"], dataAvailability: "DATA_UNAVAILABLE", implementationStatus: "BLOCKED_BY_DATA", backtestStatus: "NOT_RUN", enabled: false, version: "1.0.0", performanceHistory: [], changeHistory: [] },
+            ],
+          }}
+          intelligence={{ decision: "WAIT", regime: { regime: "SIDEWAYS" }, calibratedProbability: null, reason: "No conflict-free trigger" }}
+          onRunBacktest={onBt}
+        />
+      </div>
+    );
+    expect(screen.getByText(/AI CREDIT \/ QUOTA CHECKPOINT SAVED/i)).toBeInTheDocument();
+    expect(screen.getByText(/RAG DB: 120 chunks/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continue What's Left/i }));
+    expect(onContinue).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: /Walk-Fwd BT/i })[0]);
+    expect(onBt).toHaveBeenCalledWith("STRAT_01");
+    expect(container.querySelectorAll("input").length).toBe(0);
+    expect(container.querySelectorAll("form").length).toBe(0);
   });
 });

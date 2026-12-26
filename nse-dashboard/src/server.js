@@ -71,6 +71,19 @@ import {
   cancelEngineeringTask,
   getActiveBuildInfo,
   getChampionSummary,
+  getStrategyCatalogSummary,
+  getExecutableStrategy,
+  getVectorRagStats,
+  hybridRagSearch,
+  loadVaultCandlesForBacktest,
+  recordStrategyBacktestSummary,
+  rollbackStrategyVersion,
+  runCandleBacktest,
+  runWalkForwardBacktest,
+  syncCodebaseToVectorRag,
+  toggleStrategyEnabled,
+  appendToJsonShard,
+  getEngineeringRecoverySnapshot,
   getEngineeringTask,
   getGitContext,
   getGitSyncStatus,
@@ -100,6 +113,7 @@ import {
 } from "./agent_platform/index.js";
 import {
   cancelWorkforceJob,
+  dispatchEngineeringWorkflow,
   dispatchHealthAuditWorkflow,
   dispatchMarketIntelligenceWorkflow,
   dispatchStrategyDiscoveryWorkflow,
@@ -112,6 +126,7 @@ import {
   getLearningSnapshot,
   getOfficeHuddleStatus,
   getRecentWorkforceEvents,
+  getWorkflowContinuationSnapshot,
   getWorkforceSnapshot,
   handleTradeClosedWithLoss,
   listAgentMessages,
@@ -121,14 +136,17 @@ import {
   pauseEmployee,
   pauseWorkforceJob,
   rejectOrCorrectLesson,
+  resumeAllRemainingWorkflows,
   resumeAllWorkforce,
   resumeDepartment,
   resumeEmployee,
   resumeWorkforceJob,
   retrieveWorkforceMemories,
   retryWorkforceJob,
+  runAgentStrategyImprovementCycle,
   runEvidenceBasedLearningCycle,
   runOfficeHuddleRound,
+  selectBestStrategyForMarket,
   setOfficeHuddleEnabled,
   startOfficeHuddleScheduler,
   startWorkforceScheduler,
@@ -922,7 +940,7 @@ async function fetchOptionChainData(pair, token) {
     }));
   }
 
-  const rawData = { success: true, symbol, spot, atm, expiry, trendBias, rows, fullChainStats, note };
+  const rawData = { success: true, symbol, spot, atm, expiry, fetchedAt: new Date().toISOString(), trendBias, rows, fullChainStats, note };
   const data = enrichOcDataWithLiveFlow(symbol, rawData);
   _ocCache[symbol] = { ts: Date.now(), data };
   return data;
@@ -1657,7 +1675,7 @@ app.get("/api/signal", async (req, res) => {
       fetchOptionChainData(pair, token),
     ]);
     const rows = ocRes?.rows || [];
-    const macro = getMacroContext();
+    const macro = { ...getMacroContext(), optionEvidence: { live: true, expiry: ocRes?.expiry, fetchedAt: ocRes?.fetchedAt } };
     const trendBias = getMarketTrendBias(candles, null, macro.constituents?.[pair.symbol]) || ocRes?.trendBias || "NEUTRAL";
     _trendBiasBySymbol[pair.symbol] = trendBias;
     ocRes.trendBias = trendBias;
@@ -1899,6 +1917,7 @@ async function runScanner() {
         }
         const macro = {
           ...getMacroContext(),
+          optionEvidence: { live: true, expiry: ocRes?.expiry, fetchedAt: ocRes?.fetchedAt },
           todayTrades: getTodayTradesList(),
           timingRadar: getTimingRadarForUi(getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol))),
         };
@@ -2706,7 +2725,143 @@ app.get("/api/engineering/overview", requireOperatorAuth, (_req, res) => {
     git: getGitContext(),
     repoIndex: getWholeProjectIndexStats(),
     tasks: listEngineeringTasks(25),
+    recovery: getEngineeringRecoverySnapshot(),
   });
+});
+
+app.get("/api/strategies/catalog", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, ...getStrategyCatalogSummary() });
+});
+
+app.get("/api/strategies/intelligence", requireOperatorAuth, async (req, res) => {
+  const symbol = String(req.query?.symbol || "NIFTY").toUpperCase();
+  const market = String(req.query?.market || "NSE_BSE").toUpperCase();
+  const timeframe = String(req.query?.timeframe || "5m");
+  const liveCandles = _indexCandlesBySymbol[symbol] || [];
+  const candles = liveCandles.length >= 20 ? liveCandles : loadVaultCandlesForBacktest(symbol, { maxFiles: 10, split: "ALL" }).candles.slice(-200);
+  const macro = getMacroContext();
+  const vix = Number.isFinite(Number(macro?.indiaVix)) ? Number(macro.indiaVix) : null;
+  const oc = _ocCache[symbol]?.data || null;
+  const ofi = _orderFlowIntelBySymbol[symbol] || null;
+  const result = selectBestStrategyForMarket({
+    symbol,
+    market,
+    timeframe,
+    candles,
+    vix,
+    optionChain: oc,
+    orderFlow: ofi,
+    isExpiry: Boolean(req.query?.isExpiry === "true"),
+  });
+  res.json({ success: true, intelligence: result });
+});
+
+app.post("/api/strategies/:strategyId/toggle", requireOperatorAuth, (req, res) => {
+  const out = toggleStrategyEnabled(req.params.strategyId, Boolean(req.body?.enabled), String(req.body?.actorRoleId || "OPERATOR"));
+  res.status(out.ok ? 200 : 404).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/improve", requireOperatorAuth, (req, res) => {
+  const out = runAgentStrategyImprovementCycle({
+    strategyId: req.params.strategyId,
+    symbol: String(req.body?.symbol || "NIFTY").toUpperCase(),
+    timeframe: String(req.body?.timeframe || "5m"),
+    candles: Array.isArray(req.body?.candles) ? req.body.candles : null,
+    proposedParameters: req.body?.parameters && typeof req.body.parameters === "object" ? req.body.parameters : null,
+    reason: req.body?.reason || null,
+    proposerRoleId: String(req.body?.proposerRoleId || "BACKTEST_ENGINEER"),
+    reviewerRoleId: String(req.body?.reviewerRoleId || "QA_SECURITY_REVIEWER"),
+  });
+  res.status(out.ok ? 200 : out.blocked ? 403 : 422).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/rollback", requireOperatorAuth, (req, res) => {
+  const out = rollbackStrategyVersion(req.params.strategyId, String(req.body?.targetVersion || "1.0.0"), String(req.body?.actorRoleId || "OPERATOR"));
+  res.status(out.ok ? 200 : 404).json({ success: out.ok, ...out });
+});
+
+app.post("/api/strategies/:strategyId/backtest", requireOperatorAuth, (req, res) => {
+  const strategy = getExecutableStrategy(req.params.strategyId);
+  if (!strategy) return res.status(409).json({ success: false, status: "NOT_EXECUTABLE", error: "Strategy has no registered deterministic evaluator or required data is unavailable." });
+  const symbol = String(req.body?.symbol || "NIFTY").toUpperCase();
+  const timeframe = String(req.body?.timeframe || "5m");
+  let candles = Array.isArray(req.body?.candles) ? req.body.candles : [];
+  let datasetNote = null;
+  if (!candles.length && req.body?.useVault !== false) {
+    const loaded = loadVaultCandlesForBacktest(symbol, { maxFiles: Number(req.body?.maxFiles || 45), split: String(req.body?.split || "ALL") });
+    if (loaded.ok) {
+      candles = loaded.candles;
+      datasetNote = `Vault (${loaded.filesUsed.length} files, split=${loaded.split})`;
+    }
+  }
+  const commonOpts = {
+    strategy,
+    candles,
+    symbol,
+    market: req.body?.market || null,
+    timeframe,
+    initialCapital: Number(req.body?.initialCapital || 100000),
+    slippageBps: Number(req.body?.slippageBps ?? 5),
+    brokeragePerOrder: Number(req.body?.brokeragePerOrder ?? 20),
+  };
+  const result = req.body?.walkForward
+    ? runWalkForwardBacktest({ ...commonOpts, folds: Number(req.body?.folds || 3) })
+    : runCandleBacktest(commonOpts);
+  if (result.ok) {
+    if (datasetNote) result.datasetNote = datasetNote;
+    appendToJsonShard("strategy_backtests", result.strategyId, result, { maxItems: 100 });
+    recordStrategyBacktestSummary(result.strategyId, result);
+  }
+  res.status(result.ok ? 200 : 422).json({ success: result.ok, result });
+});
+
+// --- Workflow Continuation (AI Credit / Refresh Recovery) & Hybrid Vector RAG ---
+app.get("/api/workflow/pending", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, continuation: getWorkflowContinuationSnapshot() });
+});
+
+app.post("/api/workflow/continue-all", requireOperatorAuth, async (req, res) => {
+  const out = await resumeAllRemainingWorkflows({
+    includeTasks: req.body?.includeTasks !== false,
+    includeJobs: req.body?.includeJobs !== false,
+    unpauseGlobal: req.body?.unpauseGlobal !== false,
+  });
+  res.json({ success: out.ok, ...out });
+});
+
+app.post("/api/workforce/engineering-dispatch", requireOperatorAuth, (req, res) => {
+  const out = dispatchEngineeringWorkflow({
+    instruction: req.body?.instruction || req.body?.message || "",
+    targetArea: req.body?.targetArea || null,
+    explicitEdits: Array.isArray(req.body?.explicitEdits) ? req.body.explicitEdits : null,
+    executionMode: String(req.body?.executionMode || "standard"),
+    offline: Boolean(req.body?.offline),
+  });
+  res.status(out.ok ? 202 : 400).json({ success: out.ok, ...out });
+});
+
+app.get("/api/rag/status", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, rag: getVectorRagStats() });
+});
+
+app.post("/api/rag/search", requireOperatorAuth, (req, res) => {
+  const query = String(req.body?.query || "").trim();
+  if (!query) return res.status(400).json({ success: false, error: "query is required" });
+  const results = hybridRagSearch(query, {
+    topK: Number(req.body?.topK ?? req.body?.limit ?? 8),
+    namespace: req.body?.namespace || null,
+    kinds: Array.isArray(req.body?.kinds) ? req.body.kinds : null,
+  });
+  res.json({ success: true, ...results });
+});
+
+app.post("/api/rag/reindex", requireOperatorAuth, async (_req, res) => {
+  const out = await syncCodebaseToVectorRag(true);
+  res.json({ success: true, ...out });
+});
+
+app.get("/api/engineering/recovery", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, recovery: getEngineeringRecoverySnapshot() });
 });
 
 app.get("/api/engineering/tasks", requireOperatorAuth, (_req, res) => {
@@ -3127,6 +3282,8 @@ const httpServer = app.listen(PORT, HOST, () => {
     getOrderFlowIntel: () => _orderFlowIntelBySymbol,
     getGrowwSnapshot: () => getGrowwSnapshotForUi(),
     getGapSnapshot: () => getGapSnapshotForUi(),
+    getIndexCandles: (sym) => _indexCandlesBySymbol[sym] || [],
+    getOptionChainRows: (sym) => _ocCache[sym]?.data || null,
   });
   // Auto-start Agent-1 (Sentinel + Watchdog), Agent-2 (Solver RAG + Web Search + Dialogue), and Server Lifecycle
   setAiEventListener((ev) => recordRuntimeEvent(ev));

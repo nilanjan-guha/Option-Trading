@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 /**
  * Workforce Command Deck Panels (`WorkforceCommandPanels.jsx`)
  * Renders genuine backend-backed views for:
@@ -321,6 +323,253 @@ export function DeploymentsPanel({ activeBuild, deployments = [], onRollback }) 
       }) : (
         <div style={{ color: "#64748b", textAlign: "center", padding: "24px 10px" }}>No code deployments recorded yet. Approving an engineering task builds main client/dist atomically, runs tests/audit, restarts backend if needed, verifies health, and records the live Build ID.</div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Workflow Continuation & AI Quota Recovery Banner
+ * Shows exact completed vs remaining work after refresh, restart, or AI credit exhaustion.
+ * Text and buttons only (no form inputs).
+ */
+export function WorkflowContinuationBanner({
+  continuation,
+  newBuildAvailable = false,
+  ragStats = null,
+  busy = false,
+  onContinueAll,
+  onRefreshPage,
+}) {
+  const c = continuation || {};
+  const aiCredit = c.aiCredit || {};
+  const quotaAlert = Boolean(aiCredit.creditExhausted || c.quotaStoppedCount > 0);
+  const showBanner = quotaAlert || c.hasPendingWork || newBuildAvailable;
+  if (!showBanner && !ragStats) return null;
+
+  const borderCol = quotaAlert
+    ? "rgba(251,113,133,0.65)"
+    : newBuildAvailable
+      ? "rgba(45,212,191,0.65)"
+      : c.hasPendingWork
+        ? "rgba(250,204,21,0.55)"
+        : "rgba(56,189,248,0.22)";
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+        padding: "8px 11px",
+        borderRadius: 9,
+        background: quotaAlert ? "rgba(127,29,29,0.22)" : newBuildAvailable ? "rgba(19,78,74,0.26)" : "rgba(4,9,20,0.92)",
+        border: `1px solid ${borderCol}`,
+        fontFamily: "ui-monospace, monospace",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <strong style={{ fontSize: "0.7rem", color: quotaAlert ? "#fda4af" : newBuildAvailable ? "#5eead4" : c.hasPendingWork ? "#fde047" : "#7dd3fc" }}>
+            {quotaAlert
+              ? "AI CREDIT / QUOTA CHECKPOINT SAVED"
+              : newBuildAvailable
+                ? "NEW BUILD READY — REFRESH TO LOAD LATEST UI"
+                : c.hasPendingWork
+                  ? `PENDING WORK SAVED (${c.resumableTasks?.length || 0} Tasks · ${c.pausedJobs?.length || 0} Jobs · ${c.queuedJobs || 0} Queued)`
+                  : "WORKFLOW SYNCED & READY"}
+          </strong>
+          {ragStats && (
+            <span style={{ fontSize: "0.6rem", color: "#93c5fd", background: "rgba(56,189,248,0.12)", padding: "1px 6px", borderRadius: 4 }}>
+              RAG DB: {ragStats.totalChunks ?? 0} chunks ({ragStats.storageMode || "sqlite"})
+            </span>
+          )}
+        </div>
+        {c.summaryHinglish && (
+          <div style={{ fontSize: "0.66rem", color: "#cbd5e1" }}>{c.summaryHinglish}</div>
+        )}
+        {Array.isArray(c.resumableTasks) && c.resumableTasks.length > 0 && (
+          <div style={{ fontSize: "0.61rem", color: "#fde68a" }}>
+            Remaining:{" "}
+            {c.resumableTasks
+              .slice(0, 3)
+              .map((t) => `${t.taskId} (${t.completedCount}/${t.totalCount} done${t.nextStep ? ` → ${t.nextStep}` : ""})`)
+              .join(" · ")}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {newBuildAvailable && onRefreshPage && (
+          <button
+            type="button"
+            onClick={onRefreshPage}
+            style={{
+              padding: "4px 10px",
+              borderRadius: 6,
+              border: "1px solid #2dd4bf",
+              background: "rgba(45,212,191,0.22)",
+              color: "#5eead4",
+              fontSize: "0.65rem",
+              fontWeight: 900,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            Refresh Latest UI
+          </button>
+        )}
+        {c.hasPendingWork && onContinueAll && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onContinueAll}
+            style={{
+              padding: "4px 11px",
+              borderRadius: 6,
+              border: "1px solid #facc15",
+              background: "rgba(250,204,21,0.2)",
+              color: "#fef08a",
+              fontSize: "0.65rem",
+              fontWeight: 900,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            {busy ? "Resuming..." : "Continue What's Left"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 54-Strategy Laboratory Panel (buttons & cards only).
+ */
+export function StrategyLabPanel({
+  catalog,
+  intelligence,
+  busy = false,
+  onRunBacktest,
+  onAiImprove,
+  onToggleStrategy,
+  onRollback,
+  onRefreshIntelligence,
+}) {
+  const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const strategies = Array.isArray(catalog?.strategies) ? catalog.strategies : [];
+  const categories = ["ALL", ...Object.keys(catalog?.byCategory || {})];
+
+  const filtered = strategies.filter((s) => {
+    if (selectedCategory !== "ALL" && s.category !== selectedCategory) return false;
+    if (statusFilter === "ENABLED" && !s.enabled) return false;
+    if (statusFilter === "VALIDATED" && s.backtestStatus !== "VALIDATED") return false;
+    if (statusFilter === "DATA_UNAVAILABLE" && s.dataAvailability !== "DATA_UNAVAILABLE") return false;
+    return true;
+  });
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, fontFamily: "ui-monospace, monospace" }}>
+      {/* Live Market Intelligence Decision Card */}
+      <div style={{ background: "rgba(15,23,42,0.82)", border: "1px solid rgba(56,189,248,0.34)", borderRadius: 9, padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <div style={{ fontSize: "0.74rem", fontWeight: 900, color: intelligence?.decision === "SELECT" ? "#34d399" : "#fde047" }}>
+            STRATEGY INTELLIGENCE: {intelligence?.decision || "WAIT"}
+            {intelligence?.selectedStrategy ? ` → ${intelligence.selectedStrategy.strategyId} (${intelligence.selectedStrategy.side})` : ""}
+          </div>
+          <div style={{ fontSize: "0.64rem", color: "#cbd5e1", marginTop: 2 }}>
+            Regime: <b>{intelligence?.regime?.regime || "--"}</b> · Calibrated ML Prob:{" "}
+            <b>{intelligence?.calibratedProbability != null ? `${(intelligence.calibratedProbability * 100).toFixed(1)}%` : "N/A (no fresh ML signal)"}</b>
+          </div>
+          {intelligence?.reason && <div style={{ fontSize: "0.62rem", color: "#94a3b8", marginTop: 2 }}>{intelligence.reason}</div>}
+        </div>
+        {onRefreshIntelligence && (
+          <button type="button" disabled={busy} onClick={onRefreshIntelligence} style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid rgba(56,189,248,0.5)", background: "rgba(56,189,248,0.16)", color: "#7dd3fc", fontSize: "0.64rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+            Scan Regime
+          </button>
+        )}
+      </div>
+
+      {/* Summary Counters */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: "0.65rem", color: "#cbd5e1" }}>
+        <span>Total: <b>{catalog?.total ?? strategies.length}</b></span>
+        <span>Enabled: <b style={{ color: "#34d399" }}>{catalog?.enabledCount ?? 0}</b></span>
+        <span>Backtested: <b style={{ color: "#7dd3fc" }}>{catalog?.backtestedCount ?? 0}</b></span>
+        <span>Validated: <b style={{ color: "#5eead4" }}>{catalog?.verified ?? 0}</b></span>
+        <span>Blocked by Data: <b style={{ color: "#fbbf24" }}>{catalog?.unavailableData ?? 0}</b></span>
+      </div>
+
+      {/* Category & Status Filter Buttons */}
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+        {categories.map((cat) => (
+          <button key={cat} type="button" onClick={() => setSelectedCategory(cat)} style={{ padding: "2px 7px", borderRadius: 5, fontSize: "0.59rem", fontWeight: 800, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${selectedCategory === cat ? "#38bdf8" : "rgba(255,255,255,0.14)"}`, background: selectedCategory === cat ? "rgba(56,189,248,0.22)" : "rgba(2,6,23,0.7)", color: selectedCategory === cat ? "#7dd3fc" : "#94a3b8" }}>
+            {cat}
+          </button>
+        ))}
+        {["ALL", "ENABLED", "VALIDATED", "DATA_UNAVAILABLE"].map((sf) => (
+          <button key={sf} type="button" onClick={() => setStatusFilter(sf)} style={{ padding: "2px 7px", borderRadius: 5, fontSize: "0.58rem", fontWeight: 800, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${statusFilter === sf ? "#facc15" : "rgba(255,255,255,0.12)"}`, background: statusFilter === sf ? "rgba(250,204,21,0.18)" : "rgba(2,6,23,0.5)", color: statusFilter === sf ? "#fde047" : "#94a3b8" }}>
+            {sf}
+          </button>
+        ))}
+      </div>
+
+      {/* Strategy Cards Grid */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))", gap: 8, maxHeight: 540, overflowY: "auto", paddingRight: 4 }}>
+        {filtered.map((s) => {
+          const latest = s.performanceHistory?.[0] || null;
+          const isUnavail = s.dataAvailability === "DATA_UNAVAILABLE";
+          const col = isUnavail ? "#f59e0b" : s.backtestStatus === "VALIDATED" ? "#2dd4bf" : s.enabled ? "#38bdf8" : "#64748b";
+          return (
+            <div key={s.strategyId} style={{ background: "rgba(15,23,42,0.78)", border: `1px solid ${col}44`, borderRadius: 8, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
+                <strong style={{ color: col, fontSize: "0.68rem" }}>{s.strategyId} · {s.name}</strong>
+                <span style={{ fontSize: "0.56rem", fontWeight: 900, padding: "1px 5px", borderRadius: 4, background: `${col}22`, color: col }}>v{s.version}</span>
+              </div>
+              <div style={{ fontSize: "0.59rem", color: "#94a3b8" }}>
+                {s.category} · TF: {s.timeframe} · Data: <b style={{ color: isUnavail ? "#fbbf24" : "#34d399" }}>{s.dataAvailability}</b>
+              </div>
+              <div style={{ fontSize: "0.58rem", color: "#cbd5e1" }}>{s.requiredIndicators?.join(" + ")}</div>
+              <div style={{ fontSize: "0.58rem", color: "#94a3b8" }}>
+                Status: <b style={{ color: col }}>{s.implementationStatus}</b> · Backtest: <b>{s.backtestStatus}</b>
+                {latest?.metrics ? ` · ${latest.metrics.trades}T PF:${latest.metrics.profitFactor ?? "--"} Net:₹${latest.metrics.netPnl}` : ""}
+              </div>
+              {s.changeHistory?.length > 1 && (
+                <div style={{ fontSize: "0.56rem", color: "#a78bfa" }}>
+                  Latest change: v{s.changeHistory.at(-1).version} ({s.changeHistory.at(-1).reviewStatus}) — {s.changeHistory.at(-1).note}
+                </div>
+              )}
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
+                {onRunBacktest && (
+                  <button type="button" disabled={busy || !s.enabled} onClick={() => onRunBacktest(s.strategyId)} style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(56,189,248,0.45)", background: "rgba(56,189,248,0.14)", color: "#7dd3fc", fontSize: "0.57rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                    Walk-Fwd BT
+                  </button>
+                )}
+                {onAiImprove && (
+                  <button type="button" disabled={busy || !s.enabled} onClick={() => onAiImprove(s.strategyId)} style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(167,139,250,0.5)", background: "rgba(167,139,250,0.16)", color: "#ddd6fe", fontSize: "0.57rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                    AI Improve
+                  </button>
+                )}
+                {onToggleStrategy && (
+                  <button type="button" disabled={busy} onClick={() => onToggleStrategy(s.strategyId, !s.enabled)} style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(250,204,21,0.45)", background: "transparent", color: s.enabled ? "#fde68a" : "#6ee7b7", fontSize: "0.57rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                    {s.enabled ? "Disable" : "Enable"}
+                  </button>
+                )}
+                {onRollback && s.version !== "1.0.0" && (
+                  <button type="button" disabled={busy} onClick={() => onRollback(s.strategyId)} style={{ padding: "2px 6px", borderRadius: 4, border: "1px solid rgba(251,113,133,0.45)", background: "transparent", color: "#fda4af", fontSize: "0.57rem", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                    Rollback 1.0
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {!filtered.length && (
+          <div style={{ color: "#64748b", padding: 20, fontSize: "0.7rem" }}>No strategies match this filter yet.</div>
+        )}
+      </div>
     </div>
   );
 }

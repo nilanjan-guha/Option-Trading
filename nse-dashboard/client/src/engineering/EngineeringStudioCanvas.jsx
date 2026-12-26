@@ -182,7 +182,7 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
 }
 
 function CompanyFloorScene({
-  agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle,
+  agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary,
   cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole,
   livePositionsRef, camResetKey,
 }) {
@@ -224,6 +224,8 @@ function CompanyFloorScene({
         roofVisible={roofVisible}
         showExterior
         signalBundle={signalBundle}
+        strategyCatalogSummary={strategyCatalogSummary}
+        activeTask={task}
       />
 
       {agents.map((ag) => {
@@ -305,7 +307,7 @@ function Studio2DFallback({ agents, selectedId, onSelect, heightPx = 560 }) {
 }
 
 export default function EngineeringStudioCanvas({
-  task, repoStats, marketSnap, learning, workforce, signalBundle = null, onAssignRoleJob, onControlRole, paused,
+  task, repoStats, marketSnap, learning, workforce, signalBundle = null, strategyCatalogSummary = null, onAssignRoleJob, onControlRole, paused,
 }) {
   const [viewMode, setViewMode] = useState("3D");
   const [webglFailed, setWebglFailed] = useState(false);
@@ -473,6 +475,18 @@ export default function EngineeringStudioCanvas({
               {selectedAgent.state?.lastAction || "Standing by"}
               {selectedAgent.state?.currentTaskId && <div style={{ color: "#fde047", fontSize: "0.58rem", marginTop: 2 }}>Task: {selectedAgent.state.currentTaskId}</div>}
               {selectedAgent.state?.lastModel && <div style={{ color: "#7dd3fc", fontSize: "0.58rem", marginTop: 2 }}>Model: {selectedAgent.state.lastModel}</div>}
+              {selectedAgent.state?.lastProvider && <div style={{ color: "#93c5fd", fontSize: "0.58rem" }}>Provider: {selectedAgent.state.lastProvider}</div>}
+              {selectedAgent.state?.error && <div style={{ color: "#fb7185", fontSize: "0.58rem", marginTop: 2 }}>Blocker: {selectedAgent.state.error}</div>}
+              {task?.taskId && task.taskId === selectedAgent.state?.currentTaskId && Array.isArray(task.edits) && task.edits.length > 0 && (
+                <div style={{ color: "#34d399", fontSize: "0.58rem", marginTop: 2 }}>
+                  Files Modified: {task.edits.map((e) => e.relPath).slice(0, 4).join(", ")}
+                </div>
+              )}
+              {task?.taskId && task.taskId === selectedAgent.state?.currentTaskId && Array.isArray(task.steps) && task.steps.length > 0 && (
+                <div style={{ color: "#cbd5e1", fontSize: "0.57rem", marginTop: 2 }}>
+                  Steps: {task.steps.filter((s) => s.status === "COMPLETED").length}/{task.steps.length} done
+                </div>
+              )}
             </div>
 
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
@@ -544,6 +558,7 @@ export default function EngineeringStudioCanvas({
                 marketSnap={marketSnap}
                 learning={learning}
                 signalBundle={signalBundle}
+                strategyCatalogSummary={strategyCatalogSummary}
                 cameraMode={cameraMode}
                 focusRoomId={focusRoomId}
                 roofVisible={roofVisible}
