@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   EndToEndSignalPanel,
   GitSyncCard,
@@ -9,9 +9,10 @@ import {
 } from "../components/AiHubPanels.jsx";
 import AgentStatusPanel from "../engineering/AgentStatusPanel.jsx";
 import { ApprovalCenter, CodeDiffViewer } from "../engineering/CodeDiffViewer.jsx";
-import EngineeringStudioCanvas from "../engineering/EngineeringStudioCanvas.jsx";
 import TaskTimeline from "../engineering/TaskTimeline.jsx";
-import { mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "../engineering/authClient.js";
+import { getApiBase, mintTaskSseUrl, mintWorkforceSseUrl, operatorFetch } from "../engineering/authClient.js";
+
+const EngineeringStudioCanvas = lazy(() => import("../engineering/EngineeringStudioCanvas.jsx"));
 import {
   DeploymentsPanel,
   IntelligenceTrackerPanel,
@@ -54,6 +55,7 @@ export default function VirtualAgentWorld({
   const lastChatSigRef = useRef("");
 
   const initialBuildIdRef = useRef(null);
+  const dismissedBuildIdRef = useRef(null);
   const [hubTab, setHubTab] = useState(() => readPersistedHubState().hubTab || "OFFICE"); // OFFICE | LOG_FIX | SIGNALS | STRATEGY_LAB | LOSS_LAB | TEAM
   const [snap, setSnap] = useState(null);
   const [overview, setOverview] = useState(null);
@@ -76,6 +78,7 @@ export default function VirtualAgentWorld({
   const [scanBusy, setScanBusy] = useState(false);
   const [tradeBrief, setTradeBrief] = useState(null);
   const [briefBusy, setBriefBusy] = useState(false);
+  const [severityReview, setSeverityReview] = useState(null);
   const [gitBusy, setGitBusy] = useState(false);
   const [patchBusyId, setPatchBusyId] = useState(null);
   const [evalBusy, setEvalBusy] = useState(false);
@@ -144,7 +147,7 @@ export default function VirtualAgentWorld({
           const bid = wJson.buildInfo?.buildId || null;
           if (bid) {
             if (!initialBuildIdRef.current) initialBuildIdRef.current = bid;
-            else if (initialBuildIdRef.current !== bid) setNewBuildAvailable(true);
+            else if (initialBuildIdRef.current !== bid && dismissedBuildIdRef.current !== bid) setNewBuildAvailable(true);
           }
         }
         if (oJson?.success) {
@@ -177,9 +180,12 @@ export default function VirtualAgentWorld({
     const pullMarketAndSignals = async () => {
       if (typeof document !== "undefined" && document.hidden) return;
       try {
+        const reqOpts = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? { signal: AbortSignal.timeout(12_000) }
+          : undefined;
         const [mRes, sigRes] = await Promise.all([
-          fetch(`/api/indices`),
-          fetch(`/api/signals/end-to-end`),
+          fetch(`${getApiBase()}/api/indices`, reqOpts),
+          fetch(`${getApiBase()}/api/signals/end-to-end`, reqOpts),
         ]);
         if (mRes.ok) {
           const mJson = await mRes.json().catch(() => null);
@@ -207,7 +213,7 @@ export default function VirtualAgentWorld({
       remaining -= 1;
       if (remaining <= 0) {
         clearInterval(iv);
-        window.location.reload();
+        setAutoRefreshSec(0);
         return;
       }
       setAutoRefreshSec(remaining);
@@ -297,7 +303,7 @@ export default function VirtualAgentWorld({
               senderRoleId: ev.roleId,
               recipientRoleId: ev.meta.recipientRoleId || "BROADCAST",
               messageType: ev.meta.messageType || "FINDING",
-              content: ev.message.replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
+              content: String(ev?.message || "").replace(/^\[[^\]]+\]\s*[^:]+:\s*/, ""),
               evidenceRefs: ev.meta.evidenceRefs || [],
               providerUsed: ev.meta.providerUsed || null,
               ts: ev.ts,
@@ -549,6 +555,38 @@ export default function VirtualAgentWorld({
     } finally { setBusy(false); }
   };
 
+  const handleConsolidateBrain = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/brain/consolidate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ minEpisodes: 1 }) });
+      const j = await res.json().catch(() => null);
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.skipped ? j.reason : `Brain replayed ${j?.episodesReplayed || 0} episode(s)`);
+    } finally { setBusy(false); }
+  };
+
+  const handleSyncGsdState = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/gsd-state/sync`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const j = await res.json().catch(() => null);
+      if (j?.snapshot) setWorkforce(j.snapshot);
+      setWfNotice(j?.ok ? "GSD STATE/CONTEXT/continue-here synced" : "GSD sync failed");
+    } finally { setBusy(false); }
+  };
+
+  const handleRunSeverityReview = async () => {
+    setBusy(true);
+    try {
+      const res = await operatorFetch(`/api/workforce/severity-review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const j = await res.json().catch(() => null);
+      if (j?.review) {
+        setSeverityReview(j.review);
+        setWfNotice(`Severity Review: ${j.review.summary}`);
+      }
+    } finally { setBusy(false); }
+  };
+
   const handleFetchGit = async () => {
     setGitBusy(true);
     try {
@@ -618,10 +656,35 @@ export default function VirtualAgentWorld({
   const applyPatch = async (patchId) => {
     setPatchBusyId(patchId);
     try {
-      const res = await operatorFetch(`/api/sentinel/patch/apply`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patchId }),
+      const existingPatch = (snap?.patches?.patches || []).find((p) => p.id === patchId);
+      let approvalId = existingPatch?.approvalId || null;
+      if (approvalId) {
+        await operatorFetch(`/api/agent/approvals/resolve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approvalId, approve: true }),
+        });
+      }
+      let res = await operatorFetch(`/api/sentinel/patch/apply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patchId, ...(approvalId ? { approvalId } : {}) }),
       });
-      const j = await res.json();
+      let j = await res.json().catch(() => null);
+      if (!j?.ok && j?.needsApproval && j?.patch?.approvalId) {
+        approvalId = j.patch.approvalId;
+        await operatorFetch(`/api/agent/approvals/resolve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approvalId, approve: true }),
+        });
+        res = await operatorFetch(`/api/sentinel/patch/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patchId, approvalId }),
+        });
+        j = await res.json().catch(() => null);
+      }
       if (j?.restartOut?.restarting) setReconnecting(true);
       if (j?.snapshot) setSnap(j.snapshot);
     } finally { setPatchBusyId(null); }
@@ -630,10 +693,28 @@ export default function VirtualAgentWorld({
   const rollbackPatch = async (patchId) => {
     setPatchBusyId(patchId);
     try {
-      const res = await operatorFetch(`/api/sentinel/patch/rollback`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patchId }),
+      const reqRes = await operatorFetch(`/api/sentinel/patch/rollback-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patchId }),
       });
-      const j = await res.json();
+      const reqJson = await reqRes.json().catch(() => null);
+      const approvalId = reqJson?.approvalId || null;
+      if (!reqRes.ok || !approvalId) {
+        return;
+      }
+      const resv = await operatorFetch(`/api/agent/approvals/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalId, approve: true }),
+      });
+      if (!resv.ok) return;
+      const res = await operatorFetch(`/api/sentinel/patch/rollback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patchId, approvalId }),
+      });
+      const j = await res.json().catch(() => null);
       if (j?.snapshot) setSnap(j.snapshot);
     } finally { setPatchBusyId(null); }
   };
@@ -1001,6 +1082,7 @@ export default function VirtualAgentWorld({
           onContinueAll={handleContinueAll}
           onRefreshPage={() => window.location.reload()}
           onCancelAutoRefresh={() => {
+            dismissedBuildIdRef.current = workforce?.buildInfo?.buildId || initialBuildIdRef.current || "__dismissed__";
             setAutoRefreshSec(null);
             setNewBuildAvailable(false);
           }}
@@ -1043,22 +1125,24 @@ export default function VirtualAgentWorld({
 
           <div className="hub-office-split">
             <div style={{ minWidth: 0 }}>
-              <EngineeringStudioCanvas
-                task={activeTask}
-                repoStats={overview?.repoIndex}
-                marketSnap={marketSnap}
-                learning={learning}
-                workforce={workforce}
-                signalBundle={signalBundle}
-                strategyCatalogSummary={strategyCatalog}
-                onAssignRoleJob={assignRoleJob}
-                onControlRole={handleControlRole}
-                onUpgradeStudio={handleUpgradeOfficeStudio}
-                onCycleStudioTheme={handleCycleStudioTheme}
-                onHireAgent={handleHireSpecialist}
-                onRetireAgent={handleRetireAgent}
-                paused={paused}
-              />
+              <Suspense fallback={<div className="hub-surface" style={{ padding: 28, textAlign: "center", color: "#94a3b8" }}>Loading 3D Office Studio...</div>}>
+                <EngineeringStudioCanvas
+                  task={activeTask}
+                  repoStats={overview?.repoIndex}
+                  marketSnap={marketSnap}
+                  learning={learning}
+                  workforce={workforce}
+                  signalBundle={signalBundle}
+                  strategyCatalogSummary={strategyCatalog}
+                  onAssignRoleJob={assignRoleJob}
+                  onControlRole={handleControlRole}
+                  onUpgradeStudio={handleUpgradeOfficeStudio}
+                  onCycleStudioTheme={handleCycleStudioTheme}
+                  onHireAgent={handleHireSpecialist}
+                  onRetireAgent={handleRetireAgent}
+                  paused={paused}
+                />
+              </Suspense>
             </div>
 
             <OfficeChatFeed
@@ -1251,11 +1335,18 @@ export default function VirtualAgentWorld({
         <div role="tabpanel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <IntelligenceTrackerPanel
             tracker={workforce?.intelligenceTracker}
+            cognitiveBrain={workforce?.cognitiveBrain}
+            skillsRegistry={workforce?.skillsRegistry}
+            gsdState={workforce?.gsdState}
+            severityReview={severityReview}
             shadowTrading={workforce?.shadowTrading}
             eodReport={workforce?.eodReport}
             weakBucketRehab={workforce?.weakBucketRehab}
             alertStatus={workforce?.alertStatus}
             busy={busy}
+            onConsolidateBrain={handleConsolidateBrain}
+            onSyncGsdState={handleSyncGsdState}
+            onRunSeverityReview={handleRunSeverityReview}
             onRunWeakBucketRehab={handleRunWeakBucketRehab}
             onGenerateEodReport={handleGenerateEodReport}
             onTestAlert={handleTestAlert}

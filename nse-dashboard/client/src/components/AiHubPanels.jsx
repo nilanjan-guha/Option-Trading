@@ -6,6 +6,8 @@
  * high-contrast cards, tabular numbers, and zero <input>/<form> elements.
  */
 
+import { safeHttpUrl } from "../engineering/authClient.js";
+
 const STATUS_BADGE = {
   IDLE: "#64748b",
   PENDING: "#94a3b8",
@@ -223,9 +225,18 @@ export function OfficeChatFeed({
                       <div style={{ color: "#f472b6", fontWeight: 800, marginBottom: 2 }}>
                         Web Research{m.searchQuery ? `: "${m.searchQuery}"` : ""}
                       </div>
-                      {m.searchResults.slice(0, 3).map((sr, i) => (
-                        <div key={i}><a href={sr.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>{sr.title || sr.url}</a></div>
-                      ))}
+                      {m.searchResults.slice(0, 3).map((sr, i) => {
+                        const safeUrl = safeHttpUrl(sr?.url);
+                        return (
+                          <div key={i}>
+                            {safeUrl ? (
+                              <a href={safeUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#7dd3fc" }}>{sr.title || sr.url}</a>
+                            ) : (
+                              <span style={{ color: "#94a3b8" }}>{sr.title || sr.url}</span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 

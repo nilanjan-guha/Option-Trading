@@ -29,6 +29,8 @@ import {
   getTradeOutcomeMemory,
   getVaultCoverage,
 } from "../tools/market_context_tools.js";
+import { getGsdCompactContext } from "../skills/gsd_state_manager.js";
+import { matchSkillsForTask } from "../skills/skill_registry.js";
 import { searchExternalDocumentation } from "../tools/research_tools.js";
 
 function gatherTradingIntelligenceContext(classified, emit) {
@@ -164,6 +166,8 @@ export async function runLeadEngineerAnalysis({ taskId, userRequest, classified,
         fileSlices: (evidenceBundle?.fileSlices || []).map((s) => ({ relPath: s.relPath, risk: s.riskLevel, range: `${s.startLine}-${s.endLine}`, content: s.content.slice(0, 1200) })),
         dependencies: evidenceBundle?.dependencies,
         marketContext: evidenceBundle?.marketContext,
+        activeSkills: matchSkillsForTask({ query: userRequest, roleId: "SOFTWARE_ARCHITECT", topK: 2 }).map((s) => ({ name: s.name, guide: s.promptExcerpt })),
+        gsdContext: getGsdCompactContext(480),
         docCitations: docResearch?.citations,
         runtimeErrors: evidenceBundle?.runtimeErrors,
         openIssues: (evidenceBundle?.openIssues || []).map((i) => ({ source: i.source, message: i.message, rootCause: i.rootCause })),

@@ -84,6 +84,10 @@ const OLLAMA_CLOUD_DEEP_MODELS = [
   "gpt-oss:20b",
 ];
 
+const ABLITERATION_MODELS = [
+  "arlen-1",
+];
+
 function inferTaskTier(purpose = "", explicitTier = null) {
   if (explicitTier === "fast" || explicitTier === "research" || explicitTier === "deep") {
     return explicitTier;
@@ -97,6 +101,7 @@ function inferTaskTier(purpose = "", explicitTier = null) {
 function getEndpointTimeoutMs(epName, model) {
   if (epName === "ollama-local") return 14000;
   if (epName === "ollama-cloud") return 45000;
+  if (epName === "abliteration-direct") return 45000;
   if (epName === "openrouter-direct") return 34000;
   if (model === "@cf/meta/llama-3.3-70b-instruct-fp8-fast") return 45000;
   if (model === "@cf/openai/gpt-oss-120b" || model === "@cf/qwen/qwen3.8-27b") return 28000;
@@ -118,20 +123,28 @@ function parseEnvKeyList(singleVarName, multiVarName = "") {
   return keys;
 }
 
+let _envFileCache = { ts: 0, mtimeMs: 0, map: {} };
+
 function readEnvFileMap() {
-  const map = {};
+  const now = Date.now();
   try {
-    if (!fs.existsSync(ROOT_ENV_PATH)) return map;
+    if (!fs.existsSync(ROOT_ENV_PATH)) return {};
+    const st = fs.statSync(ROOT_ENV_PATH);
+    if (_envFileCache.ts && now - _envFileCache.ts < 15_000 && st.mtimeMs === _envFileCache.mtimeMs) {
+      return _envFileCache.map;
+    }
+    const map = {};
     const lines = fs.readFileSync(ROOT_ENV_PATH, "utf8").split(/\r?\n/);
     for (const line of lines) {
       const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*$/);
       if (!m) continue;
       map[m[1]] = m[2].replace(/^["']|["']$/g, "");
     }
+    _envFileCache = { ts: now, mtimeMs: st.mtimeMs, map };
+    return map;
   } catch {
-    // ignore read errors
+    return _envFileCache.map || {};
   }
-  return map;
 }
 
 function getEnvVar(name, fallback = "") {
@@ -152,6 +165,24 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
       apiKey: customKey,
       models: [getEnvVar("LLM_MODEL", "auto")],
       priority: 0,
+    };
+  }
+
+  // Abliteration AI OpenAI-compatible provider (enabled across all agents when ABLITERATION_API_KEY is set)
+  const abliterationKey = getEnvVar("ABLITERATION_API_KEY");
+  if (abliterationKey) {
+    const abliterationUrl = getEnvVar("ABLITERATION_BASE_URL", "https://api.abliteration.ai/v1").replace(/\/+$/, "");
+    const abliterationModel = getEnvVar("ABLITERATION_MODEL", "arlen-1");
+    const abliterationReasoning = getEnvVar("ABLITERATION_REASONING_EFFORT", "low");
+    byName["abliteration-direct"] = {
+      name: "abliteration-direct",
+      label: "ABLITERATION",
+      baseUrl: abliterationUrl,
+      apiKey: abliterationKey,
+      models: [abliterationModel],
+      allKnownModels: [...new Set([abliterationModel, ...ABLITERATION_MODELS])],
+      reasoningEffort: abliterationReasoning || null,
+      priority: 1,
     };
   }
 
@@ -285,30 +316,47 @@ function buildEndpoints(tier = "fast", rotateResearch = false) {
   // with Cerebras, Groq, OpenRouter, Ollama Cloud, freellmapi, and zero-limit local Ollama behind them.
   const freeOnlyLocal = getEnvVar("FREE_ONLY_LOCAL", "false").toLowerCase() === "true";
   const ollamaPrimary = getEnvVar("OLLAMA_PRIMARY", "true").toLowerCase() !== "false";
+  const abliterationPrimary = getEnvVar("ABLITERATION_PRIMARY", "true").toLowerCase() !== "false";
+  const hasAbliteration = Boolean(byName["abliteration-direct"]);
 
   let order;
   if (freeOnlyLocal) {
     order = ["custom", "ollama-local"];
   } else if (ollamaPrimary) {
-    order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
-      ? ["custom", "ollama-local", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"]
-      : ["custom", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"];
+    const isAltResearch = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1;
+    if (hasAbliteration && abliterationPrimary) {
+      order = isAltResearch
+        ? ["custom", "cloudflare-direct", "abliteration-direct", "ollama-local", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"]
+        : ["custom", "abliteration-direct", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001"];
+    } else {
+      order = isAltResearch
+        ? ["custom", "ollama-local", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "abliteration-direct"]
+        : ["custom", "ollama-local", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "abliteration-direct"];
+    }
   } else {
-    order = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1
-      ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"]
-      : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"];
+    const isAltResearch = tier === "research" && rotateResearch && _researchTurnCounter++ % 2 === 1;
+    if (hasAbliteration && abliterationPrimary) {
+      order = isAltResearch
+        ? ["custom", "cloudflare-direct", "abliteration-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"]
+        : ["custom", "abliteration-direct", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "freellmapi-3001", "ollama-local"];
+    } else {
+      order = isAltResearch
+        ? ["custom", "cloudflare-direct", "cerebras-direct", ...geminiNames, "groq-direct", "openrouter-direct", "ollama-cloud", "abliteration-direct", "freellmapi-3001", "ollama-local"]
+        : ["custom", ...geminiNames, "cloudflare-direct", "cerebras-direct", "groq-direct", "openrouter-direct", "ollama-cloud", "abliteration-direct", "freellmapi-3001", "ollama-local"];
+    }
   }
 
   return order.map((name) => byName[name]).filter(Boolean);
 }
 
-// --- Concurrency Queue (max 2 concurrent workers) & Per-Provider Circuit Breaker ---
-const MAX_CONCURRENT_LLM = Math.max(1, Number(process.env.LLM_MAX_CONCURRENT || 2));
+// --- Concurrency Queue (max 3 concurrent workers) & Per-Provider Circuit Breaker ---
+const _rawMaxConc = Number(process.env.LLM_MAX_CONCURRENT);
+const MAX_CONCURRENT_LLM = Number.isFinite(_rawMaxConc) && _rawMaxConc >= 1 ? Math.min(8, Math.floor(_rawMaxConc)) : 3;
 let _activeLlmCalls = 0;
 const _llmWaitQueue = [];
 const _circuitBreaker = new Map(); // epName -> { fails, openUntil }
 
-function acquireLlmSlot(priority = 5, signal = null) {
+function acquireLlmSlot(priority = 5, signal = null, queueTimeoutMs = 20_000) {
   if (signal?.aborted) {
     return Promise.reject(new Error("LLM request cancelled before start"));
   }
@@ -318,14 +366,37 @@ function acquireLlmSlot(priority = 5, signal = null) {
   }
   return new Promise((resolve, reject) => {
     const waiter = { priority: Number(priority || 5), resolve, reject, aborted: false };
-    const onAbort = () => {
-      waiter.aborted = true;
+    let qTimer = null;
+    const removeWaiter = () => {
       const idx = _llmWaitQueue.indexOf(waiter);
       if (idx >= 0) _llmWaitQueue.splice(idx, 1);
+    };
+    const cleanup = () => {
+      if (qTimer) {
+        clearTimeout(qTimer);
+        qTimer = null;
+      }
+      if (signal) signal.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      if (waiter.aborted) return;
+      waiter.aborted = true;
+      removeWaiter();
+      cleanup();
       reject(new Error("LLM request cancelled while queued"));
     };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
-    waiter.cleanup = () => { if (signal) signal.removeEventListener("abort", onAbort); };
+    if (Number.isFinite(queueTimeoutMs) && queueTimeoutMs > 0) {
+      qTimer = setTimeout(() => {
+        if (waiter.aborted) return;
+        waiter.aborted = true;
+        removeWaiter();
+        cleanup();
+        reject(new Error(`LLM queue busy (>${Math.round(queueTimeoutMs / 1000)}s)`));
+      }, queueTimeoutMs);
+      if (qTimer.unref) qTimer.unref();
+    }
+    waiter.cleanup = cleanup;
     _llmWaitQueue.push(waiter);
     _llmWaitQueue.sort((a, b) => a.priority - b.priority);
   });
@@ -689,12 +760,34 @@ function markModelStatus(model, ok, latencyMs = 0, errText = "", statusOverride 
   };
 }
 
-async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS, callerSignal = null) {
   const controller = new AbortController();
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (timer.unref) timer.unref();
+  let onAbortRace = null;
   try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    const text = await res.text();
+    const abortPromise = new Promise((_, reject) => {
+      onAbortRace = () => {
+        const err = new Error(`Request timeout after ${timeoutMs}ms`);
+        err.name = "AbortError";
+        reject(err);
+      };
+      if (controller.signal.aborted) onAbortRace();
+      else controller.signal.addEventListener("abort", onAbortRace, { once: true });
+    });
+    const res = await Promise.race([
+      fetch(url, { ...options, signal: controller.signal }),
+      abortPromise,
+    ]);
+    const text = await Promise.race([
+      res.text(),
+      abortPromise,
+    ]);
     let data = null;
     try {
       data = text ? JSON.parse(text) : null;
@@ -704,6 +797,8 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
     return { ok: res.ok, status: res.status, data };
   } finally {
     clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+    if (onAbortRace) controller.signal.removeEventListener("abort", onAbortRace);
   }
 }
 
@@ -711,7 +806,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEO
  * Fetch freellmapi monthly usage stats (GET /v1/usage) when unified key is configured.
  */
 function isDirectChatOnly(epName = "") {
-  return /^(gemini-direct|gemini-key-\d+|groq-direct|cerebras-direct|openrouter-direct|cloudflare-direct|ollama-local|ollama-cloud)$/.test(epName);
+  return /^(abliteration-direct|gemini-direct|gemini-key-\d+|groq-direct|cerebras-direct|openrouter-direct|cloudflare-direct|ollama-local|ollama-cloud)$/.test(epName);
 }
 
 export async function getFreeLLMUsage() {
@@ -804,6 +899,7 @@ export async function getAiRouterStatus(force = false) {
           _endpointCooldownUntil.set(ep.name, Date.now() + 30 * 60_000);
           markProviderStatus(ep.name, false, { errText: "401 Invalid API Key (30m)", status: "AUTH_ERR" });
         }
+        const noModelsRouteOk = ep.name === "abliteration-direct" && (res.status === 404 || res.status === 405) && Boolean(ep.apiKey);
         const fetchedModels = Array.isArray(res.data?.data) ? res.data.data.map((m) => m.id) : [];
         const isLocal = Boolean(ep.isLocalZeroLimit);
         const models = isLocal && fetchedModels.length
@@ -814,6 +910,7 @@ export async function getAiRouterStatus(force = false) {
           : ep.allKnownModels?.length
           ? ep.allKnownModels
           : FAST_MODEL_PRIORITY.filter((m) => m === "auto" || fetchedModels.includes(m)).slice(0, 6);
+        const isOnline = res.ok || noModelsRouteOk;
         return {
           name: ep.name,
           label: ep.label || ep.name,
@@ -821,14 +918,14 @@ export async function getAiRouterStatus(force = false) {
           baseUrl: ep.baseUrl,
           hasKey: isLocal || Boolean(ep.apiKey && ep.apiKey !== "freellmapi-local"),
           keyStatus: isLocal ? "LOCAL" : (ep.name === "freellmapi-3001" ? "LOCAL" : (ep.apiKey ? (res.status === 401 ? "INVALID" : "SET") : "MISSING")),
-          online: res.ok,
+          online: isOnline,
           status: res.status,
           coolingSecondsLeft: getEndpointCoolingSeconds(ep.name),
           modelCount: fetchedModels.length || models.length,
           configuredModels: activeConfigured,
           allModels: fetchedModels.length ? fetchedModels : models,
           sampleModels: models.slice(0, 12),
-          error: res.ok ? null : res.data?.error?.message || `HTTP ${res.status}`,
+          error: isOnline ? null : res.data?.error?.message || `HTTP ${res.status}`,
         };
       } catch (err) {
         return {
@@ -999,6 +1096,7 @@ export async function chatWithFreeLLM({
   bypassCooldown = false,
   priority = 5,
   signal = null,
+  timeoutMs: explicitTotalTimeoutMs = null,
 } = {}) {
   if (!userPrompt || typeof userPrompt !== "string") {
     return { ok: false, reason: "userPrompt is required" };
@@ -1013,17 +1111,22 @@ export async function chatWithFreeLLM({
     };
   }
 
-  try {
-    await acquireLlmSlot(priority, signal);
-  } catch (err) {
-    return { ok: false, cancelled: true, reason: err?.message || "Cancelled" };
-  }
+  const effectiveTier = inferTaskTier(purpose, tier);
+  const totalBudgetMs = Math.max(8_000, Number(explicitTotalTimeoutMs || (effectiveTier === "deep" ? 50_000 : 28_000)));
+  const queueTimeoutMs = Math.max(6_000, Math.min(22_000, Math.round(totalBudgetMs * 0.75)));
 
   try {
-  if (!_aiRouterCache.status) {
+    await acquireLlmSlot(priority, signal, queueTimeoutMs);
+  } catch (err) {
+    return { ok: false, cancelled: Boolean(signal?.aborted), busy: !signal?.aborted, reason: err?.message || "Cancelled" };
+  }
+
+  const deadlineAt = Date.now() + totalBudgetMs;
+
+  try {
+  if (!_aiRouterCache.status || Date.now() - _aiRouterCache.ts > 60_000) {
     await getAiRouterStatus().catch(() => null);
   }
-  const effectiveTier = inferTaskTier(purpose, tier);
   let endpoints = buildEndpoints(effectiveTier, effectiveTier === "research" && !model)
     .filter((ep) => bypassCooldown || !isCircuitOpen(ep.name));
   // If caller requested an explicit model owned by a specific provider, try that provider first
@@ -1039,6 +1142,8 @@ export async function chatWithFreeLLM({
   }
   const errors = [];
   let sawRateLimit = false;
+  let endpointsAttempted = 0;
+  let endpointsRateLimited = 0;
   let lastRateMsg = "";
 
   _telemetry.totalChatCalls += 1;
@@ -1047,16 +1152,26 @@ export async function chatWithFreeLLM({
     if (signal?.aborted) {
       return { ok: false, cancelled: true, reason: "LLM request cancelled by caller" };
     }
+    if (Date.now() >= deadlineAt) {
+      errors.push(`deadline (${Math.round(totalBudgetMs / 1000)}s) reached`);
+      break;
+    }
     const modelCandidates = buildModelCandidatePoolForEndpoint(ep, model, bypassCooldown, effectiveTier);
     if (!modelCandidates.length) continue;
+    endpointsAttempted += 1;
+    let epSawRateLimit = false;
 
     for (const mdl of modelCandidates) {
+      const remainingMs = deadlineAt - Date.now();
+      if (signal?.aborted || remainingMs <= 1200) break;
       const t0 = Date.now();
-      const timeoutMs = getEndpointTimeoutMs(ep.name, mdl);
+      const baseAttemptMs = getEndpointTimeoutMs(ep.name, mdl);
+      const cappedBaseMs = effectiveTier === "fast" ? Math.min(baseAttemptMs, 14_000) : baseAttemptMs;
+      const timeoutMs = Math.max(2500, Math.min(cappedBaseMs, remainingMs));
       try {
         // Thinking models need extra headroom so reasoning doesn't truncate JSON output
-        const isThinkingModel = /gemini-3-flash-preview|nemotron|qwen3|flint|intellect/i.test(String(mdl || ""));
-        const safeMaxTokens = isThinkingModel ? Math.max(maxTokens, 1200) : maxTokens;
+        const isThinkingModel = /gemini-3-flash-preview|nemotron|qwen3|flint|intellect|arlen/i.test(String(mdl || "")) || Boolean(ep.reasoningEffort);
+        const safeMaxTokens = isThinkingModel ? Math.max(maxTokens, /arlen/i.test(String(mdl || "")) ? 1000 : 1200) : maxTokens;
         const payload = {
           model: mdl,
           messages: [
@@ -1066,6 +1181,9 @@ export async function chatWithFreeLLM({
           max_tokens: safeMaxTokens,
           temperature,
         };
+        if (ep.reasoningEffort) {
+          payload.reasoning_effort = ep.reasoningEffort;
+        }
         if (jsonMode) {
           payload.response_format = { type: "json_object" };
         }
@@ -1080,11 +1198,12 @@ export async function chatWithFreeLLM({
             },
             body: JSON.stringify(payload),
           },
-          timeoutMs
+          timeoutMs,
+          signal
         );
 
-        // Single calm retry on transient HTTP 503 overload (avoids dropping healthy Gemini model on 1s blip)
-        if (res.status === 503) {
+        // Single calm retry on transient HTTP 503 overload (only if enough budget remains)
+        if (res.status === 503 && deadlineAt - Date.now() > 6000) {
           await new Promise((r) => setTimeout(r, 950));
           res = await fetchJsonWithTimeout(
             `${ep.baseUrl}/chat/completions`,
@@ -1096,11 +1215,12 @@ export async function chatWithFreeLLM({
               },
               body: JSON.stringify(payload),
             },
-            timeoutMs
+            Math.max(2500, Math.min(timeoutMs, deadlineAt - Date.now())),
+            signal
           );
         }
 
-        if (!res.ok && jsonMode && (res.status === 400 || res.status === 422)) {
+        if (!res.ok && jsonMode && (res.status === 400 || res.status === 422) && deadlineAt - Date.now() > 4500) {
           const { response_format: _rf, ...fallbackPayload } = payload;
           res = await fetchJsonWithTimeout(
             `${ep.baseUrl}/chat/completions`,
@@ -1112,7 +1232,25 @@ export async function chatWithFreeLLM({
               },
               body: JSON.stringify(fallbackPayload),
             },
-            timeoutMs
+            Math.max(2500, Math.min(timeoutMs, deadlineAt - Date.now())),
+            signal
+          );
+        }
+
+        if (!res.ok && payload.reasoning_effort && (res.status === 400 || res.status === 422) && deadlineAt - Date.now() > 4500) {
+          const { response_format: _rf2, reasoning_effort: _re2, ...noEffortPayload } = payload;
+          res = await fetchJsonWithTimeout(
+            `${ep.baseUrl}/chat/completions`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${ep.apiKey}`,
+              },
+              body: JSON.stringify(noEffortPayload),
+            },
+            Math.max(2500, Math.min(timeoutMs, deadlineAt - Date.now())),
+            signal
           );
         }
 
@@ -1188,6 +1326,9 @@ export async function chatWithFreeLLM({
           _endpointCooldownUntil.set(ep.name, Date.now() + 30 * 60_000);
           markModelStatus(mdl, false, elapsedMs, `Quota/Credit exhausted: ${errMsg}`, "BILLING");
           markProviderStatus(ep.name, false, { errText: `Credit/Quota exhausted (30m): ${errMsg}`, status: "BILLING" });
+          if (_aiEventListener) {
+            try { _aiEventListener({ category: "AI", source: ep.name, status: "BILLING", ok: false, ms: elapsedMs, message: `${mdl}: credit/billing exhausted (cooled 30m)` }); } catch {}
+          }
           break;
         }
 
@@ -1202,6 +1343,7 @@ export async function chatWithFreeLLM({
 
         if (res.status === 429) {
           sawRateLimit = true;
+          epSawRateLimit = true;
           lastRateMsg = errMsg;
           const isCfDailyNeurons = ep.name === "cloudflare-direct" && /neuron|daily.*limit|free allocation|quota/i.test(errMsg);
           const isDailyCap = isCfDailyNeurons || /requests per day|\bRPD\b|limit \d+.*used \d+|quota.*day|daily.*limit/i.test(errMsg);
@@ -1252,11 +1394,13 @@ export async function chatWithFreeLLM({
         errors.push(`${ep.name}/${mdl}: ${errTxt}`);
       }
     }
+    if (epSawRateLimit) endpointsRateLimited += 1;
   }
 
   _telemetry.failedChatCalls += 1;
   _telemetry.lastError = errors.join("; ");
-  if (sawRateLimit) {
+  const allAttemptedRateLimited = endpointsAttempted > 0 && endpointsRateLimited >= endpointsAttempted;
+  if (sawRateLimit && allAttemptedRateLimited) {
     _rateLimitConsecutive += 1;
     const waitSec = Math.min(45, 12 * Math.pow(2, Math.min(2, _rateLimitConsecutive - 1)));
     _chatRateLimitUntil = Date.now() + waitSec * 1000;
@@ -1287,10 +1431,49 @@ export async function chatWithFreeLLM({
 /**
  * Extract valid JSON from LLM response, handling markdown fences and leading prose.
  */
+function findBalancedJsonSlice(str) {
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (ch !== "{" && ch !== "[") continue;
+    const stack = [ch === "{" ? "}" : "]"];
+    let inString = false;
+    let escaped = false;
+    for (let j = i + 1; j < str.length; j += 1) {
+      const c = str[j];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === "\"") inString = false;
+        continue;
+      }
+      if (c === "\"") {
+        inString = true;
+      } else if (c === "{") {
+        stack.push("}");
+      } else if (c === "[") {
+        stack.push("]");
+      } else if (c === "}" || c === "]") {
+        if (c !== stack[stack.length - 1]) break;
+        stack.pop();
+        if (stack.length === 0) {
+          const slice = str.slice(i, j + 1);
+          try {
+            return JSON.parse(slice);
+          } catch {
+            break;
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function extractJsonFromLLM(text) {
   if (!text || typeof text !== "string") return null;
   const cleaned = text
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
     .replace(/```json\s*/gi, "")
     .replace(/```\s*/g, "")
     .trim();
@@ -1298,6 +1481,8 @@ export function extractJsonFromLLM(text) {
   try {
     return JSON.parse(cleaned);
   } catch {
+    const balanced = findBalancedJsonSlice(cleaned);
+    if (balanced !== null) return balanced;
     const firstObj = cleaned.indexOf("{");
     const lastObj = cleaned.lastIndexOf("}");
     if (firstObj !== -1 && lastObj > firstObj) {
@@ -1334,6 +1519,7 @@ export async function chatJsonWithFreeLLM({
   bypassCooldown = false,
   priority = 5,
   signal = null,
+  timeoutMs = null,
 }) {
   const sys = `${systemPrompt}\nCRITICAL: Respond with ONLY valid JSON (no markdown, no explanation outside JSON). Never copy placeholder descriptions or example labels verbatim; write real data-grounded values.`;
   const res = await chatWithFreeLLM({
@@ -1348,6 +1534,7 @@ export async function chatJsonWithFreeLLM({
     bypassCooldown,
     priority,
     signal,
+    timeoutMs,
   });
   if (!res.ok) {
     return {
@@ -1367,7 +1554,7 @@ export async function chatJsonWithFreeLLM({
 
   // Only attempt JSON repair if the raw response actually looks like malformed JSON content
   const repairInput = String(res.content || "").trim().slice(0, 3500);
-  if (repairInput.includes("{") || repairInput.includes("[")) {
+  if (!signal?.aborted && (repairInput.includes("{") || repairInput.includes("["))) {
     const repair = await chatWithFreeLLM({
       systemPrompt: "Fix the malformed JSON below and return ONLY valid JSON.",
       userPrompt: repairInput,
@@ -1378,6 +1565,8 @@ export async function chatJsonWithFreeLLM({
       tier: "fast",
       jsonMode: true,
       bypassCooldown,
+      signal,
+      timeoutMs: 14_000,
     });
     if (repair.ok) {
       parsed = extractJsonFromLLM(repair.content);

@@ -267,7 +267,14 @@ export function getLabelBadgeTexture(text = "", accentColor = "#38bdf8", bgColor
   const cleanText = String(text || "").trim().slice(0, 64);
   if (!cleanText) return null;
   const key = `badge:${cleanText}:${accentColor}:${bgColor}`;
-  if (_cache.has(key)) return _cache.get(key);
+  if (!getLabelBadgeTexture._badgeCache) getLabelBadgeTexture._badgeCache = new Map();
+  const badgeCache = getLabelBadgeTexture._badgeCache;
+  if (badgeCache.has(key)) {
+    const existing = badgeCache.get(key);
+    badgeCache.delete(key);
+    badgeCache.set(key, existing);
+    return existing;
+  }
 
   const made = makeCanvas(512, 80);
   if (!made) return null;
@@ -316,14 +323,14 @@ export function getLabelBadgeTexture(text = "", accentColor = "#38bdf8", bgColor
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
   const entry = { texture, aspect: canvas.width / canvas.height };
-  if (_cache.size > 220) {
-    const firstKey = _cache.keys().next().value;
-    const oldVal = _cache.get(firstKey);
+  if (badgeCache.size >= 120) {
+    const firstKey = badgeCache.keys().next().value;
+    const oldVal = badgeCache.get(firstKey);
     oldVal?.texture?.dispose?.();
     oldVal?.dispose?.();
-    _cache.delete(firstKey);
+    badgeCache.delete(firstKey);
   }
-  _cache.set(key, entry);
+  badgeCache.set(key, entry);
   return entry;
 }
 
@@ -625,6 +632,159 @@ export function getWhiteboardTexture() {
   ctx.fillRect(22, 126, 90, 4);
   ctx.fillRect(130, 126, 70, 4);
 
+  const tex = new THREE.CanvasTexture(canvas);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getFloorRoughnessMap() {
+  const key = "pbr:floor_rough";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(256, 256);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  // Matte grout lines (bright = rough) + glossy travertine tiles (dark = smooth)
+  ctx.fillStyle = "#e6e6e6";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const base = (row + col) % 2 === 0 ? 78 : 92;
+      ctx.fillStyle = `rgb(${base},${base},${base})`;
+      ctx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+      ctx.fillStyle = "rgba(130,130,130,0.45)";
+      ctx.fillRect(col * 64 + 8, row * 64 + 14 + ((row * 9 + col * 11) % 30), 34, 2);
+      ctx.fillStyle = "rgba(55,55,55,0.4)";
+      ctx.fillRect(col * 64 + 20, row * 64 + 34, 22, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 5);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getFloorBumpMap() {
+  const key = "pbr:floor_bump";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(256, 256);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  ctx.fillStyle = "#222222";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.fillStyle = "#d8d8d8";
+      ctx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+      ctx.fillStyle = "rgba(180,180,180,0.5)";
+      ctx.fillRect(col * 64 + 10, row * 64 + 18 + (col * 9 % 26), 28, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(7, 5);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getWoodRoughnessMap() {
+  const key = "pbr:wood_rough";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(256, 128);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  ctx.fillStyle = "#7a7a7a";
+  ctx.fillRect(0, 0, 256, 128);
+  for (let y = 0; y < 128; y += 2) {
+    const shade = 92 + Math.round(Math.sin(y * 0.24) * 28);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.fillRect(0, y, 256, 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getFabricBumpMap() {
+  const key = "pbr:fabric_bump";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(64, 64);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  ctx.fillStyle = "#686868";
+  ctx.fillRect(0, 0, 64, 64);
+  for (let y = 0; y < 64; y += 2) {
+    for (let x = 0; x < 64; x += 2) {
+      const bright = ((x + y) / 2) % 2 === 0;
+      ctx.fillStyle = bright ? "#9e9e9e" : "#505050";
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getSkinMicroBumpMap() {
+  const key = "pbr:skin_bump";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(64, 64);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 180; i++) {
+    const x = (i * 37) % 64;
+    const y = (i * 53) % 64;
+    const v = 112 + (i % 30);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getSoftShadowTexture() {
+  const key = "sprite:soft_shadow";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(128, 128);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  grad.addColorStop(0, "rgba(2, 6, 23, 0.65)");
+  grad.addColorStop(0.45, "rgba(2, 6, 23, 0.28)");
+  grad.addColorStop(0.8, "rgba(2, 6, 23, 0.06)");
+  grad.addColorStop(1, "rgba(2, 6, 23, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  _cache.set(key, tex);
+  return tex;
+}
+
+export function getParticleGlowTexture() {
+  const key = "sprite:particle_glow";
+  if (_cache.has(key)) return _cache.get(key);
+  const made = makeCanvas(64, 64);
+  if (!made) return null;
+  const { canvas, ctx } = made;
+  const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.35, "rgba(255, 255, 255, 0.55)");
+  grad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(canvas);
   _cache.set(key, tex);
   return tex;

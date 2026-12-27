@@ -21,6 +21,8 @@ import {
 } from "../repository/git_manager.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 import { hybridRagSearch, upsertKnowledgeDocument } from "../repository/vector_rag_store.js";
+import { getGsdCompactContext } from "../skills/gsd_state_manager.js";
+import { matchSkillsForTask } from "../skills/skill_registry.js";
 import { applyEditsInWorktree } from "../tools/patch_tools.js";
 import { runTargetedVerificationSuite } from "../tools/testing_tools.js";
 
@@ -108,6 +110,16 @@ export async function runDeveloperImplementation({
   if (!wt.ok) {
     return { ok: false, error: `Isolated worktree creation failed: ${wt.error}` };
   }
+  onCheckpoint?.({
+    attempt: 0,
+    nextAttempt: 1,
+    maxAttempts,
+    worktreePath: wt.worktreePath,
+    branchName: wt.branchName,
+    baseCommit: wt.baseCommit,
+    baseFileHashes,
+    savedAt: new Date().toISOString(),
+  });
 
   const worktreeSlices = [];
   for (const rel of targetRelPaths) {
@@ -192,6 +204,8 @@ export async function runDeveloperImplementation({
           maxAttempts: totalAttempts,
           previousFailure: lastError,
           ragGuidance,
+          activeSkills: matchSkillsForTask({ query: `${contract?.summary || ""} ${lastError || ""}`, roleId: specialistRoleId, topK: 2 }).map((s) => ({ name: s.name, guide: s.promptExcerpt })),
+          gsdContext: getGsdCompactContext(480),
           files: allocateFileSlicesForPrompt(worktreeSlices),
         }),
       });
@@ -247,10 +261,12 @@ export async function runDeveloperImplementation({
     edits = applyRes.edits;
 
     const touchedFiles = edits.map((e) => e.relPath);
+    const deletedFiles = edits.filter((e) => String(e.op || "").toLowerCase() === "delete").map((e) => e.relPath);
     emit({ agentId: "DEVELOPER", event: "TESTING", message: `Running targeted verification (${touchedFiles.length} file(s)) on ${wt.branchName}...` });
 
     const testResults = runTargetedVerificationSuite({
       touchedFiles,
+      deletedFiles,
       cwd: wt.dashboardPath,
       includeVite: true,
       includeClientTests,

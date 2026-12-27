@@ -8,7 +8,7 @@
  *   - Timestamped backup + `node --check` + `system_audit.mjs --no-vite` + instant AUTO-ROLLBACK on ANY failure
  */
 
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -18,6 +18,7 @@ import {
   appendAuditLog,
   authorizePatchServiceCall,
   classifyPathRisk,
+  isImmutableSecurityPath,
   normalizeDashboardRelPath,
   requestApproval,
 } from "../agent_platform/policy_engine.js";
@@ -49,6 +50,32 @@ const PROTECTED_CORE_FILES = new Set([
   "agent_platform/tool_registry.js",
   "agent_platform/orchestrator.js",
 ]);
+
+const PROTECTED_CORE_FILES_LC = new Set([...PROTECTED_CORE_FILES].map((p) => p.toLowerCase()));
+let _patchServiceBusy = false;
+
+function writeSourceAtomic(filePath, content) {
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, "utf8");
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    throw err;
+  }
+}
+
+function replaceSourceEolAware(original, findExact, replaceWith) {
+  const usesCrlf = original.includes("\r\n");
+  const normOrig = original.replace(/\r\n/g, "\n");
+  const normFind = String(findExact || "").replace(/\r\n/g, "\n");
+  const normRepl = String(replaceWith ?? "").replace(/\r\n/g, "\n");
+  const occ = normFind ? normOrig.split(normFind).length - 1 : 0;
+  if (occ !== 1) return { ok: false, occ, updated: null };
+  let updated = normOrig.replace(normFind, normRepl);
+  if (usesCrlf) updated = updated.replace(/\n/g, "\r\n");
+  return { ok: true, occ: 1, updated };
+}
 
 let _patchState = {
   version: 2,
@@ -82,14 +109,23 @@ function computeDiffHash(findExact = "", replaceWith = "") {
 }
 
 function resolveSafeSrcFile(relPath) {
-  const cleanRel = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^nse-dashboard\/src\//, "").replace(/^src\//, "");
-  if (!cleanRel || !cleanRel.endsWith(".js") || cleanRel.includes("..")) return null;
+  const cleanRel = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^nse-dashboard\/src\//i, "").replace(/^src\//i, "");
+  if (!cleanRel || !cleanRel.toLowerCase().endsWith(".js") || cleanRel.includes("..")) return null;
   const abs = path.resolve(SRC_ROOT, cleanRel);
   if (!abs.startsWith(SRC_ROOT + path.sep)) return null;
+  const realSrc = fs.existsSync(SRC_ROOT) ? fs.realpathSync(SRC_ROOT) : SRC_ROOT;
   if (!fs.existsSync(abs)) return null;
-  const policyRisk = classifyPathRisk(normalizeDashboardRelPath(`src/${cleanRel}`));
-  const isProtected = policyRisk.isProtected || PROTECTED_CORE_FILES.has(cleanRel) || PROTECTED_CORE_FILES.has(path.basename(cleanRel));
-  return { abs, rel: cleanRel, isProtected, policyRisk };
+  if (fs.lstatSync(abs).isSymbolicLink()) return null;
+  const realAbs = fs.realpathSync(abs);
+  const normCand = process.platform === "win32" ? realAbs.toLowerCase() : realAbs;
+  const normSrc = process.platform === "win32" ? realSrc.toLowerCase() : realSrc;
+  if (!normCand.startsWith(normSrc + path.sep)) return null;
+  const normDashRel = normalizeDashboardRelPath(`src/${cleanRel}`);
+  const policyRisk = classifyPathRisk(normDashRel);
+  if (isImmutableSecurityPath(normDashRel)) return null;
+  const cleanRelLc = cleanRel.toLowerCase();
+  const isProtected = policyRisk.isProtected || PROTECTED_CORE_FILES_LC.has(cleanRelLc) || PROTECTED_CORE_FILES_LC.has(path.basename(cleanRelLc));
+  return { abs: realAbs, rel: cleanRel, isProtected, policyRisk };
 }
 
 export function setAutoApplySafe(enabled, { operatorToken = null } = {}) {
@@ -174,10 +210,13 @@ export async function proposePatchWithRag({
   }
 
   const fileText = fs.readFileSync(target.abs, "utf8");
-  const occurrences = fileText.split(findExact).length - 1;
-  if (occurrences !== 1) {
-    return { ok: false, error: `Patch rejected: findExact matched ${occurrences} times in ${target.rel} (must match exactly 1).` };
+  const repCheck = replaceSourceEolAware(fileText, findExact, replaceWith);
+  if (!repCheck.ok) {
+    return { ok: false, error: `Patch rejected: findExact matched ${repCheck.occ} times in ${target.rel} (must match exactly 1).` };
   }
+
+  // Reload state after async LLM call so concurrent applies/toggles aren't overwritten
+  loadPatchState();
 
   // Deterministic risk level from policy_engine (never trust LLM-supplied risk!)
   const riskLevel = target.policyRisk.riskLevel;
@@ -237,127 +276,138 @@ export async function proposePatchWithRag({
  * Runs backup + `node --check` + `system_audit.mjs --no-vite` + AUTO-ROLLBACK on ANY failure.
  */
 export function applyPatchById(patchId, { triggeredBy = "USER", skipAudit = false, approvalId = null } = {}) {
-  loadPatchState();
-  const patch = _patchState.patches.find((p) => p.id === patchId);
-  if (!patch) return { ok: false, error: "Patch not found" };
-  if (patch.status === "APPLIED_VERIFIED") return { ok: true, patch, alreadyApplied: true };
-
-  // P0 Security Gate INSIDE patch service: cannot be bypassed by calling applyPatchById directly!
-  const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
-  const auth = authorizePatchServiceCall({
-    action: "apply",
-    patch: { ...patch, diffHash },
-    approvalId: approvalId || patch.approvalId || null,
-    persistAudit: true,
-  });
-  if (!auth.allowed) {
-    recordRuntimeEvent({
-      category: "PATCH",
-      source: "self-patcher",
-      status: "BLOCKED",
-      ok: false,
-      message: `Blocked apply ${patch.id}: ${auth.reason}`,
-    });
-    return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), patch, error: auth.reason };
-  }
-
-  const target = resolveSafeSrcFile(patch.targetFile);
-  if (!target) return { ok: false, error: `Invalid target file: ${patch.targetFile}` };
-
-  const original = fs.readFileSync(target.abs, "utf8");
-  const occ = original.split(patch.findExact).length - 1;
-  if (occ !== 1) {
-    patch.status = "REJECTED";
-    patch.verifyResult = `findExact matched ${occ} times (file changed since proposal)`;
-    savePatchState();
-    return { ok: false, patch, error: patch.verifyResult };
-  }
-
-  ensureDir(BACKUP_DIR);
-  const safeName = target.rel.replace(/[/\\]/g, "__");
-  const backupFile = path.join(BACKUP_DIR, `${Date.now()}_${safeName}.bak`);
-  fs.writeFileSync(backupFile, original, "utf8");
-
-  const updated = original.replace(patch.findExact, patch.replaceWith);
-  fs.writeFileSync(target.abs, updated, "utf8");
-
+  if (_patchServiceBusy) return { ok: false, error: "Another patch operation is already in progress" };
+  _patchServiceBusy = true;
   try {
-    execSync(`node --check "${target.abs}"`, { stdio: "pipe", timeout: 10_000 });
-    if (!skipAudit) {
-      execSync("node scripts/system_audit.mjs --no-vite", {
-        cwd: DASHBOARD_ROOT,
-        stdio: "pipe",
-        timeout: 30_000,
+    loadPatchState();
+    const patch = _patchState.patches.find((p) => p.id === patchId);
+    if (!patch) return { ok: false, error: "Patch not found" };
+    if (patch.status === "APPLIED_VERIFIED") return { ok: true, patch, alreadyApplied: true };
+
+    // P0 Security Gate INSIDE patch service: cannot be bypassed by calling applyPatchById directly!
+    const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
+    const auth = authorizePatchServiceCall({
+      action: "apply",
+      patch: { ...patch, diffHash },
+      approvalId: approvalId || patch.approvalId || null,
+      persistAudit: true,
+    });
+    if (!auth.allowed) {
+      recordRuntimeEvent({
+        category: "PATCH",
+        source: "self-patcher",
+        status: "BLOCKED",
+        ok: false,
+        message: `Blocked apply ${patch.id}: ${auth.reason}`,
       });
+      return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), patch, error: auth.reason };
     }
-    patch.status = "APPLIED_VERIFIED";
-    patch.appliedAt = new Date().toISOString();
-    patch.backupFile = path.relative(DASHBOARD_ROOT, backupFile).replace(/\\/g, "/");
-    patch.verifyResult = `PASS (${triggeredBy}: node --check${skipAudit ? "" : " + audit --no-vite"})`;
-    savePatchState();
-    appendAuditLog({ type: "PATCH_APPLIED", source: "self-patcher", ok: true, detail: `Verified ${patch.id} (${patch.targetFile})` });
-    recordRuntimeEvent({
-      category: "PATCH",
-      source: "self-patcher",
-      status: "APPLIED",
-      ok: true,
-      message: `Applied & verified ${patch.id} on ${patch.targetFile} (${triggeredBy})`,
-    });
-    return { ok: true, patch, needsRestart: !skipAudit };
-  } catch (err) {
-    fs.writeFileSync(target.abs, original, "utf8");
-    const errTxt = redactSecrets(err?.stderr?.toString() || err?.stdout?.toString() || err?.message || "Verification failed").slice(0, 260);
-    patch.status = "ROLLED_BACK";
-    patch.rolledBackAt = new Date().toISOString();
-    patch.backupFile = path.relative(DASHBOARD_ROOT, backupFile).replace(/\\/g, "/");
-    patch.verifyResult = `AUTO-ROLLED BACK: ${errTxt}`;
-    savePatchState();
-    recordRuntimeEvent({
-      category: "PATCH",
-      source: "self-patcher",
-      status: "ROLLBACK",
-      ok: false,
-      message: `Rolled back ${patch.id} on ${patch.targetFile}: ${errTxt.slice(0, 120)}`,
-    });
-    return { ok: false, patch, error: patch.verifyResult };
+
+    const target = resolveSafeSrcFile(patch.targetFile);
+    if (!target) return { ok: false, error: `Invalid or immutable target file: ${patch.targetFile}` };
+
+    const original = fs.readFileSync(target.abs, "utf8");
+    const rep = replaceSourceEolAware(original, patch.findExact, patch.replaceWith);
+    if (!rep.ok) {
+      patch.status = "REJECTED";
+      patch.verifyResult = `findExact matched ${rep.occ} times (file changed since proposal)`;
+      savePatchState();
+      return { ok: false, patch, error: patch.verifyResult };
+    }
+
+    ensureDir(BACKUP_DIR);
+    const safeName = target.rel.replace(/[/\\]/g, "__");
+    const backupFile = path.join(BACKUP_DIR, `${Date.now()}_${safeName}.bak`);
+    fs.writeFileSync(backupFile, original, "utf8");
+
+    writeSourceAtomic(target.abs, rep.updated);
+
+    try {
+      execFileSync(process.execPath, ["--check", target.abs], { stdio: "pipe", timeout: 10_000 });
+      if (!skipAudit) {
+        execFileSync(process.execPath, [path.join(DASHBOARD_ROOT, "scripts", "system_audit.mjs"), "--no-vite"], {
+          cwd: DASHBOARD_ROOT,
+          stdio: "pipe",
+          timeout: 30_000,
+        });
+      }
+      patch.status = "APPLIED_VERIFIED";
+      patch.appliedAt = new Date().toISOString();
+      patch.backupFile = path.relative(DASHBOARD_ROOT, backupFile).replace(/\\/g, "/");
+      patch.verifyResult = `PASS (${triggeredBy}: node --check${skipAudit ? "" : " + audit --no-vite"})`;
+      savePatchState();
+      appendAuditLog({ type: "PATCH_APPLIED", source: "self-patcher", ok: true, detail: `Verified ${patch.id} (${patch.targetFile})` });
+      recordRuntimeEvent({
+        category: "PATCH",
+        source: "self-patcher",
+        status: "APPLIED",
+        ok: true,
+        message: `Applied & verified ${patch.id} on ${patch.targetFile} (${triggeredBy})`,
+      });
+      return { ok: true, patch, needsRestart: !skipAudit };
+    } catch (err) {
+      writeSourceAtomic(target.abs, original);
+      const errTxt = redactSecrets(err?.stderr?.toString() || err?.stdout?.toString() || err?.message || "Verification failed").slice(0, 260);
+      patch.status = "ROLLED_BACK";
+      patch.rolledBackAt = new Date().toISOString();
+      patch.backupFile = path.relative(DASHBOARD_ROOT, backupFile).replace(/\\/g, "/");
+      patch.verifyResult = `AUTO-ROLLED BACK: ${errTxt}`;
+      savePatchState();
+      recordRuntimeEvent({
+        category: "PATCH",
+        source: "self-patcher",
+        status: "ROLLBACK",
+        ok: false,
+        message: `Rolled back ${patch.id} on ${patch.targetFile}: ${errTxt.slice(0, 120)}`,
+      });
+      return { ok: false, patch, error: patch.verifyResult };
+    }
+  } finally {
+    _patchServiceBusy = false;
   }
 }
 
 export function rollbackPatchById(patchId, { approvalId = null, systemEmergencyRollback = false } = {}) {
-  loadPatchState();
-  const patch = _patchState.patches.find((p) => p.id === patchId);
-  if (!patch || !patch.backupFile) return { ok: false, error: "Backup not found for patch" };
+  if (_patchServiceBusy) return { ok: false, error: "Another patch operation is already in progress" };
+  _patchServiceBusy = true;
+  try {
+    loadPatchState();
+    const patch = _patchState.patches.find((p) => p.id === patchId);
+    if (!patch || !patch.backupFile) return { ok: false, error: "Backup not found for patch" };
 
-  if (!systemEmergencyRollback) {
-    const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
-    const auth = authorizePatchServiceCall({
-      action: "rollback",
-      patch: { ...patch, diffHash },
-      approvalId: approvalId || patch.rollbackApprovalId || null,
-      persistAudit: true,
-    });
-    if (!auth.allowed) {
-      return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), error: auth.reason };
+    if (!systemEmergencyRollback) {
+      const diffHash = patch.diffHash || computeDiffHash(patch.findExact, patch.replaceWith);
+      const auth = authorizePatchServiceCall({
+        action: "rollback",
+        patch: { ...patch, diffHash },
+        approvalId: approvalId || patch.rollbackApprovalId || null,
+        persistAudit: true,
+      });
+      if (!auth.allowed) {
+        return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), error: auth.reason };
+      }
     }
-  }
 
-  const target = resolveSafeSrcFile(patch.targetFile);
-  const absBak = path.resolve(DASHBOARD_ROOT, patch.backupFile);
-  if (!target || !fs.existsSync(absBak)) return { ok: false, error: "Backup file missing on disk" };
-  fs.writeFileSync(target.abs, fs.readFileSync(absBak, "utf8"), "utf8");
-  patch.status = "ROLLED_BACK";
-  patch.rolledBackAt = new Date().toISOString();
-  patch.verifyResult = systemEmergencyRollback ? "Auto-rolled back by boot crash-loop guard" : "Rolled back from backup (authorized)";
-  savePatchState();
-  appendAuditLog({ type: "PATCH_ROLLED_BACK", source: "self-patcher", ok: true, detail: `Rolled back ${patch.id} (${patch.targetFile})` });
-  recordRuntimeEvent({
-    category: "PATCH",
-    source: "self-patcher",
-    status: "ROLLBACK",
-    ok: true,
-    message: `Rolled back ${patch.id} on ${patch.targetFile}`,
-  });
-  return { ok: true, patch };
+    const target = resolveSafeSrcFile(patch.targetFile);
+    const absBak = path.resolve(DASHBOARD_ROOT, patch.backupFile);
+    if (!target || !fs.existsSync(absBak)) return { ok: false, error: "Backup file missing on disk" };
+    writeSourceAtomic(target.abs, fs.readFileSync(absBak, "utf8"));
+    patch.status = "ROLLED_BACK";
+    patch.rolledBackAt = new Date().toISOString();
+    patch.verifyResult = systemEmergencyRollback ? "Auto-rolled back by boot crash-loop guard" : "Rolled back from backup (authorized)";
+    savePatchState();
+    appendAuditLog({ type: "PATCH_ROLLED_BACK", source: "self-patcher", ok: true, detail: `Rolled back ${patch.id} (${patch.targetFile})` });
+    recordRuntimeEvent({
+      category: "PATCH",
+      source: "self-patcher",
+      status: "ROLLBACK",
+      ok: true,
+      message: `Rolled back ${patch.id} on ${patch.targetFile}`,
+    });
+    return { ok: true, patch };
+  } finally {
+    _patchServiceBusy = false;
+  }
 }
 
 export function markPatchRoutedToWorktree(patchId, { taskId = null, branchName = null } = {}) {

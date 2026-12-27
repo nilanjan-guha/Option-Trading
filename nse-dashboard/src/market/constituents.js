@@ -40,12 +40,12 @@ function parseCsvLine(line) {
 
 async function fetchUpstoxMasterLookups() {
   const [nseBuf, bseBuf] = await Promise.all([
-    fetch("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz").then((r) =>
-      r.ok ? r.arrayBuffer() : null
-    ),
-    fetch("https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz").then((r) =>
-      r.ok ? r.arrayBuffer() : null
-    ),
+    fetch("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz", {
+      signal: AbortSignal.timeout(12_000),
+    }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
+    fetch("https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz", {
+      signal: AbortSignal.timeout(12_000),
+    }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
   ]);
 
   const nseByIsin = new Map();
@@ -77,6 +77,7 @@ async function fetchNiftyIndicesList(csvFile, lookups) {
   const url = `https://www.niftyindices.com/IndexConstituent/${csvFile}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+    signal: AbortSignal.timeout(6_500),
   });
   if (!res.ok) return [];
   const text = await res.text();
@@ -111,6 +112,7 @@ async function fetchNiftyIndicesList(csvFile, lookups) {
 async function fetchSensexList(lookups) {
   const res = await fetch("https://en.wikipedia.org/api/rest_v1/page/html/BSE_SENSEX", {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+    signal: AbortSignal.timeout(6_500),
   });
   if (!res.ok) return [];
   const html = await res.text();

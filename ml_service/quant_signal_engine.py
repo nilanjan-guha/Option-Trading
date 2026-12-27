@@ -63,9 +63,11 @@ CACHE_TTL_SEC = 180.0
 
 
 def _safe_float(val: Any, default: Optional[float] = None) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return default
     try:
         n = float(val)
-        return None if (math.isnan(n) or math.isinf(n)) else n
+        return default if (math.isnan(n) or math.isinf(n)) else n
     except Exception:
         return default
 
@@ -181,12 +183,15 @@ def scan_global_markets(force: bool = False) -> Dict[str, Any]:
 
 def _compute_rsi(series: pd.Series, period: int = 14) -> float:
     delta = series.diff()
-    gain = delta.clip(lower=0.0).rolling(period, min_periods=period).mean()
-    loss = (-delta.clip(upper=0.0)).rolling(period, min_periods=period).mean()
-    rs = gain / loss.replace(0.0, np.nan)
+    gain = delta.clip(lower=0.0).ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
+    loss = (-delta.clip(upper=0.0)).ewm(alpha=1.0 / period, adjust=False, min_periods=period).mean()
+    g = _safe_float(gain.iloc[-1], 0.0) or 0.0
+    l = _safe_float(loss.iloc[-1], 0.0) or 0.0
+    if l == 0.0:
+        return 100.0 if g > 0.0 else 50.0
+    rs = g / l
     rsi = 100.0 - (100.0 / (1.0 + rs))
-    val = _safe_float(rsi.iloc[-1], 50.0)
-    return round(val if val is not None else 50.0, 2)
+    return round(float(rsi), 2)
 
 
 def compute_quant_signal(candles: List[Dict[str, Any]], symbol: str = "NIFTY") -> Dict[str, Any]:
@@ -255,7 +260,7 @@ def compute_quant_signal(candles: List[Dict[str, Any]], symbol: str = "NIFTY") -
     if vol_ratio >= 1.35:
         score += 12 if close.iloc[-1] >= df["open"].iloc[-1] else -12
 
-    ml_pred = predict_candles(candles)
+    ml_pred = predict_candles(candles, symbol=symbol)
     ml_prob_up = ml_pred.get("probUp") if ml_pred.get("ok") else None
     if ml_prob_up is not None:
         score += (float(ml_prob_up) - 0.5) * 48.0

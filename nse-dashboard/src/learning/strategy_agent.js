@@ -38,6 +38,7 @@ import {
   sanitizePlaybookForLlmResearch,
 } from "./ai_research_agent.js";
 import { recordDatasetVersion } from "../agent_platform/data_store/dataset_versioner.js";
+import { evaluateRiskOfficerVeto } from "../workforce/permissions.js";
 import {
   advanceToBacktested,
   advanceToHoldoutPassed,
@@ -337,11 +338,13 @@ function scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope) {
     }
 
     const vSum = summarizeTradeSet(mergedVaultTrades);
+    const vGrossWin = mergedVaultTrades.reduce((s, t) => s + (Number(t.pnl || 0) > 0 ? Number(t.pnl || 0) : 0), 0);
+    const vGrossLoss = mergedVaultTrades.reduce((s, t) => s + (Number(t.pnl || 0) < 0 ? Math.abs(Number(t.pnl || 0)) : 0), 0);
     vaultTrades = vSum.trades;
     vaultPnl = vSum.netPnl;
     vaultPf = vSum.pf;
     vaultWinRate = vSum.winRate;
-    vaultRes = { trades: mergedVaultTrades, totals: { totalTrades: vaultTrades, netPnl: vaultPnl, winRate: vaultWinRate } };
+    vaultRes = { trades: mergedVaultTrades, totals: { totalTrades: vaultTrades, netPnl: vaultPnl, winRate: vaultWinRate }, grossWin: vGrossWin, grossLoss: vGrossLoss };
 
     const posCount = foldPnls.filter((p) => p > 0).length;
     minFoldPnl = Math.min(...foldPnls);
@@ -372,10 +375,14 @@ function scoreSideCandidate(recentCached, vaultSymCache, baseCfg, cand, scope) {
   } else if (hasVaultData) {
     vaultRes = evaluateStrategyOnDataset(vaultSymCache, evalCfg, null, scope);
     const vSum = summarizeTradeSet(vaultRes.trades || []);
+    const vGrossWin = (vaultRes.trades || []).reduce((s, t) => s + (Number(t.pnl || 0) > 0 ? Number(t.pnl || 0) : 0), 0);
+    const vGrossLoss = (vaultRes.trades || []).reduce((s, t) => s + (Number(t.pnl || 0) < 0 ? Math.abs(Number(t.pnl || 0)) : 0), 0);
     vaultTrades = vSum.trades;
     vaultPnl = vSum.netPnl;
     vaultPf = vSum.pf;
     vaultWinRate = vSum.winRate;
+    vaultRes.grossWin = vGrossWin;
+    vaultRes.grossLoss = vGrossLoss;
     minFoldPnl = vaultPnl * 0.4;
 
     if (vaultTrades < minVaultTrades || vaultPnl <= 0 || vaultPf < 1.2 || vaultWinRate < 38) {
@@ -558,7 +565,7 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
       bestPassing = res;
     }
     if (i % 2 === 1) {
-      await new Promise((r) => setTimeout(r, 6));
+      await new Promise((r) => setTimeout(r, 12));
     }
   }
 
@@ -572,7 +579,7 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
       (bestPassing.cand.origin !== "BASE" &&
         bestPassing.cand.id !== universalCore.id &&
         ((bestPassing.vaultPf || 0) < (coreRes?.vaultPf || 1.15) + 0.15 || (bestPassing.vaultTrades || 0) < 30)));
-  if (shouldKeepCore && coreRes) {
+  if (shouldKeepCore && coreRes?.passing) {
     bestPassing = { ...coreRes, cand: universalCore, passing: true };
   }
 
@@ -666,7 +673,14 @@ async function evolveSideLeg(recentCached, vaultSymCache, baseCfg, prevSideRule,
         ...ruleGenes,
         enabled: true,
         stats: { trades, winRate, profitFactor: pf, fullPnl, isPnl, oosPnl },
-        vaultStats: { trades: vaultTrades, winRate: vaultWinRate, profitFactor: vaultPf, netPnl: vaultPnl },
+        vaultStats: {
+          trades: vaultTrades,
+          winRate: vaultWinRate,
+          profitFactor: vaultPf,
+          netPnl: vaultPnl,
+          grossWin: Number((bestPassing.vaultRes?.grossWin ?? (vaultPnl > 0 ? vaultPnl : 0)).toFixed(2)),
+          grossLoss: Number((bestPassing.vaultRes?.grossLoss ?? (vaultPnl < 0 ? Math.abs(vaultPnl) : 0)).toFixed(2)),
+        },
         aiDiagnosis: aiDiagnosis || seedRule?.aiDiagnosis || null,
         reason: `${cleanLbl} (Vault +₹${vaultPnl} ${vaultTrades}T PF ${vaultPf} · Recent ₹${fullPnl})`,
       },
@@ -723,8 +737,10 @@ async function evolveSingleBucket(recentCached, vaultSymCache, baseCfg, prevRule
       (ceRule.enabled ? Math.round((ceRule.vaultStats.trades * ceRule.vaultStats.winRate) / 100) : 0) +
       (peRule.enabled ? Math.round((peRule.vaultStats.trades * peRule.vaultStats.winRate) / 100) : 0);
     const combVWinRate = combVTrades ? Number(((combVWins / combVTrades) * 100).toFixed(1)) : 0;
+    const combGrossWin = (ceRule.enabled ? Number(ceRule.vaultStats.grossWin || 0) : 0) + (peRule.enabled ? Number(peRule.vaultStats.grossWin || 0) : 0);
+    const combGrossLoss = (ceRule.enabled ? Number(ceRule.vaultStats.grossLoss || 0) : 0) + (peRule.enabled ? Number(peRule.vaultStats.grossLoss || 0) : 0);
     const combVPf = ceRule.enabled && peRule.enabled
-      ? Number((((ceRule.vaultStats.profitFactor || 1) + (peRule.vaultStats.profitFactor || 1)) * 0.5).toFixed(2))
+      ? (combGrossLoss > 0 ? Number((combGrossWin / combGrossLoss).toFixed(2)) : combGrossWin > 0 ? 5.0 : Number((((ceRule.vaultStats.profitFactor || 1) + (peRule.vaultStats.profitFactor || 1)) * 0.5).toFixed(2)))
       : primary.vaultStats?.profitFactor || 0;
 
     const label = ceRule.enabled && peRule.enabled
@@ -847,7 +863,9 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
     //   - HOLDOUT_ODD (OOS candidate validation)
     //   - HOLDOUT_FINAL_BLIND (untouched blind split — NEVER exposed to LLM prompts)
     const trainVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "TRAIN_EVEN" });
+    await new Promise((r) => setTimeout(r, 20));
     const holdoutVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 30, mode: "HOLDOUT_ODD" });
+    await new Promise((r) => setTimeout(r, 20));
     const blindVault = loadStratifiedVaultCache(pairs, bestCfg, { filesPerSym: 15, mode: "HOLDOUT_FINAL_BLIND" });
     recordDatasetVersion({ configHash: cfgHash, trainVault, holdoutVault, blindVault });
 
@@ -1026,31 +1044,41 @@ export async function runPlaybookEvolutionCycle(token, iteration = 1, options = 
         const blindOk = !blindMissing && (!baseBlind || testedBlind.netPnl >= baseBlind.netPnl) && testedBlind.pf >= 1.0;
         if (vaultImproves && testedRecent.totals.netPnl > fullEval.totals.netPnl && testedRecent.totals.roiPct > fullEval.totals.roiPct) {
           const cid = `META_V${(bestCfg.version || 1) + 1}_${Date.now().toString(36)}`;
-          registerStrategyCandidate({
-            candidateId: cid,
-            config: meta.candConfig,
-            source: "portfolio-meta-research",
+          const riskVeto = evaluateRiskOfficerVeto({
+            symbol: "PORTFOLIO",
+            strategyId: cid,
+            candidateConfig: meta.candConfig,
+            recentTrades: fullEval.trades || [],
           });
-          const btStep = advanceToBacktested(cid, testedRecent.totals);
-          // Strict evidence rule: NEVER substitute fabricated { netPnl: 1, pf: 1.1 } metrics!
-          const hoStep = btStep.ok && testedHoldout && !blindMissing && blindOk
-            ? advanceToHoldoutPassed(cid, {
-                validationMetrics: testedHoldout,
-                blindHoldoutMetrics: testedBlind,
-              })
-            : null;
-          if (hoStep?.ok) {
-            enterPaperTrading(cid);
-            addLog(`[PAPER GATE] Registered ${cid} into PAPER_TRADING (Recent ROI ${testedRecent.totals.roiPct}%, Blind PF ${testedBlind.pf}) — awaiting paper trades before Champion promotion.`);
+          if (!riskVeto.allowed) {
+            addLog(`[RISK VETO] Meta-candidate ${cid} blocked by Risk Officer: ${riskVeto.reasons.join("; ")}`);
           } else {
-            const missReason = !testedHoldout
-              ? "Missing chronological validation holdout evidence"
-              : blindMissing
-              ? "Missing untouched final blind holdout evidence"
-              : !blindOk
-              ? `Final blind holdout failed (netPnl ₹${testedBlind?.netPnl}, PF ${testedBlind?.pf})`
-              : (btStep?.reason || hoStep?.reason || "gate failed");
-            addLog(`[PAPER GATE] Candidate ${cid} REJECTED (no fake fallback): ${missReason}`);
+            registerStrategyCandidate({
+              candidateId: cid,
+              config: meta.candConfig,
+              source: "portfolio-meta-research",
+            });
+            const btStep = advanceToBacktested(cid, testedRecent.totals);
+            // Strict evidence rule: NEVER substitute fabricated { netPnl: 1, pf: 1.1 } metrics!
+            const hoStep = btStep.ok && testedHoldout && !blindMissing && blindOk
+              ? advanceToHoldoutPassed(cid, {
+                  validationMetrics: testedHoldout,
+                  blindHoldoutMetrics: testedBlind,
+                })
+              : null;
+            if (hoStep?.ok) {
+              enterPaperTrading(cid);
+              addLog(`[PAPER GATE] Registered ${cid} into PAPER_TRADING (Recent ROI ${testedRecent.totals.roiPct}%, Blind PF ${testedBlind.pf}) — awaiting paper trades before Champion promotion.`);
+            } else {
+              const missReason = !testedHoldout
+                ? "Missing chronological validation holdout evidence"
+                : blindMissing
+                ? "Missing untouched final blind holdout evidence"
+                : !blindOk
+                ? `Final blind holdout failed (netPnl ₹${testedBlind?.netPnl}, PF ${testedBlind?.pf})`
+                : (btStep?.reason || hoStep?.reason || "gate failed");
+              addLog(`[PAPER GATE] Candidate ${cid} REJECTED (no fake fallback): ${missReason}`);
+            }
           }
         }
       }

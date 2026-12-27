@@ -60,8 +60,60 @@ export function queryJsonShard(namespace, key = null, { symbol = null, limit = 4
   return { ok: true, shardFiles: files, total: combined.length, records: slice };
 }
 
+const _largeArtifactCache = new Map();
+
+function readLargeArtifactCached(cleanName, absPath) {
+  const stat = fs.statSync(absPath);
+  const sizeKb = Math.round(stat.size / 1024);
+  const cached = _largeArtifactCache.get(cleanName);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached;
+  }
+  const parsed = readJsonSafe(absPath, null);
+  if (!parsed) return null;
+
+  const entry = { mtimeMs: stat.mtimeMs, size: stat.size, sizeKb, parsed: null, datasetSummary: null, vaultSummary: null };
+  if (cleanName === "dataset_cache.json") {
+    const datasets = Array.isArray(parsed.datasets) ? parsed.datasets : [];
+    entry.datasetSummary = {
+      updatedAt: parsed.updatedAt || null,
+      items: datasets.map((d) => ({
+        symbol: d.symbol,
+        candles5m: d.candles5m?.length || d.candles?.length || 0,
+        candles15m: d.candles15m?.length || 0,
+        optionStrikeCount: d.optionCandles ? Object.keys(d.optionCandles).length : 0,
+        firstTs: d.candles5m?.[0]?.ts || d.candles?.[0]?.ts || null,
+        lastTs: d.candles5m?.at(-1)?.ts || d.candles?.at(-1)?.ts || null,
+      })),
+    };
+  } else if (cleanName === "vault_manifest.json") {
+    const units = Object.values(parsed.units || {});
+    entry.vaultSummary = {
+      vaultRound: parsed.vaultRound || 1,
+      vaultProgressPct: parsed.vaultProgressPct ?? 0,
+      strategyScanPct: parsed.strategyScanPct ?? 0,
+      totalUnits: parsed.totalUnits ?? units.length,
+      completedUnits: units.filter((u) => u.status === "DONE" || u.status === "COMPLETE").length,
+      pendingUnits: units.filter((u) => u.status === "PENDING").length,
+      totalHistBars: parsed.totalHistBars || parsed.totalHistCandles || 0,
+      unitsLite: units.map((u) => ({ id: u.id, symbol: u.symbol, expiry: u.expiry, status: u.status, bars: u.bars || 0 })),
+    };
+  } else {
+    entry.parsed = parsed;
+  }
+
+  _largeArtifactCache.delete(cleanName);
+  _largeArtifactCache.set(cleanName, entry);
+  if (_largeArtifactCache.size > 8) {
+    const oldest = _largeArtifactCache.keys().next().value;
+    if (oldest) _largeArtifactCache.delete(oldest);
+  }
+  return entry;
+}
+
 /**
  * Bounded read-only queries against large market JSON artifacts (dataset_cache, vault_manifest, learned_patterns, etc.).
+ * Uses an (mtimeMs, size) cache so multi-MB files do not stall the Node event loop on repeated reads.
  */
 export function queryLargeMarketArtifact(artifactName, { symbol = null, limit = 15 } = {}) {
   const allowed = new Set([
@@ -80,50 +132,43 @@ export function queryLargeMarketArtifact(artifactName, { symbol = null, limit = 
   }
   const abs = path.join(DATA_DIR, cleanName);
   if (!fs.existsSync(abs)) return { ok: false, error: `${cleanName} not found on disk` };
-  const sizeKb = Math.round(fs.statSync(abs).size / 1024);
-  const parsed = readJsonSafe(abs, null);
-  if (!parsed) return { ok: false, error: `Invalid JSON in ${cleanName}` };
+  const entry = readLargeArtifactCached(cleanName, abs);
+  if (!entry) return { ok: false, error: `Invalid JSON in ${cleanName}` };
 
+  const { sizeKb } = entry;
   const symUp = symbol ? String(symbol).toUpperCase() : null;
-  if (cleanName === "dataset_cache.json") {
-    const datasets = Array.isArray(parsed.datasets) ? parsed.datasets : [];
-    const filtered = symUp ? datasets.filter((d) => String(d?.symbol || "").toUpperCase() === symUp) : datasets;
+  if (cleanName === "dataset_cache.json" && entry.datasetSummary) {
+    const filtered = symUp
+      ? entry.datasetSummary.items.filter((d) => String(d?.symbol || "").toUpperCase() === symUp)
+      : entry.datasetSummary.items;
     return {
       ok: true,
       artifact: cleanName,
       sizeKb,
-      updatedAt: parsed.updatedAt || null,
+      updatedAt: entry.datasetSummary.updatedAt,
       seriesCount: filtered.length,
-      summary: filtered.map((d) => ({
-        symbol: d.symbol,
-        candles5m: d.candles5m?.length || d.candles?.length || 0,
-        candles15m: d.candles15m?.length || 0,
-        optionStrikeCount: d.optionCandles ? Object.keys(d.optionCandles).length : 0,
-        firstTs: d.candles5m?.[0]?.ts || d.candles?.[0]?.ts || null,
-        lastTs: d.candles5m?.at(-1)?.ts || d.candles?.at(-1)?.ts || null,
-      })),
+      summary: filtered,
     };
   }
 
-  if (cleanName === "vault_manifest.json") {
-    const units = Object.values(parsed.units || {});
-    const completed = units.filter((u) => u.status === "DONE" || u.status === "COMPLETE").length;
-    const pending = units.filter((u) => u.status === "PENDING").length;
+  if (cleanName === "vault_manifest.json" && entry.vaultSummary) {
+    const v = entry.vaultSummary;
     return {
       ok: true,
       artifact: cleanName,
       sizeKb,
-      vaultRound: parsed.vaultRound || 1,
-      vaultProgressPct: parsed.vaultProgressPct ?? 0,
-      strategyScanPct: parsed.strategyScanPct ?? 0,
-      totalUnits: parsed.totalUnits ?? units.length,
-      completedUnits: completed,
-      pendingUnits: pending,
-      totalHistBars: parsed.totalHistBars || parsed.totalHistCandles || 0,
-      sampleUnits: units.slice(0, limit).map((u) => ({ id: u.id, symbol: u.symbol, expiry: u.expiry, status: u.status, bars: u.bars || 0 })),
+      vaultRound: v.vaultRound,
+      vaultProgressPct: v.vaultProgressPct,
+      strategyScanPct: v.strategyScanPct,
+      totalUnits: v.totalUnits,
+      completedUnits: v.completedUnits,
+      pendingUnits: v.pendingUnits,
+      totalHistBars: v.totalHistBars,
+      sampleUnits: v.unitsLite.slice(0, limit),
     };
   }
 
+  const parsed = entry.parsed;
   if (Array.isArray(parsed)) {
     const rows = symUp ? parsed.filter((r) => String(r?.symbol || "").toUpperCase() === symUp) : parsed;
     return { ok: true, artifact: cleanName, sizeKb, total: rows.length, records: rows.slice(0, limit) };

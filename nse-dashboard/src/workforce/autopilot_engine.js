@@ -15,6 +15,7 @@ import { isLlmInCooldown } from "../core/ai_router.js";
 import { safeGitFetch, safePushFeatureBranch } from "../agent_platform/tools/git_sync_service.js";
 import { createOrMergeVerifiedPr, isProtectedBranch } from "../agent_platform/tools/git_release_tools.js";
 import { getMarketSnapshot, getOptionChainSnapshot } from "../agent_platform/tools/market_context_tools.js";
+import { syncGsdPlanningState } from "../agent_platform/skills/gsd_state_manager.js";
 import { triggerMlRetrainIfNeeded } from "../agent_platform/tools/ml_bridge.js";
 import { auditAndEnhanceRagStore } from "../agent_platform/repository/vector_rag_store.js";
 import { deepDomainInternetResearch } from "../agent_platform/tools/research_tools.js";
@@ -24,6 +25,7 @@ import { loadVaultCandlesForBacktest, runCandleBacktest } from "../trading/strat
 import { STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
 import { autoVerifyPendingLessons, listEmployeeLessons, runEvidenceBasedLearningCycle } from "./agent_learning.js";
 import { AGENT_STATES, listDynamicAgents } from "./agent_registry.js";
+import { runBrainConsolidationCycle } from "./cognitive_brain.js";
 import { generateEodReportCard } from "./eod_reporter.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { generateLiveMarketTradeBrief, getEndToEndSignalSnapshot } from "./global_signal_engine.js";
@@ -158,6 +160,7 @@ const DEFAULT_STATE = {
     SHADOW_TRADING_TICK: { intervalMs: 60_000, lastRunMs: 0 },
     ML_RETRAIN_CHECK: { intervalMs: 21_600_000, lastRunMs: 0 },
     EOD_REPORT_CARD: { intervalMs: 900_000, lastRunMs: 0 },
+    BRAIN_CONSOLIDATION: { intervalMs: 900_000, lastRunMs: 0 },
   },
   researchCursor: 0,
   recentResearchTopics: [],
@@ -236,11 +239,16 @@ export function setAutopilotEnabled(enabled) {
   return { ok: true, autopilot: getAutopilotStatus() };
 }
 
+let _autopilotRunning = false;
+
 export async function runAutopilotTick({
   forceLane = null,
   offline = false,
   callbacks = {},
 } = {}) {
+  if (_autopilotRunning) {
+    return { ok: true, skipped: true, reason: "Autopilot tick already in progress" };
+  }
   const st = readState();
   if (!forceLane && !st.enabled) {
     return { ok: true, skipped: true, reason: "Autopilot disabled" };
@@ -249,10 +257,13 @@ export async function runAutopilotTick({
     return { ok: true, skipped: true, reason: "Workforce globally paused" };
   }
 
+  _autopilotRunning = true;
   const now = Date.now();
   const plan = getCurrentMarketSessionPlan(new Date(now));
   const due = (lane) => forceLane === lane || (!forceLane && now - (st.lanes[lane]?.lastRunMs || 0) >= st.lanes[lane].intervalMs);
   const actions = [];
+
+  try {
 
   // 1. QUOTA_AUTO_RESUME — resume checkpointed work, archive stale failed tasks & auto-land verified PRs
   if (due("QUOTA_AUTO_RESUME") && callbacks.getContinuation && callbacks.resumeAll && !isLlmInCooldown()) {
@@ -437,7 +448,11 @@ export async function runAutopilotTick({
   }
 
   // 10. SHADOW_TRADING_TICK — virtual paper trade open/trail/close + counterfactual grading
-  if (due("SHADOW_TRADING_TICK") && (forceLane === "SHADOW_TRADING_TICK" || plan.session === "MARKET_HOURS")) {
+  const shadowIstHhmm = Number(
+    new Date(now).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(11, 16).replace(":", "")
+  );
+  const inShadowEodWindow = shadowIstHhmm >= 1518 && shadowIstHhmm <= 1545;
+  if (due("SHADOW_TRADING_TICK") && (forceLane === "SHADOW_TRADING_TICK" || plan.session === "MARKET_HOURS" || inShadowEodWindow)) {
     st.lanes.SHADOW_TRADING_TICK.lastRunMs = now;
     try {
       const signalBundle = await getEndToEndSignalSnapshot({ forceGlobal: false, skipStaleRefresh: true }).catch(() => null);
@@ -447,7 +462,13 @@ export async function runAutopilotTick({
         BANKNIFTY: getOptionChainSnapshot("BANKNIFTY"),
         SENSEX: getOptionChainSnapshot("SENSEX"),
       };
-      const tick = evaluateShadowPaperTradesTick({ signalBundle, marketSnap, optionChainMap, nowMs: now });
+      const tick = evaluateShadowPaperTradesTick({
+        signalBundle,
+        marketSnap,
+        optionChainMap,
+        forceEodClose: inShadowEodWindow,
+        nowMs: now,
+      });
       if (tick?.openAttempt?.opened) actions.push(`shadow_open:${tick.openAttempt.symbol}`);
       if (tick?.mtm?.closed?.length) actions.push(`shadow_closed:${tick.mtm.closed.length}`);
       if (tick?.grading?.gradedCount) actions.push(`graded:${tick.grading.gradedCount}`);
@@ -490,6 +511,17 @@ export async function runAutopilotTick({
     } catch { /* ignore */ }
   }
 
+  // 13. BRAIN_CONSOLIDATION — episodic -> semantic replay + blind-spot curiosity queue
+  if (due("BRAIN_CONSOLIDATION")) {
+    st.lanes.BRAIN_CONSOLIDATION.lastRunMs = now;
+    try {
+      const bc = runBrainConsolidationCycle({ minEpisodes: forceLane === "BRAIN_CONSOLIDATION" ? 1 : 2 });
+      if (bc?.ok && !bc.skipped) {
+        actions.push(`brain_replay:${bc.episodesReplayed}ep`);
+      }
+    } catch { /* ignore */ }
+  }
+
   st.runCount = (st.runCount || 0) + 1;
   st.lastTickAt = new Date(now).toISOString();
   st.lastSummary = actions.length ? `Tick #${st.runCount}: ${actions.join(" · ")}` : `Tick #${st.runCount}: calm (${plan.session})`;
@@ -515,8 +547,13 @@ export async function runAutopilotTick({
         evidenceRefs: actions.slice(0, 6),
         meta: { session: plan.session, actions, runCount: st.runCount },
       });
+      syncGsdPlanningState({ extraNote: st.lastSummary });
     } catch { /* non-blocking */ }
   }
 
   return { ok: true, actions, session: plan.session, autopilot: getAutopilotStatus() };
+  } finally {
+    writeState(st);
+    _autopilotRunning = false;
+  }
 }

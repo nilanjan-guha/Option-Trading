@@ -7,7 +7,7 @@
  */
 
 import { chatJsonWithFreeLLM, isLlmInCooldown } from "../../core/ai_router.js";
-import { classifyPathRisk } from "../policy_engine.js";
+import { classifyPathRisk, isImmutableSecurityPath } from "../policy_engine.js";
 
 const DANGEROUS_DIFF_REMOVALS = [
   /-\s*.*maxDailyLossRs/i,
@@ -46,9 +46,11 @@ export async function runIndependentLeadReview({
   }
   for (const rel of touched) {
     const risk = classifyPathRisk(rel);
-    if (!risk.allowed) findings.push(`Blocking: Disallowed path modified (${rel})`);
+    if (!risk.allowed || isImmutableSecurityPath(rel)) {
+      findings.push(`Blocking: Immutable or disallowed path modified (${rel})`);
+    }
     if (allowedContractFiles.size > 0 && !allowedContractFiles.has(rel) && !rel.startsWith("tests/")) {
-      findings.push(`Scope warning: Modified ${rel} outside initial plan (${[...allowedContractFiles].join(", ")})`);
+      findings.push(`Blocking: Scope violation — modified ${rel} outside Lead Engineer plan (${[...allowedContractFiles].join(", ")})`);
     }
   }
   for (const pat of DANGEROUS_DIFF_REMOVALS) {
@@ -71,7 +73,8 @@ export async function runIndependentLeadReview({
       ].join("\n"),
       userPrompt: JSON.stringify({
         contract: { summary: contract?.summary, rootCause: contract?.rootCause, requestedChanges: contract?.requestedChanges },
-        diff: String(devResult?.diff || "").slice(0, 2600),
+        diff: String(devResult?.diff || "").slice(0, 12_000),
+        diffTruncated: String(devResult?.diff || "").length > 12_000,
         testsPassed: Boolean(devResult?.testResults?.ok),
       }),
     }).catch(() => null);

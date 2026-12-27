@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { safeHttpUrl } from "./authClient.js";
 
 /**
  * Workforce Command Deck Panels (`WorkforceCommandPanels.jsx`)
@@ -140,9 +141,14 @@ export function LossInvestigationsPanel({ investigations = [] }) {
             )}
             {enrich?.webFindings?.length > 0 && (
               <div style={{ fontSize: "0.7rem", color: "#f472b6" }}>
-                Web Learnings: {enrich.webFindings.map((w, i) => (
-                  <a key={i} href={w.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc", marginInlineEnd: 8 }}>{w.title}</a>
-                ))}
+                Web Learnings: {enrich.webFindings.map((w, i) => {
+                  const safeUrl = safeHttpUrl(w?.url);
+                  return safeUrl ? (
+                    <a key={i} href={safeUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#7dd3fc", marginInlineEnd: 8 }}>{w.title}</a>
+                  ) : (
+                    <span key={i} style={{ color: "#94a3b8", marginInlineEnd: 8 }}>{w.title}</span>
+                  );
+                })}
               </div>
             )}
             {inv.report && (
@@ -644,22 +650,33 @@ const TRACKER_FILTERS = [
 
 export function IntelligenceTrackerPanel({
   tracker,
+  cognitiveBrain = null,
+  skillsRegistry = null,
+  gsdState = null,
+  severityReview = null,
   shadowTrading = null,
   eodReport = null,
   weakBucketRehab = null,
   alertStatus = null,
   busy = false,
+  onConsolidateBrain = null,
+  onSyncGsdState = null,
+  onRunSeverityReview = null,
   onRunWeakBucketRehab = null,
   onGenerateEodReport = null,
   onTestAlert = null,
 }) {
   const [filter, setFilter] = useState("ALL");
+  const [activeSkillName, setActiveSkillName] = useState(null);
   const goal = tracker?.goal || {};
   const sc = tracker?.scorecard || {};
   const guards = tracker?.activeMistakeGuards || [];
   const timeline = tracker?.recentTimeline || [];
   const st = shadowTrading || {};
   const gc = st.gradeCounts || {};
+  const brain = cognitiveBrain || null;
+  const skillList = skillsRegistry?.skills || [];
+  const activeSkill = skillList.find((s) => s.name === activeSkillName) || null;
 
   const activeFilterDef = TRACKER_FILTERS.find((f) => f.id === filter) || TRACKER_FILTERS[0];
   const filteredTimeline = activeFilterDef.cats
@@ -742,6 +759,106 @@ export function IntelligenceTrackerPanel({
             <div style={{ padding: "7px 10px", borderRadius: 8, background: "rgba(245,158,11,0.09)", border: "1px solid rgba(250,204,21,0.35)", color: "#fef3c7", lineHeight: 1.4 }}>
               <strong>Weak-Bucket Rehab ({weakBucketRehab.candidatesFound}/{weakBucketRehab.bucketCount} candidates):</strong>{" "}
               {weakBucketRehab.buckets.map((b) => `${b.bucket}=${b.recommendation}${b.bestCandidate ? `(${b.bestCandidate.strategyId})` : ""}`).join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+
+      {brain && Array.isArray(brain.synapses) && brain.synapses.length > 0 && (
+        <div style={{ padding: "9px 11px", borderRadius: 9, background: "linear-gradient(135deg, rgba(15,23,42,0.92), rgba(30,27,75,0.45))", border: "1px solid rgba(196,181,253,0.35)", display: "flex", flexDirection: "column", gap: 7 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div>
+              <strong style={{ fontSize: "0.8rem", color: "#ddd6fe" }}>
+                Self-Training Cognitive Brain ({brain.status})
+              </strong>
+              <div className="hub-num" style={{ fontSize: "0.66rem", color: "#94a3b8" }}>
+                Steps: {brain.trainingSteps ?? 0} · Replays: {brain.consolidationCycles ?? 0} · Unconsolidated: {brain.unconsolidatedCount ?? 0}
+                {brain.avgCalibrationError != null ? ` · CalErr: ${brain.avgCalibrationError}` : ""}
+                {brain.activeBlindSpot ? ` · Blind Spot: ${brain.activeBlindSpot}` : ""}
+              </div>
+            </div>
+            {onConsolidateBrain && (
+              <button type="button" className="hub-btn" disabled={busy} onClick={onConsolidateBrain} style={{ padding: "3px 9px", fontSize: "0.66rem", color: "#e9d5ff", borderColor: "rgba(196,181,253,0.5)", background: "rgba(109,40,217,0.22)" }}>
+                Brain Replay
+              </button>
+            )}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 6 }}>
+            {brain.synapses.map((syn) => {
+              const w = Number(syn.weight || 1.0);
+              const pct = Math.max(4, Math.min(100, Math.round(((w - 0.6) / (1.45 - 0.6)) * 100)));
+              const barCol = w >= 1.08 ? "#34d399" : w <= 0.92 ? "#fbbf24" : "#38bdf8";
+              return (
+                <div key={syn.synapseKey} style={{ background: "rgba(2,6,23,0.55)", borderRadius: 6, padding: "5px 7px", fontSize: "0.65rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                    <span style={{ color: "#e2e8f0", fontWeight: 700 }}>{syn.pillarName}</span>
+                    <span className="hub-num" style={{ color: barCol, fontWeight: 900 }}>{w.toFixed(2)}x</span>
+                  </div>
+                  <div style={{ height: 4, borderRadius: 99, background: "rgba(148,163,184,0.2)", overflow: "hidden" }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: barCol, borderRadius: 99 }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ fontSize: "0.61rem", color: "#64748b" }}>{brain.honestNote}</div>
+        </div>
+      )}
+
+      {(skillList.length > 0 || gsdState?.exists || onSyncGsdState || onRunSeverityReview) && (
+        <div style={{ padding: "8px 10px", borderRadius: 9, background: "rgba(2,6,23,0.62)", border: "1px solid rgba(56,189,248,0.24)", display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ fontSize: "0.75rem", color: "#7dd3fc", fontWeight: 800 }}>
+              Agent Skills ({skillList.length} SKILL.md) &amp; GSD Anti-Amnesia State
+              {gsdState?.updatedAt && (
+                <span style={{ fontSize: "0.63rem", color: "#64748b", fontWeight: 500, marginInlineStart: 6 }}>
+                  {gsdState.planningDir} synced
+                </span>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+              {onSyncGsdState && (
+                <button type="button" className="hub-btn" disabled={busy} onClick={onSyncGsdState} style={{ padding: "2px 8px", fontSize: "0.64rem", color: "#6ee7b7", borderColor: "rgba(52,211,153,0.45)" }}>
+                  Sync GSD
+                </button>
+              )}
+              {onRunSeverityReview && (
+                <button type="button" className="hub-btn" disabled={busy} onClick={onRunSeverityReview} style={{ padding: "2px 8px", fontSize: "0.64rem", color: "#fde68a", borderColor: "rgba(250,204,21,0.45)" }}>
+                  Severity Review
+                </button>
+              )}
+            </div>
+          </div>
+          {skillList.length > 0 && (
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+              {skillList.map((sk) => (
+                <button
+                  key={sk.name}
+                  type="button"
+                  aria-pressed={activeSkillName === sk.name}
+                  className="hub-btn"
+                  onClick={() => setActiveSkillName(activeSkillName === sk.name ? null : sk.name)}
+                  style={{
+                    padding: "2px 7px",
+                    fontSize: "0.62rem",
+                    borderColor: activeSkillName === sk.name ? "#38bdf8" : "rgba(148,163,184,0.28)",
+                    color: activeSkillName === sk.name ? "#7dd3fc" : "#cbd5e1",
+                    background: activeSkillName === sk.name ? "rgba(56,189,248,0.16)" : undefined,
+                  }}
+                >
+                  {sk.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {activeSkill && (
+            <div style={{ fontSize: "0.68rem", color: "#e2e8f0", background: "rgba(15,23,42,0.75)", borderRadius: 6, padding: "5px 8px", lineHeight: 1.4 }}>
+              <strong style={{ color: "#7dd3fc" }}>{activeSkill.name}</strong> ({activeSkill.source}): {activeSkill.description}
+            </div>
+          )}
+          {severityReview && (
+            <div className="hub-num" style={{ fontSize: "0.68rem", color: severityReview.approved ? "#6ee7b7" : "#fda4af", background: "rgba(15,23,42,0.78)", borderRadius: 6, padding: "5px 8px" }}>
+              <strong>Code Review:</strong> {severityReview.summary} — {severityReview.verificationGate?.reason}
             </div>
           )}
         </div>

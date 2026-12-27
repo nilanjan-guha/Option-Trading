@@ -14,36 +14,49 @@ import { searchTechnicalWeb } from "../../automation_agents/agent_dialogue.js";
 import { readJsonSafe, redactSecrets, writeJsonAtomic } from "../../automation_agents/redactor.js";
 import { chatWithFreeLLM, isLlmInCooldown } from "../../core/ai_router.js";
 import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "../../workforce/intelligence_tracker.js";
-import { enforceMissionScope, isAllowedResearchUrl } from "../../workforce/mission_charter.js";
+import { enforceMissionScope, isAllowedResearchUrl, verifyResearchUrlWithDns } from "../../workforce/mission_charter.js";
 import { sanitizeUntrustedContent } from "../policy_engine.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
 import { upsertKnowledgeDocument } from "../repository/vector_rag_store.js";
+import { fetchPageWithObscura, hasAntiBotChallenge, isThinOrSpaHtml, scrapePagesWithObscura } from "./obscura_browser.js";
 
 const CITATIONS_FILE = path.join(DASHBOARD_ROOT, "data", "automation", "research_citations.json");
 
 const OFFICIAL_SPEC_DOMAINS = [
   "nodejs.org",
   "developer.mozilla.org",
+  "web.dev",
   "react.dev",
   "threejs.org",
   "r3f.docs.pmnd.rs",
   "drei.docs.pmnd.rs",
   "upstox.com",
+  "zerodha.com",
   "nseindia.com",
   "bseindia.com",
+  "cboe.com",
+  "cmegroup.com",
   "rbi.org.in",
   "sebi.gov.in",
+  "bis.org",
+  "imf.org",
   "groww.in",
+  "quantconnect.com",
   "modelcontextprotocol.io",
   "zod.dev",
   "ai-sdk.dev",
   "developers.cloudflare.com",
   "ai.google.dev",
   "openrouter.ai",
+  "abliteration.ai",
   "github.com",
   "fastapi.tiangolo.com",
   "lightgbm.readthedocs.io",
   "scikit-learn.org",
+  "huggingface.co",
+  "pytorch.org",
+  "scipy.org",
+  "statsmodels.org",
   "arxiv.org",
 ];
 
@@ -69,42 +82,160 @@ function stripHtmlToText(html = "") {
     .trim();
 }
 
-export async function fetchSafeDomainDocument(rawUrl, { timeoutMs = 4500, maxBytes = 36_000 } = {}) {
-  const gate = isAllowedResearchUrl(rawUrl);
-  if (!gate.allowed) {
-    return { ok: false, blocked: true, url: rawUrl, host: gate.host, error: gate.reason };
+async function readBoundedResponseText(res, maxBytes = 36_000) {
+  if (!res?.body || typeof res.body.getReader !== "function") {
+    return String((await res.text()) || "").slice(0, maxBytes);
   }
-  if (!gate.trustedDomain) {
-    return { ok: false, blocked: true, url: rawUrl, host: gate.host, error: "Full page fetch restricted to trusted Mission Charter domains" };
-  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  let out = "";
+  let total = 0;
   try {
-    const res = await fetch(rawUrl, {
-      headers: { "User-Agent": "OptionTradingResearchAgent/1.0 (+local-readonly)" },
-      signal: AbortSignal.timeout(timeoutMs),
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        out += decoder.decode(value, { stream: true });
+        if (total >= maxBytes) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
+      }
+    }
+    out += decoder.decode();
+  } finally {
+    try { reader.releaseLock(); } catch { /* ignore */ }
+  }
+  return out.slice(0, maxBytes);
+}
+
+export async function fetchSafeDomainDocument(
+  rawUrl,
+  {
+    timeoutMs = 4500,
+    maxBytes = 36_000,
+    allowAnyPublicHttps = false,
+    renderJs = false,
+    renderJsFallback = true,
+    mode = "markdown",
+    maxChars = 3200,
+    offline = false,
+  } = {}
+) {
+  const MAX_REDIRECTS = 3;
+  let currentUrl = String(rawUrl || "").trim();
+  let finalGate = null;
+
+  if (offline) {
+    return { ok: false, skipped: true, url: currentUrl, host: "", error: "Offline mode enabled" };
+  }
+
+  if (renderJs) {
+    return fetchPageWithObscura(currentUrl, {
+      mode,
+      timeoutMs: Math.max(8000, timeoutMs),
+      maxChars,
+      allowAnyPublicHttps,
+      offline,
     });
+  }
+
+  try {
+    let res = null;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      const gate = await verifyResearchUrlWithDns(currentUrl);
+      if (!gate.allowed) {
+        return { ok: false, blocked: true, url: currentUrl, host: gate.host, error: gate.reason };
+      }
+      if (!allowAnyPublicHttps && !gate.trustedDomain) {
+        return { ok: false, blocked: true, url: currentUrl, host: gate.host, error: "Full page fetch restricted to trusted Mission Charter domains" };
+      }
+      finalGate = gate;
+      res = await fetch(currentUrl, {
+        headers: { "User-Agent": "OptionTradingResearchAgent/1.0 (+local-readonly)" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        try { await res.body?.cancel(); } catch { /* ignore */ }
+        if (!loc) return { ok: false, blocked: true, url: currentUrl, host: gate.host, error: `Redirect ${res.status} missing Location` };
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      break;
+    }
+    if (!res || (res.status >= 300 && res.status < 400)) {
+      return { ok: false, blocked: true, url: currentUrl, host: finalGate?.host || "", error: "Too many redirects" };
+    }
     if (!res.ok) {
-      return { ok: false, url: rawUrl, host: gate.host, error: `HTTP ${res.status}` };
+      return { ok: false, url: currentUrl, host: finalGate?.host || "", error: `HTTP ${res.status}` };
     }
     const ct = String(res.headers.get("content-type") || "").toLowerCase();
-    if (ct.includes("octet-stream") || ct.includes("zip") || ct.includes("executable")) {
-      return { ok: false, blocked: true, url: rawUrl, host: gate.host, error: `Blocked binary content-type: ${ct}` };
+    const isAllowedContentType =
+      !ct
+      || /\b(text\/html|text\/plain|application\/json|application\/xml|text\/xml|text\/markdown|application\/xhtml\+xml)\b/i.test(ct);
+    if (!isAllowedContentType || ct.includes("octet-stream") || ct.includes("zip") || ct.includes("executable")) {
+      try { await res.body?.cancel(); } catch { /* ignore */ }
+      return { ok: false, blocked: true, url: currentUrl, host: finalGate?.host || "", error: `Blocked non-text/binary content-type: ${ct}` };
     }
-    const raw = (await res.text()).slice(0, maxBytes);
-    const cleaned = sanitizeUntrustedContent(stripHtmlToText(raw), "internet-fetch").slice(0, 3200);
+    const raw = await readBoundedResponseText(res, maxBytes);
+    const rawAntiBot = hasAntiBotChallenge(raw);
+    if (rawAntiBot.gated) {
+      return {
+        ok: false,
+        blocked: true,
+        antiBotGated: true,
+        url: currentUrl,
+        host: finalGate?.host || "",
+        error: rawAntiBot.reason,
+      };
+    }
+
+    const cleaned = redactSecrets(sanitizeUntrustedContent(stripHtmlToText(raw), "internet-fetch")).slice(0, maxChars);
+    if (!offline && renderJsFallback && ct.includes("html") && isThinOrSpaHtml(raw, cleaned)) {
+      const obs = await fetchPageWithObscura(currentUrl, {
+        mode,
+        timeoutMs: Math.max(10_000, timeoutMs),
+        maxChars,
+        allowAnyPublicHttps,
+        offline,
+      });
+      if (obs.antiBotGated) {
+        return obs;
+      }
+      if (obs.ok && obs.text.length > cleaned.length) {
+        return {
+          ok: true,
+          engine: "obscura",
+          mode: obs.mode,
+          url: currentUrl,
+          host: obs.host || finalGate?.host || "",
+          trustedDomain: Boolean(obs.trustedDomain ?? finalGate?.trustedDomain),
+          chars: obs.chars,
+          text: obs.text,
+          retrievedAt: obs.retrievedAt,
+        };
+      }
+    }
+
     return {
       ok: cleaned.length > 0,
-      url: rawUrl,
-      host: gate.host,
+      engine: "http-fetch",
+      url: currentUrl,
+      host: finalGate?.host || "",
+      trustedDomain: Boolean(finalGate?.trustedDomain),
       chars: cleaned.length,
       text: cleaned,
       retrievedAt: new Date().toISOString(),
     };
   } catch (err) {
-    return { ok: false, url: rawUrl, host: gate.host, error: err?.message || "Fetch failed" };
+    return { ok: false, url: currentUrl, host: finalGate?.host || "", error: err?.message || "Fetch failed" };
   }
 }
 
-export async function searchExternalDocumentation({ query, officialOnly = false, maxResults = 4, offline = false } = {}) {
+export async function searchExternalDocumentation({ query, officialOnly = false, maxResults = 4, offline = false, enrichPages = false } = {}) {
   const cleanQ = redactSecrets(String(query || "").trim()).slice(0, 180);
   if (!cleanQ) return { ok: false, error: "query required", citations: [] };
 
@@ -132,7 +263,7 @@ export async function searchExternalDocumentation({ query, officialOnly = false,
     };
   }
 
-  const web = await searchTechnicalWeb(cleanQ, Math.min(8, maxResults * 2));
+  const web = await searchTechnicalWeb(cleanQ, Math.min(8, maxResults * 2), { enrichWithObscura: Boolean(enrichPages && !offline) });
   const retrievedAt = new Date().toISOString();
   const rawList = Array.isArray(web.results) ? web.results : [];
 
@@ -168,6 +299,7 @@ export async function searchExternalDocumentation({ query, officialOnly = false,
     ok: citations.length > 0,
     query: cleanQ,
     engine: web.engine,
+    obscuraUsed: Boolean(web.obscuraUsed),
     answer: sanitizeUntrustedContent(web.answer || "", "research-doc").slice(0, 450),
     officialCount: citations.filter((c) => c.isOfficialSpec).length,
     citations,
@@ -300,7 +432,7 @@ export async function synthesizeResearchIntoKnowledgeCard({
 export async function deepDomainInternetResearch({
   query,
   roleId = "MACRO_NEWS_ANALYST",
-  maxSources = 3,
+  maxSources = 5,
   fetchPages = true,
   offline = false,
   synthesize = true,
@@ -317,10 +449,53 @@ export async function deepDomainInternetResearch({
   let ingestedCount = 0;
 
   if (!offline && fetchPages) {
-    const fetchTargets = citations.filter((c) => isAllowedResearchUrl(c.url).trustedDomain).slice(0, 2);
-    for (const c of fetchTargets) {
-      const page = await fetchSafeDomainDocument(c.url);
-      if (page.ok) fetchedPages.push({ url: page.url, host: page.host, chars: page.chars, text: page.text });
+    const trustedTargets = citations.filter((c) => isAllowedResearchUrl(c.url).trustedDomain);
+    const fetchTargets = trustedTargets.slice(0, 3);
+    if (fetchTargets.length > 0) {
+      const targetUrls = fetchTargets.map((c) => c.url);
+      const batch = await scrapePagesWithObscura(targetUrls, {
+        concurrency: Math.min(3, targetUrls.length),
+        timeoutMs: 12_000,
+        maxCharsPerPage: 3600,
+        allowAnyPublicHttps: false,
+        offline,
+      });
+      const handledUrls = new Set();
+      for (const item of batch.results || []) {
+        if (item.antiBotGated || item.blocked) {
+          handledUrls.add(item.url); // Fail closed: never retry CAPTCHA/anti-bot pages via raw fetch
+          continue;
+        }
+        if (item.ok && item.text) {
+          handledUrls.add(item.url);
+          fetchedPages.push({
+            url: item.url,
+            host: item.host,
+            trustedDomain: item.trustedDomain,
+            chars: item.chars,
+            text: item.text,
+            engine: item.engine || "obscura-scrape",
+          });
+        }
+      }
+      const remainingTargets = fetchTargets.filter((c) => !handledUrls.has(c.url));
+      if (remainingTargets.length > 0) {
+        const fallbackResults = await Promise.all(
+          remainingTargets.map((c) => fetchSafeDomainDocument(c.url, { allowAnyPublicHttps: false, renderJsFallback: false, offline }))
+        );
+        for (const page of fallbackResults) {
+          if (page.ok) {
+            fetchedPages.push({
+              url: page.url,
+              host: page.host,
+              trustedDomain: page.trustedDomain,
+              chars: page.chars,
+              text: page.text,
+              engine: page.engine || "http-fetch",
+            });
+          }
+        }
+      }
     }
   }
 

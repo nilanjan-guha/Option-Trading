@@ -18,7 +18,7 @@ import { searchWholeRepository } from "../repository/code_search.js";
 import { getGitContext, getGitDiff, removeIsolatedWorktree } from "../repository/git_manager.js";
 import { syncWorkforceFromEngineeringTask } from "../../workforce/chief_orchestrator.js";
 import { getLearningState, getMarketSnapshot } from "../tools/market_context_tools.js";
-import { getOperatorToken, isImmutableSecurityPath } from "../policy_engine.js";
+import { authorizePatchServiceCall, classifyPathRisk, getOperatorToken, isImmutableSecurityPath } from "../policy_engine.js";
 import { createOrMergeVerifiedPr, prepareFeatureBranchPr } from "../tools/git_release_tools.js";
 import { buildTaskDiffHash, landApprovedTaskEdits, rollbackLandedTaskEdits } from "../tools/patch_tools.js";
 import { deployApprovedTask } from "../tools/deployment_manager.js";
@@ -414,15 +414,17 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
     const latestDone = getEngineeringTask(taskId);
     const editsList = latestDone?.edits || [];
     const hasPendingEdits = Boolean(editsList.length);
-    const touchesImmutableSecurity = editsList.some(
-      (e) => e.riskLevel === "DENIED" || isImmutableSecurityPath(e.relPath || e.targetFile)
-    );
+    const touchesProtectedOrImmutable = editsList.some((e) => {
+      const rel = e.relPath || e.targetFile;
+      const r = classifyPathRisk(rel);
+      return e.riskLevel === "DENIED" || r.isProtected || r.riskLevel === "CRITICAL" || r.riskLevel === "HIGH" || isImmutableSecurityPath(rel);
+    });
     const canAutoApprove =
       hasPendingEdits &&
       Boolean(latestDone?.autoApproveVerified) &&
       Boolean(latestDone?.reviewVerdict?.approvedByLead) &&
       Boolean(latestDone?.testResults?.ok) &&
-      !touchesImmutableSecurity;
+      !touchesProtectedOrImmutable;
 
     if (canAutoApprove) {
       const opTok = getOperatorToken();
@@ -438,11 +440,17 @@ export async function executeEngineeringTask(taskId, { explicitEdits = null, off
         });
         prOut.ghPr = ghPr;
       }
-      const landOut = await approveAndLandEngineeringTask(taskId, {
-        operatorToken: opTok,
-        autoDeploy: true,
-        triggerRestart: false,
-      });
+      const alreadyMergedRemotely = prOut?.ghPr?.status === "MERGED" || prOut?.ghPr?.merged === true;
+      const landOut = alreadyMergedRemotely
+        ? { ok: true, remoteMergedOnly: true }
+        : await approveAndLandEngineeringTask(taskId, {
+            operatorToken: opTok,
+            autoDeploy: true,
+            triggerRestart: false,
+          });
+      if (alreadyMergedRemotely) {
+        removeIsolatedWorktree(taskId);
+      }
       const doneTask = updateEngineeringTask(taskId, {
         status: landOut?.ok ? TASK_STATES.COMPLETED : TASK_STATES.AWAITING_APPROVAL,
         prInfo: prOut?.ok ? prOut : latestDone.prInfo,
@@ -511,13 +519,14 @@ export function pauseEngineeringTask(taskId, stopReason = "OPERATOR_PAUSED") {
     return { ok: false, error: `Cannot pause task in terminal state ${task.status}` };
   }
   const prevStatus = task.status;
+  const isActive = _activeRunners.has(taskId);
   const updated = updateEngineeringTask(taskId, {
     paused: true,
     stopReason,
     resumableFromStatus: task.resumableFromStatus || prevStatus,
-    status: _activeRunners.has(taskId) ? prevStatus : TASK_STATES.PAUSED,
+    status: isActive ? prevStatus : TASK_STATES.PAUSED,
   });
-  releaseTaskFileLocks(taskId);
+  if (!isActive) releaseTaskFileLocks(taskId);
   emitAndRecord(taskId, {
     agentId: "SYSTEM",
     event: "TASK_PAUSED",
@@ -565,7 +574,7 @@ export function retryFailedTaskStep(taskId, { stepId = null, explicitEdits = nul
       st.attempts = 0;
     }
   }
-  updateEngineeringTask(taskId, { steps: task.steps, paused: false, stopReason: null, error: null });
+  updateEngineeringTask(taskId, { steps: task.steps, repairCheckpoint: null, paused: false, stopReason: null, error: null });
   emitAndRecord(taskId, {
     agentId: "SYSTEM",
     event: "STEP_RETRY_QUEUED",
@@ -606,6 +615,12 @@ export async function handleTaskFollowupMessage(taskId, messageText, { operatorT
   }
 
   if (cls.intent === INTENTS.UNDO_ROLLBACK) {
+    const auth = authorizePatchServiceCall({ action: "task_rollback", operatorToken, persistAudit: true });
+    if (!auth.allowed) {
+      const reply = `Rollback blocked: ${auth.reason}`;
+      appendTaskMessage(taskId, { sender: "AGENT", agentId: "LEAD_ENGINEER", text: reply });
+      return { ok: false, blocked: true, reply, task: getEngineeringTask(taskId) };
+    }
     const rb = rollbackEngineeringTask(taskId);
     const reply = rb.ok
       ? `Rolled back changes cleanly: ${(rb.restored || []).join(", ") || "worktree removed"}.`
@@ -714,6 +729,8 @@ export async function approveAndLandEngineeringTask(taskId, {
     }
   }
 
+  releaseTaskFileLocks(taskId);
+  removeIsolatedWorktree(taskId);
   updateEngineeringTask(taskId, {
     status: TASK_STATES.COMPLETED,
     backups: landed.backups,
@@ -749,9 +766,7 @@ export function rollbackEngineeringTask(taskId) {
     const rb = rollbackLandedTaskEdits({ taskId, backups: task.backups });
     restored = rb.restored || [];
   }
-  if (task.worktreePath) {
-    removeIsolatedWorktree(taskId);
-  }
+  removeIsolatedWorktree(taskId);
   updateEngineeringTask(taskId, { status: TASK_STATES.ROLLED_BACK });
   emitAndRecord(taskId, {
     agentId: "DEVELOPER",
@@ -767,7 +782,7 @@ export function cancelEngineeringTask(taskId) {
   if (!task) return { ok: false, error: "Task not found" };
   releaseTaskFileLocks(taskId);
   updateEngineeringTask(taskId, { cancelled: true, status: TASK_STATES.CANCELLED });
-  if (task.worktreePath) removeIsolatedWorktree(taskId);
+  removeIsolatedWorktree(taskId);
   emitAndRecord(taskId, { agentId: "SYSTEM", event: "TASK_CANCELLED", status: TASK_STATES.CANCELLED, message: "Cancelled by operator." });
   return { ok: true, task: getEngineeringTask(taskId) };
 }

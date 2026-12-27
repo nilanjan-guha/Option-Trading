@@ -235,3 +235,37 @@ test("Real historical_vault loader deduplicates overlapping expiry candles and b
   assert.equal(bt.ok, true);
   assert.equal(bt.status, "COMPLETED");
 });
+
+test("Regression: detectFvg causality, weekend/closing calendars, and 20-bar selectBestStrategyForMarket boundary", async () => {
+  const { detectFvg } = await import("../src/trading/indicators.js");
+
+  // Build 6 candles where FVG completes only on bar index 5 (bars 3..5: bar[3].h < bar[5].l)
+  const bars = [
+    { o: 100, h: 102, l: 99, c: 101, v: 10 },
+    { o: 101, h: 103, l: 100, c: 102, v: 10 },
+    { o: 102, h: 104, l: 101, c: 103, v: 10 },
+    { o: 103, h: 105, l: 102, c: 104, v: 10 },
+    { o: 105, h: 112, l: 103, c: 111, v: 30 },
+    { o: 111, h: 116, l: 110, c: 115, v: 25 },
+  ];
+  assert.equal(detectFvg(bars, 5), null, "Default detectFvg must not read forming bar i");
+  assert.equal(detectFvg(bars, 5, 6, true)?.type, "BULL", "includeCurrent=true should see bar 5 BULL FVG");
+
+  // Saturday in IST must never be inSession
+  const satUtc = new Date("2026-12-26T05:30:00Z"); // Saturday 11:00 IST
+  assert.equal(getLocalSessionClock(satUtc, "NSE_BSE").inSession, false);
+  const usClosing = new Date("2026-12-23T20:10:00Z"); // Wednesday 15:10 ET (US closing window 15:00-15:30)
+  assert.equal(getLocalSessionClock(usClosing, "US_EQUITY").inClosing, true);
+
+  // Exactly 20 candles must not throw or access candles[-1]
+  const twenty = Array.from({ length: 20 }, (_, i) => ({
+    ts: `2026-12-23T0${9 + Math.floor(i / 12)}:${String((i % 12) * 5).padStart(2, "0")}:00+05:30`,
+    o: 24500 + i * 2,
+    h: 24510 + i * 2,
+    l: 24495 + i * 2,
+    c: 24505 + i * 2,
+    v: 1000,
+  }));
+  const intel = selectBestStrategyForMarket({ symbol: "NIFTY", market: "NSE_BSE", candles: twenty, vix: 14 });
+  assert.ok(intel && typeof intel.decision === "string");
+});

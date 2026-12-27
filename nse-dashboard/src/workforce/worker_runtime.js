@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import { chatJsonWithFreeLLM, classifyAiFailure, isLlmInCooldown } from "../core/ai_router.js";
 import { getChampionSummary } from "../agent_platform/data_store/champion_manager.js";
+import { sanitizeUntrustedContent } from "../agent_platform/policy_engine.js";
 import { getGitContext } from "../agent_platform/repository/git_manager.js";
 import { DASHBOARD_ROOT, getWholeProjectIndexStats } from "../agent_platform/repository/project_indexer.js";
 import { hybridRagSearch, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
@@ -18,6 +19,8 @@ import {
   startNewEngineeringTask,
 } from "../agent_platform/runtime/execution_runner.js";
 import { getEngineeringRemainingChecklist, getEngineeringTask } from "../agent_platform/runtime/task_manager.js";
+import { getGsdCompactContext } from "../agent_platform/skills/gsd_state_manager.js";
+import { matchSkillsForTask } from "../agent_platform/skills/skill_registry.js";
 import { getLatestMlReport, getMlServiceHealth } from "../agent_platform/tools/ml_bridge.js";
 import {
   getBacktestEvidence,
@@ -35,7 +38,7 @@ import { readJsonSafe } from "../automation_agents/redactor.js";
 import { AGENT_STATES, getAllActiveRoles, getRoleById, hireDynamicAgent, updateAgentState } from "./agent_registry.js";
 import { runOfficeStudioUpgradeCycle } from "./office_studio_manager.js";
 import { selectBestStrategyForMarket } from "./strategy_intelligence.js";
-import { CORE_MISSION_DIRECTIVE } from "./mission_charter.js";
+import { CORE_MISSION_DIRECTIVE, enforceMissionScope } from "./mission_charter.js";
 import { checkAndConsumeRoleBudget } from "./budget_manager.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { retrieveWorkforceMemories, saveWorkforceMemory } from "./memory_store.js";
@@ -62,7 +65,7 @@ function stateForRole(roleId) {
 }
 
 function runQuickSecretPatternScan() {
-  const re = /\b(gsk_|sk-or-v1-|cfut_|AIza)[A-Za-z0-9_-]{12,}/;
+  const re = /\b(gsk_|sk-or-v1-|cfut_|AIza|ak_)[A-Za-z0-9._-]{12,}/;
   const targets = [path.join(DASHBOARD_ROOT, "src"), path.join(DASHBOARD_ROOT, "client", "src")];
   let scanned = 0;
   const hits = [];
@@ -102,7 +105,8 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
   const seenTitles = new Set();
   const articles = [];
   for (const a of [...headlineItems, ...legacyItems, ...recentTitleItems]) {
-    const title = String(a?.title || a?.headline || "").trim();
+    const rawTitle = String(a?.title || a?.headline || "").trim();
+    const title = sanitizeUntrustedContent(rawTitle, "moneycontrol-news").slice(0, 220);
     if (!title || seenTitles.has(title)) continue;
     seenTitles.add(title);
     articles.push({
@@ -115,7 +119,11 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
     if (articles.length >= maxItems) break;
   }
 
-  const savedCitations = getSavedResearchCitations(executionMode === "deep" ? 8 : 4);
+  const savedCitations = getSavedResearchCitations(executionMode === "deep" ? 8 : 4).map((c) =>
+    typeof c === "string"
+      ? sanitizeUntrustedContent(c, "saved-citation").slice(0, 240)
+      : { ...c, title: c?.title ? sanitizeUntrustedContent(c.title, "saved-citation").slice(0, 180) : c?.title, snippet: c?.snippet ? sanitizeUntrustedContent(c.snippet, "saved-citation").slice(0, 240) : c?.snippet }
+  );
   let liveDocs = null;
   if (executionMode === "deep") {
     liveDocs = await deepDomainInternetResearch({
@@ -125,6 +133,12 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
       fetchPages: true,
     }).catch(() => null);
   }
+  const safeHotCauses = Array.isArray(newsCache?.hotCauses)
+    ? newsCache.hotCauses.slice(0, 4).map((c) => typeof c === "string" ? sanitizeUntrustedContent(c, "news-cause").slice(0, 160) : c)
+    : [];
+  const safeAiSynth = newsCache?.aiSynthesis?.marketImpactSummary
+    ? sanitizeUntrustedContent(newsCache.aiSynthesis.marketImpactSummary, "news-summary").slice(0, 320)
+    : null;
   return {
     source: "moneycontrol_news_cache+citations+vector_rag",
     fetchedAt,
@@ -132,11 +146,11 @@ async function collectNewsResearchEvidence(executionMode = "quick") {
     overallBias: newsCache?.sentimentBias || newsCache?.overallBias || newsCache?.bias || null,
     newsScore: newsCache?.newsScore ?? null,
     totalScanned: Number(newsCache?.totalScanned || articles.length),
-    hotCauses: Array.isArray(newsCache?.hotCauses) ? newsCache.hotCauses.slice(0, 4) : [],
-    aiSynthesis: newsCache?.aiSynthesis?.marketImpactSummary || null,
+    hotCauses: safeHotCauses,
+    aiSynthesis: safeAiSynth,
     articleCount: articles.length,
     articles,
-    citations: liveDocs?.citations || savedCitations,
+    citations: (liveDocs?.citations || savedCitations),
     ragIngestedCount: liveDocs?.ingestedCount || 0,
   };
 }
@@ -396,7 +410,15 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
   const executionMode = job.payload?.executionMode === "quick"
     ? "quick"
     : (job.payload?.executionMode === "deep" || deepWorkflows.has(job.workflow) ? "deep" : "quick");
+  const isEngWorkflow = String(job.workflow || "").startsWith("ENGINEERING_") || String(job.workflow || "").startsWith("STUDIO_");
+  const maxJobMs = isEngWorkflow ? 180_000 : (executionMode === "deep" ? 90_000 : 48_000);
   const controller = new AbortController();
+  let timedOut = false;
+  const jobTimer = setTimeout(() => {
+    timedOut = true;
+    try { controller.abort(new Error(`Job exceeded ${Math.round(maxJobMs / 1000)}s deadline`)); } catch { controller.abort(); }
+  }, maxJobMs);
+  if (jobTimer.unref) jobTimer.unref();
   registerActiveJobController(job.jobId, role.id, role.department, controller);
 
   const emit = (event, message, status = activeState, meta = null) =>
@@ -419,7 +441,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
       source: h.sourcePath,
       verified: Boolean(h.verified),
       score: h.score,
-      excerpt: String(h.snippet || "").slice(0, 260),
+      excerpt: sanitizeUntrustedContent(String(h.snippet || ""), `rag:${h.namespace || "unknown"}`).slice(0, 260),
     }));
     emit("CONTEXT_RETRIEVED", `Loaded ${memories.length} mem, ${ragHits.length} RAG hit(s), ${Object.keys(upstream).length} dep(s), ${convHistory.length} msg(s)`);
 
@@ -449,12 +471,17 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
       } catch { /* non-blocking */ }
     }
 
+    const matchedSkills = matchSkillsForTask({ query: job.title, roleId: role.id, workflow: job.workflow, topK: 2 });
+    const gsdContext = getGsdCompactContext(520);
+    if (matchedSkills.length) evidence.matchedSkills = matchedSkills.map((s) => s.name);
+
     saveJobCheckpoint(job.jobId, { stage: "EVIDENCE_COLLECTED", evidence, remainingWork: job.title });
 
     // Check pause boundary before invoking engineering bridge or LLM
     if (!ignorePauseControls) {
       const pCheck = isExecutionPausedFor(role.id, role.department);
       if (pCheck.paused) {
+        pauseWorkforceJob(job.jobId, { stage: "EVIDENCE_COLLECTED", evidence, remainingWork: job.title });
         updateAgentState(role.id, { status: AGENT_STATES.PAUSED, currentTaskId: job.jobId, lastAction: `Checkpoint saved (${pCheck.reason})` });
         emit("JOB_PAUSED", `Saved checkpoint before LLM/coding step: ${pCheck.reason}`, AGENT_STATES.PAUSED);
         return { ran: true, jobId: job.jobId, paused: true, reason: pCheck.reason };
@@ -569,6 +596,7 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
           temperature: 0.25,
           priority: Math.max(1, Math.min(9, job.priority || 5)),
           signal: controller.signal,
+          timeoutMs: executionMode === "deep" ? 42_000 : 24_000,
           systemPrompt: [
             CORE_MISSION_DIRECTIVE,
             role.systemPrompt,
@@ -584,6 +612,8 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
             upstreamOutputs: compactUpstream,
             relevantMemories: compactMem,
             ragContext: ragHits,
+            activeSkills: matchedSkills.map((s) => ({ name: s.name, source: s.source, guide: s.promptExcerpt })),
+            gsdContext,
             realToolEvidence: compactEvidence,
           }),
         }).catch((err) => {
@@ -592,11 +622,20 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
         });
 
         if (controller.signal.aborted) {
-          updateAgentState(role.id, { status: AGENT_STATES.PAUSED, currentTaskId: job.jobId, lastAction: "Interrupted cleanly at checkpoint" });
-          return { ran: true, jobId: job.jobId, paused: true, aborted: true };
-        }
-
-        if (llm?.ok && llm.data?.summary) {
+          if (timedOut && !requireLlm) {
+            finalSummary = `${finalSummary} (LLM timed out — real tool evidence logged)`;
+          } else if (timedOut) {
+            const errMsg = `LLM step timed out after ${Math.round(maxJobMs / 1000)}s`;
+            finishWorkforceJob(job.jobId, { ok: false, error: errMsg });
+            updateAgentState(role.id, { status: AGENT_STATES.BLOCKED, currentTaskId: null, lastAction: errMsg, incFailed: true });
+            emit("JOB_BLOCKED", errMsg, AGENT_STATES.BLOCKED);
+            return { ran: true, jobId: job.jobId, ok: false, timedOut: true, summary: errMsg };
+          } else {
+            pauseWorkforceJob(job.jobId, { stage: "INTERRUPTED_AT_LLM", evidence, remainingWork: job.title });
+            updateAgentState(role.id, { status: AGENT_STATES.PAUSED, currentTaskId: job.jobId, lastAction: "Interrupted cleanly at checkpoint" });
+            return { ran: true, jobId: job.jobId, paused: true, aborted: true };
+          }
+        } else if (llm?.ok && llm.data?.summary) {
           aiFinding = llm.data;
           providerUsed = `${llm.provider}/${llm.model}`;
           finalSummary = `${role.name}: ${String(llm.data.summary).slice(0, executionMode === "deep" ? 560 : 280)}`;
@@ -650,32 +689,36 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
       job.payload?.allowFollowup !== false &&
       Number(job.payload?.depth || 0) < 2
     ) {
-      const mType = MESSAGE_TYPES[String(peerMsg.messageType || "QUESTION").toUpperCase()] || MESSAGE_TYPES.QUESTION;
-      const sent = sendAgentMessage({
-        senderRoleId: role.id,
-        recipientRoleId: peerMsg.recipientRoleId,
-        taskId: job.jobId,
-        conversationId: job.conversationId,
-        messageType: mType,
-        content: peerMsg.content,
-        evidenceRefs: Object.keys(evidence).map((k) => `${job.jobId}:${k}`),
-        providerUsed,
-      });
-      if (sent.ok && (mType === MESSAGE_TYPES.QUESTION || mType === MESSAGE_TYPES.TASK_HANDOFF)) {
-        enqueueWorkforceJob({
-          workflow: "AGENT_QUESTION",
-          roleId: peerMsg.recipientRoleId,
-          title: `${role.name} asked: ${String(peerMsg.content).slice(0, 72)}`,
-          payload: {
-            parentMessageId: sent.message.messageId,
-            depth: Number(job.payload?.depth || 0) + 1,
-            allowFollowup: false,
-            tradeEvent: job.payload?.tradeEvent || null,
-          },
-          priority: Math.min(8, (job.priority || 5) + 1),
+      const safePeerContent = sanitizeUntrustedContent(String(peerMsg.content), "peer-message").slice(0, 420);
+      const scopeOk = enforceMissionScope(safePeerContent, { context: "peer_followup", actorRoleId: role.id, persistAudit: true });
+      if (scopeOk.allowed && safePeerContent) {
+        const mType = MESSAGE_TYPES[String(peerMsg.messageType || "QUESTION").toUpperCase()] || MESSAGE_TYPES.QUESTION;
+        const sent = sendAgentMessage({
+          senderRoleId: role.id,
+          recipientRoleId: peerMsg.recipientRoleId,
+          taskId: job.jobId,
           conversationId: job.conversationId,
-          assignedByRoleId: role.id,
+          messageType: mType,
+          content: safePeerContent,
+          evidenceRefs: Object.keys(evidence).map((k) => `${job.jobId}:${k}`),
+          providerUsed,
         });
+        if (sent.ok && (mType === MESSAGE_TYPES.QUESTION || mType === MESSAGE_TYPES.TASK_HANDOFF)) {
+          enqueueWorkforceJob({
+            workflow: "AGENT_QUESTION",
+            roleId: peerMsg.recipientRoleId,
+            title: `${role.name} asked: ${safePeerContent.slice(0, 72)}`,
+            payload: {
+              parentMessageId: sent.message.messageId,
+              depth: Number(job.payload?.depth || 0) + 1,
+              allowFollowup: false,
+              tradeEvent: job.payload?.tradeEvent || null,
+            },
+            priority: Math.min(8, (job.priority || 5) + 1),
+            conversationId: job.conversationId,
+            assignedByRoleId: role.id,
+          });
+        }
       }
     }
 
@@ -714,37 +757,46 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
 
     const hireReq = aiFinding?.hireSpecialist;
     if (hireReq?.specialty && role.permissions?.includes("hire_agent")) {
-      const hired = hireDynamicAgent({
-        specialty: hireReq.specialty,
-        objective: hireReq.reason || null,
-        hiredByRoleId: role.id,
+      const safeReason = sanitizeUntrustedContent(String(hireReq.reason || ""), "hire-reason").slice(0, 220);
+      const safeInitTask = sanitizeUntrustedContent(String(hireReq.initialTask || ""), "hire-task").slice(0, 100);
+      const hireScope = enforceMissionScope(`${hireReq.specialty} ${safeReason} ${safeInitTask}`, {
+        context: "hire_specialist",
+        actorRoleId: role.id,
+        persistAudit: true,
       });
-      if (hired.ok) {
-        sendAgentMessage({
-          senderRoleId: role.id,
-          recipientRoleId: hired.agent.id,
-          conversationId: job.conversationId,
-          messageType: MESSAGE_TYPES.TASK_HANDOFF,
-          content: `Welcome ${hired.agent.name} (${hired.agent.title})! ${hireReq.reason || "Helping clear active team workload."}`,
-          providerUsed,
+      if (hireScope.allowed) {
+        const hired = hireDynamicAgent({
+          specialty: hireReq.specialty,
+          objective: safeReason || null,
+          hiredByRoleId: role.id,
         });
-        emitWorkforceEvent({
-          roleId: role.id,
-          department: role.department,
-          event: "AGENT_HIRED",
-          status: AGENT_STATES.ANALYZING,
-          message: `${role.name} hired ${hired.agent.name} (${hired.agent.title})`,
-          meta: { agent: hired.agent },
-        });
-        enqueueWorkforceJob({
-          workflow: hired.agent.specialty === "STUDIO_3D_ARTIST" ? "STUDIO_UPGRADE" : "SPECIALIST_TASK",
-          roleId: hired.agent.id,
-          title: String(hireReq.initialTask || `First check for ${hired.agent.title}`).slice(0, 100),
-          payload: { allowFollowup: false },
-          priority: 4,
-          conversationId: job.conversationId,
-          assignedByRoleId: role.id,
-        });
+        if (hired.ok) {
+          sendAgentMessage({
+            senderRoleId: role.id,
+            recipientRoleId: hired.agent.id,
+            conversationId: job.conversationId,
+            messageType: MESSAGE_TYPES.TASK_HANDOFF,
+            content: `Welcome ${hired.agent.name} (${hired.agent.title})! ${safeReason || "Helping clear active team workload."}`,
+            providerUsed,
+          });
+          emitWorkforceEvent({
+            roleId: role.id,
+            department: role.department,
+            event: "AGENT_HIRED",
+            status: AGENT_STATES.ANALYZING,
+            message: `${role.name} hired ${hired.agent.name} (${hired.agent.title})`,
+            meta: { agent: hired.agent },
+          });
+          enqueueWorkforceJob({
+            workflow: hired.agent.specialty === "STUDIO_3D_ARTIST" ? "STUDIO_UPGRADE" : "SPECIALIST_TASK",
+            roleId: hired.agent.id,
+            title: safeInitTask || `First check for ${hired.agent.title}`,
+            payload: { allowFollowup: false },
+            priority: 4,
+            conversationId: job.conversationId,
+            assignedByRoleId: role.id,
+          });
+        }
       }
     }
 
@@ -776,16 +828,18 @@ export async function runOneWorkforceJob({ skipLlm = false, requireLlm = false, 
     emit(role.id === "QA_SECURITY_REVIEWER" ? "REVIEW_COMPLETED" : "JOB_COMPLETED", finalSummary, AGENT_STATES.COMPLETED, { provider: providerUsed, engineeringTaskId: bridgeOut?.engineeringTaskId || null });
     return { ran: true, jobId: job.jobId, ok: true, blocked: false, providerUsed, summary: finalSummary, engineeringBridge: bridgeOut || null };
   } catch (err) {
-    if (controller.signal.aborted) {
+    if (controller.signal.aborted && !timedOut) {
+      pauseWorkforceJob(job.jobId, { stage: "ABORTED_IN_EXECUTION", remainingWork: job.title });
       updateAgentState(role.id, { status: AGENT_STATES.PAUSED, currentTaskId: job.jobId, lastAction: "Paused safely at checkpoint" });
       return { ran: true, jobId: job.jobId, paused: true, aborted: true };
     }
-    const msg = err?.message || "Job execution error";
+    const msg = timedOut ? `Job exceeded ${Math.round(maxJobMs / 1000)}s deadline` : (err?.message || "Job execution error");
     finishWorkforceJob(job.jobId, { ok: false, error: msg });
     updateAgentState(role.id, { status: AGENT_STATES.BLOCKED, currentTaskId: null, lastAction: msg, incFailed: true });
     emit("JOB_BLOCKED", msg, AGENT_STATES.BLOCKED);
     return { ran: true, jobId: job.jobId, ok: false, error: msg };
   } finally {
+    clearTimeout(jobTimer);
     unregisterActiveJobController(job.jobId);
   }
 }

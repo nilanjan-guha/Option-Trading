@@ -202,6 +202,7 @@ export function runCandleBacktest({
   isExpiry = false,
   validationMethod = "SINGLE_PASS",
   limitations = [],
+  startBarIndex = 1,
 } = {}) {
   const contract = validateStrategyContract(strategy);
   if (!contract.ok) return { ok: false, status: "NOT_EXECUTABLE", errors: contract.errors };
@@ -262,7 +263,8 @@ export function runCandleBacktest({
     position = null;
   };
 
-  for (let i = 1; i < candles.length; i += 1) {
+  const firstEvalIdx = Math.max(1, Number(startBarIndex || 1));
+  for (let i = firstEvalIdx; i < candles.length; i += 1) {
     const bar = candles[i];
     if (![bar?.o, bar?.h, bar?.l, bar?.c].every((x) => Number.isFinite(Number(x)))) continue;
     const clock = getLocalSessionClock(bar.ts, resolvedMarket);
@@ -330,11 +332,15 @@ export function runCandleBacktest({
     }
     if (!signal || !["LONG", "SHORT", "WAIT"].includes(signal.side) || signal.side === "WAIT") continue;
 
-    // Strictly causal fill on next bar's open
+    // Strictly causal fill on next bar's open within the same active trading session
     const executionBar = candles[i + 1];
     if (!executionBar || !Number.isFinite(Number(executionBar.o))) continue;
+    const execClock = getLocalSessionClock(executionBar.ts, resolvedMarket);
+    if (execClock.valid && (!execClock.inSession || execClock.isNearClose || (clock.valid && execClock.dateKey !== clock.dateKey))) {
+      continue;
+    }
     const side = signal.side;
-    const entry = Number(executionBar.o) * (side === "LONG" ? 1 + costRate : 1 - costRate);
+    const entry = Number(executionBar.o);
     const stop = Number(signal.stop);
     const target = Number(signal.target);
     if (!(stop > 0) || !Number.isFinite(target)) continue;
@@ -345,7 +351,6 @@ export function runCandleBacktest({
     const quantity = Math.floor(riskBudget / riskDist);
     if (!(quantity > 0)) continue;
 
-    const execClock = getLocalSessionClock(executionBar.ts, resolvedMarket);
     position = {
       side,
       index: i + 1,
@@ -362,12 +367,12 @@ export function runCandleBacktest({
 
   if (position) {
     const bar = candles.at(-1);
-    const exit = Number(bar.c) * (position.side === "LONG" ? 1 - costRate : 1 + costRate);
-    closePosition(exit, bar, "END_OF_DATA", candles.length - 1);
+    closePosition(Number(bar.c), bar, "END_OF_DATA", candles.length - 1);
   }
 
+  const evalBarsCount = Math.max(1, candles.length - firstEvalIdx);
   const metrics = computeTradeMetrics(trades, Number(initialCapital), equity, maxDrawdown, dataUnavailableBars);
-  const allUnavailable = trades.length === 0 && dataUnavailableBars > 0 && dataUnavailableBars >= Math.max(1, Math.floor((candles.length - 2) * 0.8));
+  const allUnavailable = trades.length === 0 && dataUnavailableBars > 0 && dataUnavailableBars >= Math.max(1, Math.floor(evalBarsCount * 0.8));
 
   return {
     ok: !allUnavailable,
@@ -429,23 +434,13 @@ export function loadVaultCandlesForBacktest(symbol = "NIFTY", { maxFiles = 60, s
     .sort();
   if (!allFiles.length) return { ok: false, error: `No vault files found for ${cleanSym}`, candles: [], filesUsed: [] };
   const selected = allFiles.slice(-Math.max(1, Number(maxFiles)));
-  const n = selected.length;
-  const trainEnd = Math.max(1, Math.floor(n * 0.6));
-  const valEnd = Math.max(trainEnd + 1, Math.floor(n * 0.85));
   const mode = String(split || "ALL").toUpperCase();
-  const files = mode === "TRAIN"
-    ? selected.slice(0, trainEnd)
-    : mode === "VAL"
-      ? selected.slice(trainEnd, valEnd)
-      : mode === "BLIND"
-        ? selected.slice(valEnd)
-        : mode === "NON_BLIND"
-          ? selected.slice(0, valEnd)
-          : selected;
 
-  const candles = [];
+  // Deduplicate and chronologically sort across all selected expiry files BEFORE partitioning TRAIN/VAL/BLIND
+  // so overlapping expiry windows can never leak identical timestamps into multiple splits.
+  const dedupedCandles = [];
   const seenTs = new Set();
-  for (const file of files) {
+  for (const file of selected) {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(VAULT_DIR, file), "utf8"));
       const rows = Array.isArray(raw?.idxCandles)
@@ -480,15 +475,31 @@ export function loadVaultCandlesForBacktest(symbol = "NIFTY", { maxFiles = 60, s
           if (seenTs.has(key)) continue;
           seenTs.add(key);
         }
-        candles.push({ ts, o, h, l, c, v: Number.isFinite(v) ? v : 0 });
+        dedupedCandles.push({ ts, o, h, l, c, v: Number.isFinite(v) ? v : 0, _srcFile: file });
       }
     } catch { /* skip unreadable shard */ }
   }
-  candles.sort((a, b) => {
+  dedupedCandles.sort((a, b) => {
     const ta = a.ts ? Date.parse(a.ts) : 0;
     const tb = b.ts ? Date.parse(b.ts) : 0;
     return ta - tb;
   });
+
+  const nCandles = dedupedCandles.length;
+  const barTrainEnd = Math.max(1, Math.floor(nCandles * 0.6));
+  const barValEnd = Math.max(barTrainEnd + 1, Math.floor(nCandles * 0.85));
+  const sliced = mode === "TRAIN"
+    ? dedupedCandles.slice(0, barTrainEnd)
+    : mode === "VAL"
+      ? dedupedCandles.slice(barTrainEnd, barValEnd)
+      : mode === "BLIND"
+        ? dedupedCandles.slice(barValEnd)
+        : mode === "NON_BLIND"
+          ? dedupedCandles.slice(0, barValEnd)
+          : dedupedCandles;
+
+  const files = [...new Set(sliced.map((c) => c._srcFile))];
+  const candles = sliced.map(({ _srcFile, ...bar }) => bar);
   return {
     ok: candles.length > 0,
     symbol: cleanSym,
@@ -515,38 +526,46 @@ export function runWalkForwardBacktest({ strategy, candles = [], symbol = "NIFTY
   const foldResults = [];
   const oosTrades = [];
 
+  const oosCapital = Number(opts.initialCapital || 100_000);
+  let runningOosEquity = oosCapital;
+
   for (let f = 0; f < foldCount; f += 1) {
     const startIdx = Math.floor(nonBlind.length * 0.4) + f * chunk;
     const endIdx = f === foldCount - 1 ? nonBlind.length : Math.min(nonBlind.length, startIdx + chunk);
     if (endIdx - startIdx < 10) continue;
-    const slice = nonBlind.slice(startIdx, endIdx);
+    // Pass expanding causal history through endIdx for indicator warm-up, while trading strictly on [startIdx, endIdx).
     const res = runCandleBacktest({
       strategy,
-      candles: slice,
+      candles: nonBlind.slice(0, endIdx),
+      startBarIndex: startIdx,
       symbol,
       ...opts,
+      initialCapital: runningOosEquity,
       validationMethod: `WALK_FORWARD_FOLD_${f + 1}`,
     });
+    runningOosEquity = Math.max(1, Number(res.metrics?.finalEquity ?? runningOosEquity));
     foldResults.push({
       fold: f + 1,
-      start: slice[0]?.ts || null,
-      end: slice.at(-1)?.ts || null,
-      rows: slice.length,
+      start: nonBlind[startIdx]?.ts || null,
+      end: nonBlind[endIdx - 1]?.ts || null,
+      rows: endIdx - startIdx,
       metrics: res.metrics || null,
       status: res.status,
     });
     if (Array.isArray(res.trades)) oosTrades.push(...res.trades);
   }
 
+  // Evaluate sealed blind holdout [blindStart, candles.length) with causal indicator warm-up from earlier history.
   const blindRes = runCandleBacktest({
     strategy,
-    candles: blind,
+    candles,
+    startBarIndex: blindStart,
     symbol,
     ...opts,
+    initialCapital: oosCapital,
     validationMethod: "SEALED_BLIND_HOLDOUT",
   });
 
-  const oosCapital = Number(opts.initialCapital || 100_000);
   const oosNet = oosTrades.reduce((s, t) => s + t.pnl, 0);
   let peak = oosCapital;
   let eq = oosCapital;

@@ -78,12 +78,70 @@ export const DEFAULT_STRATEGY_CONFIG = {
 
 let _cfgCache = { mtimeMs: 0, data: null };
 
+function cloneStrategyConfig(cfg) {
+  return {
+    ...cfg,
+    pairs: Array.isArray(cfg?.pairs) ? cfg.pairs.map((p) => ({ ...p })) : DEFAULT_STRATEGY_CONFIG.pairs.map((p) => ({ ...p })),
+    allowedSetups: Array.isArray(cfg?.allowedSetups) ? [...cfg.allowedSetups] : [...ALL_STRATEGY_SETUPS],
+  };
+}
+
+function isWithinTradingWindow(hhmm, cfg = DEFAULT_STRATEGY_CONFIG) {
+  const avoidOpenMins = Math.max(0, Number(cfg.avoidOpenMins || 0));
+  const openTotalMins = 9 * 60 + 15 + avoidOpenMins;
+  const minStartHhmm = Math.floor(openTotalMins / 60) * 100 + (openTotalMins % 60);
+  if (hhmm < Math.max(915, minStartHhmm) || hhmm >= 1515) return { ok: false, isMiddayChop: false };
+  if (cfg.skipHour13 && hhmm >= 1300 && hhmm < 1400) return { ok: false, isMiddayChop: false };
+  const sessionFilter = String(cfg.sessionFilter || "ALL").toUpperCase();
+  if (sessionFilter === "MORNING_ONLY" && hhmm > 1145) return { ok: false, isMiddayChop: false };
+  if (sessionFilter === "MID_AND_AFT" && hhmm < 1130) return { ok: false, isMiddayChop: false };
+  if (sessionFilter === "AFTERNOON_ONLY" && hhmm < 1315) return { ok: false, isMiddayChop: false };
+  const kzStart = cfg.killzoneStart ?? 920;
+  const kzEnd = cfg.killzoneEnd ?? 1145;
+  const aftStart = cfg.afternoonStart ?? 1315;
+  const aftEnd = cfg.afternoonEnd ?? 1515;
+  const isMiddayChop = Boolean(cfg.useKillzones && hhmm > kzEnd && hhmm < aftStart);
+  const inKillzone = !cfg.useKillzones || (hhmm >= kzStart && hhmm <= kzEnd) || (hhmm >= aftStart && hhmm <= aftEnd);
+  return { ok: inKillzone, isMiddayChop };
+}
+
+function isHtf15mClosedAt5m(htfTs, curr5mTs) {
+  const hMs = Date.parse(htfTs);
+  const cMs = Date.parse(curr5mTs);
+  if (Number.isFinite(hMs) && Number.isFinite(cMs)) {
+    // 15m candle at htfTs closes at htfTs + 15m; 5m candle curr5mTs closes at curr5mTs + 5m.
+    // Hence 15m candle is closed by curr5mTs close iff hMs + 10m <= cMs.
+    return hMs + 10 * 60_000 <= cMs;
+  }
+  return String(htfTs) < String(curr5mTs);
+}
+
+function getClosedOptionBarIdx(optList, targetTs = null) {
+  if (!Array.isArray(optList) || !optList.length) return -1;
+  if (targetTs) {
+    const tMs = Date.parse(targetTs);
+    if (Number.isFinite(tMs)) {
+      for (let i = optList.length - 1; i >= 0; i -= 1) {
+        const bMs = Date.parse(optList[i]?.ts);
+        if (Number.isFinite(bMs) && bMs <= tMs) return i;
+      }
+      return -1;
+    }
+  }
+  const lastIdx = optList.length - 1;
+  const lastMs = Date.parse(optList[lastIdx]?.ts);
+  if (optList.length >= 2 && Number.isFinite(lastMs) && Date.now() - lastMs < 300_000) {
+    return optList.length - 2;
+  }
+  return lastIdx;
+}
+
 export function loadStrategyConfig() {
   try {
     if (fs.existsSync(STRATEGY_CONFIG_FILE)) {
       const stat = fs.statSync(STRATEGY_CONFIG_FILE);
       if (_cfgCache.data && _cfgCache.mtimeMs === stat.mtimeMs) {
-        return _cfgCache.data;
+        return cloneStrategyConfig(_cfgCache.data);
       }
       const parsed = JSON.parse(fs.readFileSync(STRATEGY_CONFIG_FILE, "utf8"));
       const rawPairs = Array.isArray(parsed.pairs) && parsed.pairs.length ? parsed.pairs : DEFAULT_STRATEGY_CONFIG.pairs;
@@ -117,12 +175,12 @@ export function loadStrategyConfig() {
       merged.trailStepR = Math.max(merged.beTriggerR + 0.4, Math.min(2.8, Number(merged.trailStepR || 1.9)));
       merged.rrTarget = Math.max(2.5, Math.min(4.5, Number(merged.rrTarget || 3.0)));
       _cfgCache = { mtimeMs: stat.mtimeMs, data: merged };
-      return merged;
+      return cloneStrategyConfig(merged);
     }
   } catch {
     // ignore
   }
-  return { ...DEFAULT_STRATEGY_CONFIG };
+  return cloneStrategyConfig(DEFAULT_STRATEGY_CONFIG);
 }
 
 export function saveStrategyConfig(cfg) {
@@ -258,26 +316,31 @@ function toIstIsoString(unixSec) {
 
 export async function fetchIntradayCandles(yahooSym) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=5m&range=5d`;
-  const r = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
-  });
-  if (!r.ok) return [];
-  const json = await r.json();
-  const res = json?.chart?.result?.[0];
-  const ts = res?.timestamp || [];
-  const q = res?.indicators?.quote?.[0] || {};
-  const candles = [];
-  for (let i = 0; i < ts.length; i++) {
-    const o = q.open?.[i];
-    const h = q.high?.[i];
-    const l = q.low?.[i];
-    const c = q.close?.[i];
-    const v = q.volume?.[i] ?? 0;
-    if (o != null && h != null && l != null && c != null) {
-      candles.push({ ts: toIstIsoString(ts[i]), o, h, l, c, v });
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+      signal: AbortSignal.timeout(6500),
+    });
+    if (!r.ok) return [];
+    const json = await r.json();
+    const res = json?.chart?.result?.[0];
+    const ts = res?.timestamp || [];
+    const q = res?.indicators?.quote?.[0] || {};
+    const candles = [];
+    for (let i = 0; i < ts.length; i++) {
+      const o = q.open?.[i];
+      const h = q.high?.[i];
+      const l = q.low?.[i];
+      const c = q.close?.[i];
+      const v = q.volume?.[i] ?? 0;
+      if (o != null && h != null && l != null && c != null) {
+        candles.push({ ts: toIstIsoString(ts[i]), o, h, l, c, v });
+      }
     }
+    return candles;
+  } catch {
+    return [];
   }
-  return candles;
 }
 
 export function computeEmaSeries(values, period) {
@@ -506,21 +569,9 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const prevCvd = ind.cvdArr[idx - 1];
 
   const hhmm = Number(String(curr.ts).slice(11, 16).replace(":", ""));
-  const avoidOpenMins = Number(cfg.avoidOpenMins || 0);
-  const minStartHhmm = 915 + Math.floor(avoidOpenMins / 60) * 100 + (avoidOpenMins % 60);
-  if (hhmm < Math.max(915, minStartHhmm) || hhmm >= 1515) return [];
-  if (cfg.skipHour13 && hhmm >= 1300 && hhmm < 1400) return [];
-  const sessionFilter = String(cfg.sessionFilter || "ALL").toUpperCase();
-  if (sessionFilter === "MORNING_ONLY" && hhmm > 1145) return [];
-  if (sessionFilter === "MID_AND_AFT" && hhmm < 1130) return [];
-  if (sessionFilter === "AFTERNOON_ONLY" && hhmm < 1315) return [];
-  const kzStart = cfg.killzoneStart ?? 920;
-  const kzEnd = cfg.killzoneEnd ?? 1145;
-  const aftStart = cfg.afternoonStart ?? 1315;
-  const aftEnd = cfg.afternoonEnd ?? 1515;
-  const isMiddayChop = cfg.useKillzones && hhmm > kzEnd && hhmm < aftStart;
-  const inKillzone = !cfg.useKillzones || (hhmm >= kzStart && hhmm <= kzEnd) || (hhmm >= aftStart && hhmm <= aftEnd);
-  if (!inKillzone) return [];
+  const winCheck = isWithinTradingWindow(hhmm, cfg);
+  if (!winCheck.ok) return [];
+  const isMiddayChop = winCheck.isMiddayChop;
   const adx = ind.adx14?.[idx] ?? 20;
   const plusDi = ind.plusDi14?.[idx] ?? 20;
   const minusDi = ind.minusDi14?.[idx] ?? 20;
@@ -619,7 +670,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (cfg.useHtfConfluence && htfList.length >= 10) {
     let hIdx = -1;
     for (let k = htfList.length - 1; k >= 1; k--) {
-      if (htfList[k].ts <= curr.ts) {
+      if (isHtf15mClosedAt5m(htfList[k].ts, curr.ts)) {
         hIdx = k;
         break;
       }
@@ -689,7 +740,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   const todayKey = String(curr.ts).slice(0, 10);
   let orb15High = orHigh;
   let orb15Low = orLow;
-  if (htfList.length) {
+  if (hhmm >= 930 && htfList.length) {
     const first15 = htfList.find((hb) => String(hb.ts).slice(0, 10) === todayKey && String(hb.ts).slice(11, 16) === "09:15");
     if (first15 && first15.h > 0 && first15.l > 0) {
       orb15High = first15.h;
@@ -908,7 +959,7 @@ export function detectInstitutionalSignals(candles, ind, idx, cfg = DEFAULT_STRA
   if (cfg.requireHtfTrendAlign && htfList.length >= 20) {
     let hLast = -1;
     for (let k = htfList.length - 1; k >= 0; k--) {
-      if (htfList[k].ts <= curr.ts) {
+      if (isHtf15mClosedAt5m(htfList[k].ts, curr.ts)) {
         hLast = k;
         break;
       }
@@ -1040,7 +1091,7 @@ function extractOptionContractMetrics(row, optType) {
 }
 
 /** Final live-ticket evidence gate; offline/backtest callers do not opt in. */
-export function validateLiveOptionEvidence({ symbol, optType, strike, instrumentKey, bid, ask, ltp, spreadPct, volume, expiry, fetchedAt, entry, sl, target, lotSize, maxSpreadPct = 0.04, maxQuoteAgeMs = 20_000 } = {}) {
+export function validateLiveOptionEvidence({ symbol, optType, strike, instrumentKey, bid, ask, ltp, spreadPct, volume, expiry, fetchedAt, entry, sl, target, lotSize, maxSpreadPct = 0.04, maxQuoteAgeMs = 50_000 } = {}) {
   const reasons = [];
   if (!symbol || !["CE", "PE"].includes(String(optType || "").toUpperCase())) reasons.push("invalid option side");
   if (!(Number(strike) > 0)) reasons.push("missing strike");
@@ -1089,7 +1140,8 @@ export function analyzeOptionChartStructure(optList, optInd = null, barIdx = -1,
   }
 
   const ind = optInd || precomputeIndicators(optList);
-  const idx = barIdx >= 0 ? Math.min(barIdx, optList.length - 1) : optList.length - 1;
+  const idx = barIdx >= 0 ? Math.min(barIdx, optList.length - 1) : getClosedOptionBarIdx(optList, null);
+  if (idx < 0) return analyzeOptionChartStructure([], null, -1, liveLtp, cfg, spotEntryHint);
   const curr = optList[idx];
   const prev = optList[Math.max(0, idx - 1)];
   const livePx = roundTick(liveLtp && liveLtp > 0 ? liveLtp : curr.c);
@@ -1614,8 +1666,9 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     const allowedDirs = String(effCfg.allowedDirections || "BOTH").toUpperCase();
     const allowPreBull = allowedDirs === "BOTH" || allowedDirs === "BULLISH";
     const allowPreBear = allowedDirs === "BOTH" || allowedDirs === "BEARISH";
-    const hhmmNow = Number(String(candles[candles.length - 1]?.ts || curr.ts).slice(11, 16).replace(":", ""));
-    const inActiveHours = hhmmNow >= 930 && hhmmNow < 1500;
+    const hhmmNow = Number(String(curr.ts).slice(11, 16).replace(":", ""));
+    const winOk = isWithinTradingWindow(hhmmNow, effCfg).ok;
+    const inActiveHours = winOk && hhmmNow >= 930 && hhmmNow < 1500;
     const preLiveEdge = getSetupLiveEdge(symbol, "Pre-Move Coil");
     const preBlockedLive = preLiveEdge?.tested >= 5 && Number(preLiveEdge?.hitRatePct ?? 100) < 35;
 
@@ -1645,13 +1698,14 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     if (preDir) {
       const preCfg = regRule ? { ...effCfg, ...(resolveRuleForDirection(regRule, preDir) || {}) } : effCfg;
       const preAllowedSetups = new Set(preCfg.allowedSetups || cfg.allowedSetups || []);
-      if (preCfg.enabled !== false && preAllowedSetups.has("Pre-Move Coil")) {
+      if (preCfg.enabled !== false && preAllowedSetups.has("Pre-Move Coil") && isWithinTradingWindow(hhmmNow, preCfg).ok) {
         const preOptType = preDir === "BULLISH" ? "CE" : "PE";
         const candRow = selectDynamicAtmOtmRow(ocRows, preOptType, optCandlesByKey, preCfg);
         const candMetrics = extractOptionContractMetrics(candRow, preOptType);
         const candBars = optCandlesByKey[`${candMetrics.strike}|${preOptType}`] || [];
-        if (candMetrics.ltp > 0 && candBars.length >= 8) {
-          const candStruct = analyzeOptionChartStructure(candBars, null, -1, candMetrics.ltp, preCfg, "CMP");
+        const candClosedIdx = getClosedOptionBarIdx(candBars, curr.ts);
+        if (candMetrics.ltp > 0 && candClosedIdx >= 7) {
+          const candStruct = analyzeOptionChartStructure(candBars, null, candClosedIdx, candMetrics.ltp, preCfg, "CMP");
           if (
             !candStruct.tooExtended &&
             candStruct.buyerPct >= 62 &&
@@ -1681,7 +1735,7 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
   if (!chosen || !ocRows.length) {
     const todayK = String(curr.ts).slice(0, 10);
     const curHhmm = Number(String(curr.ts).slice(11, 16).replace(":", ""));
-    const first15Live = htfCandles.find((hb) => String(hb.ts).slice(0, 10) === todayK && String(hb.ts).slice(11, 16) === "09:15");
+    const first15Live = curHhmm >= 930 ? htfCandles.find((hb) => String(hb.ts).slice(0, 10) === todayK && String(hb.ts).slice(11, 16) === "09:15") : null;
     const oH = first15Live?.h > 0 ? first15Live.h : ind.openRangeHighArr[idx];
     const oL = first15Live?.l > 0 ? first15Live.l : ind.openRangeLowArr[idx];
     const prevBar = candles[Math.max(0, idx - 1)];
@@ -1824,14 +1878,15 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
         requireOptEma8: sideCfg.requireOptEma8 || (sideEdge.bestOptAlign !== "OPT_LT_E8_REV" && sideEdge.bestOptAlign !== "ANY"),
       }
     : sideCfg;
-  const optStruct = analyzeOptionChartStructure(optList, null, -1, entry, sideEffCfg, chosen.entryType);
+  const optClosedIdx = getClosedOptionBarIdx(optList, curr.ts);
+  const optStruct = analyzeOptionChartStructure(optList, null, optClosedIdx >= 0 ? optClosedIdx : -1, entry, sideEffCfg, chosen.entryType);
   const optAtr = optStruct.optAtr;
   const optEma20 = optStruct.optEma20;
   const optVolOk = optStruct.aboveVwap && optStruct.volRatio >= (sideEffCfg.volMult || 1.0);
   const optVwapNote = optStruct.aboveVwap ? "Opt>VWAP" : "Opt<VWAP";
   const signalOptClose = optStruct.signalClose || entry;
 
-  const optSigBar = optList.length ? optList[optList.length - 1] : null;
+  const optSigBar = optClosedIdx >= 0 ? optList[optClosedIdx] : (optList.length ? optList[optList.length - 1] : null);
   const flowCheck = checkOptionFlowGenes(optSigBar, optStruct, sideEffCfg, chosen.name);
   if (!flowCheck.ok) {
     return {
@@ -1988,8 +2043,15 @@ export function analyzeIntradaySignal(symbol, candles, ocRows = [], htfCandles =
     const ofScore = Number(ofIntel.netScore ?? 0);
     const futWall = ofIntel.futDepth?.wallEvent?.type || "";
     const futFp5 = ofIntel.futFootprint5m || null;
-    const optFp5 = isCE ? (ofIntel.ceFootprint5m || ofIntel.optFootprint5m) : (ofIntel.peFootprint5m || ofIntel.optFootprint5m);
-    const optDp = isCE ? (ofIntel.ceDepth || ofIntel.optDepth) : (ofIntel.peDepth || ofIntel.optDepth);
+    const genContract = String(ofIntel.optContract || "");
+    const genSide = /\bPE\b/i.test(genContract) ? "PE" : /\bCE\b/i.test(genContract) ? "CE" : null;
+    const canUseGeneric = !genSide || genSide === optType;
+    const optFp5 = isCE
+      ? (ofIntel.ceFootprint5m || (canUseGeneric ? ofIntel.optFootprint5m : null))
+      : (ofIntel.peFootprint5m || (canUseGeneric ? ofIntel.optFootprint5m : null));
+    const optDp = isCE
+      ? (ofIntel.ceDepth || (canUseGeneric ? ofIntel.optDepth : null))
+      : (ofIntel.peDepth || (canUseGeneric ? ofIntel.optDepth : null));
     const strongOppose = isCE
       ? (ofScore <= -38 || futWall === "BID_WALL_EATEN_BREAKDOWN" || (futFp5?.signalBias === "BEARISH" && optDp?.bookBias === "HEAVY_SELLERS"))
       : (ofScore >= 38 || futWall === "ASK_WALL_EATEN_BREAKOUT" || (futFp5?.signalBias === "BULLISH" && optDp?.bookBias === "HEAVY_SELLERS"));

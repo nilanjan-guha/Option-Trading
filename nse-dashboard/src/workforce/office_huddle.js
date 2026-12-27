@@ -22,9 +22,11 @@ import { getPatchSnapshot } from "../automation_agents/self_patcher.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
 import { listEngineeringTasks } from "../agent_platform/index.js";
 import { AGENT_STATES, getRoleById, updateAgentState } from "./agent_registry.js";
+import { checkAndConsumeRoleBudget } from "./budget_manager.js";
 import { getEndToEndSignalSnapshot } from "./global_signal_engine.js";
 import { MESSAGE_TYPES, sendAgentMessage } from "./message_bus.js";
 import { CORE_MISSION_DIRECTIVE } from "./mission_charter.js";
+import { getCurrentMarketSessionPlan } from "./scheduler.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
 import { isExecutionPausedFor } from "./workforce_controls.js";
 
@@ -183,25 +185,34 @@ export async function runOfficeHuddleRound({ force = false, topic = null } = {})
     let providerUsed = "live-data";
     let turns = null;
 
-    // Try real free-first LLM for organic Hinglish office conversation when online
-    const canUseLlm = Boolean(router?.ok && !isLlmInCooldown());
-    if (canUseLlm) {
-      const llm = await chatJsonWithFreeLLM({
-        purpose: "office-hinglish-huddle",
-        tier: "fast",
-        bypassCooldown: force,
-        maxTokens: 580,
-        temperature: 0.45,
-        systemPrompt: [
-          CORE_MISSION_DIRECTIVE,
-          "You are writing ONE realistic, natural, casual-yet-sharp Indian trading/engineering office huddle in Hinglish (mix of Hindi + English tech terms like 'abhi kya chal raha hai', 'kya fix karna hai', 'global cues weak lag rahe hain', 'patch ready hai', 'audit pass hua').",
-          "Use ONLY real facts from the provided LIVE_BRIEF JSON. NEVER invent fake trades, fake prices, fake crashes, or fake profits.",
-          "Pick 5 distinct employee turns from these exact role IDs:",
-          "CHIEF_ORCHESTRATOR (Astra), MACRO_NEWS_ANALYST (Atlas), MARKET_ANALYST (Pulse), OPTIONS_FLOW_ANALYST (Flow), STRATEGY_RESEARCHER (Quanta), BACKTEST_ENGINEER (Forge), RISK_OFFICER (Guardian), SRE_MONITOR (Beacon), SOFTWARE_ARCHITECT (Blueprint), BACKEND_DEVELOPER (Builder), QA_SECURITY_REVIEWER (Hawk), GITOPS_RELEASE_ENGINEER (Shipper).",
-          'Return ONLY JSON: { "turns": [ { "senderRoleId": "ROLE_ID", "recipientRoleId": "ROLE_ID_OR_BROADCAST", "messageType": "REQUEST|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF|RESPONSE", "content": "1-2 short natural Hinglish lines citing real brief data" } ] }',
-        ].join("\n"),
-        userPrompt: JSON.stringify({ topic: topic || "Daily live office sync & problem solving", LIVE_BRIEF: brief }),
-      }).catch(() => null);
+    // Try real free-first LLM for organic Hinglish office conversation when online & within role budget
+    const sessionPlan = getCurrentMarketSessionPlan();
+    const allowHuddleLlmNow = force || sessionPlan.session !== "OVERNIGHT";
+    const canUseLlm = Boolean(allowHuddleLlmNow && router?.ok && !isLlmInCooldown());
+    const budgetOk = canUseLlm ? checkAndConsumeRoleBudget("CHIEF_ORCHESTRATOR", { calls: 1, tokens: 550 }).allowed : false;
+    if (canUseLlm && budgetOk) {
+      const huddleSignal = AbortSignal.timeout(22_000);
+      const llm = await Promise.race([
+        chatJsonWithFreeLLM({
+          purpose: "office-hinglish-huddle",
+          tier: "fast",
+          bypassCooldown: force,
+          maxTokens: 580,
+          temperature: 0.45,
+          signal: huddleSignal,
+          timeoutMs: 22_000,
+          systemPrompt: [
+            CORE_MISSION_DIRECTIVE,
+            "You are writing ONE realistic, natural, casual-yet-sharp Indian trading/engineering office huddle in Hinglish (mix of Hindi + English tech terms like 'abhi kya chal raha hai', 'kya fix karna hai', 'global cues weak lag rahe hain', 'patch ready hai', 'audit pass hua').",
+            "Use ONLY real facts from the provided LIVE_BRIEF JSON. NEVER invent fake trades, fake prices, fake crashes, or fake profits.",
+            "Pick 5 distinct employee turns from these exact role IDs:",
+            "CHIEF_ORCHESTRATOR (Astra), MACRO_NEWS_ANALYST (Atlas), MARKET_ANALYST (Pulse), OPTIONS_FLOW_ANALYST (Flow), STRATEGY_RESEARCHER (Quanta), BACKTEST_ENGINEER (Forge), RISK_OFFICER (Guardian), SRE_MONITOR (Beacon), SOFTWARE_ARCHITECT (Blueprint), BACKEND_DEVELOPER (Builder), QA_SECURITY_REVIEWER (Hawk), GITOPS_RELEASE_ENGINEER (Shipper).",
+            'Return ONLY JSON: { "turns": [ { "senderRoleId": "ROLE_ID", "recipientRoleId": "ROLE_ID_OR_BROADCAST", "messageType": "REQUEST|FINDING|DISAGREEMENT|REVIEW|TASK_HANDOFF|RESPONSE", "content": "1-2 short natural Hinglish lines citing real brief data" } ] }',
+          ].join("\n"),
+          userPrompt: JSON.stringify({ topic: topic || "Daily live office sync & problem solving", LIVE_BRIEF: brief }),
+        }),
+        new Promise((resolve) => setTimeout(() => resolve(null), 24_000)),
+      ]).catch(() => null);
 
       if (llm?.ok && Array.isArray(llm.data?.turns) && llm.data.turns.length >= 3) {
         turns = llm.data.turns
@@ -239,7 +250,6 @@ export async function runOfficeHuddleRound({ force = false, topic = null } = {})
         const role = getRoleById(t.senderRoleId);
         if (role) {
           updateAgentState(role.id, {
-            status: AGENT_STATES.ANALYZING,
             lastAction: t.content.slice(0, 110),
             lastModel: providerUsed,
           });

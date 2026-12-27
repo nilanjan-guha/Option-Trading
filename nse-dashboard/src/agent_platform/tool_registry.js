@@ -23,6 +23,7 @@ import {
   getVaultCoverage,
 } from "./tools/market_context_tools.js";
 import { searchExternalDocumentation } from "./tools/research_tools.js";
+import { fetchPageWithObscura, getObscuraStatus, scrapePagesWithObscura } from "./tools/obscura_browser.js";
 import { queryJsonShard, queryLargeMarketArtifact } from "./data_store/json_shard_store.js";
 
 const TOOLS = new Map();
@@ -52,9 +53,11 @@ export async function invokeTool(name, args = {}, opts = {}) {
   const tool = TOOLS.get(name);
   if (!tool) return { ok: false, error: `Unknown tool: ${name}` };
 
-  const auth = authorizeToolCall(tool, args, {
+  const resolvedArgs = typeof tool.canonicalizeArgs === "function" ? tool.canonicalizeArgs(args) : args;
+  const auth = authorizeToolCall(tool, resolvedArgs, {
     approvalId: opts.approvalId || null,
     persistAudit: opts.persistAudit !== false,
+    consume: !["apply_verified_patch", "rollback_patch"].includes(tool.name),
   });
   if (!auth.allowed) {
     return { ok: false, blocked: true, needsApproval: Boolean(auth.needsApproval), reason: auth.reason, argHash: auth.argHash };
@@ -155,6 +158,15 @@ registerTool({
   requiresApproval: true, // Strictly requires exact argument-bound human approval!
   timeoutMs: 32_000,
   description: "Apply a staged patch on disk with backup, syntax check, and auto-rollback.",
+  canonicalizeArgs: ({ patchId, targetFile, diffHash } = {}) => {
+    const p = getPatchSnapshot().patches?.find((x) => x.id === patchId);
+    if (!p) return { patchId };
+    return {
+      patchId,
+      targetFile: targetFile || p.policyPath || (String(p.targetFile || "").startsWith("src/") ? p.targetFile : `src/${p.targetFile}`),
+      diffHash: diffHash || p.diffHash,
+    };
+  },
   execute: ({ patchId } = {}, ctx = {}) => applyPatchById(patchId, { triggeredBy: "APPROVED_ORCHESTRATOR", approvalId: ctx.approvalId || null }),
 });
 
@@ -163,6 +175,15 @@ registerTool({
   kind: "ACTION",
   requiresApproval: true,
   description: "Roll back an applied patch from its timestamped backup.",
+  canonicalizeArgs: ({ patchId, targetFile, diffHash } = {}) => {
+    const p = getPatchSnapshot().patches?.find((x) => x.id === patchId);
+    if (!p) return { patchId };
+    return {
+      patchId,
+      targetFile: targetFile || p.policyPath || (String(p.targetFile || "").startsWith("src/") ? p.targetFile : `src/${p.targetFile}`),
+      diffHash: diffHash || p.diffHash,
+    };
+  },
   execute: ({ patchId } = {}, ctx = {}) => rollbackPatchById(patchId, { approvalId: ctx.approvalId || null }),
 });
 
@@ -179,3 +200,30 @@ registerTool({ name: "getVaultCoverage", kind: "READ", requiresApproval: false, 
 registerTool({ name: "query_market_shard", kind: "READ", requiresApproval: false, description: "Query sharded multi-JSON market records.", execute: ({ namespace, key, symbol, limit } = {}) => queryJsonShard(namespace, key, { symbol, limit }) });
 registerTool({ name: "query_large_artifact", kind: "READ", requiresApproval: false, description: "Query bounded summary of large data JSON artifacts.", execute: (args) => queryLargeMarketArtifact(args?.artifactName, args) });
 registerTool({ name: "search_official_docs", kind: "READ", requiresApproval: false, timeoutMs: 18_000, description: "Search official technical docs with provenance.", execute: (args) => searchExternalDocumentation(args) });
+registerTool({
+  name: "browse_web_obscura",
+  kind: "READ",
+  requiresApproval: false,
+  timeoutMs: 20_000,
+  description: "Render JS-heavy web pages, docs, or multiple public HTTPS URLs to clean markdown/text/links via Obscura headless browser (SSRF & anti-bot safe).",
+  execute: async (args = {}) => {
+    if (Array.isArray(args?.urls) && args.urls.length > 0) {
+      return scrapePagesWithObscura(args.urls, {
+        allowAnyPublicHttps: Boolean(args?.allowAnyPublicHttps),
+        maxCharsPerPage: Number(args?.maxChars) || 4000,
+        offline: Boolean(args?.offline),
+      });
+    }
+    if (args?.url) {
+      return fetchPageWithObscura(args.url, {
+        mode: args?.mode || "markdown",
+        waitUntil: args?.waitUntil || "load",
+        selector: args?.selector || "",
+        allowAnyPublicHttps: Boolean(args?.allowAnyPublicHttps),
+        maxChars: Number(args?.maxChars) || 6000,
+        offline: Boolean(args?.offline),
+      });
+    }
+    return getObscuraStatus();
+  },
+});

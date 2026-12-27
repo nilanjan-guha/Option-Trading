@@ -28,3 +28,4 @@ export * from "./shadow_paper_trader.js";
 export * from "./alert_dispatcher.js";
 export * from "./weak_bucket_rehab.js";
 export * from "./eod_reporter.js";
+export * from "./cognitive_brain.js";

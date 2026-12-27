@@ -113,7 +113,10 @@ export async function getGrowwAccessToken(force = false) {
       return null;
     }
 
-    const parsedExp = json.expiry ? new Date(`${json.expiry}+05:30`).getTime() : now + 12 * 3600_000;
+    const rawExp = String(json.expiry || "").trim();
+    const parsedExp = rawExp
+      ? new Date(/(Z|[+-]\d{2}:\d{2})$/i.test(rawExp) ? rawExp : `${rawExp}+05:30`).getTime()
+      : now + 12 * 3600_000;
     _tokenCache = {
       token: json.token,
       expiryMs: Number.isFinite(parsedExp) ? parsedExp : now + 12 * 3600_000,
@@ -190,10 +193,10 @@ export async function probeGrowwMarketData(force = false, existingToken = null) 
 }
 
 function inferSymbolFromGrowwContract(symStr = "") {
-  const up = String(symStr).toUpperCase();
-  if (up.includes("BANKNIFTY")) return "BANKNIFTY";
-  if (up.includes("SENSEX")) return "SENSEX";
-  if (up.includes("NIFTY")) return "NIFTY";
+  const up = String(symStr).toUpperCase().trim();
+  if (/(^|[^A-Z])BANKNIFTY(\d|$|[^A-Z])/.test(up)) return "BANKNIFTY";
+  if (/(^|[^A-Z])SENSEX(\d|$|[^A-Z])/.test(up)) return "SENSEX";
+  if (/(^|[^A-Z])NIFTY(\d|$|[^A-Z])/.test(up)) return "NIFTY";
   return null;
 }
 
@@ -201,15 +204,18 @@ function syncCompletedGrowwFillsToAi(positions = []) {
   let synced = 0;
   for (const p of positions) {
     const qty = Number(p.quantity ?? 0);
+    const carryFwdQty = Number(p.carry_forward_quantity ?? p.overnight_quantity ?? 0);
     const debitQty = Number(p.debit_quantity ?? 0);
     const creditQty = Number(p.credit_quantity ?? 0);
     const debitPrice = Number(p.debit_price ?? 0);
     const creditPrice = Number(p.credit_price ?? 0);
-    const realizedPnl = Number(p.realized_pnl ?? 0);
+    const rawRealizedPnl = p.realized_pnl != null ? Number(p.realized_pnl) : null;
+    const realizedPnl = rawRealizedPnl != null && Number.isFinite(rawRealizedPnl) ? rawRealizedPnl : null;
     const sym = inferSymbolFromGrowwContract(p.trading_symbol);
 
-    // Squared-off intraday/recent option round-trip with valid entry & exit price
-    if (sym && qty === 0 && debitQty > 0 && creditQty > 0 && debitPrice > 0 && creditPrice > 0) {
+    // Squared-off same-day option round-trip (avoid corrupting carry-over fills with missing cost basis)
+    const isBalancedRoundTrip = debitQty > 0 && creditQty > 0 && debitQty === creditQty && carryFwdQty === 0;
+    if (sym && qty === 0 && debitPrice > 0 && creditPrice > 0 && (isBalancedRoundTrip || realizedPnl !== null)) {
       const recorded = recordLiveTradeMemory({
         id: `GROWW_${p.trading_symbol}_${debitQty}_${debitPrice}_${creditPrice}`,
         symbol: sym,
@@ -219,7 +225,7 @@ function syncCompletedGrowwFillsToAi(positions = []) {
         entry: debitPrice,
         exitPrice: creditPrice,
         risk: Number((debitPrice * 0.1).toFixed(2)),
-        pnl: realizedPnl || Number(((creditPrice - debitPrice) * debitQty).toFixed(2)),
+        pnl: realizedPnl !== null ? realizedPnl : Number(((creditPrice - debitPrice) * Math.min(debitQty, creditQty)).toFixed(2)),
         result: "GROWW_FILL",
       });
       if (Array.isArray(recorded)) synced += 1;
@@ -352,12 +358,17 @@ export async function fetchGrowwHistoricalCandles({ exchange = "NSE", segment = 
   const url = `/v1/historical/candle/range?exchange=${encodeURIComponent(exchange)}&segment=${encodeURIComponent(segment)}&trading_symbol=${encodeURIComponent(tradingSymbol)}&start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}&interval_in_minutes=${intervalMinutes}`;
   const r = await growwGet(url, token);
   const raw = r.ok && r.json?.status === "SUCCESS" ? r.json?.payload?.candles || [] : [];
-  return raw.map((c) => ({
-    ts: new Date(Number(c[0]) * 1000).toISOString(),
-    o: Number(c[1]),
-    h: Number(c[2]),
-    l: Number(c[3]),
-    c: Number(c[4]),
-    v: Number(c[5] ?? 0),
-  }));
+  return raw.map((c) => {
+    const rawEpoch = Number(c[0]);
+    const ms = rawEpoch > 1e12 ? rawEpoch : rawEpoch * 1000;
+    const istSv = new Date(ms).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" });
+    return {
+      ts: `${istSv.replace(" ", "T")}+05:30`,
+      o: Number(c[1]),
+      h: Number(c[2]),
+      l: Number(c[3]),
+      c: Number(c[4]),
+      v: Number(c[5] ?? 0),
+    };
+  });
 }

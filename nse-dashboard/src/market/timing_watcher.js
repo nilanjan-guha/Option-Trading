@@ -87,9 +87,28 @@ function computeOptMetricsFromCandles(optCandlesByKey = {}, barTs = "") {
     if (!Array.isArray(bars) || bars.length < 5) continue;
     const isCe = key.endsWith("|CE");
     const isPe = key.endsWith("|PE");
-    const tail = bars.slice(-21);
+    // Strict causal slicing: only use option bars up to barTs so backfills never peek at future volume.
+    let endIdx = -1;
+    if (barTs) {
+      endIdx = bars.findIndex((b) => String(b.ts) === barTs);
+      if (endIdx < 0) {
+        const targetMs = Date.parse(barTs);
+        if (Number.isFinite(targetMs)) {
+          for (let i = bars.length - 1; i >= 0; i -= 1) {
+            if (Date.parse(bars[i]?.ts) <= targetMs) {
+              endIdx = i;
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      endIdx = bars.length - 1;
+    }
+    if (endIdx < 0) continue;
+    const tail = bars.slice(Math.max(0, endIdx - 20), endIdx + 1);
     const avgV = tail.reduce((s, b) => s + Number(b.v || 0), 0) / tail.length;
-    const exact = bars.find((b) => String(b.ts) === barTs) || bars[bars.length - 1];
+    const exact = bars[endIdx];
     const v = Number(exact?.v || 0);
     if (avgV > 0) {
       baselineSum += avgV;
@@ -125,12 +144,14 @@ function computeOcMicrostructure(ocRows = []) {
     totalCe += Number(r.ce_oi || 0);
     totalPeChg += Number(r.pe_chg_oi || 0);
     totalCeChg += Number(r.ce_chg_oi || 0);
-    if (Number.isFinite(Number(r.ce_buyer_pct))) {
-      ceBuySum += Number(r.ce_buyer_pct);
+    const ceB = Number(r.ce_buyerPct ?? r.ce_buyer_pct);
+    const peB = Number(r.pe_buyerPct ?? r.pe_buyer_pct);
+    if (Number.isFinite(ceB) && ceB >= 0 && ceB <= 100) {
+      ceBuySum += ceB;
       ceBuyN += 1;
     }
-    if (Number.isFinite(Number(r.pe_buyer_pct))) {
-      peBuySum += Number(r.pe_buyer_pct);
+    if (Number.isFinite(peB) && peB >= 0 && peB <= 100) {
+      peBuySum += peB;
       peBuyN += 1;
     }
   }
@@ -298,16 +319,18 @@ export async function observeKeyTimingsInScanner({ scanSnapshots = [], macro = {
     if (!info) continue;
     const { bar, barTs, dateStr, slotTime, watch, isKey } = info;
 
-    // Backfill earlier closed bars from today (e.g. after server restart mid-day)
-    const todayClosed = (snap.candles || []).filter((c) => String(c.ts).startsWith(dateStr) && String(c.ts) < barTs);
+    // Backfill earlier closed bars from today strictly causally in chronological order
+    const todayClosed = (snap.candles || [])
+      .filter((c) => String(c.ts).startsWith(dateStr) && String(c.ts) < barTs)
+      .sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
     if (todayClosed.length) {
-      const normalVols = [];
+      const runningNormalVols = [];
       for (const hb of todayClosed) {
         const hTs = String(hb.ts);
         const hSlot = hTs.slice(11, 16);
         const hOpt = computeOptMetricsFromCandles(snap.optCandlesByKey, hTs);
         if (!watch.all.includes(hSlot)) {
-          normalVols.push(hOpt.optVolRatio);
+          runningNormalVols.push(hOpt.optVolRatio);
           if (journal.normalBaselines[snap.symbol]?.date !== dateStr || journal.normalBaselines[snap.symbol].n < 2) {
             updateNormalBaseline(journal, snap.symbol, dateStr, hTs, {
               optVolRatio: hOpt.optVolRatio,
@@ -320,18 +343,13 @@ export async function observeKeyTimingsInScanner({ scanSnapshots = [], macro = {
             });
             dirty = true;
           }
+          continue;
         }
-      }
-      const normOptAvg = normalVols.length
-        ? Number((normalVols.reduce((s, v) => s + v, 0) / normalVols.length).toFixed(2))
-        : journal.normalBaselines[snap.symbol]?.avgOptVolRatio ?? 1;
-      for (const hb of todayClosed) {
-        const hTs = String(hb.ts);
-        const hSlot = hTs.slice(11, 16);
-        if (!watch.all.includes(hSlot)) continue;
         const hId = `${dateStr}_${snap.symbol}_${hSlot}`;
         if (journal.snapshots.some((x) => x.id === hId)) continue;
-        const hOpt = computeOptMetricsFromCandles(snap.optCandlesByKey, hTs);
+        const normOptAvg = runningNormalVols.length
+          ? Number((runningNormalVols.reduce((s, v) => s + v, 0) / runningNormalVols.length).toFixed(2))
+          : journal.normalBaselines[snap.symbol]?.avgOptVolRatio ?? 1;
         const hVolDiff = Number((hOpt.optVolRatio - normOptAvg).toFixed(2));
         const hColor = hb.c >= hb.o ? "GREEN" : "RED";
         const hBr = Number((Math.abs(hb.c - hb.o) / Math.max(hb.h - hb.l, 0.01)).toFixed(2));
@@ -365,7 +383,7 @@ export async function observeKeyTimingsInScanner({ scanSnapshots = [], macro = {
           futOiDayChgPct: 0,
           hwWeightedChgPct: 0,
           deltaVsNormal: {
-            normalBarsSeen: normalVols.length,
+            normalBarsSeen: runningNormalVols.length,
             volDiffX: hVolDiff,
             futBuyShiftPct: 0,
             futBasisShift: 0,
@@ -375,7 +393,7 @@ export async function observeKeyTimingsInScanner({ scanSnapshots = [], macro = {
           },
           bigPlayerVerdict: hVerdict,
           orderFlowScore: hFlow,
-          changeSummary: `Backfilled OptVol ${hOpt.optVolRatio}x (${hVolDiff >= 0 ? "+" : ""}${hVolDiff}x vs ${normalVols.length} normal bars)`,
+          changeSummary: `Backfilled OptVol ${hOpt.optVolRatio}x (${hVolDiff >= 0 ? "+" : ""}${hVolDiff}x vs ${runningNormalVols.length} normal bars)`,
           capturedAt: `${hSlot} OHLCV`,
           verification: { status: "PENDING" },
         });

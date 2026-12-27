@@ -314,7 +314,17 @@ function createEvaluator(num) {
       case 17: {
         const pd = calcPrevDayHighLow(candles, i, market);
         if (!pd || !pd.close) return { side: "WAIT" };
-        const gapPct = (o - pd.close) / pd.close;
+        // Measure opening gap using the first bar of the current exchange session, not bar[i].o.
+        const curClk = bar.ts ? getLocalSessionClock(bar.ts, market) : null;
+        let sessionOpen = o;
+        if (curClk?.valid) {
+          for (let k = i; k >= 0; k -= 1) {
+            const kClk = candles[k]?.ts ? getLocalSessionClock(candles[k].ts, market) : null;
+            if (!kClk?.valid || kClk.dateKey !== curClk.dateKey) break;
+            sessionOpen = Number(candles[k].o ?? candles[k].open ?? o);
+          }
+        }
+        const gapPct = (sessionOpen - pd.close) / pd.close;
         const vw = calcVwapWithBands(candles, i, market).vwap;
         if (gapPct >= (params.minGapPct || 0.0025) && c > vw && c > o) return makeSignal("LONG", candles, i, rr, atrMult, "Gap-up holding above VWAP");
         if (gapPct <= -(params.minGapPct || 0.0025) && c < vw && c < o) return makeSignal("SHORT", candles, i, rr, atrMult, "Gap-down rejected below VWAP");
@@ -330,11 +340,25 @@ function createEvaluator(num) {
       case 19: {
         const { highs, lows } = findSwingPivots(candles, i, 2, 30);
         const tol = params.tolPct || 0.0025;
-        if (highs.length >= 2 && Math.abs(highs.at(-1).price - highs.at(-2).price) / highs.at(-1).price <= tol && c < o) {
-          return makeSignal("SHORT", candles, i, rr, atrMult, "Double top rejection");
+        if (highs.length >= 2) {
+          const [p1, p2] = highs.slice(-2);
+          if (Math.abs(p2.price - p1.price) / (p2.price || 1) <= tol && p2.idx > p1.idx + 1) {
+            let neckline = Infinity;
+            for (let k = p1.idx; k <= p2.idx; k += 1) neckline = Math.min(neckline, Number(candles[k].l));
+            if (c < neckline && Number(prev.c) >= neckline) {
+              return makeSignal("SHORT", candles, i, rr, atrMult, "Double top neckline breakdown");
+            }
+          }
         }
-        if (lows.length >= 2 && Math.abs(lows.at(-1).price - lows.at(-2).price) / lows.at(-1).price <= tol && c > o) {
-          return makeSignal("LONG", candles, i, rr, atrMult, "Double bottom bounce");
+        if (lows.length >= 2) {
+          const [b1, b2] = lows.slice(-2);
+          if (Math.abs(b2.price - b1.price) / (b2.price || 1) <= tol && b2.idx > b1.idx + 1) {
+            let neckline = -Infinity;
+            for (let k = b1.idx; k <= b2.idx; k += 1) neckline = Math.max(neckline, Number(candles[k].h));
+            if (c > neckline && Number(prev.c) <= neckline) {
+              return makeSignal("LONG", candles, i, rr, atrMult, "Double bottom neckline breakout");
+            }
+          }
         }
         return { side: "WAIT" };
       }
@@ -342,14 +366,28 @@ function createEvaluator(num) {
         const { highs, lows } = findSwingPivots(candles, i, 2, params.lookback || 45);
         if (highs.length >= 3) {
           const [ls, hd, rs] = highs.slice(-3);
-          if (hd.price > ls.price && hd.price > rs.price && Math.abs(ls.price - rs.price) / hd.price < 0.008 && c < o) {
-            return makeSignal("SHORT", candles, i, rr, atrMult, "Head & shoulders reversal");
+          if (hd.price > ls.price && hd.price > rs.price && Math.abs(ls.price - rs.price) / (hd.price || 1) < 0.008) {
+            let t1 = Infinity;
+            let t2 = Infinity;
+            for (let k = ls.idx; k <= hd.idx; k += 1) t1 = Math.min(t1, Number(candles[k].l));
+            for (let k = hd.idx; k <= rs.idx; k += 1) t2 = Math.min(t2, Number(candles[k].l));
+            const neckline = (t1 + t2) / 2;
+            if (Number.isFinite(neckline) && c < neckline && Number(prev.c) >= neckline) {
+              return makeSignal("SHORT", candles, i, rr, atrMult, "Head & shoulders neckline break");
+            }
           }
         }
         if (lows.length >= 3) {
           const [ls, hd, rs] = lows.slice(-3);
-          if (hd.price < ls.price && hd.price < rs.price && Math.abs(ls.price - rs.price) / Math.abs(hd.price || 1) < 0.008 && c > o) {
-            return makeSignal("LONG", candles, i, rr, atrMult, "Inverse H&S reversal");
+          if (hd.price < ls.price && hd.price < rs.price && Math.abs(ls.price - rs.price) / Math.abs(hd.price || 1) < 0.008) {
+            let p1 = -Infinity;
+            let p2 = -Infinity;
+            for (let k = ls.idx; k <= hd.idx; k += 1) p1 = Math.max(p1, Number(candles[k].h));
+            for (let k = hd.idx; k <= rs.idx; k += 1) p2 = Math.max(p2, Number(candles[k].h));
+            const neckline = (p1 + p2) / 2;
+            if (Number.isFinite(neckline) && c > neckline && Number(prev.c) <= neckline) {
+              return makeSignal("LONG", candles, i, rr, atrMult, "Inverse H&S neckline break");
+            }
           }
         }
         return { side: "WAIT" };
@@ -486,7 +524,7 @@ function createEvaluator(num) {
         }
         const clk = bar.ts ? getLocalSessionClock(bar.ts, market) : null;
         if (!clk || !clk.inSilverBullet) return { side: "WAIT" };
-        const fvg = detectFvg(candles, i, 4);
+        const fvg = detectFvg(candles, i, 4, true);
         if (!fvg) return { side: "WAIT" };
         return makeSignal(fvg.type === "BULL" ? "LONG" : "SHORT", candles, i, rr, atrMult, "ICT Silver Bullet FVG window");
       }
@@ -519,14 +557,18 @@ function createEvaluator(num) {
         return { side: "WAIT" };
       }
       case 43: {
-        if (!context.orderFlow?.footprintImbalance) return dataUnavailable("tick_depth");
+        if (context.orderFlow?.footprintImbalance == null || !Number.isFinite(Number(context.orderFlow.footprintImbalance))) {
+          return dataUnavailable("tick_depth");
+        }
         const imb = Number(context.orderFlow.footprintImbalance);
         if (imb >= 2.0) return makeSignal("LONG", candles, i, rr, atrMult, `Footprint buy imbalance ${imb}`);
         if (imb <= -2.0) return makeSignal("SHORT", candles, i, rr, atrMult, `Footprint sell imbalance ${imb}`);
         return { side: "WAIT" };
       }
       case 44: {
-        if (!context.dom?.liquidityRatio) return dataUnavailable("dom");
+        if (context.dom?.liquidityRatio == null || !Number.isFinite(Number(context.dom.liquidityRatio))) {
+          return dataUnavailable("dom");
+        }
         const ratio = Number(context.dom.liquidityRatio);
         if (ratio >= 1.8) return makeSignal("LONG", candles, i, rr, atrMult, "DOM bid heatmap support");
         if (ratio <= 0.55) return makeSignal("SHORT", candles, i, rr, atrMult, "DOM ask heatmap resistance");
@@ -550,7 +592,7 @@ function createEvaluator(num) {
         return { side: "WAIT" };
       }
       case 47: {
-        if (!context.historicalOi?.maxPain) return dataUnavailable("historical_oi");
+        if (context.historicalOi?.maxPain == null || !(Number(context.historicalOi.maxPain) > 0)) return dataUnavailable("historical_oi");
         const mp = Number(context.historicalOi.maxPain);
         if (c < mp * 0.992 && c > o) return makeSignal("LONG", candles, i, rr, atrMult, "Drift toward higher Max Pain");
         if (c > mp * 1.008 && c < o) return makeSignal("SHORT", candles, i, rr, atrMult, "Drift toward lower Max Pain");
@@ -558,20 +600,20 @@ function createEvaluator(num) {
       }
       case 48: {
         const oc = context.optionChain;
-        if (!oc || (!oc.supportStrike && !oc.resistanceStrike)) return dataUnavailable("option_chain");
+        if (!oc || (oc.supportStrike == null && oc.resistanceStrike == null)) return dataUnavailable("option_chain");
         if (oc.supportStrike && l <= oc.supportStrike * 1.002 && c > oc.supportStrike) return makeSignal("LONG", candles, i, rr, atrMult, "Option chain OI support bounce");
         if (oc.resistanceStrike && h >= oc.resistanceStrike * 0.998 && c < oc.resistanceStrike) return makeSignal("SHORT", candles, i, rr, atrMult, "Option chain OI resistance reject");
         return { side: "WAIT" };
       }
       case 49: {
-        if (!context.historicalIv?.ivRank) return dataUnavailable("historical_iv");
+        if (context.historicalIv?.ivRank == null || !Number.isFinite(Number(context.historicalIv.ivRank))) return dataUnavailable("historical_iv");
         const ivr = Number(context.historicalIv.ivRank);
         if (ivr >= 80 && c < o) return makeSignal("SHORT", candles, i, rr, atrMult, "High IV spike exhaustion");
         if (ivr <= 20 && c > o) return makeSignal("LONG", candles, i, rr, atrMult, "Low IV expansion breakout");
         return { side: "WAIT" };
       }
       case 50: {
-        if (!context.gamma?.netGamma) return dataUnavailable("gamma");
+        if (context.gamma?.netGamma == null || !Number.isFinite(Number(context.gamma.netGamma))) return dataUnavailable("gamma");
         if (Number(context.gamma.netGamma) < 0 && c > Number(prev.h)) return makeSignal("LONG", candles, i, rr, atrMult, "Short gamma squeeze upside");
         if (Number(context.gamma.netGamma) < 0 && c < Number(prev.l)) return makeSignal("SHORT", candles, i, rr, atrMult, "Short gamma squeeze downside");
         return { side: "WAIT" };
@@ -588,12 +630,12 @@ function createEvaluator(num) {
       }
       case 52: {
         const clk = bar.ts ? getLocalSessionClock(bar.ts, market) : null;
-        if (!clk || clk.minutes < cal.closingEndMin || clk.minutes > cal.closeMin) return { side: "WAIT" };
+        if (!clk || !clk.inSession || clk.minutes < cal.closingEndMin || clk.minutes > cal.closeMin) return { side: "WAIT" };
         const rng = calcSessionRange(candles, i, cal.closingStartMin, cal.closingEndMin, market);
         const avgV = calcMeanVolume(candles, i, 15);
         if (!rng || (avgV > 0 && v < avgV * (params.volMult || 1.15))) return { side: "WAIT" };
-        if (c > rng.high) return makeSignal("LONG", candles, i, rr, atrMult, "Closing range breakout up");
-        if (c < rng.low) return makeSignal("SHORT", candles, i, rr, atrMult, "Closing range breakdown");
+        if (c > rng.high && Number(prev.c) <= rng.high) return makeSignal("LONG", candles, i, rr, atrMult, "Closing range breakout up");
+        if (c < rng.low && Number(prev.c) >= rng.low) return makeSignal("SHORT", candles, i, rr, atrMult, "Closing range breakdown");
         return { side: "WAIT" };
       }
       case 53: {

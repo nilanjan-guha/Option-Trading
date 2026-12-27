@@ -59,6 +59,16 @@ describe("Unified Engineering & Ops UI Components", () => {
     fireEvent.click(toggleBtn);
     expect(screen.getByRole("button", { name: "2D CLASSIC VIEW" })).toBeInTheDocument();
     expect(screen.getByText(/14 ROOMS · 20 AI STAFF/i)).toBeInTheDocument();
+
+    // Verify Color Grading & GFX Quality toggles cycle cleanly without human inputs
+    const gradeBtn = screen.getByRole("button", { name: /GRADE: CINEMA/i });
+    fireEvent.click(gradeBtn);
+    expect(screen.getByRole("button", { name: /GRADE: NATURAL/i })).toBeInTheDocument();
+
+    const gfxBtn = screen.getByRole("button", { name: /GFX: ULTRA/i });
+    fireEvent.click(gfxBtn);
+    expect(screen.getByRole("button", { name: /GFX: ECO/i })).toBeInTheDocument();
+
     // Clicking Guardian (Chief Risk Officer) opens the real Inspector Drawer with VETO POWER badge
     const riskChip = screen.getAllByRole("button", { name: /Guardian/i })[0];
     fireEvent.click(riskChip);
@@ -287,5 +297,35 @@ describe("Unified Engineering & Ops UI Components", () => {
     expect(onScrollBot).toHaveBeenCalled();
     expect(container.querySelectorAll("input").length).toBe(0);
     expect(container.querySelectorAll("form").length).toBe(0);
+  });
+
+  it("safeHttpUrl blocks dangerous schemes, AppErrorBoundary catches render errors, and exterior walls clamp", async () => {
+    const { safeHttpUrl } = await import("../engineering/authClient.js");
+    const { AppErrorBoundary } = await import("../App.jsx");
+
+    expect(safeHttpUrl("https://nseindia.com/option-chain")).toBe("https://nseindia.com/option-chain");
+    expect(safeHttpUrl("http://127.0.0.1:5002/health")).toBe("http://127.0.0.1:5002/health");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeHttpUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeHttpUrl("  vbscript:msgbox(1) ")).toBeNull();
+
+    expect(isPointBlocked(-14.1, 0)).toBe(true);
+    expect(isPointBlocked(0, -10.3)).toBe(true);
+    const clamped = clampWalkthroughCamera([-14.1, 0], [-12.0, 0]);
+    expect(isPointBlocked(clamped[0], clamped[1])).toBe(false);
+
+    const spyErr = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const CrashChild = () => { throw new Error("boom-test-chunk"); };
+      render(
+        <AppErrorBoundary label="Test Boundary">
+          <CrashChild />
+        </AppErrorBoundary>
+      );
+      expect(screen.getByText(/UI Render Recovery \(Test Boundary\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/boom-test-chunk/i)).toBeInTheDocument();
+    } finally {
+      spyErr.mockRestore();
+    }
   });
 });

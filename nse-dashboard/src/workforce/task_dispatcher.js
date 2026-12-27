@@ -28,10 +28,17 @@ let _memSeq = 1;
 
 function nextJobId(db) {
   if (db) {
-    const row = db.prepare("SELECT value FROM wf_meta WHERE key = 'next_job_seq'").get();
-    const seq = row ? Number(row.value) : 1;
-    db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('next_job_seq', ?)").run(String(seq + 1));
-    return `JOB-${String(seq).padStart(4, "0")}`;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = db.prepare("SELECT value FROM wf_meta WHERE key = 'next_job_seq'").get();
+      const seq = row ? Number(row.value) : 1;
+      db.prepare("INSERT OR REPLACE INTO wf_meta (key, value) VALUES ('next_job_seq', ?)").run(String(seq + 1));
+      db.exec("COMMIT");
+      return `JOB-${String(seq).padStart(4, "0")}`;
+    } catch (e) {
+      try { db.exec("ROLLBACK"); } catch { /* ignore */ }
+      throw e;
+    }
   }
   return `JOB-${String(_memSeq++).padStart(4, "0")}`;
 }
@@ -156,47 +163,96 @@ export function claimNextQueuedJob({ leaseMs = 90_000, ignorePauseControls = fal
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const db = getWorkforceDb();
-  const all = listWorkforceJobs(100);
-  const byId = new Map(all.map((j) => [j.jobId, j]));
 
-  // Auto-block queued/pending jobs whose upstream dependency terminally failed/blocked/cancelled
-  for (const j of all) {
-    if (![JOB_STATES.QUEUED, JOB_STATES.PENDING].includes(j.status) || !j.dependsOn?.length) continue;
-    const badDep = j.dependsOn.find((depId) => {
-      const d = byId.get(depId);
-      return d && [JOB_STATES.FAILED, JOB_STATES.BLOCKED, JOB_STATES.CANCELLED].includes(d.status);
-    });
-    if (badDep) {
-      finishWorkforceJob(j.jobId, { ok: false, blocked: true, error: `Upstream dependency ${badDep} is ${byId.get(badDep)?.status}` });
+  // Reclaim expired worker leases so crashed/stalled jobs never permanently deadlock queues
+  if (db) {
+    try {
+      db.prepare(`
+        UPDATE wf_jobs
+        SET status = CASE WHEN attempts <= max_retries THEN ? ELSE ? END,
+            lease_until = 0,
+            error = 'Recovered expired worker lease',
+            updated_at = ?
+        WHERE status = ? AND lease_until > 0 AND lease_until < ?
+      `).run(JOB_STATES.QUEUED, JOB_STATES.BLOCKED, now, JOB_STATES.RUNNING, nowMs);
+    } catch { /* ignore */ }
+  } else {
+    for (const j of _memFallbackJobs) {
+      if (j.status === JOB_STATES.RUNNING && j.leaseUntil > 0 && j.leaseUntil < nowMs) {
+        j.status = j.attempts <= j.maxRetries ? JOB_STATES.QUEUED : JOB_STATES.BLOCKED;
+        j.leaseUntil = 0;
+        j.error = "Recovered expired worker lease";
+        j.updatedAt = now;
+      }
     }
   }
 
-  const ready = all
-    .filter((j) => {
-      if (![JOB_STATES.QUEUED, JOB_STATES.PENDING].includes(j.status)) return false;
-      if (!ignorePauseControls) {
-        const role = getRoleById(j.roleId);
-        if (isExecutionPausedFor(j.roleId, role?.department || null).paused) return false;
+  const queued = db
+    ? db.prepare("SELECT * FROM wf_jobs WHERE status IN ('QUEUED', 'PENDING') ORDER BY priority ASC, created_at ASC").all().map(hydrateJob)
+    : _memFallbackJobs
+        .filter((j) => [JOB_STATES.QUEUED, JOB_STATES.PENDING].includes(j.status))
+        .sort((a, b) => a.priority - b.priority || Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+  if (!queued.length) return null;
+
+  const depIds = [...new Set(queued.flatMap((j) => j.dependsOn || []))];
+  const depStatusById = new Map();
+  if (depIds.length) {
+    if (db) {
+      const placeholders = depIds.map(() => "?").join(", ");
+      const depRows = db.prepare(`SELECT job_id, status FROM wf_jobs WHERE job_id IN (${placeholders})`).all(...depIds);
+      for (const r of depRows) depStatusById.set(r.job_id, r.status);
+    } else {
+      for (const j of _memFallbackJobs) {
+        if (depIds.includes(j.jobId)) depStatusById.set(j.jobId, j.status);
       }
-      if (!j.dependsOn?.length) return true;
-      return j.dependsOn.every((depId) => byId.get(depId)?.status === JOB_STATES.COMPLETED);
-    })
-    .sort((a, b) => a.priority - b.priority || Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    }
+  }
+
+  // Auto-block queued/pending jobs whose upstream dependency terminally failed/blocked/cancelled
+  const deadIds = new Set();
+  for (const j of queued) {
+    if (!j.dependsOn?.length) continue;
+    const badDep = j.dependsOn.find((depId) => {
+      const st = depStatusById.get(depId);
+      return st && [JOB_STATES.FAILED, JOB_STATES.BLOCKED, JOB_STATES.CANCELLED].includes(st);
+    });
+    if (badDep) {
+      deadIds.add(j.jobId);
+      finishWorkforceJob(j.jobId, { ok: false, blocked: true, error: `Upstream dependency ${badDep} is ${depStatusById.get(badDep)}` });
+    }
+  }
+
+  const ready = queued.filter((j) => {
+    if (deadIds.has(j.jobId)) return false;
+    if (!ignorePauseControls) {
+      const role = getRoleById(j.roleId);
+      if (isExecutionPausedFor(j.roleId, role?.department || null).paused) return false;
+    }
+    if (!j.dependsOn?.length) return true;
+    return j.dependsOn.every((depId) => depStatusById.get(depId) === JOB_STATES.COMPLETED);
+  });
 
   if (!ready.length) return null;
-  const chosen = ready[0];
-  if (db) {
-    db.prepare(`
-      UPDATE wf_jobs SET status = ?, attempts = attempts + 1, lease_until = ?, updated_at = ?
-      WHERE job_id = ? AND status IN ('QUEUED', 'PENDING')
-    `).run(JOB_STATES.RUNNING, nowMs + leaseMs, now, chosen.jobId);
-    return getWorkforceJob(chosen.jobId);
+
+  for (const chosen of ready) {
+    if (db) {
+      const info = db.prepare(`
+        UPDATE wf_jobs SET status = ?, attempts = attempts + 1, lease_until = ?, updated_at = ?
+        WHERE job_id = ? AND status IN ('QUEUED', 'PENDING')
+      `).run(JOB_STATES.RUNNING, nowMs + leaseMs, now, chosen.jobId);
+      if (Number(info?.changes || 0) === 1) {
+        return getWorkforceJob(chosen.jobId);
+      }
+    } else if ([JOB_STATES.QUEUED, JOB_STATES.PENDING].includes(chosen.status)) {
+      chosen.status = JOB_STATES.RUNNING;
+      chosen.attempts += 1;
+      chosen.leaseUntil = nowMs + leaseMs;
+      chosen.updatedAt = now;
+      return chosen;
+    }
   }
-  chosen.status = JOB_STATES.RUNNING;
-  chosen.attempts += 1;
-  chosen.leaseUntil = nowMs + leaseMs;
-  chosen.updatedAt = now;
-  return chosen;
+  return null;
 }
 
 export function finishWorkforceJob(jobId, { ok = true, resultSummary = "", output = null, providerUsed = null, error = null, blocked = false } = {}) {
@@ -336,17 +392,21 @@ export function stopEmployeeActiveJobs(roleId, reason = "Stopped by operator") {
 }
 
 /**
- * Crash recovery: reset interrupted RUNNING jobs (or expired leases) safely on startup.
+ * Crash recovery: reset interrupted RUNNING jobs (or expired leases) safely on startup,
+ * and reset any orphaned active role states left over from a prior dead process.
  */
-export function recoverInterruptedWorkforceJobs() {
+export function recoverInterruptedWorkforceJobs({ resetAllRunning = false } = {}) {
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
   const recovered = [];
-  const all = listWorkforceJobs(120);
-  for (const j of all) {
-    if (j.status === JOB_STATES.RUNNING && (!j.leaseUntil || j.leaseUntil < nowMs)) {
+  const db = getWorkforceDb();
+  const runningRows = db
+    ? db.prepare("SELECT * FROM wf_jobs WHERE status = ? ORDER BY created_at DESC").all(JOB_STATES.RUNNING).map(hydrateJob)
+    : _memFallbackJobs.filter((j) => j.status === JOB_STATES.RUNNING);
+
+  for (const j of runningRows) {
+    if (resetAllRunning || !j.leaseUntil || j.leaseUntil < nowMs) {
       const nextStatus = j.attempts <= j.maxRetries ? JOB_STATES.QUEUED : JOB_STATES.BLOCKED;
-      const db = getWorkforceDb();
       if (db) {
         db.prepare("UPDATE wf_jobs SET status = ?, lease_until = 0, error = ?, updated_at = ? WHERE job_id = ?")
           .run(nextStatus, "Recovered after restart/lease expiry", now, j.jobId);
@@ -355,9 +415,34 @@ export function recoverInterruptedWorkforceJobs() {
         j.leaseUntil = 0;
         j.error = "Recovered after restart/lease expiry";
       }
+      updateAgentState(j.roleId, { status: AGENT_STATES.IDLE, currentTaskId: null, lastAction: `Recovered ${j.jobId} -> ${nextStatus}` });
       emitWorkforceEvent({ roleId: j.roleId, event: "JOB_RECOVERED", status: nextStatus === JOB_STATES.QUEUED ? AGENT_STATES.PENDING : AGENT_STATES.BLOCKED, taskId: j.jobId, message: `Recovered interrupted ${j.jobId} -> ${nextStatus}` });
       recovered.push(j.jobId);
     }
+  }
+
+  if (resetAllRunning && db) {
+    try {
+      const staleCutoff = new Date(nowMs - 6 * 3600_000).toISOString();
+      db.prepare(`
+        UPDATE wf_jobs
+        SET status = ?, error = 'Expired stale Market Intelligence cycle from prior session', updated_at = ?
+        WHERE workflow = 'MARKET_INTELLIGENCE' AND status = ? AND created_at < ?
+      `).run(JOB_STATES.CANCELLED, now, JOB_STATES.QUEUED, staleCutoff);
+    } catch { /* non-blocking */ }
+    try {
+      const activeJobs = new Set(
+        db.prepare("SELECT job_id FROM wf_jobs WHERE status = ?").all(JOB_STATES.RUNNING).map((r) => r.job_id)
+      );
+      const staleRoles = db.prepare(
+        "SELECT role_id, current_task_id FROM wf_role_states WHERE status IN ('RESEARCHING', 'ANALYZING', 'CODING', 'BACKTESTING', 'REVIEWING')"
+      ).all();
+      for (const r of staleRoles) {
+        if (!r.current_task_id || !activeJobs.has(r.current_task_id)) {
+          updateAgentState(r.role_id, { status: AGENT_STATES.IDLE, currentTaskId: null });
+        }
+      }
+    } catch { /* non-blocking */ }
   }
   return recovered;
 }

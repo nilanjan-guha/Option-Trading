@@ -7,6 +7,7 @@ nse-dashboard/data/automation/
 nse-dashboard/data/shards/
 nse-dashboard/.agent_worktrees/
 nse-mcp/node_modules/
+obscura/
 __pycache__/
 ml_service/__pycache__/
 ml_service/*.pkl

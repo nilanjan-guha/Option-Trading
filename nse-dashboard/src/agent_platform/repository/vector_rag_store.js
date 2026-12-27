@@ -64,11 +64,82 @@ let _lastEnhanceSummary = null;
 let _lastEmbeddingModel = "local-hash-256";
 let _ollamaProbeCache = { checkedAt: 0, available: false, model: null };
 
-// Lazy decoded search cache invalidated automatically on every mutation
-let _decodedCache = null; // { rows: Array<{ row, vec, tf, len, lowerPath }>, avgLen, dfAll }
+// Lazy decoded search cache updated incrementally on single-chunk mutations
+let _decodedCache = null; // { items: Array<...>, byId: Map<string, item>, avgLen, dfAll, totalLen }
 
 function invalidateSearchCache() {
   _decodedCache = null;
+}
+
+function buildDecodedItem(r, precomputedVec = null, precomputedMeta = null) {
+  let vec = precomputedVec;
+  if (!Array.isArray(vec)) {
+    try { vec = JSON.parse(r.vector_json || "[]"); } catch { vec = []; }
+  }
+  let meta = precomputedMeta;
+  if (!meta || typeof meta !== "object") {
+    try { meta = JSON.parse(r.meta_json || "{}"); } catch { meta = {}; }
+  }
+  const toks = splitSemanticTokens(`${r.source_path} ${r.kind} ${r.text}`);
+  const tf = new Map();
+  for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+  const len = Math.max(1, toks.length);
+  return {
+    row: r,
+    vec,
+    meta,
+    tf,
+    len,
+    lowerPath: String(r.source_path || "").toLowerCase(),
+    verified: Boolean(Number(r.verified || 0)),
+    qualityScore: Number.isFinite(Number(r.quality_score)) ? Number(r.quality_score) : 0.5,
+  };
+}
+
+function adjustCacheDf(dfAll, tf, delta) {
+  for (const t of tf.keys()) {
+    const next = (dfAll.get(t) || 0) + delta;
+    if (next <= 0) dfAll.delete(t);
+    else dfAll.set(t, next);
+  }
+}
+
+function removeDecodedCacheItem(chunkId) {
+  if (!_decodedCache) return;
+  const oldItem = _decodedCache.byId.get(chunkId);
+  if (!oldItem) return;
+  adjustCacheDf(_decodedCache.dfAll, oldItem.tf, -1);
+  _decodedCache.totalLen = Math.max(0, _decodedCache.totalLen - oldItem.len);
+  _decodedCache.byId.delete(chunkId);
+  _decodedCache.items = _decodedCache.items.filter((it) => it.row.chunk_id !== chunkId);
+  _decodedCache.avgLen = _decodedCache.totalLen / Math.max(1, _decodedCache.items.length);
+}
+
+function upsertDecodedCacheItem(row, precomputedVec = null, precomputedMeta = null) {
+  if (!_decodedCache) return;
+  const chunkId = row.chunk_id;
+  const oldItem = _decodedCache.byId.get(chunkId);
+  const nextItem = buildDecodedItem(row, precomputedVec, precomputedMeta);
+  if (oldItem) {
+    adjustCacheDf(_decodedCache.dfAll, oldItem.tf, -1);
+    _decodedCache.totalLen = Math.max(0, _decodedCache.totalLen - oldItem.len);
+    const idx = _decodedCache.items.indexOf(oldItem);
+    if (idx >= 0) _decodedCache.items[idx] = nextItem;
+    else _decodedCache.items.push(nextItem);
+  } else {
+    _decodedCache.items.push(nextItem);
+  }
+  adjustCacheDf(_decodedCache.dfAll, nextItem.tf, 1);
+  _decodedCache.totalLen += nextItem.len;
+  _decodedCache.byId.set(chunkId, nextItem);
+  _decodedCache.avgLen = _decodedCache.totalLen / Math.max(1, _decodedCache.items.length);
+}
+
+function updateDecodedCacheMeta(chunkId, mutator) {
+  if (!_decodedCache) return;
+  const item = _decodedCache.byId.get(chunkId);
+  if (!item) return;
+  mutator(item);
 }
 
 function safeAddColumn(db, columnSql) {
@@ -286,10 +357,31 @@ export function upsertKnowledgeDocument({
     : (isVerified ? 0.85 : 0.55);
 
   if (db) {
-    const existing = db.prepare("SELECT content_hash, verified, quality_score FROM rag_chunks WHERE chunk_id = ?").get(chunkId);
+    const existing = db.prepare("SELECT content_hash, verified, quality_score, check_count, hit_count FROM rag_chunks WHERE chunk_id = ?").get(chunkId);
     if (existing && existing.content_hash === contentHash && Number(existing.verified || 0) === isVerified && Math.abs(Number(existing.quality_score ?? 0.5) - effQuality) < 0.02) {
       return { ok: true, skipped: true, chunkId };
     }
+    const nextCheckCount = Number(existing?.check_count || 0) + (existing ? 1 : 0);
+    const prevHitCount = Number(existing?.hit_count || 0);
+    const rowData = {
+      chunk_id: chunkId,
+      namespace,
+      source_path: String(sourcePath),
+      start_line: Number(startLine || 0),
+      end_line: Number(endLine || 0),
+      kind: String(kind),
+      content_hash: contentHash,
+      text: cleanText,
+      meta_json: metaJson,
+      vector_json: vecJson,
+      embedding_model: "local-hash-256",
+      updated_at: now,
+      quality_score: effQuality,
+      verified: isVerified,
+      check_count: nextCheckCount,
+      hit_count: prevHitCount,
+      last_verified_at: isVerified ? now : null,
+    };
     db.prepare(`
       INSERT OR REPLACE INTO rag_chunks (
         chunk_id, namespace, source_path, start_line, end_line, kind,
@@ -297,29 +389,30 @@ export function upsertKnowledgeDocument({
         quality_score, verified, check_count, hit_count, last_verified_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      chunkId,
-      namespace,
-      String(sourcePath),
-      Number(startLine || 0),
-      Number(endLine || 0),
-      String(kind),
-      contentHash,
-      cleanText,
-      metaJson,
-      vecJson,
-      "local-hash-256",
-      now,
-      effQuality,
-      isVerified,
-      existing ? 1 : 0,
-      0,
-      isVerified ? now : null
+      rowData.chunk_id,
+      rowData.namespace,
+      rowData.source_path,
+      rowData.start_line,
+      rowData.end_line,
+      rowData.kind,
+      rowData.content_hash,
+      rowData.text,
+      rowData.meta_json,
+      rowData.vector_json,
+      rowData.embedding_model,
+      rowData.updated_at,
+      rowData.quality_score,
+      rowData.verified,
+      rowData.check_count,
+      rowData.hit_count,
+      rowData.last_verified_at
     );
-    invalidateSearchCache();
+    upsertDecodedCacheItem(rowData, vector, meta);
     return { ok: true, chunkId, contentHash, verified: Boolean(isVerified), qualityScore: effQuality };
   }
 
-  _memStore.set(chunkId, {
+  const prevMem = _memStore.get(chunkId);
+  const memRow = {
     chunk_id: chunkId,
     namespace,
     source_path: String(sourcePath),
@@ -334,11 +427,12 @@ export function upsertKnowledgeDocument({
     updated_at: now,
     quality_score: effQuality,
     verified: isVerified,
-    check_count: 0,
-    hit_count: 0,
+    check_count: Number(prevMem?.check_count || 0) + (prevMem ? 1 : 0),
+    hit_count: Number(prevMem?.hit_count || 0),
     last_verified_at: isVerified ? now : null,
-  });
-  invalidateSearchCache();
+  };
+  _memStore.set(chunkId, memRow);
+  upsertDecodedCacheItem(memRow, vector, meta);
   return { ok: true, chunkId, contentHash, verified: Boolean(isVerified), qualityScore: effQuality };
 }
 
@@ -352,7 +446,7 @@ export function deleteRagChunk(chunkId) {
   } else {
     deleted = _memStore.delete(String(chunkId));
   }
-  if (deleted) invalidateSearchCache();
+  if (deleted) removeDecodedCacheItem(String(chunkId));
   return { ok: true, chunkId: String(chunkId), deleted };
 }
 
@@ -371,12 +465,24 @@ export function promoteRagChunk(chunkId, { verified = true, qualityScore = null,
     const nextQ = qualityScore != null && Number.isFinite(Number(qualityScore))
       ? Math.max(0.1, Math.min(1.0, Number(qualityScore)))
       : Math.max(Number(row.quality_score ?? 0.5), isVerified ? 0.85 : 0.5);
+    const nextCheckCount = Number(row.check_count || 0) + 1;
+    const nextMetaJson = JSON.stringify(meta);
     db.prepare(`
       UPDATE rag_chunks
       SET verified = ?, quality_score = ?, check_count = ?, last_verified_at = ?, meta_json = ?, updated_at = ?
       WHERE chunk_id = ?
-    `).run(isVerified, nextQ, Number(row.check_count || 0) + 1, isVerified ? now : null, JSON.stringify(meta), now, String(chunkId));
-    invalidateSearchCache();
+    `).run(isVerified, nextQ, nextCheckCount, isVerified ? now : null, nextMetaJson, now, String(chunkId));
+    updateDecodedCacheMeta(String(chunkId), (item) => {
+      item.verified = Boolean(isVerified);
+      item.qualityScore = nextQ;
+      item.meta = meta;
+      item.row.verified = isVerified;
+      item.row.quality_score = nextQ;
+      item.row.check_count = nextCheckCount;
+      item.row.last_verified_at = isVerified ? now : null;
+      item.row.meta_json = nextMetaJson;
+      item.row.updated_at = now;
+    });
     return { ok: true, chunkId: String(chunkId), verified: Boolean(isVerified), qualityScore: nextQ };
   }
 
@@ -393,7 +499,11 @@ export function promoteRagChunk(chunkId, { verified = true, qualityScore = null,
   mem.last_verified_at = isVerified ? now : null;
   mem.meta_json = JSON.stringify(meta);
   mem.updated_at = now;
-  invalidateSearchCache();
+  updateDecodedCacheMeta(String(chunkId), (item) => {
+    item.verified = Boolean(isVerified);
+    item.qualityScore = mem.quality_score;
+    item.meta = meta;
+  });
   return { ok: true, chunkId: String(chunkId), verified: Boolean(isVerified), qualityScore: mem.quality_score };
 }
 
@@ -520,34 +630,22 @@ function getDecodedIndex(db) {
     : [..._memStore.values()];
 
   const dfAll = new Map();
+  const byId = new Map();
   let totalLen = 0;
   const items = rawRows.map((r) => {
-    let vec = [];
-    try { vec = JSON.parse(r.vector_json || "[]"); } catch { vec = []; }
-    let meta = {};
-    try { meta = JSON.parse(r.meta_json || "{}"); } catch { meta = {}; }
-    const toks = splitSemanticTokens(`${r.source_path} ${r.kind} ${r.text}`);
-    const tf = new Map();
-    for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
-    for (const t of tf.keys()) dfAll.set(t, (dfAll.get(t) || 0) + 1);
-    const len = Math.max(1, toks.length);
-    totalLen += len;
-    return {
-      row: r,
-      vec,
-      meta,
-      tf,
-      len,
-      lowerPath: String(r.source_path || "").toLowerCase(),
-      verified: Boolean(Number(r.verified || 0)),
-      qualityScore: Number.isFinite(Number(r.quality_score)) ? Number(r.quality_score) : 0.5,
-    };
+    const item = buildDecodedItem(r);
+    for (const t of item.tf.keys()) dfAll.set(t, (dfAll.get(t) || 0) + 1);
+    totalLen += item.len;
+    byId.set(r.chunk_id, item);
+    return item;
   });
 
   _decodedCache = {
     items,
+    byId,
     avgLen: totalLen / Math.max(1, items.length),
     dfAll,
+    totalLen,
   };
   return _decodedCache;
 }
@@ -556,12 +654,16 @@ function getDecodedIndex(db) {
  * Self-Enhancing Hybrid Vector Cosine + Lexical BM25 search fused with Reciprocal Rank Fusion (RRF),
  * domain query expansion, exact path/symbol boost, and verification/quality weighting.
  */
-export function hybridRagSearch(query, { namespace = null, kinds = null, topK = 8, autoSyncCode = true } = {}) {
+export function hybridRagSearch(query, { namespace = null, namespaces = null, kinds = null, topK = 8, autoSyncCode = true } = {}) {
   const cleanQuery = String(query || "").trim();
   if (!cleanQuery) return { ok: true, mode: "empty", totalIndexed: 0, hits: [] };
 
+  const nsSet = Array.isArray(namespaces) && namespaces.length
+    ? new Set(namespaces.map((n) => String(n)))
+    : (namespace ? new Set([String(namespace)]) : null);
+
   const db = getRagDb();
-  if (autoSyncCode && (namespace === null || namespace === "codebase")) {
+  if (autoSyncCode && (nsSet === null || nsSet.has("codebase"))) {
     const codeCount = db
       ? Number(db.prepare("SELECT COUNT(*) AS c FROM rag_chunks WHERE namespace = 'codebase'").get()?.c || 0)
       : [..._memStore.values()].filter((r) => r.namespace === "codebase").length;
@@ -573,7 +675,7 @@ export function hybridRagSearch(query, { namespace = null, kinds = null, topK = 
   const decoded = getDecodedIndex(db);
   const kindSet = Array.isArray(kinds) && kinds.length ? new Set(kinds.map((k) => String(k).toUpperCase())) : null;
   const rows = decoded.items.filter((item) => {
-    if (namespace && item.row.namespace !== namespace) return false;
+    if (nsSet && !nsSet.has(item.row.namespace)) return false;
     if (kindSet && !kindSet.has(item.row.kind)) return false;
     return true;
   });
@@ -677,22 +779,31 @@ export function recordRagOutcomeFeedback(chunkIds = [], { helpful = true } = {})
       const isVer = Boolean(Number(row.verified || 0));
       const floor = isVer ? 0.5 : 0.25;
       const nextQ = Number(Math.max(floor, Math.min(1.0, curQ + delta)).toFixed(3));
-      upd.run(nextQ, Number(row.check_count || 0) + 1, cid);
+      const nextCheckCount = Number(row.check_count || 0) + 1;
+      upd.run(nextQ, nextCheckCount, cid);
+      updateDecodedCacheMeta(cid, (item) => {
+        item.qualityScore = nextQ;
+        item.row.quality_score = nextQ;
+        item.row.check_count = nextCheckCount;
+      });
       updated += 1;
     }
   } else {
     for (const rawId of chunkIds) {
-      const mem = _memStore.get(String(rawId || "").trim());
+      const cid = String(rawId || "").trim();
+      const mem = _memStore.get(cid);
       if (!mem) continue;
       const curQ = Number.isFinite(Number(mem.quality_score)) ? Number(mem.quality_score) : 0.5;
       const floor = mem.verified ? 0.5 : 0.25;
       mem.quality_score = Number(Math.max(floor, Math.min(1.0, curQ + delta)).toFixed(3));
       mem.check_count = Number(mem.check_count || 0) + 1;
+      updateDecodedCacheMeta(cid, (item) => {
+        item.qualityScore = mem.quality_score;
+      });
       updated += 1;
     }
   }
 
-  if (updated > 0) invalidateSearchCache();
   return { ok: true, updated, helpful: Boolean(helpful) };
 }
 
@@ -704,6 +815,7 @@ export function auditAndEnhanceRagStore({
   maxResearchAgeDays = 14,
 } = {}) {
   const db = getRagDb();
+  invalidateSearchCache();
   const decoded = getDecodedIndex(db);
   const toDelete = new Set();
   let staleFilesPruned = 0;
@@ -783,8 +895,25 @@ export function auditAndEnhanceRagStore({
     }
   }
 
-  for (const cid of toDelete) {
-    deleteRagChunk(cid);
+  if (toDelete.size > 0) {
+    if (db) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const delStmt = db.prepare("DELETE FROM rag_chunks WHERE chunk_id = ?");
+        for (const cid of toDelete) {
+          const info = delStmt.run(String(cid));
+          if (Number(info?.changes || 0) > 0) removeDecodedCacheItem(String(cid));
+        }
+        db.exec("COMMIT");
+      } catch (e) {
+        try { db.exec("ROLLBACK"); } catch { /* ignore */ }
+        throw e;
+      }
+    } else {
+      for (const cid of toDelete) {
+        deleteRagChunk(cid);
+      }
+    }
   }
 
   // 4. Promote verified lessons & purge rejected/corrected lessons from verified_knowledge

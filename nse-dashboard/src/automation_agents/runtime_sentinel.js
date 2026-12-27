@@ -71,6 +71,8 @@ let _externalStatusGetters = {
 
 function makeFingerprint(category, source, message) {
   const normalized = redactSecrets(message || "")
+    .replace(/\(node:\d+\)/gi, "(node:<PID>)")
+    .replace(/\bpid[=:]\s*\d+\b/gi, "pid:<PID>")
     .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^\s]*/g, "<TS>")
     .replace(/\b\d{2}:\d{2}:\d{2}\b/g, "<TIME>")
     .replace(/\b\d{3,}ms\b/g, "<MS>")

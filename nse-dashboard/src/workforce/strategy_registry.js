@@ -33,11 +33,12 @@ export function getFullStrategyRegistrySnapshot() {
       l.strategyId === arch.id || arch.allowedSetups.some((s) => String(l.strategyId || "").includes(s))
     );
     const matchingTrades = allTrades.filter((t) => arch.allowedSetups.includes(t.setup || t.strategyId));
-    const wins = matchingTrades.filter((t) => Number(t.netLotPnl ?? t.lotPnl ?? 0) > 0).length;
-    const lossesCount = matchingTrades.filter((t) => Number(t.netLotPnl ?? t.lotPnl ?? 0) < 0).length;
-    const netPnl = matchingTrades.reduce((s, t) => s + Number(t.netLotPnl ?? t.lotPnl ?? 0), 0);
-    const grossWin = matchingTrades.reduce((s, t) => s + Math.max(0, Number(t.netLotPnl ?? t.lotPnl ?? 0)), 0);
-    const grossLoss = matchingTrades.reduce((s, t) => s + Math.abs(Math.min(0, Number(t.netLotPnl ?? t.lotPnl ?? 0))), 0);
+    const getTradePnl = (t) => Number(t.netLotPnl ?? t.netPnl ?? t.lotPnl ?? t.pnl ?? 0);
+    const wins = matchingTrades.filter((t) => getTradePnl(t) > 0).length;
+    const lossesCount = matchingTrades.filter((t) => getTradePnl(t) < 0).length;
+    const netPnl = matchingTrades.reduce((s, t) => s + getTradePnl(t), 0);
+    const grossWin = matchingTrades.reduce((s, t) => s + Math.max(0, getTradePnl(t)), 0);
+    const grossLoss = matchingTrades.reduce((s, t) => s + Math.abs(Math.min(0, getTradePnl(t))), 0);
     const pf = grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : (grossWin > 0 ? 9.99 : null);
     const relatedCands = candidatesList.filter((c) => c.config?.archetypeId === arch.id || String(c.source || "").includes(arch.id));
 

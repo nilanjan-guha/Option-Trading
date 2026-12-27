@@ -14,6 +14,7 @@ import crypto from "crypto";
 import { recordRagOutcomeFeedback } from "../agent_platform/repository/vector_rag_store.js";
 import { loadBehaviorMemory } from "../learning/market_behavior_learner.js";
 import { calcRealNseOptionCharges } from "../trading/strategy.js";
+import { learnFromGradedEpisode } from "./cognitive_brain.js";
 import { emitWorkforceEvent } from "./event_bus.js";
 import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
 import { handleTradeClosedWithLoss } from "./trade_loss_investigator.js";
@@ -21,6 +22,7 @@ import { getWorkforceDb } from "./workforce_db.js";
 
 const _memShadowTrades = [];
 const _memOutcomes = [];
+const _outcomePillars = new Map();
 const MEM_CAP = 250;
 
 function safeJson(raw, fallback) {
@@ -83,9 +85,17 @@ function hydrateOutcome(row) {
   };
 }
 
-function extractOptionLtp(optionChain, contract = "", action = "") {
+function extractOptionLtp(optionChain, contract = "", action = "", meta = null) {
   const rows = Array.isArray(optionChain?.rows) ? optionChain.rows : [];
   if (!rows.length) return null;
+  if (
+    meta?.expiry &&
+    optionChain?.expiry &&
+    String(optionChain.expiry) !== "--" &&
+    String(optionChain.expiry) !== String(meta.expiry)
+  ) {
+    return null;
+  }
   const isCe = String(contract).toUpperCase().includes("CE") || String(action).toUpperCase().includes("CE");
   const isPe = String(contract).toUpperCase().includes("PE") || String(action).toUpperCase().includes("PE");
   if (!isCe && !isPe) return null;
@@ -94,17 +104,21 @@ function extractOptionLtp(optionChain, contract = "", action = "") {
   if (!strike) return null;
   const row = rows.find((r) => Number(r.strike) === strike);
   if (!row) return null;
-  const ltp = Number(isCe ? row.ce_ltp : row.pe_ltp);
-  return ltp > 0 ? ltp : null;
+  const rowKey = isCe ? row.ce_instrument_key : row.pe_instrument_key;
+  if (meta?.instrumentKey && rowKey && String(rowKey) !== String(meta.instrumentKey)) {
+    return null;
+  }
+  const ltp = Number(isCe ? (row.ce_ltp ?? row.ce_bid) : (row.pe_ltp ?? row.pe_bid));
+  return Number.isFinite(ltp) && ltp > 0 ? ltp : null;
 }
 
-function extractSpot(marketSnap, symbol) {
+function extractSpot(marketSnap, symbol, optionChain = null) {
   const sym = String(symbol || "").toUpperCase();
   const hit = Array.isArray(marketSnap?.indices)
     ? marketSnap.indices.find((i) => String(i.symbol || "").toUpperCase() === sym)
     : null;
-  const px = Number(hit?.last ?? 0);
-  return px > 0 ? px : null;
+  const px = Number(hit?.last ?? marketSnap?.spotsBySymbol?.[sym] ?? optionChain?.spot ?? 0);
+  return Number.isFinite(px) && px > 0 ? px : null;
 }
 
 function listOpenShadowTrades() {
@@ -131,7 +145,8 @@ export function openShadowPaperTradeFromSignal(signal, { nowMs = Date.now() } = 
   if (!signal.liveOptionVerified) {
     return { ok: false, skipped: true, reason: "Live option quote/spread not verified" };
   }
-  const entry = Number(signal.entryHigh || signal.entryLow || 0);
+  const askPx = Number(signal.optAsk || signal.optionEvidence?.ask || 0);
+  const entry = Number(askPx > 0 ? askPx : (signal.optionEvidence?.ltp || signal.entryPrice || signal.entryHigh || signal.entryLow || 0));
   const sl = Number(signal.stopLoss || 0);
   const t1 = Number(signal.target1 || 0);
   const t2 = Number(signal.target2 || t1 * 1.15);
@@ -155,8 +170,11 @@ export function openShadowPaperTradeFromSignal(signal, { nowMs = Date.now() } = 
     paperOnly: true,
     conviction: signal.conviction ?? null,
     entryZone: signal.entryLow && signal.entryHigh ? [signal.entryLow, signal.entryHigh] : null,
+    expiry: signal.expiry || signal.optionEvidence?.expiry || null,
+    instrumentKey: signal.instrumentKey || signal.optionEvidence?.instrumentKey || null,
+    pillarStatuses: signal.pillarStatuses && typeof signal.pillarStatuses === "object" ? signal.pillarStatuses : {},
     trailingMovedToBe: false,
-    ragChunkIds: (signal.matchedMistakeGuards || []).map((g) => g.id).filter(Boolean),
+    ragChunkIds: (signal.matchedMistakeGuards || []).map((g) => g?.chunkId || g?.id).filter(Boolean),
   };
 
   const db = getWorkforceDb();
@@ -268,9 +286,21 @@ export function closeShadowPaperTrade(tradeId, { exitPrice, exitReason = "MANUAL
     meta: { tradeId: closed.tradeId, netPnl, exitReason, paperOnly: true },
   });
 
-  // Closed-loop learning: trigger real loss investigation on virtual net loss
+  // Closed-loop learning: trigger real loss investigation on virtual net loss + train Cognitive Brain
+  try {
+    learnFromGradedEpisode({
+      symbol: closed.symbol,
+      regime: closed.regime,
+      action: closed.action,
+      predictedConviction: closed.meta?.conviction ?? 60,
+      outcomeGrade: netPnl >= 0 ? "WIN" : "LOSS",
+      pillarStatuses: closed.meta?.pillarStatuses && typeof closed.meta.pillarStatuses === "object" ? closed.meta.pillarStatuses : {},
+      note: `${exitReason} Net ₹${netPnl}`,
+    });
+  } catch { /* non-blocking */ }
   let lossStudy = null;
-  if (triggerLossStudy && netPnl < 0) {
+  const benignTrailedSl = exitReason === "TRAILED_SL_HIT" && grossPnl >= 0;
+  if (triggerLossStudy && netPnl < 0 && !benignTrailedSl) {
     try {
       lossStudy = handleTradeClosedWithLoss({
         tradeId: closed.tradeId,
@@ -302,22 +332,36 @@ export function updateOpenShadowTrades({ optionChainMap = {}, forceEodClose = fa
   const updated = [];
   const closed = [];
   const db = getWorkforceDb();
+  const todayIst = new Date(nowMs).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
 
   for (const t of opens) {
     const oc = optionChainMap?.[t.symbol] || null;
-    const liveLtp = extractOptionLtp(oc, t.contract, t.action);
+    const liveLtp = extractOptionLtp(oc, t.contract, t.action, t.meta);
     const markPx = liveLtp != null ? liveLtp : t.currentPrice;
     const grossPnl = Number(((markPx - t.entryPrice) * t.lotSize).toFixed(2));
     let nextSl = t.stopLoss;
     const meta = { ...(t.meta || {}) };
 
     if (markPx >= t.target1 && !meta.trailingMovedToBe) {
-      nextSl = Math.max(nextSl, t.entryPrice);
+      const estCharges = Number(calcRealNseOptionCharges(t.entryPrice, t.entryPrice, t.lotSize) || 0);
+      const chargePerUnit = t.lotSize > 0 ? estCharges / t.lotSize : 0;
+      const beAboveCharges = Number((Math.ceil((t.entryPrice + chargePerUnit + 0.05) * 20) / 20).toFixed(2));
+      nextSl = Math.max(nextSl, beAboveCharges);
       meta.trailingMovedToBe = true;
     }
 
-    if (forceEodClose) {
-      const c = closeShadowPaperTrade(t.tradeId, { exitPrice: markPx, exitReason: "EOD_SQUARE_OFF", nowMs, triggerLossStudy });
+    const openedIst = t.openedAt
+      ? new Date(t.openedAt).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10)
+      : todayIst;
+    const isPriorDayStale = openedIst < todayIst;
+
+    if (forceEodClose || isPriorDayStale) {
+      const c = closeShadowPaperTrade(t.tradeId, {
+        exitPrice: markPx,
+        exitReason: isPriorDayStale && !forceEodClose ? "STALE_CARRY_SQUARE_OFF" : "EOD_SQUARE_OFF",
+        nowMs,
+        triggerLossStudy,
+      });
       if (c.ok && c.trade) closed.push(c.trade);
       continue;
     }
@@ -381,8 +425,16 @@ export function recordPendingSignalOutcome(signal, { gradeDelayMs = 15 * 60_000,
   const createdAt = new Date(nowMs).toISOString();
   const gradeAfterMs = nowMs + Math.max(0, Number(gradeDelayMs || 0));
   const entrySpot = signal.spot != null && Number(signal.spot) > 0 ? Number(signal.spot) : null;
-  const entryOpt = signal.entryHigh != null && Number(signal.entryHigh) > 0 ? Number(signal.entryHigh) : null;
-  const ragChunkIds = (signal.matchedMistakeGuards || []).map((g) => g.id).filter(Boolean);
+  const entryOptRaw = Number(signal.optAsk || signal.optionEvidence?.ask || signal.entryPrice || signal.entryHigh || 0);
+  const entryOpt = entryOptRaw > 0 ? entryOptRaw : null;
+  const ragChunkIds = (signal.matchedMistakeGuards || []).map((g) => g?.chunkId || g?.id).filter(Boolean);
+  if (signal.pillarStatuses && typeof signal.pillarStatuses === "object") {
+    _outcomePillars.set(outcomeId, { ...signal.pillarStatuses });
+    if (_outcomePillars.size > 200) {
+      const oldestKey = _outcomePillars.keys().next().value;
+      if (oldestKey) _outcomePillars.delete(oldestKey);
+    }
+  }
 
   if (db) {
     db.prepare(`
@@ -435,8 +487,9 @@ export function gradePendingSignalOutcomes({ marketSnap = null, optionChainMap =
 
   const graded = [];
   for (const o of dueRows) {
-    const spotNow = extractSpot(marketSnap, o.symbol);
-    const optNow = extractOptionLtp(optionChainMap?.[o.symbol], o.contract, o.action);
+    const ocSym = optionChainMap?.[o.symbol] || null;
+    const spotNow = extractSpot(marketSnap, o.symbol, ocSym);
+    const optNow = extractOptionLtp(ocSym, o.contract, o.action, o.meta || null);
     if (spotNow == null && optNow == null) continue;
 
     let movePct = null;
@@ -490,6 +543,19 @@ export function gradePendingSignalOutcomes({ marketSnap = null, optionChainMap =
       try { recordRagOutcomeFeedback(o.ragChunkIds, { helpful }); } catch { /* non-blocking */ }
     }
 
+    try {
+      const pStatuses = _outcomePillars.get(o.outcomeId) || {};
+      _outcomePillars.delete(o.outcomeId);
+      learnFromGradedEpisode({
+        symbol: o.symbol,
+        regime: o.regime,
+        action: o.action,
+        predictedConviction: o.conviction ?? 50,
+        outcomeGrade: grade,
+        pillarStatuses: pStatuses,
+      });
+    } catch { /* non-blocking */ }
+
     recordIntelligenceEntry({
       category: TRACKER_CATEGORIES.TRADE_OUTCOME,
       symbol: o.symbol,
@@ -526,46 +592,116 @@ export function evaluateShadowPaperTradesTick({
   return { ok: true, mtm, openAttempt, pendingRec, grading, snapshot: getShadowTradingSnapshot() };
 }
 
-export function getShadowTradingSnapshot({ limit = 25 } = {}) {
+export function getShadowTradingSnapshot({ limit = 25, dateIst = null } = {}) {
   const db = getWorkforceDb();
   let trades = [];
   let outcomes = [];
+  let openCount = 0;
+  let closedCount = 0;
+  let wins = 0;
+  let losses = 0;
+  let netPnl = 0;
+  let pendingOutcomes = 0;
+  const gradeCounts = {};
+
+  const dayStartIso = dateIst ? new Date(`${dateIst}T00:00:00+05:30`).toISOString() : null;
+  const dayEndIso = dateIst ? new Date(`${dateIst}T23:59:59.999+05:30`).toISOString() : null;
+
   if (db) {
     try {
-      trades = db.prepare("SELECT * FROM wf_shadow_trades ORDER BY opened_at DESC LIMIT ?").all(limit).map(hydrateTrade);
-      outcomes = db.prepare("SELECT * FROM wf_signal_outcomes ORDER BY created_at DESC LIMIT ?").all(limit).map(hydrateOutcome);
+      if (dateIst) {
+        trades = db.prepare(
+          "SELECT * FROM wf_shadow_trades WHERE (opened_at >= ? AND opened_at <= ?) OR (closed_at >= ? AND closed_at <= ?) ORDER BY opened_at DESC LIMIT ?"
+        ).all(dayStartIso, dayEndIso, dayStartIso, dayEndIso, limit).map(hydrateTrade);
+        outcomes = db.prepare(
+          "SELECT * FROM wf_signal_outcomes WHERE created_at >= ? AND created_at <= ? ORDER BY created_at DESC LIMIT ?"
+        ).all(dayStartIso, dayEndIso, limit).map(hydrateOutcome);
+        const tAgg = db.prepare(`
+          SELECT
+            SUM(CASE WHEN status = 'OPEN' AND opened_at >= ? AND opened_at <= ? THEN 1 ELSE 0 END) AS open_cnt,
+            SUM(CASE WHEN status = 'CLOSED' AND closed_at >= ? AND closed_at <= ? THEN 1 ELSE 0 END) AS closed_cnt,
+            SUM(CASE WHEN status = 'CLOSED' AND closed_at >= ? AND closed_at <= ? AND net_pnl > 0 THEN 1 ELSE 0 END) AS win_cnt,
+            SUM(CASE WHEN status = 'CLOSED' AND closed_at >= ? AND closed_at <= ? AND net_pnl < 0 THEN 1 ELSE 0 END) AS loss_cnt,
+            COALESCE(SUM(CASE WHEN status = 'CLOSED' AND closed_at >= ? AND closed_at <= ? THEN net_pnl ELSE 0 END), 0) AS total_net_pnl
+          FROM wf_shadow_trades
+        `).get(dayStartIso, dayEndIso, dayStartIso, dayEndIso, dayStartIso, dayEndIso, dayStartIso, dayEndIso, dayStartIso, dayEndIso);
+        openCount = Number(tAgg?.open_cnt || 0);
+        closedCount = Number(tAgg?.closed_cnt || 0);
+        wins = Number(tAgg?.win_cnt || 0);
+        losses = Number(tAgg?.loss_cnt || 0);
+        netPnl = Number(Number(tAgg?.total_net_pnl || 0).toFixed(2));
+        const pRow = db.prepare("SELECT COUNT(*) AS cnt FROM wf_signal_outcomes WHERE status = 'PENDING' AND created_at >= ? AND created_at <= ?").get(dayStartIso, dayEndIso);
+        pendingOutcomes = Number(pRow?.cnt || 0);
+        const gRows = db.prepare("SELECT grade, COUNT(*) AS cnt FROM wf_signal_outcomes WHERE status = 'GRADED' AND grade IS NOT NULL AND created_at >= ? AND created_at <= ? GROUP BY grade").all(dayStartIso, dayEndIso);
+        for (const r of gRows) {
+          if (r?.grade) gradeCounts[r.grade] = Number(r.cnt || 0);
+        }
+      } else {
+        trades = db.prepare("SELECT * FROM wf_shadow_trades ORDER BY opened_at DESC LIMIT ?").all(limit).map(hydrateTrade);
+        outcomes = db.prepare("SELECT * FROM wf_signal_outcomes ORDER BY created_at DESC LIMIT ?").all(limit).map(hydrateOutcome);
+        const tAgg = db.prepare(`
+          SELECT
+            SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS open_cnt,
+            SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_cnt,
+            SUM(CASE WHEN status = 'CLOSED' AND net_pnl > 0 THEN 1 ELSE 0 END) AS win_cnt,
+            SUM(CASE WHEN status = 'CLOSED' AND net_pnl < 0 THEN 1 ELSE 0 END) AS loss_cnt,
+            COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN net_pnl ELSE 0 END), 0) AS total_net_pnl
+          FROM wf_shadow_trades
+        `).get();
+        openCount = Number(tAgg?.open_cnt || 0);
+        closedCount = Number(tAgg?.closed_cnt || 0);
+        wins = Number(tAgg?.win_cnt || 0);
+        losses = Number(tAgg?.loss_cnt || 0);
+        netPnl = Number(Number(tAgg?.total_net_pnl || 0).toFixed(2));
+        const pRow = db.prepare("SELECT COUNT(*) AS cnt FROM wf_signal_outcomes WHERE status = 'PENDING'").get();
+        pendingOutcomes = Number(pRow?.cnt || 0);
+        const gRows = db.prepare("SELECT grade, COUNT(*) AS cnt FROM wf_signal_outcomes WHERE status = 'GRADED' AND grade IS NOT NULL GROUP BY grade").all();
+        for (const r of gRows) {
+          if (r?.grade) gradeCounts[r.grade] = Number(r.cnt || 0);
+        }
+      }
     } catch { /* ignore */ }
   } else {
-    trades = _memShadowTrades.slice(0, limit);
-    outcomes = _memOutcomes.slice(0, limit);
+    const srcTrades = dateIst
+      ? _memShadowTrades.filter((t) => (t.openedAt >= dayStartIso && t.openedAt <= dayEndIso) || (t.closedAt && t.closedAt >= dayStartIso && t.closedAt <= dayEndIso))
+      : _memShadowTrades;
+    const srcOutcomes = dateIst
+      ? _memOutcomes.filter((o) => o.createdAt >= dayStartIso && o.createdAt <= dayEndIso)
+      : _memOutcomes;
+    trades = srcTrades.slice(0, limit);
+    outcomes = srcOutcomes.slice(0, limit);
+    openCount = srcTrades.filter((t) => t.status === "OPEN").length;
+    const allClosed = dateIst
+      ? srcTrades.filter((t) => t.status === "CLOSED" && t.closedAt >= dayStartIso && t.closedAt <= dayEndIso)
+      : srcTrades.filter((t) => t.status === "CLOSED");
+    closedCount = allClosed.length;
+    wins = allClosed.filter((t) => t.netPnl > 0).length;
+    losses = allClosed.filter((t) => t.netPnl < 0).length;
+    netPnl = Number(allClosed.reduce((s, t) => s + Number(t.netPnl || 0), 0).toFixed(2));
+    pendingOutcomes = srcOutcomes.filter((o) => o.status === "PENDING").length;
+    for (const o of srcOutcomes) {
+      if (o.status === "GRADED" && o.grade) gradeCounts[o.grade] = (gradeCounts[o.grade] || 0) + 1;
+    }
   }
 
   const openTrades = trades.filter((t) => t.status === "OPEN");
   const closedTrades = trades.filter((t) => t.status === "CLOSED");
-  const wins = closedTrades.filter((t) => t.netPnl > 0).length;
-  const losses = closedTrades.filter((t) => t.netPnl < 0).length;
-  const netPnl = Number(closedTrades.reduce((s, t) => s + Number(t.netPnl || 0), 0).toFixed(2));
-  const winRatePct = closedTrades.length > 0 ? Number(((wins / closedTrades.length) * 100).toFixed(1)) : null;
-
-  const gradeCounts = {};
-  for (const o of outcomes) {
-    if (o.status === "GRADED") gradeCounts[o.grade] = (gradeCounts[o.grade] || 0) + 1;
-  }
+  const winRatePct = closedCount > 0 ? Number(((wins / closedCount) * 100).toFixed(1)) : null;
 
   let behaviorStats = null;
   try { behaviorStats = loadBehaviorMemory()?.stats || null; } catch { behaviorStats = null; }
 
   return {
     paperOnly: true,
-    openCount: openTrades.length,
-    closedCount: closedTrades.length,
+    openCount,
+    closedCount,
     wins,
     losses,
     winRatePct,
     virtualNetPnl: netPnl,
     openTrades,
     recentClosedTrades: closedTrades.slice(0, 10),
-    pendingOutcomes: outcomes.filter((o) => o.status === "PENDING").length,
+    pendingOutcomes,
     gradeCounts,
     recentOutcomes: outcomes.slice(0, 12),
     behaviorStats,

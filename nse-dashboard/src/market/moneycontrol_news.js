@@ -38,7 +38,7 @@ const CAUSE_RULES = [
   },
   {
     id: "OIL_DROP",
-    pattern: /\b(crude|oil|brent|wti).{0,35}(sell[- ]?off|slip|slips|drop|drops|fall|falls|fell|ease|eases|decline|cool|brakes|lower|below \$7|down \d)/i,
+    pattern: /\b(crude|oil|brent|wti).{0,35}(sell[- ]?off|slip|slips|drop|drops|fall|falls|fell|ease|eases|decline|cool|brakes|lower|below \$(?:5|6|7)\d|down \d)/i,
     weight: 2.2,
     bias: "BULLISH",
     theme: "Crude Oil Cooling",
@@ -47,7 +47,7 @@ const CAUSE_RULES = [
   },
   {
     id: "OIL_SPIKE",
-    pattern: /\b(crude|oil|brent|wti).{0,35}(surge|surges|soar|soars|jump|jumps|spike|spikes|rally|rallies|above \$8|above \$9|up \d|boil)/i,
+    pattern: /\b(crude|oil|brent|wti).{0,35}(surge|surges|soar|soars|jump|jumps|spike|spikes|rally|rallies|above \$(?:8|9|1\d)\d|up \d|boil)/i,
     weight: -2.4,
     bias: "BEARISH",
     theme: "Crude Oil Spike",
@@ -197,7 +197,9 @@ function parseMoneycontrolSectionHtml(html = "", section) {
   const seenIds = new Set();
 
   const pushCandidate = (url, rawTitle, rawDesc = "", rawTime = "") => {
-    const idMatch = url.match(/-(\d{6,})\.html$/);
+    const cleanUrl = String(url || "").trim().replace(/^http:\/\//i, "https://");
+    const fullUrl = cleanUrl.startsWith("/") ? `https://www.moneycontrol.com${cleanUrl}` : cleanUrl;
+    const idMatch = fullUrl.match(/-(\d{6,})\.html(?:[?#].*)?$/i);
     if (!idMatch) return;
     const articleId = Number(idMatch[1]);
     if (!Number.isFinite(articleId) || seenIds.has(articleId)) return;
@@ -207,7 +209,7 @@ function parseMoneycontrolSectionHtml(html = "", section) {
     const publishedText = decodeHtmlEntities(rawTime).trim();
     if (!title || title.length < 18) return;
 
-    const combinedText = `${url} ${title}`;
+    const combinedText = `${fullUrl} ${title}`;
     if (NOISE_URL_OR_TITLE_RE.test(combinedText) && !MACRO_OVERRIDE_RE.test(title)) return;
 
     seenIds.add(articleId);
@@ -218,16 +220,16 @@ function parseMoneycontrolSectionHtml(html = "", section) {
       title,
       summary: summary.slice(0, 220),
       publishedText: publishedText || "",
-      url,
+      url: fullUrl,
     });
   };
 
   // Primary: Moneycontrol category list cards (<li class="clearfix">) contain exact title + <p> summary + timestamp
-  for (const m of html.matchAll(/<li[^>]*class="[^"]*clearfix[^"]*"[^>]*>([\s\S]{40,2400}?)<\/li>/gi)) {
+  for (const m of html.matchAll(/<li[^>]*class=["'][^"']*clearfix[^"']*["'][^>]*>([\s\S]{40,2400}?)<\/li>/gi)) {
     const block = m[1];
     const linkM =
-      block.match(/<a[^>]+href="(https:\/\/www\.moneycontrol\.com\/news\/[^"]+-\d{6,}\.html)"[^>]*title="([^"]+)"/i) ||
-      block.match(/<a[^>]+href="(https:\/\/www\.moneycontrol\.com\/news\/[^"]+-\d{6,}\.html)"[^>]*>([^<]{18,180})<\/a>/i);
+      block.match(/<a[^>]+href=["']((?:https?:\/\/www\.moneycontrol\.com)?\/news\/[^"']+-\d{6,}\.html[^"']*)["'][^>]*title=["']([^"']+)["']/i) ||
+      block.match(/<a[^>]+href=["']((?:https?:\/\/www\.moneycontrol\.com)?\/news\/[^"']+-\d{6,}\.html[^"']*)["'][^>]*>([\s\S]{10,400}?)<\/a>/i);
     if (!linkM) continue;
     const pM = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
     const dtM = block.match(/(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}(?:\s+\d{1,2}:\d{2}\s*(?:AM|PM)?(?:\s*IST)?)?/i);
@@ -235,10 +237,10 @@ function parseMoneycontrolSectionHtml(html = "", section) {
   }
 
   // Secondary fallback: anchor tags on landing /news/ page (featured hero boxes outside <li class="clearfix">)
-  for (const m of html.matchAll(/<a[^>]+href="(https:\/\/www\.moneycontrol\.com\/news\/[^"]+-\d{6,}\.html)"[^>]*>([\s\S]{10,450}?)<\/a>/gi)) {
+  for (const m of html.matchAll(/<a[^>]+href=["']((?:https?:\/\/www\.moneycontrol\.com)?\/news\/[^"']+-\d{6,}\.html[^"']*)["'][^>]*>([\s\S]{10,450}?)<\/a>/gi)) {
     const href = m[1];
     const inner = m[2];
-    const titleAttr = m[0].match(/title="([^"]{18,180})"/i)?.[1];
+    const titleAttr = m[0].match(/title=["']([^"']{18,180})["']/i)?.[1];
     const cleanInner = inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const dtM = cleanInner.match(/((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}(?:\s+\d{1,2}:\d{2}\s*(?:AM|PM))?)/i);
     const rawTitle = titleAttr || cleanInner.replace(dtM?.[0] || "", "").trim();

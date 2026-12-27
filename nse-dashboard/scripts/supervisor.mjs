@@ -35,6 +35,7 @@ let freellmProc = null;
 let shuttingDown = false;
 const unexpectedCrashes = [];
 const mlUnexpectedCrashes = [];
+const plannedRestarts = [];
 
 function loadRootEnv() {
   if (!fs.existsSync(ENV_FILE)) return;
@@ -263,6 +264,16 @@ function logNseMcpReadiness() {
   }
 }
 
+function logObscuraReadiness() {
+  const exeName = process.platform === "win32" ? "obscura.exe" : "obscura";
+  const binPath = path.join(REPO_ROOT, "obscura", "bin", exeName);
+  if (fs.existsSync(binPath)) {
+    console.log(`[SUPERVISOR] obscura headless browser ready (${binPath})`);
+  } else {
+    console.warn("[SUPERVISOR] obscura binary missing in obscura/bin/ — JS-rendered research falls back to static HTTP fetch");
+  }
+}
+
 async function ensurePythonMlServiceRunning() {
   if (shuttingDown) return;
   if (process.env.ML_AUTO_START === "false") {
@@ -347,6 +358,20 @@ function launchServer() {
     env: { ...process.env, NSE_SUPERVISED: "1" },
   });
 
+  child.on("error", (err) => {
+    child = null;
+    if (shuttingDown) return;
+    console.error(`[SUPERVISOR] Server spawn error: ${err?.message || err}`);
+    const now = Date.now();
+    unexpectedCrashes.push(now);
+    while (unexpectedCrashes.length && now - unexpectedCrashes[0] > 120_000) unexpectedCrashes.shift();
+    if (unexpectedCrashes.length >= 4) {
+      shutdownAll("SIGTERM");
+      return;
+    }
+    setTimeout(launchServer, 3000);
+  });
+
   child.on("exit", (code, signal) => {
     child = null;
     if (shuttingDown || signal === "SIGINT" || signal === "SIGTERM") {
@@ -354,6 +379,16 @@ function launchServer() {
       return;
     }
     if (code === RESTART_EXIT_CODE) {
+      const now = Date.now();
+      while (plannedRestarts.length && now - plannedRestarts[0] > 120_000) {
+        plannedRestarts.shift();
+      }
+      plannedRestarts.push(now);
+      if (plannedRestarts.length > 5) {
+        console.error("[SUPERVISOR] Excessive exit-42 restart loop (>5 within 2m) — cooling down 20s before restart.");
+        setTimeout(launchServer, 20_000);
+        return;
+      }
       console.log("[SUPERVISOR] Graceful restart requested (exit 42) — restarting in 700ms...");
       setTimeout(launchServer, 700);
       return;
@@ -380,14 +415,23 @@ function launchServer() {
   });
 }
 
-for (const sig of ["SIGINT", "SIGTERM"]) {
-  process.on(sig, () => shutdownAll(sig));
+for (const sig of ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"]) {
+  try {
+    process.on(sig, () => shutdownAll(sig));
+  } catch { /* unsupported signal on platform */ }
 }
+process.on("uncaughtException", (err) => {
+  console.error(`[SUPERVISOR] Uncaught exception: ${err?.stack || err}`);
+  shutdownAll("SIGTERM");
+});
 
 loadRootEnv();
 logNseMcpReadiness();
+logObscuraReadiness();
 Promise.allSettled([
   ensureLocalOllamaRunning(),
   ensureFreellmapiRunning(),
   ensurePythonMlServiceRunning(),
-]).finally(launchServer);
+]).finally(() => {
+  if (!shuttingDown) launchServer();
+});

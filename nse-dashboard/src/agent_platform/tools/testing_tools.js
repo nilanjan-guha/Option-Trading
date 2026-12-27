@@ -48,8 +48,9 @@ function findPythonBinary() {
   return null;
 }
 
-export function runAllowlistedSyntaxCheck(relPaths = [], cwd = DASHBOARD_ROOT) {
+export function runAllowlistedSyntaxCheck(relPaths = [], cwd = DASHBOARD_ROOT, { deletedFiles = [] } = {}) {
   const safeCwd = validateAllowedCwd(cwd);
+  const deletedSet = new Set((deletedFiles || []).map((f) => String(f || "").replace(/^nse-dashboard\//, "")));
   const checked = [];
   const failures = [];
   const notVerified = [];
@@ -57,12 +58,20 @@ export function runAllowlistedSyntaxCheck(relPaths = [], cwd = DASHBOARD_ROOT) {
   for (const rel of relPaths) {
     const cleanRel = String(rel).replace(/^nse-dashboard\//, "");
     const abs = resolveAbsTarget(safeCwd, cleanRel);
+    if (deletedSet.has(cleanRel)) {
+      if (!abs || !fs.existsSync(abs)) {
+        checked.push(`deleted:${cleanRel}`);
+      } else {
+        failures.push({ file: cleanRel, error: `Expected deleted file still exists: ${cleanRel}` });
+      }
+      continue;
+    }
     if (!abs || !fs.existsSync(abs)) {
       notVerified.push({ file: cleanRel, status: "NOT_VERIFIED", error: `Target missing: ${cleanRel}` });
       continue;
     }
 
-    if (/\.(js|mjs)$/i.test(cleanRel)) {
+    if (/\.(js|mjs|cjs)$/i.test(cleanRel)) {
       try {
         execFileSync(process.execPath, ["--check", abs], { cwd: safeCwd, stdio: "pipe", timeout: 10_000 });
         checked.push(cleanRel);
@@ -106,8 +115,15 @@ export function runAllowlistedSyntaxCheck(relPaths = [], cwd = DASHBOARD_ROOT) {
       } catch (err) {
         failures.push({ file: cleanRel, error: err?.stderr?.toString("utf8") || err?.stdout?.toString("utf8") || "oxlint JSX/TS failed" });
       }
+    } else if (/\.(yml|yaml)$/i.test(cleanRel)) {
+      const yml = fs.readFileSync(abs, "utf8");
+      if (!yml.trim() || /\t/.test(yml)) {
+        failures.push({ file: cleanRel, error: `Invalid YAML (empty or contains tabs): ${cleanRel}` });
+      } else {
+        checked.push(cleanRel);
+      }
     } else {
-      checked.push(cleanRel);
+      notVerified.push({ file: cleanRel, status: "NOT_VERIFIED", error: `Unsupported file type for syntax verification: ${cleanRel}` });
     }
   }
   const ok = failures.length === 0 && notVerified.length === 0;
@@ -267,17 +283,18 @@ export function runAllowlistedUnitTests({ cwd = DASHBOARD_ROOT } = {}) {
  */
 export function runTargetedVerificationSuite({
   touchedFiles = [],
+  deletedFiles = [],
   cwd = DASHBOARD_ROOT,
   includeVite = true,
   includeClientTests = false,
   includeAudit = true,
 } = {}) {
   const files = (touchedFiles || []).map((f) => String(f || "").replace(/^nse-dashboard\//, ""));
-  const touchesFrontend = files.some((f) => f.startsWith("client/"));
-  const touchesPython = files.some((f) => f.startsWith("ml_service/") || f.endsWith(".py"));
-  const touchesBackendOrCore = files.some((f) => /^src\/|^scripts\/|^tests\/|^package\.json$/.test(f)) || (!touchesFrontend && !touchesPython);
+  const touchesFrontend = files.some((f) => f.toLowerCase().startsWith("client/"));
+  const touchesPython = files.some((f) => f.toLowerCase().startsWith("ml_service/") || f.toLowerCase().endsWith(".py"));
+  const touchesBackendOrCore = files.some((f) => /^(src|scripts|tests)\//i.test(f) || /^package\.json$/i.test(f)) || (!touchesFrontend && !touchesPython);
 
-  const syntax = runAllowlistedSyntaxCheck(files, cwd);
+  const syntax = runAllowlistedSyntaxCheck(files, cwd, { deletedFiles });
   const frontend = syntax.ok && touchesFrontend
     ? runAllowlistedFrontendChecks({ cwd, includeBuild: includeVite, includeTests: includeClientTests })
     : { ok: true, status: "NOT_APPLICABLE", skipped: true };

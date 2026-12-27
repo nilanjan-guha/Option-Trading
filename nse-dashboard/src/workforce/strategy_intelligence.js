@@ -38,7 +38,7 @@ export function classifyMarketRegime({
   }
   const idx = n - 1;
   const last = candles[idx];
-  const prev20 = candles[idx - 20];
+  const prev20 = candles[Math.max(0, idx - 20)];
   const close = Number(last?.c || 0);
   const oldClose = Number(prev20?.c || close);
   const movePct = oldClose > 0 ? ((close - oldClose) / oldClose) * 100 : 0;
@@ -179,7 +179,7 @@ export function selectBestStrategyForMarket({
     const isRegimeFit = preferredCategories.has(s.category);
     const validated = s.backtestStatus === "VALIDATED";
     const lastHist = Array.isArray(s.performanceHistory) && s.performanceHistory.length
-      ? s.performanceHistory[s.performanceHistory.length - 1]
+      ? s.performanceHistory[0]
       : null;
     const histPf = Number(lastHist?.metrics?.profitFactor ?? 0);
     const histNet = Number(lastHist?.metrics?.netPnl ?? 0);

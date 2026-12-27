@@ -46,30 +46,49 @@ export function calcMeanVolume(candles, i, period = 20) {
 
 export function calcAtr(candles, i, period = 14) {
   if (i < 1) return Math.max(0, nHigh(candles[i]) - nLow(candles[i]));
-  const start = Math.max(1, i - period + 1);
-  let sum = 0;
-  let cnt = 0;
-  for (let k = start; k <= i; k += 1) {
+  const trAt = (k) => {
     const h = nHigh(candles[k]);
     const l = nLow(candles[k]);
     const pc = nClose(candles[k - 1]);
-    sum += Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
-    cnt += 1;
+    return Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  };
+  if (i < period) {
+    let sum = 0;
+    for (let k = 1; k <= i; k += 1) sum += trAt(k);
+    return sum / i;
   }
-  return cnt ? sum / cnt : 0;
+  const seedEnd = Math.max(period, i - period * 4 + period);
+  const firstSeedEnd = Math.min(i, period);
+  let rma = 0;
+  for (let k = 1; k <= firstSeedEnd; k += 1) rma += trAt(k);
+  rma /= period;
+  for (let k = firstSeedEnd + 1; k <= i; k += 1) {
+    if (k < seedEnd - period * 4) continue;
+    rma = (rma * (period - 1) + trAt(k)) / period;
+  }
+  return rma;
 }
 
 export function calcRsi(candles, i, period = 14) {
   if (i < period) return null;
-  let gain = 0;
-  let loss = 0;
-  for (let k = i - period + 1; k <= i; k += 1) {
+  let avgGain = 0;
+  let avgLoss = 0;
+  for (let k = 1; k <= period; k += 1) {
     const diff = nClose(candles[k]) - nClose(candles[k - 1]);
-    if (diff > 0) gain += diff;
-    else loss -= diff;
+    if (diff > 0) avgGain += diff;
+    else avgLoss -= diff;
   }
-  if (loss === 0) return gain === 0 ? 50 : 100;
-  const rs = (gain / period) / (loss / period);
+  avgGain /= period;
+  avgLoss /= period;
+  for (let k = period + 1; k <= i; k += 1) {
+    const diff = nClose(candles[k]) - nClose(candles[k - 1]);
+    const g = diff > 0 ? diff : 0;
+    const l = diff < 0 ? -diff : 0;
+    avgGain = (avgGain * (period - 1) + g) / period;
+    avgLoss = (avgLoss * (period - 1) + l) / period;
+  }
+  if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
+  const rs = avgGain / avgLoss;
   return 100 - 100 / (1 + rs);
 }
 
@@ -113,24 +132,33 @@ export function calcStochastic(candles, i, kPeriod = 14, smoothK = 3, dPeriod = 
 
 export function calcSupertrend(candles, i, period = 10, mult = 3) {
   if (i < period + 2) return null;
-  const start = Math.max(period, i - 60);
+  // Deterministic start from bar 1 with inline Wilder ATR (eliminates sliding-window reset artifacts).
+  let rmaAtr = 0;
   let upper = 0;
   let lower = 0;
   let trend = 1;
-  for (let k = start; k <= i; k += 1) {
-    const atr = calcAtr(candles, k, period);
-    const hl2 = (nHigh(candles[k]) + nLow(candles[k])) / 2;
-    const basicUpper = hl2 + mult * atr;
-    const basicLower = hl2 - mult * atr;
-    if (k === start) {
+  for (let k = 1; k <= i; k += 1) {
+    const h = nHigh(candles[k]);
+    const l = nLow(candles[k]);
+    const pc = nClose(candles[k - 1]);
+    const tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    if (k <= period) {
+      rmaAtr += tr / period;
+      if (k < period) continue;
+    } else {
+      rmaAtr = (rmaAtr * (period - 1) + tr) / period;
+    }
+    const hl2 = (h + l) / 2;
+    const basicUpper = hl2 + mult * rmaAtr;
+    const basicLower = hl2 - mult * rmaAtr;
+    if (k === period) {
       upper = basicUpper;
       lower = basicLower;
       trend = nClose(candles[k]) >= hl2 ? 1 : -1;
       continue;
     }
-    const prevClose = nClose(candles[k - 1]);
-    upper = basicUpper < upper || prevClose > upper ? basicUpper : upper;
-    lower = basicLower > lower || prevClose < lower ? basicLower : lower;
+    upper = basicUpper < upper || pc > upper ? basicUpper : upper;
+    lower = basicLower > lower || pc < lower ? basicLower : lower;
     if (nClose(candles[k]) > upper) trend = 1;
     else if (nClose(candles[k]) < lower) trend = -1;
   }
@@ -139,30 +167,49 @@ export function calcSupertrend(candles, i, period = 10, mult = 3) {
 
 export function calcAdx(candles, i, period = 14) {
   if (i < period * 2) return null;
-  let plusSum = 0;
-  let minusSum = 0;
-  let trSum = 0;
-  for (let k = i - period + 1; k <= i; k += 1) {
+  let smPlus = 0;
+  let smMinus = 0;
+  let smTr = 0;
+  const dxList = [];
+  for (let k = 1; k <= i; k += 1) {
     const p = candles[k - 1];
     const b = candles[k];
     const up = nHigh(b) - nHigh(p);
     const dn = nLow(p) - nLow(b);
-    plusSum += up > dn && up > 0 ? up : 0;
-    minusSum += dn > up && dn > 0 ? dn : 0;
-    trSum += Math.max(nHigh(b) - nLow(b), Math.abs(nHigh(b) - nClose(p)), Math.abs(nLow(b) - nClose(p)));
+    const dmPlus = up > dn && up > 0 ? up : 0;
+    const dmMinus = dn > up && dn > 0 ? dn : 0;
+    const tr = Math.max(nHigh(b) - nLow(b), Math.abs(nHigh(b) - nClose(p)), Math.abs(nLow(b) - nClose(p)));
+    if (k <= period) {
+      smPlus += dmPlus;
+      smMinus += dmMinus;
+      smTr += tr;
+      if (k < period) continue;
+    } else {
+      smPlus = smPlus - smPlus / period + dmPlus;
+      smMinus = smMinus - smMinus / period + dmMinus;
+      smTr = smTr - smTr / period + tr;
+    }
+    const plusDi = smTr > 0 ? (100 * smPlus) / smTr : 0;
+    const minusDi = smTr > 0 ? (100 * smMinus) / smTr : 0;
+    const dx = plusDi + minusDi > 0 ? (100 * Math.abs(plusDi - minusDi)) / (plusDi + minusDi) : 0;
+    dxList.push({ dx, plusDi, minusDi });
   }
-  const plusDi = trSum ? (100 * plusSum) / trSum : 0;
-  const minusDi = trSum ? (100 * minusSum) / trSum : 0;
-  const dx = plusDi + minusDi ? (100 * Math.abs(plusDi - minusDi)) / (plusDi + minusDi) : 0;
-  return { adx: dx, plusDi, minusDi };
+  if (dxList.length < period) return null;
+  let adx = 0;
+  for (let j = 0; j < period; j += 1) adx += dxList[j].dx;
+  adx /= period;
+  for (let j = period; j < dxList.length; j += 1) {
+    adx = (adx * (period - 1) + dxList[j].dx) / period;
+  }
+  const last = dxList[dxList.length - 1];
+  return { adx, plusDi: last.plusDi, minusDi: last.minusDi };
 }
 
 export function calcHeikinAshi(candles, i) {
   if (i < 0) return null;
-  const start = Math.max(0, i - 40);
-  let haOpen = (nOpen(candles[start]) + nClose(candles[start])) / 2;
-  let haClose = (nOpen(candles[start]) + nHigh(candles[start]) + nLow(candles[start]) + nClose(candles[start])) / 4;
-  for (let k = start + 1; k <= i; k += 1) {
+  let haOpen = (nOpen(candles[0]) + nClose(candles[0])) / 2;
+  let haClose = (nOpen(candles[0]) + nHigh(candles[0]) + nLow(candles[0]) + nClose(candles[0])) / 4;
+  for (let k = 1; k <= i; k += 1) {
     const b = candles[k];
     haOpen = (haOpen + haClose) / 2;
     haClose = (nOpen(b) + nHigh(b) + nLow(b) + nClose(b)) / 4;
@@ -179,19 +226,22 @@ export function calcHeikinAshi(candles, i) {
 
 export function calcIchimoku(candles, i) {
   if (i < 52) return null;
-  const mid = (period) => {
+  const midAt = (barIdx, period) => {
+    const start = Math.max(0, barIdx - period + 1);
     let hi = -Infinity;
     let lo = Infinity;
-    for (let k = i - period + 1; k <= i; k += 1) {
+    for (let k = start; k <= barIdx; k += 1) {
       hi = Math.max(hi, nHigh(candles[k]));
       lo = Math.min(lo, nLow(candles[k]));
     }
     return (hi + lo) / 2;
   };
-  const tenkan = mid(9);
-  const kijun = mid(26);
-  const spanA = (tenkan + kijun) / 2;
-  const spanB = mid(52);
+  const tenkan = midAt(i, 9);
+  const kijun = midAt(i, 26);
+  // Active Kumo cloud at bar i is Senkou Span A/B projected 26 bars forward from i - 26.
+  const spanOrigin = Math.max(26, i - 26);
+  const spanA = (midAt(spanOrigin, 9) + midAt(spanOrigin, 26)) / 2;
+  const spanB = midAt(spanOrigin, 52);
   return {
     tenkan,
     kijun,
@@ -204,12 +254,11 @@ export function calcIchimoku(candles, i) {
 
 export function calcParabolicSar(candles, i, step = 0.02, maxStep = 0.2) {
   if (i < 5) return null;
-  const start = Math.max(0, i - 50);
-  let bull = nClose(candles[start + 1]) >= nClose(candles[start]);
-  let sar = bull ? nLow(candles[start]) : nHigh(candles[start]);
-  let ep = bull ? nHigh(candles[start + 1]) : nLow(candles[start + 1]);
+  let bull = nClose(candles[1]) >= nClose(candles[0]);
+  let sar = bull ? nLow(candles[0]) : nHigh(candles[0]);
+  let ep = bull ? nHigh(candles[1]) : nLow(candles[1]);
   let af = step;
-  for (let k = start + 2; k <= i; k += 1) {
+  for (let k = 2; k <= i; k += 1) {
     sar = sar + af * (ep - sar);
     const h = nHigh(candles[k]);
     const l = nLow(candles[k]);
@@ -276,7 +325,7 @@ export function calcVwapWithBands(candles, i, market = "NSE_BSE") {
   let vSum = 0;
   const tps = [];
   const ws = [];
-  const floor = Math.max(0, i - 100);
+  const floor = curDate ? 0 : Math.max(0, i - 400);
   for (let k = i; k >= floor; k -= 1) {
     const bDate = candles[k]?.ts ? getLocalSessionClock(candles[k].ts, market).dateKey : curDate;
     if (curDate && bDate !== curDate) break;
@@ -353,8 +402,9 @@ export function findSwingPivots(candles, i, leftRight = 2, lookback = 45) {
   return { highs, lows };
 }
 
-export function detectFvg(candles, i, lookback = 6) {
-  for (let k = i; k >= Math.max(2, i - lookback); k -= 1) {
+export function detectFvg(candles, i, lookback = 6, includeCurrent = false) {
+  const startK = includeCurrent ? i : i - 1;
+  for (let k = startK; k >= Math.max(2, i - lookback); k -= 1) {
     const c0 = candles[k - 2];
     const c2 = candles[k];
     if (nLow(c2) > nHigh(c0)) return { type: "BULL", low: nHigh(c0), high: nLow(c2), idx: k };

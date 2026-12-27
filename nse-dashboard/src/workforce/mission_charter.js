@@ -10,6 +10,8 @@
  *     no secret exposure, no quota/security bypasses.
  */
 
+import dns from "dns/promises";
+import net from "net";
 import { appendAuditLog } from "../agent_platform/policy_engine.js";
 
 export const CORE_MISSION_DIRECTIVE =
@@ -43,11 +45,23 @@ export const ALLOWED_WEB_DOMAINS = [
   // Markets, Exchanges, Regulators & Financial News
   "nseindia.com",
   "bseindia.com",
+  "mcxindia.com",
+  "cmegroup.com",
+  "cboe.com",
   "rbi.org.in",
   "sebi.gov.in",
+  "bis.org",
+  "imf.org",
+  "worldbank.org",
   "moneycontrol.com",
   "upstox.com",
   "groww.in",
+  "zerodha.com",
+  "sensibull.com",
+  "trendlyne.com",
+  "screener.in",
+  "tickertape.in",
+  "investopedia.com",
   "finance.yahoo.com",
   "reuters.com",
   "bloomberg.com",
@@ -55,21 +69,34 @@ export const ALLOWED_WEB_DOMAINS = [
   "tradingview.com",
   "economictimes.indiatimes.com",
   "livemint.com",
+  "business-standard.com",
   "news.google.com",
   "fred.stlouisfed.org",
   // Quant, ML & Python Docs
+  "quantconnect.com",
+  "quantpedia.com",
+  "ssrn.com",
+  "paperswithcode.com",
+  "huggingface.co",
+  "pytorch.org",
+  "scipy.org",
+  "statsmodels.org",
   "arxiv.org",
+  "wikipedia.org",
   "en.wikipedia.org",
   "scikit-learn.org",
   "lightgbm.readthedocs.io",
   "pandas.pydata.org",
   "numpy.org",
   "docs.python.org",
+  "pypi.org",
   "fastapi.tiangolo.com",
   "pydantic.dev",
   // Engineering, Web, 3D & AI Docs
   "nodejs.org",
+  "npmjs.com",
   "developer.mozilla.org",
+  "web.dev",
   "react.dev",
   "threejs.org",
   "r3f.docs.pmnd.rs",
@@ -85,6 +112,7 @@ export const ALLOWED_WEB_DOMAINS = [
   "developers.cloudflare.com",
   "ai.google.dev",
   "openrouter.ai",
+  "abliteration.ai",
 ];
 
 const BLOCKED_EXT_RE = /\.(exe|msi|bat|cmd|ps1|sh|dll|dmg|apk|iso|zip|tar|gz|rar|7z)(\?|$)/i;
@@ -109,11 +137,48 @@ export function enforceMissionScope(text = "", { context = "task", actorRoleId =
   return { allowed: true, reason: "Within Option-Trading Mission Charter scope", charterVersion: MISSION_CHARTER.version };
 }
 
+function isPrivateOrReservedIp(ip = "") {
+  const clean = String(ip || "").trim().toLowerCase().replace(/%.+$/, "");
+  if (!clean) return true;
+  if (clean.startsWith("::ffff:")) {
+    const v4Part = clean.slice(7);
+    if (net.isIPv4(v4Part)) return isPrivateOrReservedIp(v4Part);
+    const hexM = v4Part.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexM) {
+      const hi = parseInt(hexM[1], 16);
+      const lo = parseInt(hexM[2], 16);
+      const dotted = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+      return isPrivateOrReservedIp(dotted);
+    }
+    return true;
+  }
+  const ipVer = net.isIP(clean);
+  if (ipVer === 4) {
+    const [a, b] = clean.split(".").map(Number);
+    if (a === 0 || a === 10 || a === 127) return true; // 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (ipVer === 6) {
+    if (clean === "::" || clean === "::1" || clean === "0:0:0:0:0:0:0:1" || clean === "0:0:0:0:0:0:0:0") return true;
+    if (/^(fc|fd)[0-9a-f]{0,2}:/i.test(clean)) return true; // ULA fc00::/7
+    if (/^fe[89ab][0-9a-f]:/i.test(clean)) return true; // link-local fe80::/10
+    if (/^ff/i.test(clean)) return true; // multicast
+    return false;
+  }
+  return false;
+}
+
 function isPrivateOrLocalHost(host = "") {
-  const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
-  if (!h || h === "localhost" || h === "::1" || h.endsWith(".local")) return true;
-  if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h)) return true;
-  if (/^192\.168\./.test(h)) return true;
+  const h = String(host || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (isPrivateOrReservedIp(h)) return true;
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(h)) return true; // integer/hex IP shorthand
+  if (/^127\.|^10\.|^169\.254\.|^192\.168\.|^0\./.test(h)) return true;
   const m172 = h.match(/^172\.(\d+)\./);
   if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
   return false;
@@ -129,7 +194,10 @@ export function isAllowedResearchUrl(rawUrl = "") {
   if (parsed.protocol !== "https:") {
     return { allowed: false, trustedDomain: false, host: parsed.hostname, reason: `Blocked non-HTTPS scheme: ${parsed.protocol}` };
   }
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    return { allowed: false, trustedDomain: false, host: parsed.hostname, reason: "Blocked embedded URL credentials" };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
   if (isPrivateOrLocalHost(host)) {
     return { allowed: false, trustedDomain: false, host, reason: "Blocked private/local host (SSRF protection)" };
   }
@@ -143,4 +211,30 @@ export function isAllowedResearchUrl(rawUrl = "") {
     host,
     reason: trustedDomain ? "Trusted domain allowlisted" : "HTTPS public URL (untrusted full-fetch skipped)",
   };
+}
+
+export async function verifyResearchUrlWithDns(rawUrl = "") {
+  const gate = isAllowedResearchUrl(rawUrl);
+  if (!gate.allowed) return gate;
+  const cleanHost = gate.host.replace(/^\[|\]$/g, "");
+  if (net.isIP(cleanHost)) {
+    if (isPrivateOrReservedIp(cleanHost)) {
+      return { ...gate, allowed: false, reason: `Blocked private/reserved IP (${cleanHost})` };
+    }
+    return { ...gate, resolvedIps: [cleanHost] };
+  }
+  try {
+    const records = await dns.lookup(cleanHost, { all: true });
+    if (!records?.length) {
+      return { ...gate, allowed: false, reason: `DNS lookup returned no addresses for ${cleanHost}` };
+    }
+    for (const r of records) {
+      if (isPrivateOrReservedIp(r.address)) {
+        return { ...gate, allowed: false, reason: `Blocked DNS resolution to private/reserved IP (${r.address})` };
+      }
+    }
+    return { ...gate, resolvedIps: records.map((r) => r.address) };
+  } catch (err) {
+    return { ...gate, allowed: false, reason: `DNS verification failed: ${err?.message || "lookup error"}` };
+  }
 }

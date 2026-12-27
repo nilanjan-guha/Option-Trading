@@ -104,11 +104,13 @@ export async function fetchUpstoxV3Candles(instrumentKey, token, interval = "5",
   const url = `https://api.upstox.com/v3/historical-candle/${encodeURIComponent(instrumentKey)}/minutes/${interval}/${toDate}/${fromDate}`;
   let r = await fetch(url, {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
   });
   if (r.status === 429) {
     await new Promise((res) => setTimeout(res, 1500));
     r = await fetch(url, {
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
     });
   }
   if (!r.ok) return [];
@@ -134,6 +136,7 @@ async function fetchUpstoxV3DailyCandles(instrumentKey, token, daysBack = 35) {
   const url = `https://api.upstox.com/v3/historical-candle/${encodeURIComponent(instrumentKey)}/days/1/${toDate}/${fromDate}`;
   const r = await fetch(url, {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) return [];
   const json = await r.json();
@@ -152,6 +155,7 @@ async function fetchOptionContractsInRange(instrumentKey, idxCandles, step, toke
   const url = `https://api.upstox.com/v2/option/contract?instrument_key=${encodeURIComponent(instrumentKey)}`;
   const r = await fetch(url, {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) return [];
   const json = await r.json();
@@ -203,6 +207,7 @@ async function fetchHistoricalConstituentHistory(pairs, token) {
       const chunk = allKeys.slice(i, i + 95);
       const qRes = await fetch(`https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(chunk.join(","))}`, {
         headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(6_000),
       }).catch(() => null);
       if (qRes?.ok) {
         const qJson = await qRes.json();
@@ -611,16 +616,17 @@ function pickStrikeForBar(
   const uniqueTargets = [...new Set([0, 1, 2, 3].map((k) => findNearestAvailableStrike(barAtm + dirSign * k * step, optType, barAtm, availableList)))];
   let chosen = uniqueTargets[0];
   let bestRank = -Infinity;
-  const nextTs = idxCandles[barIdx + 1]?.ts;
+  const currTs = idxCandles[barIdx]?.ts;
 
   for (let idx = 0; idx < uniqueTargets.length; idx++) {
     const st = uniqueTargets[idx];
     const bundle = optDataByStrikeType[`${st}|${optType}`];
-    if (!bundle || !nextTs) continue;
-    const execBar = bundle.barMap.get(nextTs);
-    if (!execBar || execBar.o <= 0) continue;
+    if (!bundle) continue;
     const optIdx = lookupOptionBarIdx(bundle, idxCandles, barIdx);
-    const optSt = analyzeOptionChartStructure(bundle.bars || [], bundle.optInd, optIdx, execBar.o, cfg);
+    const sigBar = (currTs && bundle.barMap.get(currTs)) || (optIdx >= 0 ? bundle.bars?.[optIdx] : null);
+    if (!sigBar || sigBar.c <= 0) continue;
+    // Strict causal: inspect structure strictly using closed/current bar[i] close, never future bar[i+1] open!
+    const optSt = analyzeOptionChartStructure(bundle.bars || [], bundle.optInd, optIdx, sigBar.c, cfg);
 
     let rank = (4 - idx) * 2; // slight tie-breaker toward ATM/OTM1
     rank += (optSt.buyerPct - 50) * 0.6;
@@ -628,7 +634,7 @@ function pickStrikeForBar(
     if (optSt.aboveVwap) rank += 10;
     if (optSt.flippedSupport != null) rank += 16;
     if (optSt.entryMode === "IMMEDIATE_SUPPORT" || optSt.entryMode === "IMMEDIATE_BREAKOUT") rank += 10;
-    if (execBar.o < (cfg.minOptionPremium ?? 25)) rank -= 40;
+    if (sigBar.c < (cfg.minOptionPremium ?? 25)) rank -= 40;
     if (optSt.tooExtended) rank -= 25;
 
     if (rank > bestRank) {
@@ -709,9 +715,11 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
         (!optVolEma || optSignalBar.v >= optVolEma * (tradeCfg.volMult || 1.0));
       const effectiveScore = s.score + (optSignalBar && optSignalBar.c > optSignalBar.o ? 1 : 0) + (optVolConfirmed ? 2 : 0);
 
-      const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optExecBar.o * (tradeCfg.minAtrFallbackPct ?? 0.04));
       const optIdx = lookupOptionBarIdx(optBundle, idxCandles, i);
-      const optStruct = analyzeOptionChartStructure(optBundle.bars || [], optBundle.optInd, optIdx, optExecBar.o, tradeCfg, s.entryType);
+      const optRefPx = Number(optSignalBar?.c ?? optBundle.bars?.[optIdx]?.c ?? 0);
+      if (!(optRefPx > 0)) continue;
+      const optAtr = getLatestOptionMetric(optBundle.atrMap, idxCandles, i, optRefPx * (tradeCfg.minAtrFallbackPct ?? 0.04));
+      const optStruct = analyzeOptionChartStructure(optBundle.bars || [], optBundle.optInd, optIdx, optRefPx, tradeCfg, s.entryType);
       if (optStruct.tooExtended) continue;
       if (!checkOptionFlowGenes(optSignalBar, optStruct, tradeCfg, s.name).ok) continue;
 
@@ -974,22 +982,34 @@ export function evaluateStrategyOnDataset(cached, cfg, rangeFilter = null, scope
     }
   }
 
-  // Enforce max 5 trades/day, daily loss breaker & consecutive loss cooldown causally
+  // Enforce max 5 trades/day, daily loss breaker & consecutive loss cooldown causally (realizing PnL only on closed exits)
   allCandidateTrades.sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || (b.score || 0) - (a.score || 0));
   const globalDailyCount = {};
-  const globalDailyPnl = {};
+  const globalRealizedDailyPnl = {};
   const globalConsecLoss = {};
   const maxDailyLossRs = Number(cfg.maxDailyLossRs || 4500);
   const maxConsecLosses = Number(cfg.maxConsecLosses || 2);
   const recentTrades = [];
+  const pendingExits = [];
   for (const t of allCandidateTrades) {
-    const day = String(t.ts).slice(0, 10);
+    const entryTsStr = String(t.ts || "");
+    const day = entryTsStr.slice(0, 10);
+    // Settle any trades whose exit occurred at or before this new entry timestamp
+    for (let pIdx = pendingExits.length - 1; pIdx >= 0; pIdx -= 1) {
+      const done = pendingExits[pIdx];
+      const doneExitStr = String(done.exitTime || done.ts || "");
+      if (doneExitStr <= entryTsStr) {
+        const doneDay = String(done.ts || doneExitStr).slice(0, 10);
+        globalRealizedDailyPnl[doneDay] = (globalRealizedDailyPnl[doneDay] || 0) + Number(done.pnl || 0);
+        globalConsecLoss[doneDay] = Number(done.pnl || 0) < 0 ? (globalConsecLoss[doneDay] || 0) + 1 : 0;
+        pendingExits.splice(pIdx, 1);
+      }
+    }
     if ((globalDailyCount[day] || 0) >= 5) continue;
-    if ((globalDailyPnl[day] || 0) <= -maxDailyLossRs) continue;
+    if ((globalRealizedDailyPnl[day] || 0) <= -maxDailyLossRs) continue;
     if ((globalConsecLoss[day] || 0) >= maxConsecLosses) continue;
     globalDailyCount[day] = (globalDailyCount[day] || 0) + 1;
-    globalDailyPnl[day] = (globalDailyPnl[day] || 0) + Number(t.pnl || 0);
-    globalConsecLoss[day] = Number(t.pnl || 0) < 0 ? (globalConsecLoss[day] || 0) + 1 : 0;
+    pendingExits.push(t);
     recentTrades.push(t);
   }
 
@@ -1323,7 +1343,8 @@ export function startAutonomousLoop(getTokenFn) {
     }
   };
 
+  // Defer heavy initial evolution cycle briefly so live scanner & API server finish cold-boot instantaneously
   setTimeout(() => {
     tick().catch((err) => addLog(`Loop fatal error: ${err.message}`));
-  }, 1500);
+  }, 18_000);
 }

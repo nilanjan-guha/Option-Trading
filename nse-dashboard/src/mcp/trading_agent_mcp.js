@@ -29,6 +29,7 @@ import {
 } from "../agent_platform/tools/market_context_tools.js";
 import { getLatestMlReport, getMlServiceHealth } from "../agent_platform/tools/ml_bridge.js";
 import { searchExternalDocumentation } from "../agent_platform/tools/research_tools.js";
+import { fetchPageWithObscura, getObscuraStatus, scrapePagesWithObscura } from "../agent_platform/tools/obscura_browser.js";
 
 function asJsonText(data) {
   return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
@@ -92,9 +93,36 @@ export function createTradingAgentMcpServer() {
         query: z.string().min(2),
         officialOnly: z.boolean().optional(),
         maxResults: z.number().int().min(1).max(8).optional(),
+        enrichPages: z.boolean().optional(),
       },
     },
-    async ({ query, officialOnly = false, maxResults = 4 }) => asJsonText(await searchExternalDocumentation({ query, officialOnly, maxResults }))
+    async ({ query, officialOnly = false, maxResults = 4, enrichPages = false }) =>
+      asJsonText(await searchExternalDocumentation({ query, officialOnly, maxResults, enrichPages }))
+  );
+
+  server.registerTool(
+    "browse_web_obscura",
+    {
+      description: "Fetch & JS-render public HTTPS documentation or research pages into clean markdown/text/links via Obscura headless browser (SSRF-guarded, anti-bot fail-closed).",
+      inputSchema: {
+        url: z.string().url().optional(),
+        urls: z.array(z.string().url()).max(6).optional(),
+        mode: z.enum(["markdown", "text", "links"]).optional(),
+        waitUntil: z.enum(["load", "domcontentloaded", "networkidle0", "networkidle2"]).optional(),
+        selector: z.string().max(120).optional(),
+        allowAnyPublicHttps: z.boolean().optional(),
+        maxChars: z.number().int().min(200).max(12000).optional(),
+      },
+    },
+    async ({ url, urls, mode = "markdown", waitUntil = "load", selector = "", allowAnyPublicHttps = false, maxChars = 6000 }) => {
+      if (Array.isArray(urls) && urls.length > 0) {
+        return asJsonText(await scrapePagesWithObscura(urls, { allowAnyPublicHttps, maxCharsPerPage: maxChars }));
+      }
+      if (url) {
+        return asJsonText(await fetchPageWithObscura(url, { mode, waitUntil, selector, allowAnyPublicHttps, maxChars }));
+      }
+      return asJsonText(getObscuraStatus());
+    }
   );
 
   server.registerTool("getMarketSnapshot", { description: "Latest index macro, GIFT Nifty, VIX, FII/DII & dataset summary.", inputSchema: { symbol: z.string().optional() } }, async ({ symbol }) => asJsonText(getMarketSnapshot({ symbol })));

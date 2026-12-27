@@ -100,5 +100,29 @@ class TestMlService(unittest.TestCase):
         self.assertEqual(loss_global["rootCauseCategory"], "WRONG_MARKET_REGIME")
 
 
+    def test_rsi_bounds_safe_float_and_pydantic_validation(self):
+        import pandas as pd
+        from pydantic import ValidationError
+        from ml_service import quant_signal_engine as qse
+
+        rising = pd.Series([100.0 + i for i in range(30)])
+        flat = pd.Series([100.0 for _ in range(30)])
+        falling = pd.Series([200.0 - i for i in range(30)])
+        self.assertEqual(qse._compute_rsi(rising), 100.0)
+        self.assertEqual(qse._compute_rsi(flat), 50.0)
+        self.assertEqual(qse._compute_rsi(falling), 0.0)
+
+        self.assertEqual(qse._safe_float(float("nan"), default=0.0), 0.0)
+        self.assertEqual(qse._safe_float(float("inf"), default=1.5), 1.5)
+        self.assertIsNone(qse._safe_float(float("nan")))
+
+        req = ml_app.TrainRequest(symbol="banknifty", max_files=20)
+        self.assertEqual(req.symbol, "BANKNIFTY")
+        with self.assertRaises(ValidationError):
+            ml_app.TrainRequest(symbol="UNKNOWN_SYM")
+        with self.assertRaises(ValidationError):
+            ml_app.PredictRequest(symbol="NIFTY", candles=[])
+
+
 if __name__ == "__main__":
     unittest.main()

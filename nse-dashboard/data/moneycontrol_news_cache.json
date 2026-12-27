@@ -1,80 +1,126 @@
 {
   "source": "moneycontrol.com/news",
-  "fetchedDate": "2026-12-22",
-  "fetchedAtMs": 1797882484696,
-  "syncedAtIst": "1:18:10 am",
+  "fetchedDate": "2026-12-27",
+  "fetchedAtMs": 1798358350950,
+  "syncedAtIst": "1:29:24 pm",
   "sectionsOk": [
     "LATEST",
     "MARKETS",
     "STOCKS",
     "ECONOMY",
-    "COMMODITIES",
-    "WORLD"
+    "COMMODITIES"
   ],
-  "totalScanned": 109,
-  "newsScore": 7.4,
-  "sentimentBias": "BULLISH",
-  "bullCount": 10,
-  "bearCount": 3,
+  "totalScanned": 105,
+  "newsScore": -1.9,
+  "sentimentBias": "MIXED",
+  "bullCount": 9,
+  "bearCount": 7,
   "hotCauses": [
+    {
+      "theme": "Macro/Flow Headwind",
+      "bias": "BEARISH",
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "headline": "Daily Voice: Earnings quality to drive markets in 2027; IPO activity set to remain strong, says Nexedge CIO",
+      "count": 6
+    },
     {
       "theme": "Index Leader Accumulation",
       "bias": "BULLISH",
       "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "headline": "Buy Hyundai Motor India; target of Rs 2400: ICICI Securities",
-      "count": 5
+      "headline": "Buy Carlsberg India; target of Rs 580: Anand Rathi",
+      "count": 4
     },
     {
-      "theme": "Macro/Flow Headwind",
+      "theme": "Crude Oil Spike",
       "bias": "BEARISH",
-      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "headline": "PSU bank stocks crash up to 6.5% amid concerns over delay in FII limit hike; SBI among top Nifty losers",
-      "count": 4
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "headline": "Daily Voice: Earnings quality to drive markets in 2027; IPO activity set to remain strong, says Nexedge CIO",
+      "count": 3
     },
     {
       "theme": "Crude Oil Cooling",
       "bias": "BULLISH",
       "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "headline": "Ujjwala LPG connections cross 10.57 crore, refill consumption rises 58% in four years",
-      "count": 4
-    },
-    {
-      "theme": "Policy / Trade Reform",
-      "bias": "BULLISH",
-      "causeEffect": "Pro-growth deregulation, trade pacts, and market deepening support medium-term institutional inflows.",
-      "headline": "OPINION | 'Russia’s invasion of Ukraine and the shared need to de-risk from China drove the relaunch'",
-      "count": 2
+      "headline": "Nayara Energy cuts petrol price by Rs 5, diesel by Rs 3 as crude eases; will other OMCs follow?",
+      "count": 3
     }
   ],
   "headlines": [
     {
-      "articleId": 14108468,
+      "articleId": 14111494,
       "section": "MARKETS",
       "sectionLabel": "Markets",
-      "title": "PSU bank stocks crash up to 6.5% amid concerns over delay in FII limit hike; SBI among top Nifty losers",
-      "summary": "PSU bank shares plunged up to 6.5 percent amid unconfirmed reports that the proposal to raise the foreign investment limit in state-owned lenders from 20 percent to 49 percent may be referred to a parliamentary standing ",
+      "title": "Daily Voice: Earnings quality to drive markets in 2027; IPO activity set to remain strong, says Nexedge CIO",
+      "summary": "Biggest risks for 2027 lie beyond the RBI’s control: a spike in oil prices above $110, US bond yields remaining above 5%, a disorderly AI-driven sell-off, a second consecutive weak monsoon and a flood of fresh equity sup",
       "publishedText": "",
-      "url": "https://www.moneycontrol.com/news/business/markets/psu-bank-stocks-crash-up-to-6-5-amid-concerns-over-delay-in-fii-limit-hike-sbi-among-top-nifty-losers-14108468.html",
-      "impactScore": -2,
+      "url": "https://www.moneycontrol.com/news/business/markets/daily-voice-earnings-quality-to-trump-market-momentum-in-2027-ipo-activity-set-to-remain-strong-says-nexedge-cio-14111494.html",
+      "impactScore": -4,
       "impactBias": "BEARISH",
       "themes": [
+        "Crude Oil Spike",
         "Macro/Flow Headwind"
       ],
       "sectors": [
         "NIFTY",
+        "BANKNIFTY",
+        "OIL_IMPORT",
         "FII/FPI"
       ],
-      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "relevanceScore": 5.2
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "relevanceScore": 9.2
     },
     {
-      "articleId": 14108618,
-      "section": "ECONOMY",
-      "sectionLabel": "Economy",
-      "title": "Ujjwala LPG connections cross 10.57 crore, refill consumption rises 58% in four years",
-      "summary": "As of December 1, oil marketing companies (OMCs) had released 10.57 crore LPG connections under the Pradhan Mantri Ujjwala Yojana (PMUY) across the country.",
+      "articleId": 14109429,
+      "section": "COMMODITIES",
+      "sectionLabel": "Commodities",
+      "title": "Commodity Corner: Oil steadies after five-day rally, gold holds decline on Fed rate hike concerns",
+      "summary": "The dollar index, which measures the greenback against a basket of currencies, was little changed at 106.11 on Wednesday. It touched the highest since March 2025 on December 16 at 106.65.",
       "publishedText": "",
-      "url": "https://www.moneycontrol.com/news/business/economy/ujjwala-lpg-connections-cross-10-57-crore-refill-consumption-rises-58-in-four-years-14108618.html",
+      "url": "https://www.moneycontrol.com/news/business/commodities/commodity-corner-oil-steadies-after-five-day-rally-gold-holds-decline-on-fed-rate-hike-concerns-14109429.html",
+      "impactScore": -4,
+      "impactBias": "BEARISH",
+      "themes": [
+        "Crude Oil Spike",
+        "Macro/Flow Headwind"
+      ],
+      "sectors": [
+        "NIFTY",
+        "BANKNIFTY",
+        "OIL_IMPORT",
+        "FII/FPI"
+      ],
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "relevanceScore": 7.2
+    },
+    {
+      "articleId": 14109454,
+      "section": "COMMODITIES",
+      "sectionLabel": "Commodities",
+      "title": "Rupee logs 5th straight session of loss, slips 39 paise to 92.79 as Brent spikes, firm dollar weighs",
+      "summary": "Tuesday was the fifth straight session when the local unit logged losses. In the last five sessions, the rupee has lost 80 paise against the American currency.Tuesday was the fifth straight session when the local unit lo",
+      "publishedText": "",
+      "url": "https://www.moneycontrol.com/news/business/commodities/rupee-logs-5th-straight-session-of-loss-slips-39-paise-to-92-79-as-brent-spikes-firm-dollar-weighs-14109454.html",
+      "impactScore": -2.4,
+      "impactBias": "BEARISH",
+      "themes": [
+        "Crude Oil Spike"
+      ],
+      "sectors": [
+        "NIFTY",
+        "BANKNIFTY",
+        "OIL_IMPORT"
+      ],
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "relevanceScore": 4.8
+    },
+    {
+      "articleId": 14110046,
+      "section": "COMMODITIES",
+      "sectionLabel": "Commodities",
+      "title": "Nayara Energy cuts petrol price by Rs 5, diesel by Rs 3 as crude eases; will other OMCs follow?",
+      "summary": "State-owned fuel retailers, which collectively control around 90 percent of India's fuel retail market, have so far kept prices unchanged",
+      "publishedText": "",
+      "url": "https://www.moneycontrol.com/news/business/commodities/nayara-energy-cuts-petrol-price-by-rs-5-diesel-by-rs-3-as-crude-eases-will-other-omcs-follow-14110046.html",
       "impactScore": 2.2,
       "impactBias": "BULLISH",
       "themes": [
@@ -151,318 +197,288 @@
       "relevanceScore": 4.2
     },
     {
-      "articleId": 14108261,
-      "section": "STOCKS",
-      "sectionLabel": "Stocks",
-      "title": "Buy Hyundai Motor India; target of Rs 2400: ICICI Securities",
-      "summary": "ICICI Securities is bullish on Hyundai Motor India recommended buy rating on the stock with a target price of Rs 2400 in its research report dated December 20, 2026.",
-      "publishedText": "December 20, 2026",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-hyundai-motor-india-target-of-rs-2400-icici-securities-14108261.html",
-      "impactScore": 1.2,
-      "impactBias": "BULLISH",
+      "articleId": 14111196,
+      "section": "MARKETS",
+      "sectionLabel": "Markets",
+      "title": "Bitcoin approaches $50,000 as",
+      "summary": "The cryptocurrency suffered a sharp selloff in early December after US intelligence officials and some of the world’s largest technology companies urged a faster shift to quantum-resistant cryptography following a series",
+      "publishedText": "",
+      "url": "https://www.moneycontrol.com/news/business/markets/bitcoin-approaches-50-000-as-quantum-problem-concern-eases-14111196.html",
+      "impactScore": -2,
+      "impactBias": "BEARISH",
       "themes": [
-        "Index Leader Accumulation"
+        "Macro/Flow Headwind"
       ],
       "sectors": [
         "NIFTY",
-        "HEAVYWEIGHTS"
+        "FII/FPI"
       ],
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "relevanceScore": 2.4
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "relevanceScore": 4
     },
     {
-      "articleId": 14108241,
+      "articleId": 14110695,
       "section": "STOCKS",
       "sectionLabel": "Stocks",
-      "title": "Neutral Tata Capital; target of Rs 380: Motilal Oswal",
-      "summary": "Motilal Oswal recommended Neutral rating on Tata Capital with a target price of Rs 380 in its research report dated December 20, 2026.",
-      "publishedText": "December 20, 2026",
-      "url": "https://www.moneycontrol.com/news/business/stocks/neutral-tata-capital-target-of-rs-380-motilal-oswal-2-14108241.html",
-      "impactScore": 1.2,
-      "impactBias": "BULLISH",
+      "title": "Symbiotec Pharmalab shares rise 3% despite market selloff; Rs 525-crore block deal sees 5% equity change hands",
+      "summary": "Symbiotec Pharmalab shares rose 3 percent despite a broader market selloff, as a Rs 525-crore block deal saw 5 percent equity change hands. The stock has surged 76 percent from its September listing price.",
+      "publishedText": "",
+      "url": "https://www.moneycontrol.com/news/business/markets/symbiotec-pharmalab-shares-rise-3-despite-market-selloff-rs-525-crore-block-deal-sees-5-equity-change-hands-14110695.html",
+      "impactScore": -2,
+      "impactBias": "BEARISH",
       "themes": [
-        "Index Leader Accumulation"
+        "Macro/Flow Headwind"
       ],
       "sectors": [
         "NIFTY",
-        "HEAVYWEIGHTS"
+        "FII/FPI"
       ],
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "relevanceScore": 2.4
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "relevanceScore": 4
     },
     {
-      "articleId": 14108218,
-      "section": "STOCKS",
-      "sectionLabel": "Stocks",
-      "title": "Buy Azad Engineering; target of Rs 3600: Motilal Oswal",
-      "summary": "Motilal Oswal is bullish on Azad Engineering recommended buy rating on the stock with a target price of Rs 3600 in its research report dated December 21, 2026.",
-      "publishedText": "December 21, 2026",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-azad-engineering-target-of-rs-3600-motilal-oswal-14108218.html",
-      "impactScore": 1.2,
+      "articleId": 14111189,
+      "section": "MARKETS",
+      "sectionLabel": "Markets",
+      "title": "S&P 500 notches back-to-back weekly gains as China truce extends",
+      "summary": "The benchmark equities gauge advanced 0.7% in holiday-thinned trading, while the Nasdaq 100 Index rose 0.5%, though chip stocks pared gains after NBC reported that President Donald Trump will sign a new export controls b",
+      "publishedText": "",
+      "url": "https://www.moneycontrol.com/news/business/markets/s-p-500-notches-back-to-back-weekly-gains-as-china-truce-extends-14111189.html",
+      "impactScore": 1.9,
       "impactBias": "BULLISH",
       "themes": [
-        "Index Leader Accumulation"
+        "Global Risk-On"
       ],
       "sectors": [
         "NIFTY",
-        "HEAVYWEIGHTS"
+        "IT",
+        "SENSEX"
       ],
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "relevanceScore": 2.4
-    },
-    {
-      "articleId": 14108184,
-      "section": "STOCKS",
-      "sectionLabel": "Stocks",
-      "title": "Buy Hindustan Aeronautics; target of Rs 6700: Emkay Global Financial",
-      "summary": "Emkay Global Financial is bullish on Hindustan Aeronautics has recommended buy rating on the stock with a target price of Rs 6700 in its research report dated December 20, 2026.",
-      "publishedText": "December 20, 2026",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-hindustan-aeronautics-target-of-rs-6700-emkay-global-financial-14108184.html",
-      "impactScore": 1.2,
-      "impactBias": "BULLISH",
-      "themes": [
-        "Index Leader Accumulation"
-      ],
-      "sectors": [
-        "NIFTY",
-        "HEAVYWEIGHTS"
-      ],
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "relevanceScore": 2.4
-    },
-    {
-      "articleId": 14108179,
-      "section": "STOCKS",
-      "sectionLabel": "Stocks",
-      "title": "Buy Karur Vysya Bank; target of Rs 420: Emkay Global Financial",
-      "summary": "Emkay Global Financial is bullish on Karur Vysya Bank has recommended buy rating on the stock with a target price of Rs 420 in its research report dated December 20, 2026.",
-      "publishedText": "December 20, 2026",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-karur-vysya-bank-target-of-rs-420-emkay-global-financial-14108179.html",
-      "impactScore": 1.2,
-      "impactBias": "BULLISH",
-      "themes": [
-        "Index Leader Accumulation"
-      ],
-      "sectors": [
-        "NIFTY",
-        "HEAVYWEIGHTS"
-      ],
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "relevanceScore": 2.4
+      "causeEffect": "Strong global equities boost GIFT Nifty & FII risk appetite ahead of next open.",
+      "relevanceScore": 3.8
     }
   ],
   "allRecentTitles": [
     {
-      "section": "MARKETS",
-      "title": "Gold falls ahead of US inflation data as traders assess Fed's 2027 rate outlook",
-      "url": "https://www.moneycontrol.com/news/business/markets/gold-falls-ahead-of-us-inflation-data-as-traders-assess-fed-s-2027-rate-outlook-14108786.html",
-      "articleId": 14108786
+      "section": "LATEST",
+      "title": "All flights to and from Srinagar Airport cancelled amid snowfall",
+      "url": "https://www.moneycontrol.com/news/india/all-flights-to-and-from-srinagar-airport-cancelled-amid-snowfall-14111860.html",
+      "articleId": 14111860
     },
     {
       "section": "LATEST",
-      "title": "Supreet Chemicals IPO: Company raises Rs 120 crore from anchor investors ahead of Rs 400-crore public issue",
-      "url": "https://www.moneycontrol.com/news/business/ipo/supreet-chemicals-ipo-company-raises-rs-120-crore-from-anchor-investors-ahead-of-rs-400-crore-public-issue-14108782.html",
-      "articleId": 14108782
+      "title": "A new rival for KFC? Canada",
+      "url": "https://www.moneycontrol.com/news/business/a-new-rival-for-kfc-canada-s-mary-brown-s-bets-rs-300-crore-on-india-s-love-for-fried-chicken-14111855.html",
+      "articleId": 14111855
     },
     {
       "section": "LATEST",
-      "title": "Sagar Defence raises Rs 1,508 crore via anchor book; Abakkus, Tata Mutual Fund participate despite conflict-of-interest concerns",
-      "url": "https://www.moneycontrol.com/news/business/ipo/sagar-defence-raises-rs-1-508-crore-via-anchor-book-abakkus-tata-mutual-fund-participate-despite-conflict-of-interest-concerns-14108778.html",
-      "articleId": 14108778
-    },
-    {
-      "section": "MARKETS",
-      "title": "Markets rally as AI stocks rebound after December selloff; investors shrug off US chip export curbs on China",
-      "url": "https://www.moneycontrol.com/news/business/markets/markets-rally-as-ai-stocks-rebound-after-december-selloff-investors-shrug-off-us-chip-export-curbs-on-china-14108745.html",
-      "articleId": 14108745
+      "title": "PM Modi outlines impressive 2026 in year",
+      "url": "https://www.moneycontrol.com/news/india/pm-modi-outlines-impressive-2026-in-year-s-last-mann-ki-baat-8-growth-record-agricultural-performance-14111851.html",
+      "articleId": 14111851
     },
     {
       "section": "LATEST",
-      "title": "Trade Setup for December 22: Top 15 things to know before the opening bell",
-      "url": "https://www.moneycontrol.com/news/business/markets/trade-setup-for-december-22-top-15-things-to-know-before-the-opening-bell-14108737.html",
-      "articleId": 14108737
+      "title": "Rs 92.54 crore, 65,000 bank accounts and a Pune couple: First arrests in Bank of Maharashtra cyber fraud",
+      "url": "https://www.moneycontrol.com/news/business/rs-92-54-crore-65-000-bank-accounts-and-a-pune-couple-first-arrests-in-bank-of-maharashtra-cyber-fraud-14111834.html",
+      "articleId": 14111834
     },
     {
       "section": "MARKETS",
-      "title": "Nazara Technologies promoters sell 2.42% stake after founder Nitish Mittersain, chairman Vikash Mittersain resign from board",
-      "url": "https://www.moneycontrol.com/news/business/markets/nazara-technologies-promoters-sell-2-42-stake-after-founder-nitish-mittersain-chairman-vikash-mittersain-resign-from-board-14108733.html",
-      "articleId": 14108733
+      "title": "Idle shares, thin markets: Why India",
+      "url": "https://www.moneycontrol.com/news/business/markets/idle-shares-thin-markets-why-india-s-stock-lending-needs-a-rethink-14111833.html",
+      "articleId": 14111833
+    },
+    {
+      "section": "MARKETS",
+      "title": "Nifty may see more profit booking, Rahul Ghose picks two stocks for 2026’s final trading week",
+      "url": "https://www.moneycontrol.com/news/business/markets/nifty-may-see-more-profit-booking-rahul-ghose-picks-two-stocks-for-2026-s-final-trading-week-14111764.html",
+      "articleId": 14111764
+    },
+    {
+      "section": "MARKETS",
+      "title": "Tradomate gets Sebi stockbroker licence to expand AI-based trading platform",
+      "url": "https://www.moneycontrol.com/news/business/markets/tradomate-gets-sebi-stockbroker-licence-to-expand-ai-based-trading-platform-14111742.html",
+      "articleId": 14111742
+    },
+    {
+      "section": "MARKETS",
+      "title": "Sensex, Nifty log steepest weekly losses in two months amid FII selling, rising US bond yields",
+      "url": "https://www.moneycontrol.com/news/photos/business/markets/sensex-nifty-log-steepest-weekly-losses-in-two-months-amid-fii-selling-rising-us-bond-yields-14111545.html",
+      "articleId": 14111545
     },
     {
       "section": "LATEST",
-      "title": "Claude maker Anthropic sees shares fall despite Nasdaq-100 inclusion",
-      "url": "https://www.moneycontrol.com/news/markets/global-markets/claude-maker-anthropic-sees-shares-fall-despite-nasdaq-100-inclusion-14108720.html",
-      "articleId": 14108720
+      "title": "Chartist Talk: Will Nifty",
+      "url": "https://www.moneycontrol.com/news/business/markets/chartist-talk-will-nifty-s-25-000-support-come-under-pressure-next-week-sudeep-shah-bets-on-2-smallcaps-flags-profit-booking-risk-in-sai-life-sciences-14111499.html",
+      "articleId": 14111499
     },
     {
       "section": "MARKETS",
-      "title": "Krishna Buildspace mobilises over Rs 40 crore from anchor investors ahead of IPO",
-      "url": "https://www.moneycontrol.com/news/business/ipo/krishna-buildspace-mobilises-over-rs-40-crore-from-anchor-investors-ahead-of-ipo-14108690.html",
-      "articleId": 14108690
-    },
-    {
-      "section": "STOCKS",
-      "title": "Viren Shetty's midlife crisis: Why Narayana Health's heir wants to walk away and make money on his own",
-      "url": "https://www.moneycontrol.com/news/business/viren-shetty-s-midlife-crisis-why-narayana-health-s-heir-wants-to-walk-away-and-make-money-on-his-own-14108688.html",
-      "articleId": 14108688
+      "title": "Daily Voice: Earnings quality to drive markets in 2027; IPO activity set to remain strong, says Nexedge CIO",
+      "url": "https://www.moneycontrol.com/news/business/markets/daily-voice-earnings-quality-to-trump-market-momentum-in-2027-ipo-activity-set-to-remain-strong-says-nexedge-cio-14111494.html",
+      "articleId": 14111494
     },
     {
       "section": "MARKETS",
-      "title": "SEBI cautions investors against unregulated fractional real estate investment platforms",
-      "url": "https://www.moneycontrol.com/news/business/markets/sebi-cautions-investors-against-unregulated-fractional-real-estate-investment-platforms-14108673.html",
-      "articleId": 14108673
+      "title": "Vertis Infrastructure Trust files IPO papers for 21.48-crore-unit OFS; eyes conversion into public InvIT",
+      "url": "https://www.moneycontrol.com/news/business/ipo/kkr-backed-vertis-infrastructure-trust-files-ipo-papers-for-21-48-crore-unit-ofs-eyes-conversion-into-public-invit-14111368.html",
+      "articleId": 14111368
+    },
+    {
+      "section": "ECONOMY",
+      "title": "Economic Survey 2026-27 to have dedicated chapter on AI safety and regulation: CEA",
+      "url": "https://www.moneycontrol.com/news/business/economy/economic-survey-2026-27-to-have-dedicated-chapter-on-ai-safety-and-regulation-cea-14111359.html",
+      "articleId": 14111359
     },
     {
       "section": "MARKETS",
-      "title": "GQG Partners, Goldman Sachs offload Adani Enterprises shares worth Rs 6,702 crore",
-      "url": "https://www.moneycontrol.com/news/business/markets/gqg-partners-goldman-sachs-offload-adani-enterprises-shares-worth-rs-6-702-crore-14108668.html",
-      "articleId": 14108668
+      "title": "Diesel generator manufacturer Jakson Powergen files IPO papers via confidential route",
+      "url": "https://www.moneycontrol.com/news/business/ipo/diesel-generator-manufacturer-jakson-powergen-files-ipo-papers-via-confidential-route-14111355.html",
+      "articleId": 14111355
+    },
+    {
+      "section": "ECONOMY",
+      "title": "PM Modi to push states to tap FTA gains, boost mining and ease business rules at Chief Secretaries’ meet",
+      "url": "https://www.moneycontrol.com/news/business/economy/pm-modi-to-push-states-to-tap-fta-gains-boost-mining-and-ease-business-rules-at-chief-secretaries-meet-14111342.html",
+      "articleId": 14111342
+    },
+    {
+      "section": "ECONOMY",
+      "title": "Fuel retailers face Rs 1.4 lakh crore funding needs in FY27 as crude volatility, capex push debt higher",
+      "url": "https://www.moneycontrol.com/news/business/economy/fuel-retailers-face-rs-1-4-lakh-crore-funding-needs-in-fy27-as-crude-volatility-capex-push-debt-higher-14111334.html",
+      "articleId": 14111334
+    },
+    {
+      "section": "COMMODITIES",
+      "title": "Gold vs silver in 2027: Can white metal steal gold",
+      "url": "https://www.moneycontrol.com/news/business/commodities/gold-vs-silver-in-2027-can-white-metal-steal-gold-s-thunder-after-a-bruising-2026-14111333.html",
+      "articleId": 14111333
     },
     {
       "section": "MARKETS",
-      "title": "MCX launches 500 MMBtu Natural Gas Lite futures contract to widen hedging options",
-      "url": "https://www.moneycontrol.com/news/business/markets/mcx-launches-500-mmbtu-natural-gas-lite-futures-contract-to-widen-hedging-options-14108665.html",
-      "articleId": 14108665
+      "title": "China stocks erase rally sparked by authorities",
+      "url": "https://www.moneycontrol.com/news/business/markets/china-stocks-erase-rally-sparked-by-authorities-rare-midday-vow-14111326.html",
+      "articleId": 14111326
     },
     {
-      "section": "ECONOMY",
-      "title": "Ujjwala LPG connections cross 10.57 crore, refill consumption rises 58% in four years",
-      "url": "https://www.moneycontrol.com/news/business/economy/ujjwala-lpg-connections-cross-10-57-crore-refill-consumption-rises-58-in-four-years-14108618.html",
-      "articleId": 14108618
+      "section": "MARKETS",
+      "title": "Moneycontrol Pro Weekender | The silly season",
+      "url": "https://www.moneycontrol.com/news/business/markets/moneycontrol-pro-weekender-the-silly-season-14111308.html",
+      "articleId": 14111308
     },
     {
-      "section": "ECONOMY",
-      "title": "India banks on 40-plus crude suppliers, $698.6 billion forex reserves to cushion West Asia shock: FinMin",
-      "url": "https://www.moneycontrol.com/news/business/economy/india-banks-on-40-plus-crude-suppliers-698-6-billion-forex-reserves-to-cushion-west-asia-shock-finmin-14108617.html",
-      "articleId": 14108617
+      "section": "MARKETS",
+      "title": "Anthropic overtakes SpaceX at $2.1 trillion valuation, shares rally 119% from November lows: What",
+      "url": "https://www.moneycontrol.com/news/business/markets/anthropic-overtakes-spacex-at-2-1-trillion-valuation-shares-rally-119-from-november-lows-what-s-driving-the-surge-14111271.html",
+      "articleId": 14111271
     },
     {
-      "section": "ECONOMY",
-      "title": "Govt has set up high-level panel to assess drought situation in Maharashtra; monitoring inflationary pressures: FM informs LS",
-      "url": "https://www.moneycontrol.com/news/business/economy/govt-has-set-up-high-level-panel-to-assess-drought-situation-in-maharashtra-monitoring-inflationary-pressures-fm-informs-ls-14108614.html",
-      "articleId": 14108614
-    },
-    {
-      "section": "ECONOMY",
-      "title": "India's core sector growth falls to six-month low of 4.5% in November",
-      "url": "https://www.moneycontrol.com/news/business/economy/india-s-core-sector-growth-falls-to-six-month-low-of-4-5-in-november-14108605.html",
-      "articleId": 14108605
-    },
-    {
-      "section": "ECONOMY",
-      "title": "Piyush Goyal calls for overseas offices, 1,000 people across districts to push FTA use",
-      "url": "https://www.moneycontrol.com/news/economy/trade-economy/piyush-goyal-calls-for-overseas-offices-1-000-people-across-districts-to-push-fta-use-14108602.html",
-      "articleId": 14108602
-    },
-    {
-      "section": "ECONOMY",
-      "title": "OMCs suffer Rs 88,153-crore losses on petrol, diesel sales in April-November 2026: Centre tells Rajya Sabha",
-      "url": "https://www.moneycontrol.com/news/business/economy/omcs-suffer-rs-88-153-crore-losses-on-petrol-diesel-sales-in-april-november-2026-centre-tells-rajya-sabha-14108598.html",
-      "articleId": 14108598
-    },
-    {
-      "section": "ECONOMY",
-      "title": "Stock exchanges suspended 776 companies, delisted 674 in five years; BSE accounts for bulk of action",
-      "url": "https://www.moneycontrol.com/news/business/economy/stock-exchanges-suspended-776-companies-delisted-674-in-five-years-bse-accounts-for-bulk-of-action-14108595.html",
-      "articleId": 14108595
-    },
-    {
-      "section": "ECONOMY",
-      "title": "No specific decison to monetise Rs 15,000 cr worth of CPSUs' land in FY27: Govt",
-      "url": "https://www.moneycontrol.com/news/business/economy/no-specific-decison-to-monetise-rs-15-000-cr-worth-of-cpsus-land-in-fy27-govt-14108578.html",
-      "articleId": 14108578
+      "section": "MARKETS",
+      "title": "Bitcoin approaches $50,000 as",
+      "url": "https://www.moneycontrol.com/news/business/markets/bitcoin-approaches-50-000-as-quantum-problem-concern-eases-14111196.html",
+      "articleId": 14111196
     }
   ],
   "intradayTimeline": [
     {
-      "timeIst": "01:00 am",
-      "section": "LATEST",
-      "title": "Live: Broad-based selloff in markets, defence stocks outperform | Closing Bell",
+      "timeIst": "01:20 pm",
+      "section": "ECONOMY",
+      "title": "Govt eases FDI disclosure norms for investors linked to land-border countries",
+      "impactBias": "BULLISH",
+      "impactScore": 2.5,
+      "causeEffect": "Lower compliance friction encourages FPI inflows and eases foreign selling pressure on NIFTY/SENSEX.",
+      "url": "https://www.moneycontrol.com/news/business/economy/govt-eases-fdi-disclosure-norms-for-investors-linked-to-land-border-countries-14110428.html"
+    },
+    {
+      "timeIst": "12:04 am",
+      "section": "STOCKS",
+      "title": "Nifty Auto falls over 1%: Bosch plunges 11%, Bharat Forge, M&M, Maruti Suzuki slide amid US fed rate hike fears",
       "impactBias": "BEARISH",
       "impactScore": -2,
       "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "url": "https://www.moneycontrol.com/news/videos/business/markets/live-broad-based-selloff-in-markets-defence-stocks-outperform-closing-bell-14108456.html"
+      "url": "https://www.moneycontrol.com/news/business/markets/nifty-auto-falls-over-1-bosch-plunges-11-bharat-forge-m-m-maruti-suzuki-slide-amid-us-fed-rate-hike-fears-14110799.html"
     },
     {
-      "timeIst": "01:00 am",
-      "section": "LATEST",
-      "title": "Supreet Chemicals IPO: Company raises Rs 120 crore from anchor investors ahead of Rs 400-crore public issue",
-      "impactBias": "NEUTRAL",
-      "impactScore": 0,
-      "causeEffect": "Direct India market/macro flow catalyst being monitored across live session.",
-      "url": "https://www.moneycontrol.com/news/business/ipo/supreet-chemicals-ipo-company-raises-rs-120-crore-from-anchor-investors-ahead-of-rs-400-crore-public-issue-14108782.html"
+      "timeIst": "12:02 am",
+      "section": "COMMODITIES",
+      "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
+      "impactBias": "BULLISH",
+      "impactScore": 2.2,
+      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html"
     },
     {
-      "timeIst": "01:00 am",
-      "section": "LATEST",
-      "title": "Om Birla Sagar Defence IPO",
-      "impactBias": "NEUTRAL",
-      "impactScore": 0,
-      "causeEffect": "Direct India market/macro flow catalyst being monitored across live session.",
-      "url": "https://www.moneycontrol.com/news/india/national-interest-must-remain-paramount-om-birla-s-message-to-mps-ahead-of-winter-session-14108185.html"
+      "timeIst": "12:02 am",
+      "section": "COMMODITIES",
+      "title": "Hawkish Fed clouds commodity recovery as BoJ decision and Iran risks loom next week",
+      "impactBias": "BEARISH",
+      "impactScore": -2,
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "url": "https://www.moneycontrol.com/news/opinion/hawkish-fed-clouds-commodity-recovery-as-boj-decision-and-iran-risks-loom-next-week-14102489.html"
+    },
+    {
+      "timeIst": "12:02 am",
+      "section": "MARKETS",
+      "title": "Bitcoin approaches $50,000 as 'quantum problem' concern eases",
+      "impactBias": "BEARISH",
+      "impactScore": -2,
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "url": "https://www.moneycontrol.com/news/business/markets/bitcoin-approaches-50-000-as-quantum-problem-concern-eases-14111196.html"
+    },
+    {
+      "timeIst": "12:02 am",
+      "section": "STOCKS",
+      "title": "Symbiotec Pharmalab shares rise 3% despite market selloff; Rs 525-crore block deal sees 5% equity change hands",
+      "impactBias": "BEARISH",
+      "impactScore": -2,
+      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
+      "url": "https://www.moneycontrol.com/news/business/markets/symbiotec-pharmalab-shares-rise-3-despite-market-selloff-rs-525-crore-block-deal-sees-5-equity-change-hands-14110695.html"
+    },
+    {
+      "timeIst": "12:02 am",
+      "section": "MARKETS",
+      "title": "S&P 500 notches back-to-back weekly gains as China truce extends",
+      "impactBias": "BULLISH",
+      "impactScore": 1.9,
+      "causeEffect": "Strong global equities boost GIFT Nifty & FII risk appetite ahead of next open.",
+      "url": "https://www.moneycontrol.com/news/business/markets/s-p-500-notches-back-to-back-weekly-gains-as-china-truce-extends-14111189.html"
     },
     {
       "timeIst": "12:00 am",
-      "section": "STOCKS",
-      "title": "Buy Hyundai Motor India; target of Rs 2400: ICICI Securities",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-hyundai-motor-india-target-of-rs-2400-icici-securities-14108261.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "STOCKS",
-      "title": "Neutral Tata Capital; target of Rs 380: Motilal Oswal",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/neutral-tata-capital-target-of-rs-380-motilal-oswal-2-14108241.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "STOCKS",
-      "title": "Buy Azad Engineering; target of Rs 3600: Motilal Oswal",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-azad-engineering-target-of-rs-3600-motilal-oswal-14108218.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "STOCKS",
-      "title": "Buy Hindustan Aeronautics; target of Rs 6700: Emkay Global Financial",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-hindustan-aeronautics-target-of-rs-6700-emkay-global-financial-14108184.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "STOCKS",
-      "title": "Buy Karur Vysya Bank; target of Rs 420: Emkay Global Financial",
-      "impactBias": "BULLISH",
-      "impactScore": 1.2,
-      "causeEffect": "Selective institutional buying in index heavyweights cushions downside during choppy sessions.",
-      "url": "https://www.moneycontrol.com/news/business/stocks/buy-karur-vysya-bank-target-of-rs-420-emkay-global-financial-14108179.html"
+      "section": "COMMODITIES",
+      "title": "Commodity Corner: Oil steadies after five-day rally, gold holds decline on Fed rate hike concerns",
+      "impactBias": "BEARISH",
+      "impactScore": -4,
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/business/commodities/commodity-corner-oil-steadies-after-five-day-rally-gold-holds-decline-on-fed-rate-hike-concerns-14109429.html"
     },
     {
       "timeIst": "12:00 am",
       "section": "MARKETS",
-      "title": "PSU bank stocks crash up to 6.5% amid concerns over delay in FII limit hike; SBI among top Nifty losers",
+      "title": "Daily Voice: Earnings quality to drive markets in 2027; IPO activity set to remain strong, says Nexedge CIO",
       "impactBias": "BEARISH",
       "impactScore": -2,
       "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "url": "https://www.moneycontrol.com/news/business/markets/psu-bank-stocks-crash-up-to-6-5-amid-concerns-over-delay-in-fii-limit-hike-sbi-among-top-nifty-losers-14108468.html"
+      "url": "https://www.moneycontrol.com/news/business/markets/daily-voice-earnings-quality-to-trump-market-momentum-in-2027-ipo-activity-set-to-remain-strong-says-nexedge-cio-14111494.html"
     },
     {
       "timeIst": "12:00 am",
-      "section": "ECONOMY",
-      "title": "Ujjwala LPG connections cross 10.57 crore, refill consumption rises 58% in four years",
+      "section": "COMMODITIES",
+      "title": "Rupee logs 5th straight session of loss, slips 39 paise to 92.79 as Brent spikes, firm dollar weighs",
+      "impactBias": "BEARISH",
+      "impactScore": -2.4,
+      "causeEffect": "Rising oil widens India CAD/inflation risk, pressuring INR, bond yields, and rate-sensitive Bank Nifty.",
+      "url": "https://www.moneycontrol.com/news/business/commodities/rupee-logs-5th-straight-session-of-loss-slips-39-paise-to-92-79-as-brent-spikes-firm-dollar-weighs-14109454.html"
+    },
+    {
+      "timeIst": "12:00 am",
+      "section": "COMMODITIES",
+      "title": "Nayara Energy cuts petrol price by Rs 5, diesel by Rs 3 as crude eases; will other OMCs follow?",
       "impactBias": "BULLISH",
       "impactScore": 2.2,
       "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "url": "https://www.moneycontrol.com/news/business/economy/ujjwala-lpg-connections-cross-10-57-crore-refill-consumption-rises-58-in-four-years-14108618.html"
+      "url": "https://www.moneycontrol.com/news/business/commodities/nayara-energy-cuts-petrol-price-by-rs-5-diesel-by-rs-3-as-crude-eases-will-other-omcs-follow-14110046.html"
     },
     {
       "timeIst": "12:00 am",
@@ -472,24 +488,6 @@
       "impactScore": 2.2,
       "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
       "url": "https://www.moneycontrol.com/news/business/commodities/oil-prices-fall-to-four-month-low-as-demand-worries-outweigh-shipping-threats-14104807.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "COMMODITIES",
-      "title": "Brent crude falls 5% to $85 after US House vote to curb Iran war, Netanyahu ouster",
-      "impactBias": "BULLISH",
-      "impactScore": 2.2,
-      "causeEffect": "Cooler crude lowers India's import bill & inflation expectations, supporting RBI rate stance & Bank Nifty.",
-      "url": "https://www.moneycontrol.com/news/business/commodities/brent-crude-falls-5-to-85-after-us-house-vote-to-curb-iran-war-netanyahu-ouster-14101951.html"
-    },
-    {
-      "timeIst": "12:00 am",
-      "section": "COMMODITIES",
-      "title": "Hawkish Fed clouds commodity recovery as BoJ decision and Iran risks loom next week",
-      "impactBias": "BEARISH",
-      "impactScore": -2,
-      "causeEffect": "Tightening liquidity / macro risk prompts defensive hedging and weighs on opening flows.",
-      "url": "https://www.moneycontrol.com/news/opinion/hawkish-fed-clouds-commodity-recovery-as-boj-decision-and-iran-risks-loom-next-week-14102489.html"
     }
   ],
   "aiSynthesis": {

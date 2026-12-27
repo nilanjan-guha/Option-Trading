@@ -22,6 +22,8 @@ import { getSentinelSnapshot, recordRuntimeEvent } from "./runtime_sentinel.js";
 import { getPatchSnapshot, markPatchRoutedToWorktree, proposePatchWithRag } from "./self_patcher.js";
 import { getLifecycleSnapshot, triggerGracefulRestart } from "./server_lifecycle.js";
 import { listEngineeringTasks, startNewEngineeringTask } from "../agent_platform/index.js";
+import { scrapePagesWithObscura } from "../agent_platform/tools/obscura_browser.js";
+import { isAllowedResearchUrl } from "../workforce/mission_charter.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DIALOGUE_FILE = path.resolve(__dirname, "..", "..", "data", "automation", "agent_dialogue.json");
@@ -122,7 +124,7 @@ function appendMessage({
  * Calls freellmapi `/v1/search` first, then StackOverflow API + DuckDuckGo Instant Answer JSON as backup.
  * Every external result is sanitized via `sanitizeUntrustedContent()` before entering any LLM prompt.
  */
-export async function searchTechnicalWeb(query, maxResults = 4) {
+export async function searchTechnicalWeb(query, maxResults = 4, options = {}) {
   const cleanQ = redactSecrets(String(query || "").trim()).slice(0, 180);
   if (!cleanQ) return { ok: false, engine: "none", answer: "", results: [] };
 
@@ -182,7 +184,7 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
       });
     };
 
-    const isTechQuery = /\b(react|three\.?js|r3f|node\.?js|express|python|fastapi|lightgbm|vite|vitest|sqlite|api|github|shader|shadow|lighting)\b/i.test(cleanQ);
+    const isTechQuery = /\b(react|three\.?js|r3f|drei|webgl|typescript|javascript|node\.?js|express|python|fastapi|lightgbm|vite|vitest|sqlite|api|github|shader|shadow|lighting|mcp|zod|css|sse|websocket|npm|mdn|dom)\b/i.test(cleanQ);
     const isResearchQuery = /\b(lightgbm|model|machine learning|time series|walk[- ]?forward|volatility|garch|hawkes|order flow|microstructure|vpin|ofi|options|pricing|research)\b/i.test(cleanQ);
 
     const tasks = [
@@ -196,12 +198,22 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
     }
     if (isTechQuery) {
       tasks.push(fetchJson(`https://api.github.com/search/repositories?q=${encodeURIComponent(cleanQ)}&per_page=2`).then((j) => ({ kind: "github", data: j })));
+      tasks.push(fetchJson(`https://developer.mozilla.org/api/v1/search?q=${encodeURIComponent(cleanQ)}&size=2`).then((j) => ({ kind: "mdn", data: j })));
+      tasks.push(fetchJson(`https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(cleanQ)}&size=2`).then((j) => ({ kind: "npm", data: j })));
     }
 
     const settled = await Promise.allSettled(tasks);
+    const kindRank = isTechQuery
+      ? { mdn: 0, github: 1, so: 2, npm: 3, arxiv: 4, ddg: 5, gnews: 6, wiki: 7 }
+      : { gnews: 0, arxiv: 1, ddg: 2, so: 3, wiki: 4, github: 5, mdn: 6, npm: 7 };
+    const orderedSettled = [...settled].sort((a, b) => {
+      const ka = a.status === "fulfilled" ? (kindRank[a.value?.kind] ?? 9) : 99;
+      const kb = b.status === "fulfilled" ? (kindRank[b.value?.kind] ?? 9) : 99;
+      return ka - kb;
+    });
     const sourcesHit = [];
 
-    for (const s of settled) {
+    for (const s of orderedSettled) {
       if (s.status !== "fulfilled" || !s.value?.data) continue;
       const { kind, data } = s.value;
 
@@ -242,6 +254,21 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
           pushUnique({ title: repo.full_name, url: repo.html_url, snippet: repo.description || `Stars: ${repo.stargazers_count ?? 0}`, publishedAt: repo.updated_at || null, source: "github" });
           if (!sourcesHit.includes("github")) sourcesHit.push("github");
         }
+      } else if (kind === "mdn") {
+        for (const doc of (data?.documents || []).slice(0, 2)) {
+          if (!doc?.mdn_url || !doc?.title) continue;
+          const url = String(doc.mdn_url).startsWith("http") ? doc.mdn_url : `https://developer.mozilla.org${doc.mdn_url}`;
+          pushUnique({ title: doc.title, url, snippet: doc.summary || "", source: "mdn" });
+          if (!sourcesHit.includes("mdn")) sourcesHit.push("mdn");
+        }
+      } else if (kind === "npm") {
+        for (const entry of (data?.objects || []).slice(0, 2)) {
+          const pkg = entry?.package;
+          const pkgUrl = pkg?.links?.homepage || pkg?.links?.npm || (pkg?.name ? `https://www.npmjs.com/package/${pkg.name}` : "");
+          if (!pkg?.name || !pkgUrl) continue;
+          pushUnique({ title: `${pkg.name} (npm)`, url: pkgUrl, snippet: pkg.description || `v${pkg.version || ""}`, publishedAt: pkg.date || null, source: "npm" });
+          if (!sourcesHit.includes("npm")) sourcesHit.push("npm");
+        }
       } else if (kind === "so") {
         for (const it of (data?.items || []).slice(0, 2)) {
           if (!it?.link || !it?.title) continue;
@@ -270,6 +297,37 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
     }
   }
 
+  let obscuraUsed = false;
+  if (options?.enrichWithObscura && outResults.length > 0) {
+    try {
+      const allowAny = Boolean(options?.allowAnyPublicHttps);
+      const enrichTargets = outResults
+        .filter((r) => allowAny || isAllowedResearchUrl(r.url).trustedDomain)
+        .slice(0, Math.min(3, maxResults))
+        .map((r) => r.url);
+      if (enrichTargets.length > 0) {
+        const scraped = await scrapePagesWithObscura(enrichTargets, {
+          concurrency: Math.min(3, enrichTargets.length),
+          timeoutMs: Math.min(12_000, Number(options?.obscuraTimeoutMs) || 10_000),
+          maxCharsPerPage: 900,
+          allowAnyPublicHttps: allowAny,
+        });
+        if (scraped.ok && Array.isArray(scraped.results)) {
+          const byUrl = new Map(scraped.results.filter((r) => r.ok).map((r) => [r.url, r]));
+          for (const item of outResults) {
+            const hit = byUrl.get(item.url);
+            if (hit?.text) {
+              item.snippet = hit.text.slice(0, 420);
+              item.enrichedByObscura = true;
+              obscuraUsed = true;
+            }
+          }
+          if (obscuraUsed) engine = `${engine}+obscura`;
+        }
+      }
+    } catch { /* non-blocking Obscura enrichment */ }
+  }
+
   _state.lastWebQuery = cleanQ;
   recordRuntimeEvent({
     category: "SEARCH",
@@ -279,7 +337,7 @@ export async function searchTechnicalWeb(query, maxResults = 4) {
     message: `Agent-2 searched "${cleanQ.slice(0, 68)}" -> ${outResults.length} links (${engine})`,
   });
 
-  return { ok: outResults.length > 0 || Boolean(answer), query: cleanQ, engine, answer, results: outResults.slice(0, maxResults) };
+  return { ok: outResults.length > 0 || Boolean(answer), query: cleanQ, engine, obscuraUsed, answer, results: outResults.slice(0, maxResults) };
 }
 
 function pickLivePriorityEvidence(sent, rag) {

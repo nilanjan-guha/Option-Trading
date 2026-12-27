@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "22/12/2026, 1:18:04 am",
+  "updatedAt": "27/12/2026, 1:46:35 pm",
   "sessions": {
     "2026-12-11": {
       "date": "2026-12-11",
@@ -684,6 +684,87 @@
         "10:55 NIFTY regime shifted TRENDING -> RANGE (spot ₹25615.2)",
         "10:50 SENSEX regime shifted TRENDING -> RANGE (spot ₹83299.23)"
       ]
+    },
+    "2026-12-24": {
+      "date": "2026-12-24",
+      "fiiDiiBias": "BULLISH",
+      "vixOpen": 12.66,
+      "vixLatest": 12.66,
+      "indices": {
+        "NIFTY": {
+          "openType": "FLAT_OPEN",
+          "gapPct": -0.14,
+          "orbHigh": 25496.25,
+          "orbLow": 25418.25,
+          "lastSpot": 25280.4,
+          "dayMovePct": -0.96,
+          "lastRegime": "EXPIRY",
+          "lastBehavior": "BEAR_BREAKDOWN_LOADING",
+          "aboveOrb": false,
+          "belowOrb": true,
+          "topPushers": [
+            "ADANIENT(+1.19%)",
+            "GRASIM(+0.66%)",
+            "BAJAJ-AUTO(+0.34%)"
+          ],
+          "topPullers": [
+            "BHARTIARTL(-2.51%)",
+            "BEL(-2.72%)",
+            "TECHM(-3.61%)"
+          ],
+          "updatedTime": "15:35",
+          "hhmm": 1535
+        },
+        "BANKNIFTY": {
+          "openType": "FLAT_OPEN",
+          "gapPct": -0.13,
+          "orbHigh": 63063.55,
+          "orbLow": 62666,
+          "lastSpot": 62977.1,
+          "dayMovePct": -0.02,
+          "lastRegime": "EXPIRY",
+          "lastBehavior": "CHOPPY_MIXED",
+          "aboveOrb": false,
+          "belowOrb": false,
+          "topPushers": [
+            "YESBANK(+6.61%)",
+            "INDUSINDBK(+2.2%)",
+            "SBIN(+0.02%)"
+          ],
+          "topPullers": [
+            "HDFCBANK(-0.6%)",
+            "AXISBANK(-0.56%)",
+            "IDFCFIRSTB(-1.07%)"
+          ],
+          "updatedTime": "15:35",
+          "hhmm": 1535
+        },
+        "SENSEX": {
+          "openType": "FLAT_OPEN",
+          "gapPct": 0.03,
+          "orbHigh": 82998.66,
+          "orbLow": 82691.88,
+          "lastSpot": 82185.83,
+          "dayMovePct": -0.94,
+          "lastRegime": "EXPIRY",
+          "lastBehavior": "BEAR_BREAKDOWN_LOADING",
+          "aboveOrb": false,
+          "belowOrb": true,
+          "topPushers": [
+            "TRENT(+0.59%)",
+            "SBIN(+0.09%)",
+            "KOTAKBANK(+0.12%)"
+          ],
+          "topPullers": [
+            "BHARTIARTL(-2.44%)",
+            "HINDUNILVR(-2.6%)",
+            "LT(-1.45%)"
+          ],
+          "updatedTime": "15:35",
+          "hhmm": 1535
+        }
+      },
+      "events": []
     }
   },
   "counterfactuals": [

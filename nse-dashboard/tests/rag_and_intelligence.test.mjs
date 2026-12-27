@@ -22,6 +22,16 @@ import {
   deepDomainInternetResearch,
 } from "../src/agent_platform/tools/research_tools.js";
 import {
+  getGsdCompactContext,
+  getSkillRegistrySummary,
+  indexSkillsToVectorRag,
+  listAgentSkills,
+  matchSkillsForTask,
+  readGsdPlanningState,
+  runSeverityCodeReview,
+  syncGsdPlanningState,
+} from "../src/agent_platform/index.js";
+import {
   closeShadowPaperTrade,
   computeSignalForSymbol,
   dispatchTradeAlert,
@@ -29,21 +39,29 @@ import {
   generateEodReportCard,
   generateLiveMarketTradeBrief,
   getAlertChannelStatus,
+  getCognitiveBrainSnapshot,
   getIntelligenceTrackerSnapshot,
   getShadowTradingSnapshot,
+  getSynapticWeights,
   getWorkforceDb,
   gradePendingSignalOutcomes,
+  invalidateBrainCache,
+  learnFromGradedEpisode,
   listIntelligenceLedger,
   openShadowPaperTradeFromSignal,
   persistMistakeGuardToRagAndTracker,
   recordIntelligenceEntry,
   recordPendingSignalOutcome,
   runAgentStrategyImprovementCycle,
+  runBrainConsolidationCycle,
   runWeakBucketRehabScan,
   selectBestStrategyForMarket,
   selectGoalDrivenResearchTopic,
+  SYNAPSE_MAX,
+  SYNAPSE_MIN,
   TRACKER_CATEGORIES,
   updateOpenShadowTrades,
+  WORKFORCE_ROLES,
 } from "../src/workforce/index.js";
 
 function makeCandles(count = 200, { startPrice = 24000, drift = 2.0, startIso = "2026-10-01T03:45:00Z" } = {}) {
@@ -96,7 +114,7 @@ test("RAG ranking boosts verified high-quality chunks and auditAndEnhanceRagStor
       id: "unit_unverified_orb",
       namespace: "knowledge",
       sourcePath: "tests/unverified.md",
-      kind: "KNOWLEDGE",
+      kind: "UNIT_RANK_TEST",
       text: "Opening range breakout filter sentinel_orb_rank_99 for NIFTY 5m candles using volume expansion and stop loss guard.",
       verified: false,
       qualityScore: 0.4,
@@ -105,14 +123,14 @@ test("RAG ranking boosts verified high-quality chunks and auditAndEnhanceRagStor
       id: "unit_verified_orb",
       namespace: "verified_knowledge",
       sourcePath: "tests/verified.md",
-      kind: "VERIFIED_LESSON",
+      kind: "UNIT_RANK_TEST",
       text: "Opening range breakout filter sentinel_orb_rank_99 for NIFTY 5m candles using volume expansion and stop loss guard.",
       verified: true,
       qualityScore: 0.95,
     });
 
     const search = hybridRagSearch("sentinel_orb_rank_99", {
-      kinds: ["KNOWLEDGE", "VERIFIED_LESSON"],
+      kinds: ["UNIT_RANK_TEST"],
       topK: 10,
       autoSyncCode: false,
     });
@@ -507,12 +525,12 @@ test("Shadow paper trader opens/trails/closes with real charges, triggers loss s
     assert.equal(opened.paperOnly, true);
     createdTradeIds.push(opened.tradeId);
 
-    // Mark-to-market past T1 moves SL to breakeven
+    // Mark-to-market past T1 moves SL above breakeven (covering estimated NSE charges)
     const mtm = updateOpenShadowTrades({
       optionChainMap: { NIFTY: { rows: [{ strike: 24500, ce_ltp: 190 }] } },
       triggerLossStudy: false,
     });
-    assert.equal(mtm.updated[0]?.stopLoss, 150);
+    assert.ok(mtm.updated[0]?.stopLoss > 150, `Expected trailed SL > 150 to cover charges, got ${mtm.updated[0]?.stopLoss}`);
 
     // Close at Target 2 profit with realistic charges
     const closed = closeShadowPaperTrade(opened.tradeId, { exitPrice: 212, exitReason: "TARGET2_HIT", triggerLossStudy: false });
@@ -643,4 +661,391 @@ test("Devil's Advocate, Alert Dispatcher, Weak-Bucket Rehab, RAG 14-day decay, a
         .run(new Date(Date.now() - 15_000).toISOString());
     } catch { /* ignore */ }
   }
+});
+
+test("Cognitive Brain updates bounded synaptic weights, consolidates RAG principles, and enforces zero desk-overlap geometry", () => {
+  const db = getWorkforceDb();
+  const prevSynapses = db ? db.prepare("SELECT * FROM wf_brain_synapses").all() : [];
+  const createdEps = [];
+  const principleId = `verified_knowledge:brain_principle_${new Date().toISOString().slice(0, 10)}`;
+  try {
+    // 1. Zero desk-overlap geometry check across all 20 employees
+    const astra = WORKFORCE_ROLES.find((r) => r.id === "CHIEF_ORCHESTRATOR");
+    assert.ok(astra, "Astra must exist");
+    assert.ok(
+      Math.abs(astra.offset[0]) > 1.5 || Math.abs(astra.offset[1]) > 0.7,
+      `Astra offset ${JSON.stringify(astra.offset)} must sit outside the Executive HQ conference table`
+    );
+
+    const byRoom = new Map();
+    for (const r of WORKFORCE_ROLES) {
+      if (r.room === "EXECUTIVE_HQ") continue;
+      if (!byRoom.has(r.room)) byRoom.set(r.room, []);
+      byRoom.get(r.room).push(r);
+    }
+    for (const [roomId, list] of byRoom.entries()) {
+      for (let i = 0; i < list.length; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          const dist = Math.hypot(
+            list[i].offset[0] - list[j].offset[0],
+            list[i].offset[1] - list[j].offset[1]
+          );
+          assert.ok(dist >= 2.0, `Room ${roomId} desks too close (${dist.toFixed(2)}m) between ${list[i].name} & ${list[j].name}`);
+        }
+      }
+    }
+
+    // 2. Bounded online Hebbian synaptic reinforcement + negative damping
+    const e1 = learnFromGradedEpisode({
+      symbol: "NIFTY",
+      regime: "UNIT_BRAIN_REG",
+      action: "BUY CE",
+      predictedConviction: 70,
+      outcomeGrade: "HIT_TARGET",
+      pillarStatuses: { intraday: "BULL", orderflow: "BULL" },
+    });
+    assert.equal(e1.ok, true);
+    assert.equal(e1.reward, 1.0);
+    createdEps.push(e1.episodeId);
+
+    const e2 = learnFromGradedEpisode({
+      symbol: "BANKNIFTY",
+      regime: "UNIT_BRAIN_REG",
+      action: "BUY PE",
+      predictedConviction: 75,
+      outcomeGrade: "HIT_SL",
+      pillarStatuses: { ml: "BEAR" },
+    });
+    assert.equal(e2.ok, true);
+    assert.equal(e2.reward, -1.0);
+    createdEps.push(e2.episodeId);
+
+    const e3 = learnFromGradedEpisode({
+      symbol: "BANKNIFTY",
+      regime: "UNIT_BRAIN_REG",
+      action: "BUY PE",
+      predictedConviction: 65,
+      outcomeGrade: "HIT_SL",
+      pillarStatuses: { ml: "BEAR" },
+    });
+    createdEps.push(e3.episodeId);
+
+    const w = getSynapticWeights();
+    for (const val of Object.values(w)) {
+      assert.ok(val >= SYNAPSE_MIN && val <= SYNAPSE_MAX, `Synapse weight ${val} out of bounds`);
+    }
+
+    // 3. Episodic -> Semantic consolidation ("sleep/replay")
+    const cons = runBrainConsolidationCycle({ minEpisodes: 2 });
+    assert.equal(cons.ok, true);
+    assert.equal(cons.skipped, false);
+    assert.ok(cons.episodesReplayed >= 2);
+    assert.ok(cons.activeBlindSpot, "Expected active blind spot identified");
+
+    const snap = getCognitiveBrainSnapshot();
+    assert.ok(snap.trainingSteps >= 3);
+    assert.ok(snap.synapses.length === 8);
+
+    // 4. Signal engine exposes brainWeightsApplied while staying fail-closed
+    const sig = computeSignalForSymbol("NIFTY", {
+      marketSnap: { indices: [{ symbol: "NIFTY", last: 24500 }], macro: { indiaVix: 14.5, fiiDiiBias: "BULLISH" } },
+      scannerDiag: { results: { NIFTY: { regime: "TRENDING", action: "BUY CE", direction: "CE", has_trade: true, score: 80 } } },
+      optionChain: null,
+    });
+    assert.ok(sig.brainWeightsApplied && typeof sig.brainWeightsApplied.intraday === "number");
+    assert.equal(sig.action, "SETUP_PENDING");
+  } finally {
+    deleteRagChunk(principleId);
+    if (db) {
+      for (const id of createdEps) {
+        try { db.prepare("DELETE FROM wf_brain_episodes WHERE episode_id = ?").run(id); } catch { /* ignore */ }
+      }
+      try { db.prepare("DELETE FROM wf_intelligence_ledger WHERE title LIKE 'Brain Replay%'").run(); } catch { /* ignore */ }
+      try { db.prepare("DELETE FROM wf_meta WHERE key = 'priority_research_queue'").run(); } catch { /* ignore */ }
+      // Restore pre-test synapse snapshot cleanly
+      try {
+        db.prepare("DELETE FROM wf_brain_synapses").run();
+        const ins = db.prepare(`
+          INSERT INTO wf_brain_synapses (
+            synapse_key, pillar_name, weight, positive_reinforcements, negative_reinforcements,
+            total_updates, last_delta, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const r of prevSynapses) {
+          ins.run(r.synapse_key, r.pillar_name, r.weight, r.positive_reinforcements, r.negative_reinforcements, r.total_updates, r.last_delta, r.updated_at);
+        }
+      } catch { /* ignore */ }
+      invalidateBrainCache();
+    }
+  }
+});
+
+test("SKILL.md registry, GSD anti-amnesia state, and CodeRabbit severity reviewer work end-to-end", () => {
+  // 1. Skill Registry discovers all 6 SKILL.md playbooks & matches roles/triggers
+  const skills = listAgentSkills();
+  assert.ok(skills.length >= 6, `Expected >= 6 SKILL.md playbooks, got ${skills.length}`);
+  const summary = getSkillRegistrySummary();
+  assert.equal(summary.totalSkills, skills.length);
+
+  const debugMatch = matchSkillsForTask({ query: "fix glitch error in worker", roleId: "BACKEND_DEVELOPER", topK: 2 });
+  assert.ok(debugMatch.some((m) => m.name === "systematic-debugging"), "Expected systematic-debugging match");
+
+  const reviewMatch = matchSkillsForTask({ query: "audit security PR diff", roleId: "QA_SECURITY_REVIEWER", topK: 2 });
+  assert.ok(reviewMatch.some((m) => m.name === "severity-code-review"), "Expected severity-code-review match");
+
+  const idxOut = indexSkillsToVectorRag();
+  assert.equal(idxOut.ok, true);
+  assert.ok(idxOut.totalSkills >= 6);
+
+  // 2. GSD persistent anti-context-rot artifacts
+  const synced = syncGsdPlanningState({ extraNote: "Unit test GSD sync" });
+  assert.equal(synced.ok, true);
+  const read = readGsdPlanningState();
+  assert.equal(read.exists, true);
+  assert.ok(read.files.state.includes("STATE"));
+  assert.ok(read.files.context.includes("Non-Negotiable Safety Rules"));
+  assert.ok(read.files.continueHere.includes("Continue Here"));
+  assert.ok(getGsdCompactContext(400).length > 20);
+
+  // 3. Severity-grouped Code Reviewer (construct synthetic secret via concat so repo audit stays clean)
+  const fakeKey = "AIza" + "SyntheticUnitTestKey987654";
+  const badReview = runSeverityCodeReview({
+    filePath: "client/src/components/AiHubPanels.jsx",
+    content: `const k = "${fakeKey}";\nreturn <input type="text" />;`,
+  });
+  assert.equal(badReview.approved, false);
+  assert.ok(badReview.counts.CRITICAL >= 2, `Expected >=2 CRITICAL findings, got ${badReview.counts.CRITICAL}`);
+
+  const evalReview = runSeverityCodeReview({
+    filePath: "src/foo.js",
+    content: "const x = eval('1+1');",
+  });
+  assert.ok(evalReview.counts.HIGH >= 1);
+
+  const cleanReview = runSeverityCodeReview({
+    filePath: "src/clean.js",
+    content: "export function add(a, b) { return a + b; }",
+    verificationEvidence: { passed: true },
+  });
+  assert.equal(cleanReview.approved, true);
+  assert.equal(cleanReview.counts.CRITICAL, 0);
+  assert.equal(cleanReview.counts.HIGH, 0);
+
+  // Cleanup indexed skill docs from RAG only if needed? Keep skills in RAG since they are real production skills!
+});
+
+test("Abliteration AI provider registration, ak_ secret redaction, and expanded safe research domains", async () => {
+  const { redactSecrets } = await import("../src/automation_agents/redactor.js");
+  const { getAiRouterConfigSummary } = await import("../src/core/ai_router.js");
+  const { isAllowedResearchUrl } = await import("../src/workforce/mission_charter.js");
+
+  // 1. Secret redaction & severity scanner for ak_ prefix (synthetic token only)
+  const fakeAk = "ak_" + "oZD4yZ1brwblp9SoNhgkTest1234";
+  const redacted = redactSecrets(`Authorization: ${fakeAk}`);
+  assert.equal(redacted.includes(fakeAk), false, "ak_ token must be redacted");
+  assert.ok(redacted.includes("[REDACTED]"));
+
+  const akReview = runSeverityCodeReview({
+    filePath: "src/example.js",
+    content: `const key = "${fakeAk}";`,
+  });
+  assert.equal(akReview.approved, false);
+  assert.ok(akReview.counts.CRITICAL >= 1, "Expected CRITICAL finding for hardcoded ak_ token");
+
+  // 2. Router registers abliteration-direct when ABLITERATION_API_KEY is present
+  const prevKey = process.env.ABLITERATION_API_KEY;
+  process.env.ABLITERATION_API_KEY = fakeAk;
+  try {
+    const summary = getAiRouterConfigSummary();
+    const ep = summary.find((s) => s.name === "abliteration-direct");
+    assert.ok(ep, "Expected abliteration-direct in AI router config summary");
+    assert.equal(ep.label, "ABLITERATION");
+    assert.equal(ep.priority, 1);
+  } finally {
+    if (prevKey === undefined) delete process.env.ABLITERATION_API_KEY;
+    else process.env.ABLITERATION_API_KEY = prevKey;
+  }
+
+  // 3. Expanded quant/options/ML domains allowed & trusted while SSRF/unsafe URLs stay blocked
+  assert.equal(isAllowedResearchUrl("https://quantconnect.com/docs").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://zerodha.com/varsity/").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://arxiv.org/abs/2401.00001").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://cboe.com/tradable_products/").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://huggingface.co/docs").trustedDomain, true);
+  assert.equal(isAllowedResearchUrl("https://abliteration.ai/docs").trustedDomain, true);
+
+  assert.equal(isAllowedResearchUrl("http://127.0.0.1:5002").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://169.254.169.254/latest/meta-data").allowed, false);
+  assert.equal(isAllowedResearchUrl("https://example.com/file.exe").allowed, false);
+});
+
+test("Regression: hybridRagSearch namespaces array, consecutive-loss win reset, and Risk Officer NaN bounds", async () => {
+  const { deleteRagChunk, upsertKnowledgeDocument } = await import("../src/agent_platform/repository/vector_rag_store.js");
+  const { evaluateRiskOfficerVeto } = await import("../src/workforce/permissions.js");
+
+  const idVer = "unit_ns_ver_99";
+  const idOther = "unit_ns_other_99";
+  try {
+    upsertKnowledgeDocument({
+      id: idVer,
+      namespace: "verified_knowledge",
+      sourcePath: "tests/ns",
+      kind: "MISTAKE_GUARD",
+      text: "Unique namespace test token ns_alpha_zeta verified guard.",
+      verified: true,
+      qualityScore: 0.9,
+    });
+    upsertKnowledgeDocument({
+      id: idOther,
+      namespace: "internet_research",
+      sourcePath: "tests/ns",
+      kind: "WEB_RESEARCH",
+      text: "Unique namespace test token ns_alpha_zeta unverified research.",
+      verified: false,
+      qualityScore: 0.6,
+    });
+
+    const filtered = hybridRagSearch("ns_alpha_zeta", {
+      namespaces: ["verified_knowledge", "strategy_insights"],
+      topK: 10,
+      autoSyncCode: false,
+    });
+    assert.ok(filtered.hits.some((h) => h.chunkId === `verified_knowledge:${idVer}`));
+    assert.ok(!filtered.hits.some((h) => h.chunkId === `internet_research:${idOther}`));
+  } finally {
+    deleteRagChunk(`verified_knowledge:${idVer}`);
+    deleteRagChunk(`internet_research:${idOther}`);
+  }
+
+  // Winning trade between two losses today resets consecutive loss streak to 1 (< maxConsecLosses=2)
+  const now = Date.now();
+  const sigAfterWin = computeSignalForSymbol("NIFTY", {
+    marketSnap: { indices: [{ symbol: "NIFTY", last: 24500 }], macro: { indiaVix: 13.5 } },
+    scannerDiag: { results: { NIFTY: { spot: 24500, regime: "TRENDING", has_trade: true, direction: "BUY CE", score: 12, strike: 24500, contract: "NIFTY 24500 CE" } } },
+    orderFlow: { symbols: { NIFTY: { buyerPct: 64 } } },
+    strategyConfig: { maxConsecLosses: 2, pairs: [{ symbol: "NIFTY", lotSize: 65 }] },
+    losses: [
+      { symbol: "NIFTY", createdAt: new Date(now - 3600_000).toISOString(), netPnl: -800 },
+      { symbol: "NIFTY", createdAt: new Date(now - 600_000).toISOString(), netPnl: -600 },
+    ],
+    recentWins: [
+      { symbol: "NIFTY", closedAt: new Date(now - 1800_000).toISOString(), netPnl: 1400 },
+    ],
+  });
+  assert.equal(sigAfterWin.recentLossCount, 1);
+  assert.equal(sigAfterWin.lossLimitHit, false);
+
+  // Risk Officer rejects NaN / <= 0 slAtrMult and inspects t.pnl fallback
+  const nanVeto = evaluateRiskOfficerVeto({
+    candidateConfig: { slAtrMult: Number.NaN, minScore: 6 },
+    backtestMetrics: { trades: 20 },
+    validationMetrics: { netPnl: 1000 },
+    blindHoldoutMetrics: { netPnl: 500, pf: 1.4 },
+  });
+  assert.equal(nanVeto.vetoed, true);
+  assert.ok(nanVeto.reasons.some((r) => /slAtr/i.test(r) || /Stop-loss/i.test(r)));
+
+  const liveLossVeto = evaluateRiskOfficerVeto({
+    requireCandidateEvidence: false,
+    learningState: { riskGuards: { maxConsecLosses: 2 } },
+    tradeOutcomeMemory: { liveTrades: [{ pnl: -500 }, { pnl: -400 }] },
+  });
+  assert.equal(liveLossVeto.vetoed, true);
+});
+
+test("Obscura integration: status, SSRF/anti-bot fail-closed guards, SPA detection, tools & skill", async () => {
+  const {
+    decodeBingRedirectUrl,
+    fetchPageWithObscura,
+    getObscuraStatus,
+    hasAntiBotChallenge,
+    isThinOrSpaHtml,
+    scrapePagesWithObscura,
+    fetchSafeDomainDocument,
+    getDataSourceHealth,
+    invokeTool,
+    listRegisteredTools,
+  } = await import("../src/agent_platform/index.js");
+  const { createTradingAgentMcpServer } = await import("../src/mcp/trading_agent_mcp.js");
+
+  // 1. Binary installed & safe flags enforced
+  const status = getObscuraStatus();
+  assert.equal(status.installed, true);
+  assert.equal(status.ok, true);
+  assert.equal(status.stealthDisabled, true);
+  assert.equal(status.privateNetworkBlocked, true);
+  assert.ok(status.binPath.toLowerCase().includes("obscura"));
+
+  // 2. Anti-bot / CAPTCHA gates fail closed cleanly
+  assert.equal(hasAntiBotChallenge("Unfortunately, bots use DuckDuckGo too. Please complete the following challenge").gated, true);
+  assert.equal(hasAntiBotChallenge("Verifying you're not a bot /help/pow-captcha").gated, true);
+  assert.equal(hasAntiBotChallenge("Checking browser with cf-turnstile challenge").gated, true);
+  assert.equal(hasAntiBotChallenge("# React Three Fiber\nInstancedMesh documentation reference.").gated, false);
+
+  // 3. SPA shell heuristic + Bing redirect decoder
+  assert.equal(isThinOrSpaHtml('<div id="root"></div><script src="/app.js"></script>', "Loading..."), true);
+  assert.equal(
+    isThinOrSpaHtml("<html><body><article>" + "Normal prose documentation. ".repeat(40) + "</article></body></html>", "Normal prose documentation. ".repeat(40)),
+    false
+  );
+  assert.equal(
+    decodeBingRedirectUrl("https://www.bing.com/ck/a?!&&u=a1aHR0cHM6Ly9lbi53aWtpcGVkaWEub3JnL3dpa2kvSW5kaWE&ntb=1"),
+    "https://en.wikipedia.org/wiki/India"
+  );
+
+  // 4. SSRF & Mission Charter domain restrictions block before spawning Obscura
+  const ssrfLoopback = await fetchPageWithObscura("http://127.0.0.1:5002/api/health");
+  assert.equal(ssrfLoopback.ok, false);
+  assert.equal(ssrfLoopback.blocked, true);
+
+  const ssrfMetadata = await fetchPageWithObscura("https://169.254.169.254/latest/meta-data", { allowAnyPublicHttps: true });
+  assert.equal(ssrfMetadata.ok, false);
+  assert.equal(ssrfMetadata.blocked, true);
+
+  const untrustedStrict = await fetchPageWithObscura("https://example.org/", { allowAnyPublicHttps: false });
+  assert.equal(untrustedStrict.ok, false);
+  assert.equal(untrustedStrict.blocked, true);
+
+  const offlineSkip = await fetchPageWithObscura("https://react.dev/", { offline: true });
+  assert.equal(offlineSkip.ok, false);
+  assert.equal(offlineSkip.skipped, true);
+
+  const batchBlocked = await scrapePagesWithObscura(
+    ["http://127.0.0.1:3000", "https://example.com/payload.exe"],
+    { allowAnyPublicHttps: true }
+  );
+  assert.equal(batchBlocked.ok, false);
+  assert.equal(batchBlocked.results.length, 0);
+  assert.equal(batchBlocked.rejected.length, 2);
+
+  const docOffline = await fetchSafeDomainDocument("https://react.dev/", { renderJs: true, offline: true });
+  assert.equal(docOffline.ok, false);
+  assert.equal(docOffline.skipped, true);
+
+  // 5. Tool Registry, Health Summary, Skill Registry, and MCP server wiring
+  const tools = listRegisteredTools();
+  assert.ok(tools.some((t) => t.name === "browse_web_obscura"));
+  const toolStatus = await invokeTool("browse_web_obscura", {});
+  assert.equal(toolStatus.ok, true);
+  assert.equal(toolStatus.data?.installed, true);
+  assert.equal(toolStatus.data?.stealthDisabled, true);
+
+  const toolBlocked = await invokeTool("browse_web_obscura", { url: "https://169.254.169.254/latest/meta-data", allowAnyPublicHttps: true });
+  assert.equal(toolBlocked.ok, true);
+  assert.equal(toolBlocked.data?.ok, false);
+  assert.equal(toolBlocked.data?.blocked, true);
+
+  const health = getDataSourceHealth();
+  assert.equal(health.obscura?.installed, true);
+  assert.equal(health.obscura?.stealthDisabled, true);
+
+  const matched = matchSkillsForTask({
+    query: "Use Obscura to browse JS-rendered React Three Fiber docs",
+    roleId: "FRONTEND_DEVELOPER",
+    topK: 3,
+  });
+  assert.ok(matched.some((s) => s.name === "obscura-web-research"));
+
+  const mcpServer = createTradingAgentMcpServer();
+  assert.ok(mcpServer);
 });

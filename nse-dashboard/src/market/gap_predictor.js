@@ -252,7 +252,7 @@ async function fetchTradingViewBatchFallback(missingItems = []) {
       headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
       body: JSON.stringify({
         symbols: { tickers },
-        columns: ["close", "change", "change_abs"],
+        columns: ["close", "change", "change_abs", "lp_time"],
       }),
       signal: AbortSignal.timeout(4500),
     });
@@ -264,13 +264,15 @@ async function fetchTradingViewBatchFallback(missingItems = []) {
       if (close > 0) {
         const chg = Number(row?.d?.[1] ?? 0);
         const chgAbs = Number(row?.d?.[2] ?? 0);
+        const lpEpoch = Number(row?.d?.[3]);
+        const lpDate = Number.isFinite(lpEpoch) && lpEpoch > 1e9 ? new Date(lpEpoch * 1000) : null;
         byTicker[row.s] = {
           last: Number(close.toFixed(2)),
           prevClose: Number((close - chgAbs).toFixed(2)),
           pChange: Number(chg.toFixed(2)),
           weekChange: 0,
-          mktDate: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-          mktTimeIst: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }),
+          mktDate: lpDate ? lpDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "",
+          mktTimeIst: lpDate ? lpDate.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) : "",
         };
       }
     }
@@ -379,12 +381,12 @@ async function refreshEmpiricalGlobalRelation(force = false) {
   const bn = series.BANKNIFTY || [];
   if (nifty.length < 40) return gapPredictorState.empiricalCalibration;
 
-  const corrWithOvernight = (gArr, sameMorning = false) => {
+  const corrWithOvernight = (gArr) => {
     const xs = [];
     const ys = [];
-    const byD = new Map(gArr.map((x) => [x.d, x]));
     for (let i = 2; i < nifty.length; i++) {
-      const row = sameMorning ? byD.get(nifty[i].d) : getLatestBeforeDate(gArr, nifty[i].d);
+      // Always use strictly prior closed session (< nifty[i].d) so Asian full-day closes never leak past 09:15 IST open.
+      const row = getLatestBeforeDate(gArr, nifty[i].d);
       if (!row || row.ret == null || nifty[i].gap == null) continue;
       xs.push(row.ret);
       ys.push(nifty[i].gap);
@@ -857,7 +859,7 @@ export async function fetchParticipantOiData(basedOnDate = "", force = false) {
   smartScore += Math.max(-3, Math.min(3, fiiFutChg / 6000));
   const fiiOptNet = (cur.FII?.optIdxCallNet ?? 0) - (cur.FII?.optIdxPutNet ?? 0);
   smartScore += Math.max(-2, Math.min(2, fiiOptNet / 150_000));
-  const proOptDelta = ((cur.PRO?.optIdxCallNetDelta ?? 0) - (cur.PRO?.optIdxPutNetDelta ?? 0));
+  const proOptDelta = ((cur.PRO?.optCallNetDelta ?? 0) - (cur.PRO?.optPutNetDelta ?? 0));
   smartScore += Math.max(-2, Math.min(2, proOptDelta / 80_000));
 
   // Contrarian Retailer filter: when Retailers are heavily >62% net long while FII <38% long, mildly bearish; inverse bullish
@@ -1646,7 +1648,8 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
     const minTrN = Math.max(12, Math.floor(trN * 0.2));
     const minOosN = Math.max(8, Math.floor(oosN * 0.15));
 
-    // Discover Walk-Forward persistent Green->GapUp candle timings across ALL 75 slots
+    // Discover persistent Green->GapUp candle timings strictly from IN-SAMPLE trainSlots (never select by OOS/full!),
+    // then report unbiased out-of-sample OOS hit-rate separately.
     let topBullTimings = [...allSlots.entries()]
       .filter(([t]) => !trapGuardSlots.has(t))
       .map(([t, full]) => {
@@ -1656,7 +1659,7 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
         const strongPct = full.sgN >= 15 ? pctOf(full.sgUp, full.sgN) : fullPct;
         const trainPct = pctOf(tr.gUp, tr.gN);
         const oosPct = pctOf(oos.gUp, oos.gN);
-        const persistent = tr.gN >= minTrN && oos.gN >= minOosN && trainPct >= trBaseUp + 1 && oosPct >= oosBaseUp;
+        const persistent = tr.gN >= minTrN && trainPct >= trBaseUp + 1 && (oos.gN < minOosN || oosPct >= oosBaseUp);
         return {
           time: t,
           hitProbPct: fullPct,
@@ -1665,9 +1668,9 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
           oosPct,
           sampleN: full.gN,
           oosN: oos.gN,
-          edgeVsBasePct: Number((fullPct - baseUpPct).toFixed(1)),
+          edgeVsBasePct: Number((trainPct - trBaseUp).toFixed(1)),
           persistent,
-          rankScore: oosPct * 0.55 + fullPct * 0.45,
+          rankScore: trainPct,
           recentMatches: full.gDates.slice(-5).reverse(),
         };
       })
@@ -1677,20 +1680,24 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
 
     if (!topBullTimings.length) {
       topBullTimings = [...allSlots.entries()]
-        .filter(([t, full]) => !trapGuardSlots.has(t) && full.gN >= Math.max(15, totalPairs * 0.15))
+        .filter(([t]) => !trapGuardSlots.has(t) && (trainSlots.get(t)?.gN || 0) >= Math.max(10, Math.floor(trN * 0.15)))
         .map(([t, full]) => {
+          const tr = trainSlots.get(t) || { gN: 0, gUp: 0 };
+          const oos = oosSlots.get(t) || { gN: 0, gUp: 0 };
+          const trainPct = pctOf(tr.gUp, tr.gN);
+          const oosPct = pctOf(oos.gUp, oos.gN);
           const fullPct = pctOf(full.gUp, full.gN);
           return {
             time: t,
             hitProbPct: fullPct,
             strongHitProbPct: full.sgN >= 10 ? pctOf(full.sgUp, full.sgN) : fullPct,
-            trainPct: fullPct,
-            oosPct: fullPct,
+            trainPct,
+            oosPct,
             sampleN: full.gN,
-            oosN: full.gN,
-            edgeVsBasePct: Number((fullPct - baseUpPct).toFixed(1)),
+            oosN: oos.gN,
+            edgeVsBasePct: Number((trainPct - trBaseUp).toFixed(1)),
             persistent: false,
-            rankScore: fullPct,
+            rankScore: trainPct,
             recentMatches: full.gDates.slice(-5).reverse(),
           };
         })
@@ -1698,7 +1705,7 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
         .slice(0, 4);
     }
 
-    // Discover Walk-Forward persistent Red->GapDown candle timings across ALL 75 slots
+    // Discover persistent Red->GapDown candle timings strictly from IN-SAMPLE trainSlots.
     let topBearTimings = [...allSlots.entries()]
       .filter(([t]) => !trapGuardSlots.has(t))
       .map(([t, full]) => {
@@ -1708,7 +1715,7 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
         const strongPct = full.srN >= 15 ? pctOf(full.srDn, full.srN) : fullPct;
         const trainPct = pctOf(tr.rDn, tr.rN);
         const oosPct = pctOf(oos.rDn, oos.rN);
-        const persistent = tr.rN >= minTrN && oos.rN >= minOosN && trainPct >= trBaseDn + 1 && oosPct >= oosBaseDn;
+        const persistent = tr.rN >= minTrN && trainPct >= trBaseDn + 1 && (oos.rN < minOosN || oosPct >= oosBaseDn);
         return {
           time: t,
           hitProbPct: fullPct,
@@ -1717,9 +1724,9 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
           oosPct,
           sampleN: full.rN,
           oosN: oos.rN,
-          edgeVsBasePct: Number((fullPct - baseDnPct).toFixed(1)),
+          edgeVsBasePct: Number((trainPct - trBaseDn).toFixed(1)),
           persistent,
-          rankScore: oosPct * 0.55 + fullPct * 0.45,
+          rankScore: trainPct,
           recentMatches: full.rDates.slice(-5).reverse(),
         };
       })
@@ -1729,20 +1736,24 @@ export function getVaultCandleProbabilityStats(symbols = ["NIFTY", "BANKNIFTY", 
 
     if (!topBearTimings.length) {
       topBearTimings = [...allSlots.entries()]
-        .filter(([t, full]) => !trapGuardSlots.has(t) && full.rN >= Math.max(15, totalPairs * 0.15))
+        .filter(([t]) => !trapGuardSlots.has(t) && (trainSlots.get(t)?.rN || 0) >= Math.max(10, Math.floor(trN * 0.15)))
         .map(([t, full]) => {
+          const tr = trainSlots.get(t) || { rN: 0, rDn: 0 };
+          const oos = oosSlots.get(t) || { rN: 0, rDn: 0 };
+          const trainPct = pctOf(tr.rDn, tr.rN);
+          const oosPct = pctOf(oos.rDn, oos.rN);
           const fullPct = pctOf(full.rDn, full.rN);
           return {
             time: t,
             hitProbPct: fullPct,
-            strongHitProbPct: full.srN >= 10 ? pctOf(full.srDn, full.srN) : fullPct,
-            trainPct: fullPct,
-            oosPct: fullPct,
+            strongHitProbPct: full.sgN >= 10 ? pctOf(full.srDn, full.srN) : fullPct,
+            trainPct,
+            oosPct,
             sampleN: full.rN,
-            oosN: full.rN,
-            edgeVsBasePct: Number((fullPct - baseDnPct).toFixed(1)),
+            oosN: oos.rN,
+            edgeVsBasePct: Number((trainPct - trBaseDn).toFixed(1)),
             persistent: false,
-            rankScore: fullPct,
+            rankScore: trainPct,
             recentMatches: full.rDates.slice(-5).reverse(),
           };
         })

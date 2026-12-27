@@ -110,9 +110,19 @@ export function evaluateRiskOfficerVeto({
     }
     if (candidateConfig) {
       const slAtr = Number(candidateConfig.slAtrMult ?? 1.5);
-      if (slAtr > 3.0) reasons.push(`Stop-loss ATR multiplier too wide (${slAtr} > 3.0)`);
+      if (!Number.isFinite(slAtr) || slAtr < 0.5 || slAtr > 3.0) {
+        reasons.push(`Stop-loss ATR multiplier invalid or out of bounds (${slAtr}; allowed 0.5..3.0)`);
+      }
       const minScore = Number(candidateConfig.minScore ?? 7);
-      if (minScore < 4) reasons.push(`Entry minScore too loose (${minScore} < 4)`);
+      if (!Number.isFinite(minScore) || minScore < 4 || minScore > 20) {
+        reasons.push(`Entry minScore invalid or too loose (${minScore}; allowed 4..20)`);
+      }
+      if (candidateConfig.rrTarget != null) {
+        const rr = Number(candidateConfig.rrTarget);
+        if (!Number.isFinite(rr) || rr < 1.0 || rr > 10.0) {
+          reasons.push(`Reward:Risk multiplier invalid or out of bounds (${rr}; allowed 1.0..10.0)`);
+        }
+      }
     }
   }
 
@@ -126,8 +136,8 @@ export function evaluateRiskOfficerVeto({
   if (liveTrades.length > 0 && guards.maxConsecLosses > 0) {
     let consecLosses = 0;
     for (const t of liveTrades) {
-      const pnl = Number(t?.netLotPnl ?? t?.netPnl ?? t?.lotPnl ?? 0);
-      if (pnl < 0) consecLosses += 1;
+      const pnl = Number(t?.netLotPnl ?? t?.netPnl ?? t?.lotPnl ?? t?.pnl ?? 0);
+      if (Number.isFinite(pnl) && pnl < 0) consecLosses += 1;
       else break;
     }
     if (consecLosses >= guards.maxConsecLosses) {

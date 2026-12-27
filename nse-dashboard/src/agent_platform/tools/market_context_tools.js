@@ -15,6 +15,7 @@ import { loadStrategyConfig } from "../../trading/strategy.js";
 import { loadStrategyPlaybook } from "../../trading/strategy_library.js";
 import { queryJsonShard, queryLargeMarketArtifact } from "../data_store/json_shard_store.js";
 import { DASHBOARD_ROOT } from "../repository/project_indexer.js";
+import { getObscuraStatus } from "./obscura_browser.js";
 
 let _runtimeAccessors = {
   getScannerState: () => ({ lastScan: "--", results: {} }),
@@ -46,10 +47,41 @@ export function getMarketSnapshot({ symbol = null } = {}) {
   const macro = _runtimeAccessors.getMacroContext?.() || {};
   const gap = _runtimeAccessors.getGapSnapshot?.() || null;
   const ds = queryLargeMarketArtifact("dataset_cache.json", { symbol });
+  const sc = _runtimeAccessors.getScannerState?.() || { results: {} };
+  const cfg = loadStrategyConfig();
+  const symFilter = symbol ? String(symbol).toUpperCase() : null;
+  const cfgSyms = (cfg?.pairs || []).map((p) => String(p.symbol).toUpperCase());
+  const allSyms = [...new Set([...cfgSyms, ...Object.keys(sc?.results || {}).map((s) => String(s).toUpperCase())])];
+  const targetSyms = symFilter ? [symFilter] : (allSyms.length ? allSyms : ["NIFTY", "BANKNIFTY", "SENSEX"]);
+  const macroIndicesMap = new Map(
+    (Array.isArray(macro?.indices) ? macro.indices : []).map((idx) => [String(idx.symbol || "").toUpperCase(), idx])
+  );
+  const indices = [];
+  const spotsBySymbol = {};
+  for (const s of targetSyms) {
+    const sr = sc?.results?.[s];
+    const oc = _runtimeAccessors.getOptionChainRows?.(s);
+    const bars = _runtimeAccessors.getIndexCandles?.(s);
+    const lastBar = Array.isArray(bars) && bars.length ? bars[bars.length - 1] : null;
+    const mIdx = macroIndicesMap.get(s);
+    const px = Number(sr?.spot ?? oc?.spot ?? lastBar?.c ?? mIdx?.last ?? 0);
+    if (Number.isFinite(px) && px > 0) {
+      spotsBySymbol[s] = px;
+      indices.push({
+        ...(mIdx || {}),
+        symbol: s,
+        last: px,
+        regime: sr?.regime || mIdx?.regime || null,
+        trendBias: oc?.trendBias || mIdx?.trendBias || null,
+      });
+    }
+  }
   return {
     ok: true,
     ts: new Date().toISOString(),
     symbolFilter: symbol || "ALL",
+    indices,
+    spotsBySymbol,
     macro: {
       indiaVix: macro.indiaVix ?? null,
       vixChangePct: macro.vixChangePct ?? null,
@@ -75,6 +107,7 @@ export function getDataSourceHealth() {
     jobs: sent.jobs,
     stuckAlerts: sent.stuckAlerts,
     sourceHealth: sent.sourceHealth,
+    obscura: getObscuraStatus(),
     openIssueCount: rag.openCount,
     openIssues: (rag.openIssues || []).slice(0, 6).map((i) => ({ source: i.source, status: i.status, count: i.count, message: i.message })),
   };
@@ -83,21 +116,28 @@ export function getDataSourceHealth() {
 export function getScannerDiagnostics({ symbol = null } = {}) {
   const sc = _runtimeAccessors.getScannerState?.() || { lastScan: "--", results: {} };
   const symUp = symbol ? String(symbol).toUpperCase() : null;
+  const results = {};
   const entries = Object.entries(sc.results || {})
-    .filter(([sym]) => !symUp || sym === symUp)
-    .map(([sym, r]) => ({
-      symbol: sym,
-      spot: r?.spot ?? null,
-      regime: r?.regime ?? null,
-      action: r?.action ?? null,
-      score: r?.score ?? null,
-      hasTrade: Boolean(r?.has_trade),
-      orderFlowConfirmed: Boolean(r?.orderFlowConfirmed),
-      confidence: r?.confidence ?? null,
-      reason: r?.reason ?? null,
-      activeTrade: r?.activeTrade ? { status: r.activeTrade.status, contract: r.activeTrade.contract, lotPnl: r.activeTrade.lotPnl } : null,
-    }));
-  return { ok: true, lastScan: sc.lastScan, symbolCount: entries.length, diagnostics: entries };
+    .filter(([sym]) => !symUp || String(sym).toUpperCase() === symUp)
+    .map(([sym, r]) => {
+      const normalized = {
+        ...(r || {}),
+        symbol: sym,
+        spot: r?.spot ?? null,
+        regime: r?.regime ?? null,
+        action: r?.action ?? null,
+        score: r?.score ?? null,
+        has_trade: Boolean(r?.has_trade ?? r?.hasTrade),
+        hasTrade: Boolean(r?.has_trade ?? r?.hasTrade),
+        orderFlowConfirmed: Boolean(r?.orderFlowConfirmed),
+        confidence: r?.confidence ?? null,
+        reason: r?.reason ?? null,
+        activeTrade: r?.activeTrade ? { ...r.activeTrade } : null,
+      };
+      results[sym] = normalized;
+      return normalized;
+    });
+  return { ok: true, lastScan: sc.lastScan, symbolCount: entries.length, results, diagnostics: entries };
 }
 
 export function getOrderFlowSnapshot({ symbol = null } = {}) {
@@ -105,14 +145,15 @@ export function getOrderFlowSnapshot({ symbol = null } = {}) {
   const symUp = symbol ? String(symbol).toUpperCase() : null;
   const out = {};
   for (const [sym, intel] of Object.entries(map)) {
-    if (symUp && sym !== symUp) continue;
+    if (symUp && String(sym).toUpperCase() !== symUp) continue;
     out[sym] = intel
       ? {
+          ...intel,
           verdict: intel.verdict,
           netScore: intel.netScore,
           preMoveWatch: intel.preMoveWatch || null,
-          futFootprint5m: intel.futFootprint5m ? { pocPrice: intel.futFootprint5m.pocPrice, pattern: intel.futFootprint5m.pattern, volBurstX: intel.futFootprint5m.volBurstX } : null,
-          futDepth: intel.futDepth ? { ofiNorm: intel.futDepth.ofiNorm, obiL1: intel.futDepth.obiL1, microPrice: intel.futDepth.microPrice, wallEvent: intel.futDepth.wallEvent } : null,
+          futFootprint5m: intel.futFootprint5m ? { ...intel.futFootprint5m } : null,
+          futDepth: intel.futDepth ? { ...intel.futDepth } : null,
         }
       : null;
   }
@@ -166,11 +207,16 @@ export function getBacktestEvidence({ limit = 10 } = {}) {
       ts: e.ts || null,
       symbol: e.symbol || null,
       regime: e.regime || null,
+      strategyId: e.strategyId || null,
+      strategyName: e.strategyName || null,
+      direction: e.direction || null,
       promoted: Boolean(e.promoted),
       recentNetPnl: e.recentNetPnl ?? e.recentPnl ?? null,
+      profitFactor: e.profitFactor ?? e.pf ?? null,
+      trades: e.trades ?? e.totalTrades ?? null,
       // Explicitly omit blind final holdout metrics from LLM inspection context (Stage 7 holdout guard!)
       walkForwardWinRate: e.winRate ?? null,
-      summary: String(e.summary || e.reason || "").slice(0, 180),
+      summary: String(e.summary || e.reason || "").slice(0, 300),
     })),
     dailyPnlSample: (learned?.dailyPnl || []).slice(-10),
   };

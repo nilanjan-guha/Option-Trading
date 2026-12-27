@@ -37,8 +37,8 @@ export const EXCHANGE_CALENDARS = {
     orbEndMin: 10 * 60,
     lunchStartMin: 12 * 60,       // 12:00–13:30 ET
     lunchEndMin: 13 * 60 + 30,
-    closingStartMin: 15 * 60 + 30,// 15:30–16:00 ET
-    closingEndMin: 16 * 60,
+    closingStartMin: 15 * 60,     // 15:00–15:30 ET
+    closingEndMin: 15 * 60 + 30,
     killzones: [
       { name: "NY_AM", startMin: 9 * 60 + 30, endMin: 11 * 60 },
       { name: "NY_PM", startMin: 13 * 60 + 30, endMin: 15 * 60 + 30 },
@@ -58,8 +58,8 @@ export const EXCHANGE_CALENDARS = {
     orbEndMin: 8 * 60 + 30,
     lunchStartMin: 12 * 60,       // 12:00–13:30 London
     lunchEndMin: 13 * 60 + 30,
-    closingStartMin: 16 * 60,     // 16:00–16:30 London
-    closingEndMin: 16 * 60 + 30,
+    closingStartMin: 15 * 60 + 30,// 15:30–16:00 London
+    closingEndMin: 16 * 60,
     killzones: [
       { name: "LONDON_OPEN", startMin: 8 * 60, endMin: 10 * 60 + 30 },
       { name: "LONDON_CLOSE", startMin: 15 * 60, endMin: 16 * 60 + 30 },
@@ -84,6 +84,7 @@ function getFormatter(tz) {
       tz,
       new Intl.DateTimeFormat("en-CA", {
         timeZone: tz,
+        weekday: "short",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -99,14 +100,16 @@ function getFormatter(tz) {
 /**
  * Convert a timestamp (ISO string or epoch ms) into exchange-local date/minutes.
  */
-export function getLocalSessionClock(ts, market = "NSE_BSE") {
+export function getLocalSessionClock(ts, market = "NSE_BSE", { holidays = null } = {}) {
   const cal = getExchangeCalendar(market);
   const date = ts instanceof Date ? ts : new Date(ts);
   if (!Number.isFinite(date.getTime())) {
-    return { valid: false, dateKey: "UNKNOWN", monthKey: "UNKNOWN", hour: 0, minute: 0, minutes: -1, timezone: cal.timezone, inSession: false, sessionBucket: "UNKNOWN", inKillzone: false, inSilverBullet: false };
+    return { valid: false, dateKey: "UNKNOWN", monthKey: "UNKNOWN", hour: 0, minute: 0, minutes: -1, timezone: cal.timezone, inSession: false, isWeekend: false, isHoliday: false, sessionBucket: "UNKNOWN", inKillzone: false, inSilverBullet: false };
   }
   const parts = getFormatter(cal.timezone).formatToParts(date);
   const get = (type) => parts.find((p) => p.type === type)?.value || "00";
+  const weekday = get("weekday");
+  const isWeekend = weekday === "Sat" || weekday === "Sun";
   const year = get("year");
   const month = get("month");
   const day = get("day");
@@ -116,12 +119,13 @@ export function getLocalSessionClock(ts, market = "NSE_BSE") {
   const minutes = hour * 60 + minute;
   const dateKey = `${year}-${month}-${day}`;
   const monthKey = `${year}-${month}`;
-  const inSession = minutes >= cal.openMin && minutes <= cal.closeMin;
-  const inOrb = minutes >= cal.orbStartMin && minutes < cal.orbEndMin;
-  const inLunch = minutes >= cal.lunchStartMin && minutes < cal.lunchEndMin;
-  const inClosing = minutes >= cal.closingStartMin && minutes <= cal.closingEndMin;
-  const inKillzone = cal.killzones.some((z) => minutes >= z.startMin && minutes <= z.endMin);
-  const inSilverBullet = cal.silverBullets.some((z) => minutes >= z.startMin && minutes <= z.endMin);
+  const isHoliday = Boolean(holidays && (holidays instanceof Set ? holidays.has(dateKey) : Array.isArray(holidays) && holidays.includes(dateKey)));
+  const inSession = !isWeekend && !isHoliday && minutes >= cal.openMin && minutes <= cal.closeMin;
+  const inOrb = inSession && minutes >= cal.orbStartMin && minutes < cal.orbEndMin;
+  const inLunch = inSession && minutes >= cal.lunchStartMin && minutes < cal.lunchEndMin;
+  const inClosing = inSession && minutes >= cal.closingStartMin && minutes <= cal.closingEndMin;
+  const inKillzone = inSession && cal.killzones.some((z) => minutes >= z.startMin && minutes <= z.endMin);
+  const inSilverBullet = inSession && cal.silverBullets.some((z) => minutes >= z.startMin && minutes <= z.endMin);
   const sessionBucket = !inSession
     ? "OFF_HOURS"
     : inOrb
@@ -132,12 +136,17 @@ export function getLocalSessionClock(ts, market = "NSE_BSE") {
           ? "CLOSING_RANGE"
           : minutes < cal.lunchStartMin
             ? "MORNING"
-            : "AFTERNOON";
+            : minutes < cal.closingStartMin
+              ? "AFTERNOON"
+              : "POST_CLOSING";
 
   return {
     valid: true,
     calendarId: cal.id,
     timezone: cal.timezone,
+    weekday,
+    isWeekend,
+    isHoliday,
     dateKey,
     monthKey,
     hour,

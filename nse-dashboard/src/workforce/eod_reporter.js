@@ -23,7 +23,7 @@ function todayIst() {
 
 export function generateEodReportCard({ dateIst = null, broadcast = true } = {}) {
   const day = dateIst || todayIst();
-  const shadow = getShadowTradingSnapshot({ limit: 40 });
+  const shadow = getShadowTradingSnapshot({ limit: 40, dateIst: day });
   const tracker = getIntelligenceTrackerSnapshot({ limit: 25 });
   const mlReport = getLatestMlReport();
   const mlFreshness = checkMlReportFreshness(mlReport);

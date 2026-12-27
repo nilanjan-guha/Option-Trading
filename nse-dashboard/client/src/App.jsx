@@ -1,5 +1,34 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { operatorFetch } from "./engineering/authClient.js";
 import LiveHudView from "./views/LiveHudView.jsx";
+
+export class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 24, margin: 16, borderRadius: 12, border: "1px solid rgba(248,113,113,0.5)", background: "rgba(15,23,42,0.92)", color: "#fecaca", fontFamily: "monospace" }}>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>UI Render Recovery ({this.props.label || "Panel"})</div>
+          <div style={{ fontSize: "0.85rem", marginBottom: 12 }}>{String(this.state.error?.message || this.state.error || "Unexpected render error")}</div>
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+            style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #38bdf8", background: "rgba(56,189,248,0.2)", color: "#7dd3fc", cursor: "pointer", fontFamily: "inherit", fontWeight: 800 }}
+          >
+            Retry Render
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const LabHudView = lazy(() => import("./views/LabHudView.jsx"));
 
@@ -22,11 +51,17 @@ function loadPersistedAppState() {
   }
 }
 
+let _sharedAudioCtx = null;
+
 function playAlertSound(type = "entry") {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!_sharedAudioCtx || _sharedAudioCtx.state === "closed") {
+      _sharedAudioCtx = new AudioCtx();
+    }
+    const ctx = _sharedAudioCtx;
+    if (ctx.state === "suspended") ctx.resume?.().catch(() => {});
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -118,7 +153,10 @@ function OptionFlowBar({ buyerPct = 50, volRatio = 1, surge = false, flowTag = "
 
 export default function App() {
   const initialBuildIdRef = useRef(null);
+  const dismissedBuildIdRef = useRef(null);
   const [activeTab, setActiveTab] = useState(() => loadPersistedAppState().activeTab || "live");
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   const [indices, setIndices] = useState([]);
   const [activeSymbol, setActiveSymbol] = useState(() => loadPersistedAppState().activeSymbol || "NIFTY");
   const [buildUpdate, setBuildUpdate] = useState(null); // { buildId, countdownSec, cancelled }
@@ -184,7 +222,7 @@ export default function App() {
         if (!alive || !bid) return;
         if (!initialBuildIdRef.current) {
           initialBuildIdRef.current = bid;
-        } else if (initialBuildIdRef.current !== bid) {
+        } else if (initialBuildIdRef.current !== bid && dismissedBuildIdRef.current !== bid) {
           setBuildUpdate((prev) => (prev?.buildId === bid ? prev : { buildId: bid, countdownSec: 5, cancelled: false }));
         }
       } catch { /* ignore transient offline */ }
@@ -195,29 +233,38 @@ export default function App() {
   }, []);
 
   const activeBuildId = buildUpdate?.buildId || null;
-  const autoRefreshPaused = Boolean(buildUpdate?.cancelled);
+  const autoRefreshPaused = Boolean(buildUpdate?.cancelled) || Boolean(activeTrade?.status === "OPEN") || Boolean(manualFill);
 
   useEffect(() => {
     if (!activeBuildId || autoRefreshPaused) return undefined;
     const t = setInterval(() => {
       setBuildUpdate((prev) => {
-        if (!prev || prev.cancelled) return prev;
-        if (prev.countdownSec <= 1) {
-          clearInterval(t);
-          window.location.reload();
-          return { ...prev, countdownSec: 0 };
-        }
+        if (!prev || prev.cancelled || prev.countdownSec <= 0) return prev;
         return { ...prev, countdownSec: prev.countdownSec - 1 };
       });
     }, 1000);
     return () => clearInterval(t);
   }, [activeBuildId, autoRefreshPaused]);
 
+  useEffect(() => {
+    if (buildUpdate && !buildUpdate.cancelled && buildUpdate.countdownSec <= 0 && !autoRefreshPaused) {
+      window.location.reload();
+    }
+  }, [buildUpdate, autoRefreshPaused]);
+
+  const timeoutOpts = (reqSignal = null, ms = 12_000) => {
+    if (reqSignal) return { signal: reqSignal };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      return { signal: AbortSignal.timeout(ms) };
+    }
+    return undefined;
+  };
+
   async function fetchLive() {
     try {
       const [idxRes, mktRes] = await Promise.all([
-        fetch(`${API}/api/indices`).then((r) => r.json()),
-        fetch(`${API}/api/market-status`).then((r) => r.json()),
+        fetch(`${API}/api/indices`, timeoutOpts()).then((r) => r.json()),
+        fetch(`${API}/api/market-status`, timeoutOpts()).then((r) => r.json()),
       ]);
       if (idxRes.success && Array.isArray(idxRes.data)) {
         setIndices(idxRes.data);
@@ -232,8 +279,8 @@ export default function App() {
   async function fetchSlow() {
     try {
       const [fiiRes, mktRes] = await Promise.all([
-        fetch(`${API}/api/fii-dii`).then((r) => r.json()),
-        fetch(`${API}/api/market-status`).then((r) => r.json()),
+        fetch(`${API}/api/fii-dii`, timeoutOpts()).then((r) => r.json()),
+        fetch(`${API}/api/market-status`, timeoutOpts()).then((r) => r.json()),
       ]);
       applyFiiResponse(fiiRes);
       if (mktRes.success) setMarketStatus(mktRes.data);
@@ -262,12 +309,12 @@ export default function App() {
     });
   }
 
-  async function fetchOptionChain(sym = activeSymbol) {
+  async function fetchOptionChain(sym = activeSymbol, { signal: reqSignal } = {}) {
     try {
-      const res = await fetch(`${API}/api/option-chain?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
-      if (res.success) setOcData(res);
+      const res = await fetch(`${API}/api/option-chain?symbol=${encodeURIComponent(sym)}`, timeoutOpts(reqSignal)).then((r) => r.json());
+      if (res.success && !reqSignal?.aborted) setOcData(res);
     } catch {
-      // ignore
+      // ignore aborted or transient error
     }
   }
 
@@ -327,14 +374,17 @@ export default function App() {
     setTradeFeedback("");
     try {
       const endpoint = action === "execute" ? "/api/plan/execute" : "/api/plan/cancel";
-      const res = await fetch(`${API}${endpoint}`, {
+      const raw = await operatorFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: pendingPlan.symbol }),
-      }).then((r) => r.json());
-      if (res.success && res.bestSignal) {
+      });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res.success && res.bestSignal) {
         applyBestSignal(res.bestSignal);
         setTradeFeedback(action === "execute" ? "Triggered @ CMP" : "Cancelled");
+      } else if (!raw.ok) {
+        setTradeFeedback(res.error || `Error (${raw.status})`);
       }
     } catch {
       setTradeFeedback("Error updating plan");
@@ -345,7 +395,7 @@ export default function App() {
 
   async function fetchSignal() {
     try {
-      const res = await fetch(`${API}/api/best-signal`).then((r) => r.json());
+      const res = await fetch(`${API}/api/best-signal`, timeoutOpts()).then((r) => r.json());
       applyBestSignal(res);
     } catch {
       // ignore
@@ -362,18 +412,19 @@ export default function App() {
     setTradeBusy(true);
     setTradeFeedback("");
     try {
-      const res = await fetch(`${API}/api/trade/enter`, {
+      const raw = await operatorFetch("/api/trade/enter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: activeTrade.symbol, entryPrice: raw }),
-      }).then((r) => r.json());
-      if (res.success) {
+      });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res.success) {
         setManualFill("");
         setTradeFeedback(`@ ₹${res.activeTrade?.entry ?? raw}`);
         if (res.bestSignal) applyBestSignal(res.bestSignal);
         else fetchSignal();
       } else {
-        setTradeFeedback(res.message || "Failed");
+        setTradeFeedback(res.message || res.error || "Failed");
       }
     } catch {
       setTradeFeedback("Error");
@@ -387,18 +438,19 @@ export default function App() {
     setTradeBusy(true);
     setTradeFeedback("");
     try {
-      const res = await fetch(`${API}/api/trade/close`, {
+      const raw = await operatorFetch("/api/trade/close", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: activeTrade.symbol }),
-      }).then((r) => r.json());
-      if (res.success) {
+      });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res.success) {
         setManualFill("");
         setTradeFeedback(`Closed ₹${(res.closedTrade || res.activeTrade)?.exitPrice ?? "--"}`);
         if (res.bestSignal) applyBestSignal(res.bestSignal);
         else fetchSignal();
       } else {
-        setTradeFeedback(res.message || "Failed");
+        setTradeFeedback(res.message || res.error || "Failed");
       }
     } catch {
       setTradeFeedback("Error");
@@ -412,12 +464,13 @@ export default function App() {
     setTradeBusy(true);
     setTradeFeedback("");
     try {
-      const res = await fetch(`${API}/api/trade/miss`, {
+      const raw = await operatorFetch("/api/trade/miss", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: activeTrade.symbol }),
-      }).then((r) => r.json());
-      if (res.success && res.bestSignal) {
+      });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res.success && res.bestSignal) {
         applyBestSignal(res.bestSignal);
         setTradeFeedback("Skipped");
       }
@@ -428,10 +481,10 @@ export default function App() {
     }
   }
 
-  async function fetchBacktest(sym = activeSymbol) {
+  async function fetchBacktest(sym = activeSymbol, { signal: reqSignal } = {}) {
     try {
-      const res = await fetch(`${API}/api/backtest?symbol=${encodeURIComponent(sym)}`).then((r) => r.json());
-      if (res.success && Array.isArray(res.stats)) setBacktest(res.stats);
+      const res = await fetch(`${API}/api/backtest?symbol=${encodeURIComponent(sym)}`, reqSignal ? { signal: reqSignal } : undefined).then((r) => r.json());
+      if (res.success && Array.isArray(res.stats) && !reqSignal?.aborted) setBacktest(res.stats);
     } catch {
       // ignore
     }
@@ -439,8 +492,15 @@ export default function App() {
 
   async function fetchScanner() {
     try {
-      const res = await fetch(`${API}/api/scanner`).then((r) => r.json());
-      if (res.success) setScanner({ lastScan: res.lastScan, results: res.results || {} });
+      const res = await fetch(`${API}/api/scanner`, timeoutOpts()).then((r) => r.json());
+      if (res.success) {
+        setScanner({
+          lastScan: res.lastScan,
+          results: res.results || {},
+          orderFlowIntel: res.orderFlowIntel || {},
+          mlAdvisory: res.mlAdvisory || null,
+        });
+      }
     } catch {
       // ignore
     }
@@ -448,7 +508,7 @@ export default function App() {
 
   async function fetchLearning() {
     try {
-      const res = await fetch(`${API}/api/learning`).then((r) => r.json());
+      const res = await fetch(`${API}/api/learning`, timeoutOpts()).then((r) => r.json());
       if (res.success) {
         setLearning({
           state: res.state || {},
@@ -465,7 +525,7 @@ export default function App() {
 
   async function triggerVaultScan() {
     try {
-      await fetch(`${API}/api/vault/run`, { method: "POST" });
+      await operatorFetch("/api/vault/run", { method: "POST" });
       fetchLearning();
     } catch {
       // ignore
@@ -474,7 +534,7 @@ export default function App() {
 
   async function toggleVaultAuto() {
     try {
-      await fetch(`${API}/api/vault/toggle`, { method: "POST" });
+      await operatorFetch("/api/vault/toggle", { method: "POST" });
       fetchLearning();
     } catch {
       // ignore
@@ -485,7 +545,7 @@ export default function App() {
     if (aiResearchBusy) return;
     setAiResearchBusy(true);
     try {
-      await fetch(`${API}/api/ai/research/run`, { method: "POST" });
+      await operatorFetch("/api/ai/research/run", { method: "POST" });
       fetchLearning();
     } catch {
       // ignore
@@ -498,12 +558,13 @@ export default function App() {
     if (gapScanBusy) return;
     setGapScanBusy(true);
     try {
-      const res = await fetch(`${API}/api/gap-outlook/scan`, {
+      const raw = await operatorFetch("/api/gap-outlook/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ unlock: Boolean(opts?.unlock), lockNow: Boolean(opts?.lockNow) }),
-      }).then((r) => r.json());
-      if (res?.snapshot) setGapOutlook(res.snapshot);
+      });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res?.snapshot) setGapOutlook(res.snapshot);
       fetchSlow();
     } catch {
       // ignore
@@ -516,8 +577,9 @@ export default function App() {
     if (fiiBusy) return;
     setFiiBusy(true);
     try {
-      const res = await fetch(`${API}/api/fii-dii/refresh`, { method: "POST" }).then((r) => r.json());
-      applyFiiResponse(res);
+      const raw = await operatorFetch("/api/fii-dii/refresh", { method: "POST" });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok) applyFiiResponse(res);
     } catch {
       // ignore
     } finally {
@@ -529,8 +591,9 @@ export default function App() {
     if (growwSyncBusy) return;
     setGrowwSyncBusy(true);
     try {
-      const res = await fetch(`${API}/api/groww/sync`, { method: "POST" }).then((r) => r.json());
-      if (res?.success) setGroww(res);
+      const raw = await operatorFetch("/api/groww/sync", { method: "POST" });
+      const res = await raw.json().catch(() => ({}));
+      if (raw.ok && res?.success) setGroww(res);
     } catch {
       // ignore
     } finally {
@@ -539,12 +602,13 @@ export default function App() {
   }
 
   useEffect(() => {
-    fetchOptionChain(activeSymbol);
-    fetchBacktest(activeSymbol);
+    const ac = new AbortController();
+    const symNow = activeSymbol;
+    fetchOptionChain(symNow, { signal: ac.signal });
+    fetchBacktest(symNow, { signal: ac.signal });
     fetchScanner();
     fetchLearning();
 
-    const symNow = activeSymbol;
     const es = new EventSource(`${API}/api/stream?symbol=${encodeURIComponent(symNow)}`);
     es.onopen = () => setStreamConnected(true);
     es.onmessage = (evt) => {
@@ -565,26 +629,31 @@ export default function App() {
 
     const ocTimer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      if (activeTab === "live") fetchOptionChain(symNow);
+      if (activeTabRef.current === "live") fetchOptionChain(symNow, { signal: ac.signal });
     }, 5000);
     const scanTimer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      if (activeTab === "live") {
+      if (activeTabRef.current === "live") {
         fetchScanner();
-        fetchBacktest(symNow);
+        fetchBacktest(symNow, { signal: ac.signal });
       }
     }, 6000);
+    let learnTicks = 0;
     const learnTimer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      fetchLearning();
-    }, activeTab === "learning" ? 8000 : 15_000);
+      learnTicks += 1;
+      if (activeTabRef.current === "learning" || learnTicks % 2 === 0) {
+        fetchLearning();
+      }
+    }, 7500);
     return () => {
+      ac.abort();
       es.close();
       clearInterval(ocTimer);
       clearInterval(scanTimer);
       clearInterval(learnTimer);
     };
-  }, [activeSymbol, activeTab]);
+  }, [activeSymbol]);
 
   const capMkt = Array.isArray(marketStatus?.marketState)
     ? marketStatus.marketState.find((m) => m.market === "Capital Market")
@@ -723,7 +792,10 @@ export default function App() {
               {!buildUpdate.cancelled && (
                 <button
                   type="button"
-                  onClick={() => setBuildUpdate((p) => (p ? { ...p, cancelled: true } : p))}
+                  onClick={() => {
+                    dismissedBuildIdRef.current = buildUpdate.buildId;
+                    setBuildUpdate((p) => (p ? { ...p, cancelled: true } : p));
+                  }}
                   style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.25)", background: "transparent", color: "#cbd5e1", fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}
                 >
                   Cancel
@@ -734,7 +806,8 @@ export default function App() {
         )}
 
         {activeTab === "learning" ? (
-          <Suspense fallback={<div className="hub-surface" style={{ padding: 28, textAlign: "center", color: "#94a3b8" }}>Loading 3D AI Lab...</div>}>
+          <AppErrorBoundary label="AI Hub & 3D Studio">
+            <Suspense fallback={<div className="hub-surface" style={{ padding: 28, textAlign: "center", color: "#94a3b8" }}>Loading 3D AI Lab...</div>}>
             <LabHudView
               learning={learning}
               aiStatus={aiStatus}
@@ -746,7 +819,8 @@ export default function App() {
               toggleVaultAuto={toggleVaultAuto}
               triggerAiResearch={triggerAiResearch}
             />
-          </Suspense>
+            </Suspense>
+          </AppErrorBoundary>
         ) : (
           <LiveHudView
             gapOutlook={gapOutlook}

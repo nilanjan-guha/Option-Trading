@@ -52,6 +52,7 @@ export default function OrderFlowFootprint3D({
     prevSnapRef.current = { key: "", ltp: null, bins: {}, depth: {} };
 
     const pull = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const res = await fetch(`${API_BASE}/api/orderflow?symbol=${encodeURIComponent(activeSymbol)}`);
         const json = await res.json();
@@ -393,16 +394,21 @@ export default function OrderFlowFootprint3D({
           </div>
 
           {priceLevels.length ? (
-            priceLevels.slice(0, 8).map((lv) => {
-              const maxSide = Math.max(1, lv.buyVol, lv.sellVol, Math.round(lv.totalVol * 0.65));
-              const sW = Math.max(4, Math.min(100, Math.round((lv.sellVol / maxSide) * 100)));
-              const bW = Math.max(4, Math.min(100, Math.round((lv.buyVol / maxSide) * 100)));
-              const fl = levelFlashes[`bin_${lv.price}`];
-              const dCol = lv.delta >= 0 ? "#00D68F" : "#FF6B6B";
+            priceLevels.slice(0, 8).map((lv, idx) => {
+              const pxNum = Number(lv?.price ?? 0);
+              const volNum = Number(lv?.totalVol ?? 0);
+              const buyV = Number(lv?.buyVol ?? 0);
+              const sellV = Number(lv?.sellVol ?? 0);
+              const deltaV = Number(lv?.delta ?? (buyV - sellV));
+              const maxSide = Math.max(1, buyV, sellV, Math.round(volNum * 0.65));
+              const sW = Math.max(4, Math.min(100, Math.round((sellV / maxSide) * 100)));
+              const bW = Math.max(4, Math.min(100, Math.round((buyV / maxSide) * 100)));
+              const fl = levelFlashes[`bin_${lv?.price ?? idx}`];
+              const dCol = deltaV >= 0 ? "#00D68F" : "#FF6B6B";
               return (
                 <div
-                  key={lv.price}
-                  className={`${lv.isPoc ? "of3d-poc-row" : ""} ${fl === "up" ? "of3d-tick-up" : fl === "down" ? "of3d-tick-down" : ""}`}
+                  key={`bin_${idx}_${pxNum}`}
+                  className={`${lv?.isPoc ? "of3d-poc-row" : ""} ${fl === "up" ? "of3d-tick-up" : fl === "down" ? "of3d-tick-down" : ""}`}
                   style={{
                     display: "grid",
                     gridTemplateColumns: "1fr auto 1fr auto",
@@ -411,30 +417,30 @@ export default function OrderFlowFootprint3D({
                     padding: "4px 6px",
                     borderRadius: 6,
                     border: "1px solid rgba(255,255,255,0.05)",
-                    background: lv.isPoc ? undefined : "rgba(255,255,255,0.02)",
+                    background: lv?.isPoc ? undefined : "rgba(255,255,255,0.02)",
                   }}
                 >
                   {/* Sell Bar */}
                   <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6, minWidth: 0 }}>
-                    <span style={{ color: "#fecaca", fontSize: "0.8rem", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtVol(lv.sellVol)}</span>
+                    <span style={{ color: "#fecaca", fontSize: "0.8rem", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtVol(sellV)}</span>
                     <div style={{ width: "54%", height: 12, borderRadius: 3, background: "rgba(255,255,255,0.06)", display: "flex", justifyContent: "flex-end", overflow: "hidden" }}>
                       <div className="of3d-bar-sell" style={{ width: `${sW}%`, height: "100%", borderRadius: 3 }} />
                     </div>
                   </div>
                   {/* Price */}
-                  <span style={{ fontWeight: 900, color: lv.isPoc ? "#FECA57" : "#f8fafc", textAlign: "center", minWidth: 72, fontSize: "0.88rem", whiteSpace: "nowrap" }}>
-                    {active.isOpt ? `₹${lv.price.toFixed(1)}` : lv.price.toFixed(0)}
+                  <span style={{ fontWeight: 900, color: lv?.isPoc ? "#FECA57" : "#f8fafc", textAlign: "center", minWidth: 72, fontSize: "0.88rem", whiteSpace: "nowrap" }}>
+                    {active.isOpt ? `₹${pxNum.toFixed(1)}` : pxNum.toFixed(0)}
                   </span>
                   {/* Buy Bar */}
                   <div style={{ display: "flex", justifyContent: "flex-start", alignItems: "center", gap: 6, minWidth: 0 }}>
                     <div style={{ width: "54%", height: 12, borderRadius: 3, background: "rgba(255,255,255,0.06)", overflow: "hidden" }}>
                       <div className="of3d-bar-buy" style={{ width: `${bW}%`, height: "100%", borderRadius: 3 }} />
                     </div>
-                    <span style={{ color: "#a7f3d0", fontSize: "0.8rem", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtVol(lv.buyVol)}</span>
+                    <span style={{ color: "#a7f3d0", fontSize: "0.8rem", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtVol(buyV)}</span>
                   </div>
                   {/* Delta */}
                   <span style={{ color: dCol, fontSize: "0.78rem", fontWeight: 900, textAlign: "right", minWidth: 52, whiteSpace: "nowrap" }}>
-                    {lv.delta >= 0 ? "+" : ""}{fmtVol(lv.delta)}
+                    {deltaV >= 0 ? "+" : ""}{fmtVol(deltaV)}
                   </span>
                 </div>
               );
@@ -453,11 +459,13 @@ export default function OrderFlowFootprint3D({
             <span>QTY (ORDERS · LOTS/ORD)</span>
           </div>
 
-          {asksDesc.map((lv) => {
-            const fl = levelFlashes[`a_${lv.price}`];
+          {asksDesc.map((lv, idx) => {
+            const pxNum = Number(lv?.price ?? 0);
+            const qtyNum = Number(lv?.qty ?? 0);
+            const fl = levelFlashes[`a_${lv?.price ?? idx}`];
             return (
               <div
-                key={`a_${lv.price}`}
+                key={`a_${idx}_${pxNum}`}
                 className={fl === "down" ? "of3d-tick-down" : fl === "up" ? "of3d-tick-up" : ""}
                 style={{
                   position: "relative",
@@ -467,18 +475,18 @@ export default function OrderFlowFootprint3D({
                   padding: "3.5px 8px",
                   borderRadius: 5,
                   overflow: "hidden",
-                  border: lv.isWall ? "1px solid rgba(255,107,107,0.45)" : "1px solid rgba(255,255,255,0.04)",
+                  border: lv?.isWall ? "1px solid rgba(255,107,107,0.45)" : "1px solid rgba(255,255,255,0.04)",
                   fontSize: "0.84rem",
                 }}
               >
-                <div className="of3d-bar-sell" style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: `${Math.max(4, lv.pctOfMax)}%`, opacity: lv.isWall ? 0.34 : 0.18 }} />
+                <div className="of3d-bar-sell" style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: `${Math.max(4, Number(lv?.pctOfMax ?? 0))}%`, opacity: lv?.isWall ? 0.34 : 0.18 }} />
                 <span style={{ position: "relative", color: "#FF6B6B", fontWeight: 900, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  {active.isOpt ? `₹${lv.price.toFixed(2)}` : lv.price.toFixed(1)}
-                  {lv.isWall && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(255,107,107,0.28)", border: "1px solid rgba(255,107,107,0.55)", color: "#fee2e2", fontSize: "0.66rem", fontWeight: 900 }}>WALL</span>}
-                  {lv.institutional && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(254,202,87,0.24)", border: "1px solid rgba(254,202,87,0.6)", color: "#FECA57", fontSize: "0.66rem", fontWeight: 900 }}>INST</span>}
+                  {active.isOpt ? `₹${pxNum.toFixed(2)}` : pxNum.toFixed(1)}
+                  {lv?.isWall && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(255,107,107,0.28)", border: "1px solid rgba(255,107,107,0.55)", color: "#fee2e2", fontSize: "0.66rem", fontWeight: 900 }}>WALL</span>}
+                  {lv?.institutional && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(254,202,87,0.24)", border: "1px solid rgba(254,202,87,0.6)", color: "#FECA57", fontSize: "0.66rem", fontWeight: 900 }}>INST</span>}
                 </span>
                 <span style={{ position: "relative", color: "#f8fafc", fontWeight: 900, whiteSpace: "nowrap" }}>
-                  {lv.qty.toLocaleString("en-IN")} <span style={{ color: "#cbd5e1", fontSize: "0.76rem", fontWeight: 700 }}>({lv.orders} · {lv.avgLotsPerOrder}L)</span>
+                  {qtyNum.toLocaleString("en-IN")} <span style={{ color: "#cbd5e1", fontSize: "0.76rem", fontWeight: 700 }}>({lv?.orders ?? 0} · {lv?.avgLotsPerOrder ?? 0}L)</span>
                 </span>
               </div>
             );
@@ -488,11 +496,13 @@ export default function OrderFlowFootprint3D({
             SPREAD {depth?.spreadPct ?? "--"}% · {depth?.bookBias || "BALANCED"}
           </div>
 
-          {bidsDesc.map((lv) => {
-            const fl = levelFlashes[`b_${lv.price}`];
+          {bidsDesc.map((lv, idx) => {
+            const pxNum = Number(lv?.price ?? 0);
+            const qtyNum = Number(lv?.qty ?? 0);
+            const fl = levelFlashes[`b_${lv?.price ?? idx}`];
             return (
               <div
-                key={`b_${lv.price}`}
+                key={`b_${idx}_${pxNum}`}
                 className={fl === "up" ? "of3d-tick-up" : fl === "down" ? "of3d-tick-down" : ""}
                 style={{
                   position: "relative",
@@ -502,18 +512,18 @@ export default function OrderFlowFootprint3D({
                   padding: "3.5px 8px",
                   borderRadius: 5,
                   overflow: "hidden",
-                  border: lv.isWall ? "1px solid rgba(0,214,143,0.45)" : "1px solid rgba(255,255,255,0.04)",
+                  border: lv?.isWall ? "1px solid rgba(0,214,143,0.45)" : "1px solid rgba(255,255,255,0.04)",
                   fontSize: "0.84rem",
                 }}
               >
-                <div className="of3d-bar-buy" style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: `${Math.max(4, lv.pctOfMax)}%`, opacity: lv.isWall ? 0.36 : 0.18 }} />
+                <div className="of3d-bar-buy" style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: `${Math.max(4, Number(lv?.pctOfMax ?? 0))}%`, opacity: lv?.isWall ? 0.36 : 0.18 }} />
                 <span style={{ position: "relative", color: "#00D68F", fontWeight: 900, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  {active.isOpt ? `₹${lv.price.toFixed(2)}` : lv.price.toFixed(1)}
-                  {lv.isWall && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(0,214,143,0.28)", border: "1px solid rgba(0,214,143,0.55)", color: "#d1fae5", fontSize: "0.66rem", fontWeight: 900 }}>WALL</span>}
-                  {lv.institutional && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(254,202,87,0.24)", border: "1px solid rgba(254,202,87,0.6)", color: "#FECA57", fontSize: "0.66rem", fontWeight: 900 }}>INST</span>}
+                  {active.isOpt ? `₹${pxNum.toFixed(2)}` : pxNum.toFixed(1)}
+                  {lv?.isWall && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(0,214,143,0.28)", border: "1px solid rgba(0,214,143,0.55)", color: "#d1fae5", fontSize: "0.66rem", fontWeight: 900 }}>WALL</span>}
+                  {lv?.institutional && <span style={{ padding: "1px 5px", borderRadius: 4, background: "rgba(254,202,87,0.24)", border: "1px solid rgba(254,202,87,0.6)", color: "#FECA57", fontSize: "0.66rem", fontWeight: 900 }}>INST</span>}
                 </span>
                 <span style={{ position: "relative", color: "#f8fafc", fontWeight: 900, whiteSpace: "nowrap" }}>
-                  {lv.qty.toLocaleString("en-IN")} <span style={{ color: "#cbd5e1", fontSize: "0.76rem", fontWeight: 700 }}>({lv.orders} · {lv.avgLotsPerOrder}L)</span>
+                  {qtyNum.toLocaleString("en-IN")} <span style={{ color: "#cbd5e1", fontSize: "0.76rem", fontWeight: 700 }}>({lv?.orders ?? 0} · {lv?.avgLotsPerOrder ?? 0}L)</span>
                 </span>
               </div>
             );

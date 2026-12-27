@@ -4,6 +4,7 @@
  */
 
 import { askAutomationAgent, clearAgentChatHistory, getAgentChatHistory } from "./agent_chat.js";
+import { redactSecrets } from "./redactor.js";
 import {
   clearAutonomousDialogue,
   getDialogueSnapshot,
@@ -15,6 +16,7 @@ import {
 } from "./agent_dialogue.js";
 import { getRagTrackerSnapshot, runRagDiagnosisCycle, startRagIssueAgent } from "./rag_issue_agent.js";
 import { getSentinelSnapshot, markJobEnd, markJobStart, recordRuntimeEvent, startRuntimeSentinel } from "./runtime_sentinel.js";
+import { rollbackDeployment } from "../agent_platform/tools/deployment_manager.js";
 import { applyPatchById, getPatchSnapshot, loadPatchState, proposePatchWithRag, rollbackPatchById, setAutoApplySafe } from "./self_patcher.js";
 import {
   checkBootRecoveryAndVerify,
@@ -51,6 +53,7 @@ export {
   requireOperatorAuth,
   markJobStart,
   markJobEnd,
+  redactSecrets,
   recordRuntimeEvent,
   runRagDiagnosisCycle,
   getSentinelSnapshot,
@@ -88,10 +91,15 @@ export function startAutomationAgents(externalGetters = {}) {
   startRuntimeSentinel({
     ...externalGetters,
     onFatalException: () => {
-      setTimeout(() => process.exit(process.env.NSE_SUPERVISED === "1" ? 42 : 1), 600);
+      setTimeout(() => process.exit(1), 600);
     },
   });
-  const emergencyRollback = (patchId) => rollbackPatchById(patchId, { systemEmergencyRollback: true });
+  const emergencyRollback = (targetId) => {
+    if (String(targetId || "").startsWith("DEP-")) {
+      return rollbackDeployment(targetId, { systemEmergencyRollback: true });
+    }
+    return rollbackPatchById(targetId, { systemEmergencyRollback: true });
+  };
   registerServerRuntime({
     httpServer: externalGetters.httpServer || null,
     getActiveTradesCount: externalGetters.getActiveTradesCount || null,

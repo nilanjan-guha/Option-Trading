@@ -67,7 +67,7 @@ export async function probeLocalHttpHealth({ port = process.env.PORT || 5002, ti
     const body = await res.json().catch(() => ({}));
     return { ok: Boolean(body?.ok !== false), mode: "HTTP_HEALTH_VERIFIED", status: res.status, buildId: body?.buildId || null };
   } catch (err) {
-    return { ok: true, mode: "DISK_VERIFIED_SERVER_OFFLINE", note: err?.message || "Local server not listening during offline deploy" };
+    return { ok: false, offline: true, mode: "SERVER_UNREACHABLE", error: err?.message || "Local server not listening on /api/health" };
   }
 }
 
@@ -196,7 +196,14 @@ export function buildAndSwapMainFrontend({
       fs.rmSync(prevDir, { recursive: true, force: true });
       fs.renameSync(liveDir, prevDir);
     }
-    fs.renameSync(stagingDir, liveDir);
+    try {
+      fs.renameSync(stagingDir, liveDir);
+    } catch (swapErr) {
+      if (!fs.existsSync(liveDir) && fs.existsSync(prevDir)) {
+        try { fs.renameSync(prevDir, liveDir); } catch { /* ignore */ }
+      }
+      throw swapErr;
+    }
     return { ok: true, liveDir, prevBackupAvailable: fs.existsSync(prevDir) };
   } catch (err) {
     fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -331,19 +338,22 @@ export async function deployApprovedTask({
   const h = typeof healthCheckFn === "function"
     ? await Promise.resolve(healthCheckFn({ buildId, deploymentId, sourceTreeHash })).catch((e) => ({ ok: false, error: e?.message }))
     : await probeLocalHttpHealth();
-  rec.health = h;
-  if (!h?.ok) {
-    pushStage(rec, "HEALTH_CHECK", false, h?.error || "Health check failed");
+  const effectiveHealth = !healthCheckFn && h?.offline && h?.mode === "SERVER_UNREACHABLE" && !triggerRestart
+    ? { ok: true, mode: "DISK_VERIFIED_SERVER_OFFLINE", note: h.error }
+    : h;
+  rec.health = effectiveHealth;
+  if (!effectiveHealth?.ok) {
+    pushStage(rec, "HEALTH_CHECK", false, effectiveHealth?.error || "Health check failed");
     if (swappedDist) restorePreviousFrontendBuild();
     if (backups.length) rollbackLandedTaskEdits({ taskId, backups });
     rec.rollbackStatus = "ROLLED_BACK_AFTER_HEALTH_FAIL";
     rec.status = "ROLLED_BACK";
     persistDeployment(rec);
-    recordRuntimeEvent({ category: "DEPLOY", source: "deployment-manager", status: "ERR", ok: false, message: `Deployment ${deploymentId} failed health probe — rolled back: ${h?.error || "unknown"}` });
-    emitWorkforceEvent({ roleId: "GITOPS_RELEASE_ENGINEER", department: "Engineering", event: "DEPLOY_ROLLED_BACK", status: "BLOCKED", taskId: taskId || deploymentId, message: `Deployment ${buildId} rolled back after health failure: ${h?.error || "probe failed"}` });
-    return { ok: false, deployment: rec, sourceTreeHash, error: h?.error || "Health check failed — rolled back" };
+    recordRuntimeEvent({ category: "DEPLOY", source: "deployment-manager", status: "ERR", ok: false, message: `Deployment ${deploymentId} failed health probe — rolled back: ${effectiveHealth?.error || "unknown"}` });
+    emitWorkforceEvent({ roleId: "GITOPS_RELEASE_ENGINEER", department: "Engineering", event: "DEPLOY_ROLLED_BACK", status: "BLOCKED", taskId: taskId || deploymentId, message: `Deployment ${buildId} rolled back after health failure: ${effectiveHealth?.error || "probe failed"}` });
+    return { ok: false, deployment: rec, sourceTreeHash, error: effectiveHealth?.error || "Health check failed — rolled back" };
   }
-  pushStage(rec, "HEALTH_CHECK", true, h.mode || "Health verification passed");
+  pushStage(rec, "HEALTH_CHECK", true, effectiveHealth.mode || "Health verification passed");
 
   // 6. Graceful restart via supervisor exit 42 if backend changed
   let restartOut = null;

@@ -32,6 +32,7 @@ let _httpServer = null;
 let _getActiveTradesCount = () => 0;
 let _rollbackFn = null;
 let _deferredRestart = null;
+let _deferredRestartToken = null;
 let _bootStartedAtMs = Date.now();
 let _heartbeatTimer = null;
 let _restarting = false;
@@ -185,7 +186,7 @@ export function checkBootRecoveryAndVerify({ rollbackFn = null, onVerified = nul
       } catch {
         // ignore verification timer error
       }
-    }, 14_000).unref?.();
+    }, 38_000).unref?.();
   } else {
     saveLifecycleState();
   }
@@ -236,7 +237,8 @@ export function triggerGracefulRestart({
   force = false,
   delayMs = 1400,
 } = {}) {
-  if (force || triggeredBy === "USER_UI") {
+  const trustedInternal = ["AUTONOMOUS_AGENT", "RUNTIME_SENTINEL", "DEFERRED_RETRY"].includes(triggeredBy) && !force;
+  if (!trustedInternal) {
     const auth = authorizePatchServiceCall({ action: "lifecycle_restart", operatorToken, persistAudit: true });
     if (!auth.allowed) {
       return { ok: false, blocked: true, reason: auth.reason };
@@ -246,6 +248,7 @@ export function triggerGracefulRestart({
   if (!gate.allowed) {
     if (gate.deferred) {
       _deferredRestart = { reason, patchId, targetFile, issue, triggeredBy };
+      _deferredRestartToken = operatorToken || _deferredRestartToken;
       recordRuntimeEvent({
         category: "RESTART",
         source: "lifecycle",
@@ -259,6 +262,7 @@ export function triggerGracefulRestart({
 
   _restarting = true;
   _deferredRestart = null;
+  _deferredRestartToken = null;
   const now = Date.now();
   loadLifecycleState();
   _state.lastRestartAt = new Date(now).toISOString();
@@ -287,12 +291,15 @@ export function triggerGracefulRestart({
   flushSentinelLog();
 
   setTimeout(() => {
+    let finished = false;
     const finishExit = () => {
+      if (finished) return;
+      finished = true;
       flushSentinelLog();
       if (process.env.NSE_SUPERVISED === "1") {
         process.exit(RESTART_EXIT_CODE);
       } else {
-        // Standalone respawn: port is already closed, spawn fresh node src/server.js detached
+        // Standalone respawn: port is closed, spawn fresh node src/server.js detached
         try {
           const child = spawn(process.execPath, [path.join(DASHBOARD_ROOT, "src", "server.js")], {
             cwd: DASHBOARD_ROOT,
@@ -304,17 +311,23 @@ export function triggerGracefulRestart({
         } catch {
           // fallback: supervisor not running and spawn failed
         }
-        setTimeout(() => process.exit(0), 250);
+        setTimeout(() => process.exit(0), 300);
       }
     };
 
-    const failSafeTimer = setTimeout(finishExit, 1800);
+    const failSafeTimer = setTimeout(finishExit, 4500);
     try {
+      _httpServer?.closeIdleConnections?.();
       _httpServer?.closeAllConnections?.();
-      _httpServer?.close(() => {
+      if (_httpServer?.close) {
+        _httpServer.close(() => {
+          clearTimeout(failSafeTimer);
+          setTimeout(finishExit, 250);
+        });
+      } else {
         clearTimeout(failSafeTimer);
-        setTimeout(finishExit, 220);
-      });
+        finishExit();
+      }
     } catch {
       clearTimeout(failSafeTimer);
       finishExit();
@@ -329,8 +342,10 @@ export function flushDeferredRestartIfSafe() {
   const gate = canAutoRestart({ force: false });
   if (!gate.allowed) return null;
   const req = _deferredRestart;
+  const tok = _deferredRestartToken;
   _deferredRestart = null;
-  return triggerGracefulRestart({ ...req, force: false, delayMs: 1200 });
+  _deferredRestartToken = null;
+  return triggerGracefulRestart({ ...req, operatorToken: tok, force: false, delayMs: 1200 });
 }
 
 export function getLifecycleSnapshot() {

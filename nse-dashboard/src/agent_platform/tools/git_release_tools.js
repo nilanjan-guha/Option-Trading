@@ -139,6 +139,8 @@ function runGh(args, timeout = 20_000) {
  * Create or reuse a GitHub Pull Request for a verified non-protected branch
  * and enable CI-gated auto-merge into `main` (NEVER uses `--admin` or `--force`).
  */
+const SAFE_BRANCH_RE = /^agent\/[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/;
+
 export function createOrMergeVerifiedPr({
   branchName,
   baseBranch = "main",
@@ -152,6 +154,12 @@ export function createOrMergeVerifiedPr({
   const base = String(baseBranch || "main").trim();
   if (!branch || isProtectedBranch(branch)) {
     return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: `Refusing PR/merge on protected branch '${branch || "empty"}'.` };
+  }
+  if (!SAFE_BRANCH_RE.test(branch)) {
+    return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: `Branch name must match agent/* without unsafe characters: '${branch}'.` };
+  }
+  if (base !== "main") {
+    return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: `Base branch must be 'main' (received '${base}').` };
   }
   if (!verified) {
     return { ok: false, blocked: true, branchName: branch, baseBranch: base, error: "PR creation/merge requires verified tests and independent review." };
@@ -204,8 +212,7 @@ export function createOrMergeVerifiedPr({
       status = merged ? "MERGED" : "AUTO_MERGE_ENABLED";
     } else if (/not allowed|not enabled|auto-merge/i.test(autoRes.error)) {
       const checks = runGh(["pr", "checks", prRef]);
-      const noChecks = /no checks reported/i.test(`${checks.stdout} ${checks.error}`);
-      if (checks.ok || noChecks) {
+      if (checks.ok) {
         const directRes = runGh(["pr", "merge", prRef, "--squash"]);
         if (directRes.ok) {
           merged = true;
@@ -216,7 +223,7 @@ export function createOrMergeVerifiedPr({
         }
       } else {
         status = "AWAITING_CI";
-        lastErr = "Required CI checks still running or failing";
+        lastErr = "Required CI checks still running or not yet reported";
       }
     } else {
       status = "PR_OPEN";

@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import pickle
+import re
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -37,6 +41,47 @@ REPORT_PATH = REPORT_DIR / "model_report.json"
 
 FEATURE_COLS = ["ret_1", "ret_3", "ret_6", "range_pct", "body_ratio", "close_pos", "vol_rel"]
 DEFAULT_ROUND_TRIP_COST_BPS = 12.0  # brokerage + STT + stamp + GST + conservative slippage proxy
+ALLOWED_SYMBOLS = {"NIFTY", "BANKNIFTY", "SENSEX"}
+_SYMBOL_RE = re.compile(r"^[A-Z0-9_-]{1,20}$")
+_MODEL_LOCK = threading.RLock()
+
+
+def _sanitize_symbol(symbol: str = "NIFTY") -> str:
+    sym = str(symbol or "NIFTY").upper().strip()
+    if not _SYMBOL_RE.match(sym):
+        raise ValueError(f"Invalid symbol identifier: {symbol!r}")
+    return sym
+
+
+def _model_path_for(symbol: str = "NIFTY") -> Path:
+    sym = _sanitize_symbol(symbol)
+    if sym == "NIFTY":
+        return MODEL_PATH
+    return MODEL_PATH.parent / f"{MODEL_PATH.stem}_{sym}{MODEL_PATH.suffix}"
+
+
+def _report_path_for(symbol: str = "NIFTY") -> Path:
+    sym = _sanitize_symbol(symbol)
+    if sym == "NIFTY":
+        return REPORT_PATH
+    return REPORT_PATH.parent / f"{REPORT_PATH.stem}_{sym}{REPORT_PATH.suffix}"
+
+
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.stem}_", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "wb") as fp:
+            fp.write(data)
+            fp.flush()
+            os.fsync(fp.fileno())
+        os.replace(tmp_name, target)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def normalize_candles(candles: List[Any]) -> pd.DataFrame:
@@ -44,6 +89,7 @@ def normalize_candles(candles: List[Any]) -> pd.DataFrame:
     for item in candles:
         if isinstance(item, dict):
             rows.append({
+                "ts": item.get("ts") or item.get("t") or item.get("time"),
                 "open": item.get("open", item.get("o")),
                 "high": item.get("high", item.get("h")),
                 "low": item.get("low", item.get("l")),
@@ -52,6 +98,7 @@ def normalize_candles(candles: List[Any]) -> pd.DataFrame:
             })
         elif isinstance(item, (list, tuple)) and len(item) >= 5:
             rows.append({
+                "ts": item[0],
                 "open": item[1],
                 "high": item[2],
                 "low": item[3],
@@ -68,6 +115,14 @@ def build_causal_features(candles: List[Any]) -> pd.DataFrame:
     if df.empty or any(col not in df.columns for col in ("open", "high", "low", "close")):
         return pd.DataFrame()
 
+    # Deduplicate & sort chronologically when timestamps are present so overlapping files never leak/duplicate rows
+    has_ts = "ts" in df.columns and df["ts"].notna().any()
+    if has_ts:
+        parsed_ts = pd.to_datetime(df["ts"], errors="coerce", utc=True)
+        df = df.assign(_parsed_ts=parsed_ts)
+        if df["_parsed_ts"].notna().all():
+            df = df.drop_duplicates(subset=["ts"], keep="first").sort_values("_parsed_ts").reset_index(drop=True)
+
     c = pd.to_numeric(df["close"], errors="coerce").astype(float)
     o = pd.to_numeric(df["open"], errors="coerce").astype(float)
     h = pd.to_numeric(df["high"], errors="coerce").astype(float)
@@ -77,6 +132,15 @@ def build_causal_features(candles: List[Any]) -> pd.DataFrame:
     hl = (h - l).replace(0.0, np.nan).fillna(c * 1e-4)
     vol_ma = v.rolling(10, min_periods=1).mean().clip(lower=1.0)
 
+    next_ret = c.shift(-1) / c - 1.0
+    target_up = (c.shift(-1) > c).astype(float)
+    # Mask cross-day targets so intraday closing bars never predict next day's overnight gap as intraday return
+    if has_ts and "_parsed_ts" in df.columns and df["_parsed_ts"].notna().any():
+        cur_date = df["_parsed_ts"].dt.tz_convert("Asia/Kolkata").dt.date if df["_parsed_ts"].dt.tz is not None else df["_parsed_ts"].dt.date
+        same_day = cur_date == cur_date.shift(-1)
+        next_ret = next_ret.where(same_day, np.nan)
+        target_up = target_up.where(same_day, np.nan)
+
     feat = pd.DataFrame({
         "ret_1": c.pct_change(1),
         "ret_3": c.pct_change(3),
@@ -85,33 +149,44 @@ def build_causal_features(candles: List[Any]) -> pd.DataFrame:
         "body_ratio": (c - o) / hl,
         "close_pos": (c - l) / hl,
         "vol_rel": v / vol_ma,
-        "next_ret": c.shift(-1) / c - 1.0,
+        "next_ret": next_ret,
+        "target_up": target_up,
     })
-    feat["target_up"] = (c.shift(-1) > c).astype(float)
+    if has_ts:
+        feat["ts"] = df["ts"].values
     feat = feat.replace([np.inf, -np.inf], np.nan)
     return feat
 
 
 def _files_to_dataframe(files: List[Path]) -> pd.DataFrame:
-    frames = []
+    all_candles: List[Any] = []
+    seen_ts = set()
     for f in files:
         try:
             payload = json.loads(f.read_text(encoding="utf-8"))
             candles = payload.get("idxCandles") or []
-            df = build_causal_features(candles)
-            if not df.empty:
-                df_valid = df.dropna(subset=FEATURE_COLS + ["target_up", "next_ret"]).iloc[:-1]
-                if not df_valid.empty:
-                    frames.append(df_valid)
+            for c in candles:
+                ts_val = c.get("ts") if isinstance(c, dict) else (c[0] if isinstance(c, (list, tuple)) and len(c) >= 5 else None)
+                if ts_val is not None:
+                    ts_key = str(ts_val)
+                    if ts_key in seen_ts:
+                        continue
+                    seen_ts.add(ts_key)
+                all_candles.append(c)
         except Exception:
             continue
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if not all_candles:
+        return pd.DataFrame()
+    df = build_causal_features(all_candles)
+    if df.empty:
+        return pd.DataFrame()
+    return df.dropna(subset=FEATURE_COLS + ["target_up", "next_ret"]).reset_index(drop=True)
 
 
 def load_vault_splits(symbol: str = "NIFTY", max_files: int = 24) -> Tuple[List[Path], List[Path]]:
     if not VAULT_DIR.exists():
         return [], []
-    sym = symbol.upper().strip()
+    sym = _sanitize_symbol(symbol)
     files = sorted(VAULT_DIR.glob(f"{sym}_*.json"))
     n = len(files)
     if n == 0:
@@ -309,19 +384,23 @@ def evaluate_blind_holdout(model, blind_files: List[Path]) -> Dict[str, Any]:
 
 
 def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, Any]:
-    usable_files, blind_files = load_vault_splits(symbol=symbol, max_files=max_files)
+    sym = _sanitize_symbol(symbol)
+    usable_files, blind_files = load_vault_splits(symbol=sym, max_files=max_files)
     df = _files_to_dataframe(usable_files) if usable_files else pd.DataFrame()
     files_used = len(usable_files)
     blind_excluded_count = len(blind_files)
     if len(df) < 120:
-        return {"ok": False, "error": f"Insufficient training rows ({len(df)}) for {symbol}"}
+        return {"ok": False, "error": f"Insufficient training rows ({len(df)}) for {sym}"}
 
     # Walk-forward strictly inside eligible non-blind window
     walk_forward = run_walk_forward_validation(df, n_folds=3)
 
+    # Enforce purge gap (6 bars = max lookback of ret_6) between train and validation splits
     split_idx = int(len(df) * 0.75)
+    purge_bars = 6
+    val_start = min(len(df), split_idx + purge_bars)
     train_df = df.iloc[:split_idx]
-    val_df = df.iloc[split_idx:]
+    val_df = df.iloc[val_start:]
 
     X_tr, y_tr = train_df[FEATURE_COLS], train_df["target_up"].astype(int)
     model = _make_model()
@@ -332,11 +411,11 @@ def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, 
     val_acc = val_eval["accuracy"] if val_eval["accuracy"] is not None else 0.0
     val_auc = val_eval["auc"] if val_eval["auc"] is not None else 0.5
 
-    # Freeze & persist model BEFORE touching sealed blind holdout!
-    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    with open(MODEL_PATH, "wb") as fp:
-        pickle.dump({"model": model, "features": FEATURE_COLS, "symbol": symbol}, fp)
+    # Freeze & atomically persist per-symbol model BEFORE touching sealed blind holdout!
+    model_path = _model_path_for(sym)
+    report_path = _report_path_for(sym)
+    with _MODEL_LOCK:
+        _atomic_write_bytes(model_path, pickle.dumps({"model": model, "features": FEATURE_COLS, "symbol": sym}))
 
     # Read-only post-freeze blind holdout evaluation (NEVER feeds back into training or tuning)
     blind_eval = evaluate_blind_holdout(model, blind_files)
@@ -344,7 +423,7 @@ def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, 
     report = {
         "ok": True,
         "engine": "lightgbm" if HAS_LGBM else "sklearn-histgb",
-        "symbol": symbol.upper(),
+        "symbol": sym,
         "filesUsed": files_used,
         "rollingNewestWindow": True,
         "blindHoldoutExcluded": True,
@@ -352,6 +431,7 @@ def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, 
         "blindHoldoutEvaluated": bool(blind_eval.get("evaluated")),
         "blindHoldoutFilesCount": blind_excluded_count,
         "costAssumptions": {"roundTripCostBps": DEFAULT_ROUND_TRIP_COST_BPS, "signalThreshold": 0.55},
+        "purgeGapBars": purge_bars,
         "trainRows": int(len(train_df)),
         "valRows": int(len(val_df)),
         "valAccuracy": val_acc,
@@ -361,24 +441,31 @@ def train_and_evaluate(symbol: str = "NIFTY", max_files: int = 24) -> Dict[str, 
         "blindEvaluation": blind_eval,
         "trainedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
-    REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    with _MODEL_LOCK:
+        _atomic_write_bytes(report_path, json.dumps(report, indent=2).encode("utf-8"))
     return report
 
 
-def predict_candles(candles: List[Dict[str, Any]]) -> Dict[str, Any]:
-    if not MODEL_PATH.exists():
+def predict_candles(candles: List[Dict[str, Any]], symbol: str = "NIFTY") -> Dict[str, Any]:
+    sym = _sanitize_symbol(symbol)
+    model_path = _model_path_for(sym)
+    if not model_path.exists():
+        # Fall back cleanly to default model only if per-symbol model hasn't been trained yet
+        model_path = MODEL_PATH
+    if not model_path.exists():
         return {"ok": False, "error": "Model not trained yet — run POST /train first."}
     df = build_causal_features(candles)
     if df.empty or df[FEATURE_COLS].iloc[-1].isna().any():
         return {"ok": False, "error": "Insufficient valid candle bars for feature extraction."}
-    with open(MODEL_PATH, "rb") as fp:
-        bundle = pickle.load(fp)
+    with _MODEL_LOCK:
+        with open(model_path, "rb") as fp:
+            bundle = pickle.load(fp)
     model = bundle["model"]
     row = df[FEATURE_COLS].iloc[[-1]]
     prob_up = float(model.predict_proba(row)[0, 1])
     return {
         "ok": True,
-        "symbol": bundle.get("symbol", "NIFTY"),
+        "symbol": bundle.get("symbol", sym),
         "probUp": round(prob_up, 4),
         "probDown": round(1.0 - prob_up, 4),
         "bias": "BULLISH" if prob_up >= 0.55 else "BEARISH" if prob_up <= 0.45 else "NEUTRAL",

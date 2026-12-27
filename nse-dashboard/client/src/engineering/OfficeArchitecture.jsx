@@ -1,7 +1,17 @@
 import { memo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
-import { getFloorTileTexture, getLabelBadgeTexture, getMonitorTexture, getWhiteboardTexture, getWoodDeskTexture, getWoodSlatTexture } from "./officeTextures.js";
+import { Html, MeshReflectorMaterial } from "@react-three/drei";
+import {
+  getFloorBumpMap,
+  getFloorRoughnessMap,
+  getFloorTileTexture,
+  getLabelBadgeTexture,
+  getMonitorTexture,
+  getWhiteboardTexture,
+  getWoodDeskTexture,
+  getWoodRoughnessMap,
+  getWoodSlatTexture,
+} from "./officeTextures.js";
 
 /**
  * Complete Architectural Corporate Office Building & Exterior Campus
@@ -72,26 +82,37 @@ function BollardLight({ pos }) {
 function Workstation({ pos, accent = "#38bdf8", active = false, monitorVariant = "TRADING", deskLamp = true }) {
   const monTex = getMonitorTexture(monitorVariant);
   const deskTex = getWoodDeskTexture();
+  const woodRoughTex = getWoodRoughnessMap();
   return (
     <group position={pos}>
-      <mesh position={[0, 0.72, -0.58]} castShadow receiveShadow>
-        <boxGeometry args={[1.38, 0.05, 0.66]} />
-        <meshStandardMaterial color={deskTex ? "#ffffff" : "#7b5336"} map={deskTex || null} roughness={0.42} metalness={0.08} />
+      {/* Desk spans local z -0.96..-0.40 -> full 40cm+ clearance in front of seated chair */}
+      <mesh position={[0, 0.72, -0.68]} castShadow receiveShadow>
+        <boxGeometry args={[1.22, 0.05, 0.56]} />
+        <meshPhysicalMaterial
+          color={deskTex ? "#ffffff" : "#7b5336"}
+          map={deskTex || null}
+          roughnessMap={woodRoughTex || null}
+          roughness={0.46}
+          metalness={0.08}
+          clearcoat={0.38}
+          clearcoatRoughness={0.24}
+          envMapIntensity={1.0}
+        />
       </mesh>
-      {[-0.62, 0.62].map((lx) => (
-        <mesh key={lx} position={[lx, 0.35, -0.58]} castShadow>
-          <boxGeometry args={[0.042, 0.70, 0.54]} />
-          <meshStandardMaterial color="#14181f" roughness={0.48} metalness={0.62} />
+      {[-0.55, 0.55].map((lx) => (
+        <mesh key={lx} position={[lx, 0.35, -0.68]} castShadow>
+          <boxGeometry args={[0.04, 0.70, 0.46]} />
+          <meshStandardMaterial color="#1f2937" roughness={0.24} metalness={0.86} envMapIntensity={1.25} />
         </mesh>
       ))}
-      {[-0.30, 0.30].map((mx, i) => (
-        <group key={mx} position={[mx, 0.995, -0.77]} rotation={[0, i === 0 ? 0.14 : -0.14, 0]}>
+      {[-0.27, 0.27].map((mx, i) => (
+        <group key={mx} position={[mx, 0.995, -0.85]} rotation={[0, i === 0 ? 0.14 : -0.14, 0]}>
           <mesh castShadow>
-            <boxGeometry args={[0.54, 0.32, 0.022]} />
+            <boxGeometry args={[0.48, 0.30, 0.022]} />
             <meshStandardMaterial color="#0b0f16" roughness={0.28} metalness={0.6} />
           </mesh>
           <mesh position={[0, 0, 0.012]}>
-            <planeGeometry args={[0.50, 0.285]} />
+            <planeGeometry args={[0.44, 0.265]} />
             <meshStandardMaterial
               color={monTex ? "#ffffff" : "#0a1628"}
               map={monTex || null}
@@ -100,70 +121,70 @@ function Workstation({ pos, accent = "#38bdf8", active = false, monitorVariant =
               emissiveIntensity={active ? 0.55 : 0.24}
             />
           </mesh>
-          <mesh position={[0, -0.195, -0.02]}>
-            <boxGeometry args={[0.036, 0.13, 0.036]} />
+          <mesh position={[0, -0.19, -0.02]}>
+            <boxGeometry args={[0.034, 0.13, 0.034]} />
             <meshStandardMaterial color="#475569" metalness={0.72} roughness={0.3} />
           </mesh>
         </group>
       ))}
       {active && (
-        <mesh position={[0, 0.747, -0.56]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.92, 0.26]} />
+        <mesh position={[0, 0.747, -0.62]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[0.84, 0.24]} />
           <meshBasicMaterial color={accent} transparent opacity={0.12} depthWrite={false} />
         </mesh>
       )}
       {/* Matte-black & warm-brass architectural desk lamp */}
       {deskLamp && (
-        <group position={[-0.56, 0.745, -0.69]}>
+        <group position={[-0.49, 0.745, -0.78]}>
           <mesh position={[0, 0.01, 0]}>
-            <cylinderGeometry args={[0.055, 0.06, 0.02, 12]} />
+            <cylinderGeometry args={[0.05, 0.055, 0.02, 12]} />
             <meshStandardMaterial color="#1e293b" metalness={0.7} roughness={0.3} />
           </mesh>
-          <mesh position={[0, 0.15, 0]}>
-            <cylinderGeometry args={[0.011, 0.013, 0.28, 8]} />
+          <mesh position={[0, 0.14, 0]}>
+            <cylinderGeometry args={[0.01, 0.012, 0.26, 8]} />
             <meshStandardMaterial color="#b08d57" metalness={0.78} roughness={0.28} />
           </mesh>
-          <mesh position={[0.04, 0.28, 0.03]}>
-            <coneGeometry args={[0.065, 0.09, 12]} />
+          <mesh position={[0.035, 0.26, 0.03]}>
+            <coneGeometry args={[0.06, 0.085, 12]} />
             <meshStandardMaterial color="#fef3c7" emissive="#fde68a" emissiveIntensity={active ? 0.75 : 0.35} />
           </mesh>
         </group>
       )}
       {/* Brushed aluminum keyboard + mouse + notepad + mug */}
-      <mesh position={[-0.04, 0.752, -0.44]}>
-        <boxGeometry args={[0.42, 0.014, 0.13]} />
+      <mesh position={[-0.04, 0.752, -0.52]}>
+        <boxGeometry args={[0.38, 0.014, 0.12]} />
         <meshStandardMaterial color="#94a3b8" roughness={0.35} metalness={0.62} />
       </mesh>
-      <mesh position={[0.25, 0.752, -0.43]}>
-        <capsuleGeometry args={[0.018, 0.035, 6, 8]} />
+      <mesh position={[0.23, 0.752, -0.51]}>
+        <capsuleGeometry args={[0.017, 0.032, 6, 8]} />
         <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.35} />
       </mesh>
-      <mesh position={[-0.41, 0.75, -0.44]}>
-        <boxGeometry args={[0.17, 0.008, 0.21]} />
+      <mesh position={[-0.36, 0.75, -0.52]}>
+        <boxGeometry args={[0.15, 0.008, 0.19]} />
         <meshStandardMaterial color="#f1f5f9" roughness={0.85} />
       </mesh>
-      <mesh position={[0.50, 0.785, -0.46]}>
-        <cylinderGeometry args={[0.033, 0.029, 0.082, 12]} />
+      <mesh position={[0.44, 0.785, -0.50]}>
+        <cylinderGeometry args={[0.032, 0.028, 0.08, 12]} />
         <meshStandardMaterial color="#f8fafc" roughness={0.26} />
       </mesh>
-      {/* Ergonomic padded leather swivel chair with armrests & 5-star caster wheels */}
-      <group position={[0, 0, 0.04]}>
+      {/* Ergonomic padded leather swivel chair aligned to seated hips at z=+0.06 */}
+      <group position={[0, 0, 0.08]}>
         <mesh position={[0, 0.44, 0]} castShadow>
-          <boxGeometry args={[0.46, 0.065, 0.44]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.55} metalness={0.08} />
+          <boxGeometry args={[0.44, 0.065, 0.42]} />
+          <meshPhysicalMaterial color="#1f2937" roughness={0.54} metalness={0.08} clearcoat={0.18} clearcoatRoughness={0.48} sheen={0.25} />
         </mesh>
-        <mesh position={[0, 0.77, 0.20]} castShadow>
-          <boxGeometry args={[0.44, 0.58, 0.05]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.55} metalness={0.08} />
+        <mesh position={[0, 0.76, 0.20]} castShadow>
+          <boxGeometry args={[0.42, 0.56, 0.05]} />
+          <meshPhysicalMaterial color="#1f2937" roughness={0.54} metalness={0.08} clearcoat={0.18} clearcoatRoughness={0.48} sheen={0.25} />
         </mesh>
-        {[-0.23, 0.23].map((ax) => (
-          <group key={ax} position={[ax, 0.57, 0.02]}>
+        {[-0.22, 0.22].map((ax) => (
+          <group key={ax} position={[ax, 0.56, 0.02]}>
             <mesh position={[0, 0, 0]} castShadow>
-              <boxGeometry args={[0.042, 0.03, 0.28]} />
+              <boxGeometry args={[0.04, 0.028, 0.26]} />
               <meshStandardMaterial color="#111827" roughness={0.5} />
             </mesh>
             <mesh position={[0, -0.075, -0.01]}>
-              <boxGeometry args={[0.028, 0.14, 0.035]} />
+              <boxGeometry args={[0.026, 0.14, 0.032]} />
               <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
             </mesh>
           </group>
@@ -175,8 +196,8 @@ function Workstation({ pos, accent = "#38bdf8", active = false, monitorVariant =
         {[0, 1, 2, 3, 4].map((k) => {
           const ang = (k / 5) * Math.PI * 2;
           return (
-            <mesh key={k} position={[Math.cos(ang) * 0.16, 0.04, Math.sin(ang) * 0.16]} rotation={[0, -ang, 0]}>
-              <boxGeometry args={[0.22, 0.025, 0.03]} />
+            <mesh key={k} position={[Math.cos(ang) * 0.15, 0.04, Math.sin(ang) * 0.15]} rotation={[0, -ang, 0]}>
+              <boxGeometry args={[0.20, 0.024, 0.028]} />
               <meshStandardMaterial color="#334155" metalness={0.65} />
             </mesh>
           );
@@ -250,14 +271,14 @@ function CoffeeLounge({ pos }) {
 function ServerRack({ pos, ledColor = "#2dd4bf" }) {
   return (
     <group position={pos}>
-      <mesh position={[0, 1.05, 0]} castShadow>
-        <boxGeometry args={[0.72, 2.1, 0.58]} />
+      <mesh position={[0, 0.86, 0]} castShadow>
+        <boxGeometry args={[0.54, 1.72, 0.42]} />
         <meshStandardMaterial color="#0a0f1c" roughness={0.45} metalness={0.6} />
       </mesh>
-      {[0.4, 0.75, 1.1, 1.45, 1.8].map((y) => (
-        <mesh key={y} position={[0, y, 0.295]}>
-          <boxGeometry args={[0.56, 0.055, 0.02]} />
-          <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={0.9} />
+      {[0.34, 0.64, 0.94, 1.24, 1.54].map((y) => (
+        <mesh key={y} position={[0, y, 0.215]}>
+          <boxGeometry args={[0.42, 0.045, 0.018]} />
+          <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={0.85} />
         </mesh>
       ))}
     </group>
@@ -336,7 +357,7 @@ function HoloStrategyCore({ pos, active = false }) {
   );
 }
 
-function CourtyardReflectingPool({ pos }) {
+function CourtyardReflectingPool({ pos, highQuality = true }) {
   const waterMatRef = useRef(null);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
@@ -350,18 +371,32 @@ function CourtyardReflectingPool({ pos }) {
         <boxGeometry args={[5.4, 0.24, 2.2]} />
         <meshStandardMaterial color="#cbd5e1" roughness={0.58} metalness={0.08} />
       </mesh>
-      <mesh position={[0, 0.20, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.25, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4.95, 1.75]} />
-        <meshPhysicalMaterial
-          ref={waterMatRef}
-          color="#38bdf8"
-          emissive="#0c4a6e"
-          emissiveIntensity={0.28}
-          roughness={0.08}
-          metalness={0.35}
-          transparent
-          opacity={0.74}
-        />
+        {highQuality ? (
+          <MeshReflectorMaterial
+            blur={[220, 80]}
+            resolution={256}
+            mixBlur={0.65}
+            mixStrength={0.75}
+            mirror={0.58}
+            color="#38bdf8"
+            roughness={0.08}
+            metalness={0.35}
+          />
+        ) : (
+          <meshPhysicalMaterial
+            ref={waterMatRef}
+            color="#38bdf8"
+            emissive="#0c4a6e"
+            emissiveIntensity={0.28}
+            roughness={0.08}
+            metalness={0.35}
+            clearcoat={0.9}
+            transparent
+            opacity={0.74}
+          />
+        )}
       </mesh>
       {[-3.2, 3.2].map((bx) => (
         <group key={`bench-${bx}`} position={[bx, 0, 0]}>
@@ -405,28 +440,38 @@ function GlassWall({ pos, size }) {
     <group position={pos}>
       <mesh>
         <boxGeometry args={size} />
-        <meshStandardMaterial color="#dbeafe" transparent opacity={0.14} roughness={0.12} metalness={0.18} />
+        <meshPhysicalMaterial
+          color="#dbeafe"
+          transparent
+          opacity={0.14}
+          depthWrite={false}
+          roughness={0.08}
+          metalness={0.1}
+          reflectivity={0.85}
+          clearcoat={0.9}
+          clearcoatRoughness={0.1}
+        />
       </mesh>
       <mesh position={[0, size[1] / 2, 0]}>
-        <boxGeometry args={[size[0] + 0.03, 0.055, size[2] + 0.03]} />
-        <meshStandardMaterial color="#334155" metalness={0.78} roughness={0.24} />
+        <boxGeometry args={[size[0] + 0.03, 0.05, size[2] + 0.03]} />
+        <meshStandardMaterial color="#334155" metalness={0.86} roughness={0.24} envMapIntensity={1.25} />
       </mesh>
-      <mesh position={[0, -size[1] / 2 + 0.045, 0]}>
-        <boxGeometry args={[size[0] + 0.03, 0.09, size[2] + 0.03]} />
-        <meshStandardMaterial color="#334155" metalness={0.78} roughness={0.24} />
+      <mesh position={[0, -size[1] / 2 + 0.04, 0]}>
+        <boxGeometry args={[size[0] + 0.03, 0.08, size[2] + 0.03]} />
+        <meshStandardMaterial color="#334155" metalness={0.86} roughness={0.24} envMapIntensity={1.25} />
       </mesh>
       {[-halfSpan, halfSpan].map((edge) => (
         <mesh key={edge} position={isWideX ? [edge, 0, 0] : [0, 0, edge]}>
-          <boxGeometry args={[0.05, size[1] + 0.04, 0.05]} />
-          <meshStandardMaterial color="#334155" metalness={0.78} roughness={0.26} />
+          <boxGeometry args={[0.045, size[1] + 0.04, 0.045]} />
+          <meshStandardMaterial color="#334155" metalness={0.86} roughness={0.24} envMapIntensity={1.25} />
         </mesh>
       ))}
     </group>
   );
 }
 
-function PartitionWallWithOptionalDoor({ side, w, d, color, hasDoor }) {
-  const h = 1.9;
+function PartitionWallWithOptionalDoor({ side, w, d, color, hasDoor, wallHeight = 1.22 }) {
+  const h = wallHeight;
   const y = h / 2;
   const doorW = 1.9;
 
@@ -494,14 +539,18 @@ function OfficeArchitectureInner({
   strategyCatalogSummary = null,
   activeTask = null,
   officeStudio = null,
+  highQuality = true,
 }) {
   const studioTheme = officeStudio?.theme || "CORPORATE_DAYLIGHT";
   const upgradeLevel = Number(officeStudio?.upgradeLevel ?? 2);
   const decor = officeStudio?.decorProps || {};
   const greeneryLevel = Number(decor.greeneryLevel ?? 2);
   const floorTex = getFloorTileTexture(studioTheme);
+  const floorRoughTex = getFloorRoughnessMap();
+  const floorBumpTex = getFloorBumpMap();
   const slatTex = getWoodSlatTexture();
   const deskTex = getWoodDeskTexture();
+  const woodRoughTex = getWoodRoughnessMap();
   const indices = Array.isArray(marketSnap?.data) ? marketSnap.data : [];
   const nifty = indices.find((i) => i.symbol === "NIFTY") || indices[0];
   const roi = learning?.state?.bestRoiPct;
@@ -587,20 +636,20 @@ function OfficeArchitectureInner({
             {/* West & East glass curtain walls */}
             <mesh position={[-14.2, 1.65, 0.2]}>
               <boxGeometry args={[0.22, 3.3, 21.4]} />
-              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.16} metalness={0.22} />
+              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.36 : 0.14} depthWrite={false} roughness={0.16} metalness={0.22} />
             </mesh>
             <mesh position={[14.2, 1.65, 0.2]}>
               <boxGeometry args={[0.22, 3.3, 21.4]} />
-              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.42 : 0.18} roughness={0.16} metalness={0.22} />
+              <meshStandardMaterial color="#7dd3fc" transparent opacity={roofVisible ? 0.36 : 0.14} depthWrite={false} roughness={0.16} metalness={0.22} />
             </mesh>
             {/* South entrance facade framing left & right of grand glass doorway */}
             <mesh position={[-8.8, 1.65, 10.75]}>
               <boxGeometry args={[11.0, 3.3, 0.25]} />
-              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.16} metalness={0.25} />
+              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.42 : 0.16} depthWrite={false} roughness={0.16} metalness={0.25} />
             </mesh>
             <mesh position={[8.8, 1.65, 10.75]}>
               <boxGeometry args={[11.0, 3.3, 0.25]} />
-              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.5 : 0.2} roughness={0.16} metalness={0.25} />
+              <meshStandardMaterial color="#93c5fd" transparent opacity={roofVisible ? 0.42 : 0.16} depthWrite={false} roughness={0.16} metalness={0.25} />
             </mesh>
             {/* Main Entrance Canopy + Company Signage */}
             <mesh position={[0, 3.0, 12.1]} castShadow>
@@ -618,10 +667,44 @@ function OfficeArchitectureInner({
         </group>
       )}
 
-      {/* Main Interior Corporate Floor Slab (clean polished architectural stone, no wireframe grid) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0.2]} receiveShadow>
-        <boxGeometry args={[28.4, 21.1, 0.08]} />
-        <meshStandardMaterial color={floorTex ? "#ffffff" : "#cfc8be"} map={floorTex || null} roughness={0.46} metalness={0.08} />
+      {/* Structural Floor Slab underneath + Planar Reflective PBR Travertine Surface */}
+      <mesh position={[0, -0.045, 0.2]} receiveShadow>
+        <boxGeometry args={[28.4, 0.08, 21.1]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.8} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0.2]} receiveShadow>
+        <planeGeometry args={[28.4, 21.1]} />
+        {highQuality ? (
+          <MeshReflectorMaterial
+            resolution={512}
+            blur={[280, 90]}
+            mixBlur={0.88}
+            mixStrength={0.42}
+            mirror={0.32}
+            depthScale={0.35}
+            minDepthThreshold={0.45}
+            maxDepthThreshold={1.35}
+            color={floorTex ? "#e6e2dc" : "#cfc8be"}
+            map={floorTex || null}
+            roughnessMap={floorRoughTex || null}
+            bumpMap={floorBumpTex || null}
+            bumpScale={0.006}
+            roughness={0.52}
+            metalness={0.18}
+          />
+        ) : (
+          <meshPhysicalMaterial
+            color={floorTex ? "#ffffff" : "#cfc8be"}
+            map={floorTex || null}
+            roughnessMap={floorRoughTex || null}
+            bumpMap={floorBumpTex || null}
+            bumpScale={0.005}
+            roughness={0.44}
+            metalness={0.1}
+            clearcoat={0.22}
+            clearcoatRoughness={0.35}
+          />
+        )}
       </mesh>
       {/* Subtle warm wall-sconce accents tucked cleanly along north interior wall */}
       {[-11.2, -3.2, 3.2, 11.2].map((sx) => (
@@ -631,9 +714,9 @@ function OfficeArchitectureInner({
         </mesh>
       ))}
 
-      {/* Reception Desk & Breakout Coffee Lounge (off-center so entrance corridor stays clear) */}
-      {decor.receptionDesk !== false && <ReceptionDesk pos={[-4.6, 0, 9.55]} />}
-      {decor.loungeCoffeeBar !== false && <CoffeeLounge pos={[4.7, 0, 9.55]} />}
+      {/* Reception Desk & Breakout Coffee Lounge (clearly separated outside Executive HQ) */}
+      {decor.receptionDesk !== false && <ReceptionDesk pos={[-5.4, 0, 10.0]} />}
+      {decor.loungeCoffeeBar !== false && <CoffeeLounge pos={[5.4, 0, 10.0]} />}
 
       {/* Acoustic walnut wood slat accent walls along north lobby backdrop */}
       {decor.acousticSlats !== false && (
@@ -733,14 +816,14 @@ function OfficeArchitectureInner({
             <meshBasicMaterial color={hasWorktree ? "#2dd4bf" : "#38bdf8"} transparent opacity={activeStaffCount > 0 || hasWorktree ? 0.42 : 0.18} />
           </mesh>
           {decor.holoStrategyCore !== false && (
-            <HoloStrategyCore pos={[-0.0, 0, 2.3]} active={activeStaffCount > 0 || Boolean(meetingInfo?.active)} />
+            <HoloStrategyCore pos={[0, 0, -3.95]} active={activeStaffCount > 0 || Boolean(meetingInfo?.active)} />
           )}
         </group>
       )}
 
       {/* Level 6+ Courtyard Reflecting Pool & Teak Plaza Benches */}
       {showExterior && upgradeLevel >= 6 && decor.courtyardFountain !== false && (
-        <CourtyardReflectingPool pos={[0, 0, 17.6]} />
+        <CourtyardReflectingPool pos={[0, 0, 17.6]} highQuality={highQuality} />
       )}
 
       {/* Removable Architectural Roof (Exterior View vs Interior Cutaway) */}
@@ -753,7 +836,7 @@ function OfficeArchitectureInner({
           {/* Skylight glass atrium above Executive HQ & QA room */}
           <mesh position={[0, 3.55, 5.2]}>
             <boxGeometry args={[9.5, 0.14, 7.6]} />
-            <meshPhysicalMaterial color="#bae6fd" transparent opacity={0.48} roughness={0.08} metalness={0.25} />
+            <meshPhysicalMaterial color="#bae6fd" transparent opacity={0.42} depthWrite={false} roughness={0.08} metalness={0.25} />
           </mesh>
           <mesh position={[0, 3.58, -4.5]}>
             <boxGeometry args={[18, 0.12, 2.5]} />
@@ -778,26 +861,26 @@ function OfficeArchitectureInner({
         const doorSide = rm.doorSide || "south";
         return (
           <group key={rm.id} position={rm.pos}>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]} receiveShadow>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} receiveShadow>
               <planeGeometry args={[w, d]} />
-              <meshStandardMaterial color={focused ? rm.color : "#475569"} transparent opacity={focused ? 0.22 : 0.14} roughness={0.9} />
+              <meshStandardMaterial color={focused ? rm.color : "#475569"} transparent opacity={focused ? 0.2 : 0.12} depthWrite={false} polygonOffset polygonOffsetFactor={-1} roughness={0.9} />
             </mesh>
             {["north", "south", "west", "east"].map((side) => (
-              <PartitionWallWithOptionalDoor key={side} side={side} w={w} d={d} color={rm.color} hasDoor={doorSide === side} />
+              <PartitionWallWithOptionalDoor key={side} side={side} w={w} d={d} color={rm.color} hasDoor={doorSide === side} wallHeight={roofVisible ? 2.0 : 1.22} />
             ))}
 
             <SpriteSign
-              pos={[0, 2.18, -d / 2 + 0.06]}
+              pos={[0, roofVisible ? 2.18 : 1.62, -d / 2 + 0.06]}
               text={`${rm.label}${rm.id === "MARKET_FLOOR" && nifty?.last ? ` · ₹${nifty.last}` : ""}${rm.id === "DATA_CENTRE" ? ` · ${repoStats?.fileCount ?? 0}f` : ""}${rm.id === "BACKTEST_LAB" && roi != null ? ` · ${roi}%` : ""}`}
               accent={rm.color}
               bg={focused ? "rgba(15,23,42,0.96)" : "rgba(15,23,42,0.84)"}
-              width={2.55}
+              width={2.25}
             />
 
             {rm.id !== "EXECUTIVE_HQ" && roomAgents.map((ag) => (
               <Workstation
                 key={ag.id}
-                pos={[ag.offset?.[0] ?? 0, 0, ag.offset?.[1] ?? 0.35]}
+                pos={[ag.offset?.[0] ?? 0, 0, ag.offset?.[1] ?? 0.34]}
                 accent={rm.color}
                 active={["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(ag.state?.status)}
                 deskLamp={decor.deskLamps !== false}
@@ -848,33 +931,48 @@ function OfficeArchitectureInner({
 
             {(rm.id === "DATA_CENTRE" || rm.id === "NOC_ROOM" || rm.id === "ML_LAB") && (
               <>
-                <ServerRack pos={[-w / 2 + 0.50, 0, -d / 2 + 0.44]} ledColor={rm.color} />
-                <ServerRack pos={[w / 2 - 0.50, 0, -d / 2 + 0.44]} ledColor={rm.color} />
+                <ServerRack pos={[-w / 2 + 0.38, 0, -d / 2 + 0.32]} ledColor={rm.color} />
+                <ServerRack pos={[w / 2 - 0.38, 0, -d / 2 + 0.32]} ledColor={rm.color} />
               </>
             )}
 
             {rm.id === "EXECUTIVE_HQ" && (
               <group>
                 <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[3.2, 0.08, 1.35]} />
-                  <meshStandardMaterial color={deskTex ? "#ffffff" : "#6b4428"} map={deskTex || null} roughness={0.36} metalness={0.12} />
+                  <boxGeometry args={[2.8, 0.08, 1.12]} />
+                  <meshPhysicalMaterial
+                    color={deskTex ? "#ffffff" : "#6b4428"}
+                    map={deskTex || null}
+                    roughnessMap={woodRoughTex || null}
+                    roughness={0.38}
+                    metalness={0.1}
+                    clearcoat={0.48}
+                    clearcoatRoughness={0.2}
+                    envMapIntensity={1.05}
+                  />
                 </mesh>
                 <mesh position={[0, 0.36, 0]}>
-                  <boxGeometry args={[2.0, 0.7, 0.55]} />
+                  <boxGeometry args={[1.75, 0.7, 0.48]} />
                   <meshStandardMaterial color="#111827" roughness={0.5} metalness={0.4} />
                 </mesh>
-                {/* Conference Chairs around Executive Table */}
-                {[-1.1, 0, 1.1].map((cx) => (
+                {/* Conference Chairs aligned precisely to MEETING_SEATS */}
+                {[-1.05, 0, 1.05].map((cx) => (
                   <group key={`ch-n-${cx}`}>
-                    <mesh position={[cx, 0.38, -1.02]} castShadow>
-                      <boxGeometry args={[0.42, 0.08, 0.4]} />
-                      <meshStandardMaterial color="#1e293b" roughness={0.7} />
+                    <mesh position={[cx, 0.42, -1.05]} castShadow>
+                      <boxGeometry args={[0.42, 0.065, 0.4]} />
+                      <meshStandardMaterial color="#1e293b" roughness={0.62} />
                     </mesh>
-                    <mesh position={[cx, 0.38, 1.02]} castShadow>
-                      <boxGeometry args={[0.42, 0.08, 0.4]} />
-                      <meshStandardMaterial color="#1e293b" roughness={0.7} />
+                    <mesh position={[cx, 0.42, 1.05]} castShadow>
+                      <boxGeometry args={[0.42, 0.065, 0.4]} />
+                      <meshStandardMaterial color="#1e293b" roughness={0.62} />
                     </mesh>
                   </group>
+                ))}
+                {[-2.05, 2.05].map((hx) => (
+                  <mesh key={`ch-h-${hx}`} position={[hx, 0.42, 0]} castShadow>
+                    <boxGeometry args={[0.42, 0.065, 0.42]} />
+                    <meshStandardMaterial color="#1e293b" roughness={0.62} />
+                  </mesh>
                 ))}
                 {/* Live Holographic Table Ring during meetings/huddles */}
                 {meetingInfo?.active && (
@@ -933,7 +1031,7 @@ function OfficeArchitectureInner({
         </mesh>
         <mesh position={[0, 1.05, 0]}>
           <cylinderGeometry args={[0.66, 0.66, 1.5, 20, 1, true]} />
-          <meshStandardMaterial color={hasWorktree ? "#2dd4bf" : "#475569"} transparent opacity={hasWorktree ? 0.3 : 0.12} roughness={0.18} />
+          <meshStandardMaterial color={hasWorktree ? "#2dd4bf" : "#475569"} transparent opacity={hasWorktree ? 0.28 : 0.12} depthWrite={false} roughness={0.18} />
         </mesh>
       </group>
     </group>

@@ -26,7 +26,7 @@ import {
   buildUnifiedOrderFlowIntel,
 } from "./market/order_flow_footprint.js";
 import { loadStrategyPlaybook } from "./trading/strategy_library.js";
-import { loadVaultManifest, runVaultBatch, vaultState } from "./trading/historical_vault.js";
+import { hasPendingVaultWork, loadVaultManifest, runVaultBatch, vaultState } from "./trading/historical_vault.js";
 import { learnerState, loadDatasetFromDisk, loadLearnedPatterns, recordLiveTradeMemory, runDeepLearningCycle, startAutonomousLoop } from "./learning/learner.js";
 import { benchmarkLocalOllama, chatWithFreeLLM, getAiRouterQueueMetrics, getAiRouterStatus, getAiTelemetry, setAiEventListener } from "./core/ai_router.js";
 import {
@@ -51,6 +51,7 @@ import {
   markJobStart,
   proposePatchWithRag,
   recordRuntimeEvent,
+  redactSecrets,
   requestApproval,
   requireOperatorAuth,
   resolveApproval,
@@ -90,7 +91,13 @@ import {
   getGitContext,
   getGitSyncStatus,
   getLatestMlReport,
+  getSkillRegistrySummary,
   getWholeProjectIndexStats,
+  matchSkillsForTask,
+  readGsdPlanningState,
+  reviewRecentWorkspaceDiff,
+  runSeverityCodeReview,
+  syncGsdPlanningState,
   triggerMlRetrainIfNeeded,
   handleTaskFollowupMessage,
   listDeployments,
@@ -101,6 +108,7 @@ import {
   pauseEngineeringTask,
   prepareFeatureBranchPr,
   recordLivePaperOutcomeForActiveChallengers,
+  getMarketSnapshot,
   registerTradingRuntimeAccessors,
   resumeEngineeringTask,
   retryFailedTaskStep,
@@ -134,10 +142,12 @@ import {
   generateEodReportCard,
   generateLiveMarketTradeBrief,
   getAlertChannelStatus,
+  getCognitiveBrainSnapshot,
   getIntelligenceTrackerSnapshot,
   getLatestEodReportCard,
   getLatestWeakBucketRehabReport,
   getShadowTradingSnapshot,
+  runBrainConsolidationCycle,
   runWeakBucketRehabScan,
   getLearningSnapshot,
   getOfficeHuddleStatus,
@@ -259,17 +269,35 @@ const HOST = process.env.HOST || "127.0.0.1";
 const NSE_MCP_ENTRY = path.resolve(__dirname, "..", "..", "nse-mcp", "dist", "index.js");
 
 let mcpClient = null;
+let mcpTransport = null;
+let _mcpConnectingPromise = null;
+
+async function closeMcpClientQuietly() {
+  const c = mcpClient;
+  const t = mcpTransport;
+  mcpClient = null;
+  mcpTransport = null;
+  try { await c?.close?.(); } catch { /* ignore */ }
+  try { await t?.close?.(); } catch { /* ignore */ }
+}
 
 async function getMcpClient() {
   if (mcpClient) return mcpClient;
-  const transport = new StdioClientTransport({
-    command: "node",
-    args: [NSE_MCP_ENTRY],
+  if (_mcpConnectingPromise) return _mcpConnectingPromise;
+  _mcpConnectingPromise = (async () => {
+    const transport = new StdioClientTransport({
+      command: "node",
+      args: [NSE_MCP_ENTRY],
+    });
+    const client = new Client({ name: "nse-dashboard", version: "1.0.0" });
+    await client.connect(transport);
+    mcpClient = client;
+    mcpTransport = transport;
+    return mcpClient;
+  })().finally(() => {
+    _mcpConnectingPromise = null;
   });
-  const client = new Client({ name: "nse-dashboard", version: "1.0.0" });
-  await client.connect(transport);
-  mcpClient = client;
-  return mcpClient;
+  return _mcpConnectingPromise;
 }
 
 async function callNseTool(name, args = {}) {
@@ -287,7 +315,7 @@ async function callNseTool(name, args = {}) {
       return text;
     }
   } catch (err) {
-    mcpClient = null;
+    await closeMcpClientQuietly();
     throw err;
   }
 }
@@ -327,6 +355,7 @@ app.get("/api/market-status", async (_req, res) => {
 async function fetchYahooIndex(yahooSym) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSym)}?interval=1d&range=2d`;
   const r = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
   });
   if (!r.ok) return null;
@@ -763,6 +792,7 @@ async function getNearestExpiry(instrumentKey, token) {
   if (cached && Date.now() - cached.ts < 3600_000) return cached.expiry;
   const url = `https://api.upstox.com/v2/option/contract?instrument_key=${encodeURIComponent(instrumentKey)}`;
   const r = await fetch(url, {
+    signal: AbortSignal.timeout(5000),
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
   if (!r.ok) return null;
@@ -824,6 +854,7 @@ async function fetchOptionChainData(pair, token) {
         expiry = nearest;
         const ocUrl = `https://api.upstox.com/v2/option/chain?instrument_key=${encodeURIComponent(instrumentKey)}&expiry_date=${encodeURIComponent(nearest)}`;
         const ocRes = await fetch(ocUrl, {
+          signal: AbortSignal.timeout(5000),
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         });
         if (ocRes.ok) {
@@ -1049,7 +1080,7 @@ app.get("/api/fii-dii", async (_req, res) => {
   }
 });
 
-app.post("/api/fii-dii/refresh", async (_req, res) => {
+app.post("/api/fii-dii/refresh", requireOperatorAuth, async (_req, res) => {
   try {
     const expectedDate = getExpectedPostCloseDate();
     const [d, partOi] = await Promise.all([
@@ -1580,9 +1611,11 @@ async function fetchLiveCandles(pair, interval = "5") {
       const fromDate = getIstDateStr(6);
       const [histRes, intraRes] = await Promise.all([
         fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(instKey)}/minutes/${interval}/${toDate}/${fromDate}`, {
+          signal: AbortSignal.timeout(5000),
           headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
         }).catch(() => null),
         fetch(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(instKey)}/minutes/${interval}`, {
+          signal: AbortSignal.timeout(5000),
           headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
         }).catch(() => null),
       ]);
@@ -1630,6 +1663,7 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null,
   }
   try {
     const r = await fetch(`https://api.upstox.com/v2/option/contract?instrument_key=${encodeURIComponent(pair.instrument_key)}`, {
+      signal: AbortSignal.timeout(5000),
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
     });
     if (!r.ok) return {};
@@ -1660,9 +1694,11 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null,
           const k = `${Number(c.strike_price)}|${c.instrument_type}`;
           const [histRes, intraRes] = await Promise.all([
             fetch(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(c.instrument_key)}/minutes/5/${toDate}/${fromDate}`, {
+              signal: AbortSignal.timeout(5000),
               headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
             }).catch(() => null),
             fetch(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(c.instrument_key)}/minutes/5`, {
+              signal: AbortSignal.timeout(5000),
               headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
             }).catch(() => null),
           ]);
@@ -1683,6 +1719,10 @@ async function fetchLiveOptionCandlesForSymbol(pair, ocRows, extraStrike = null,
       );
     }
     _optLiveCache[cacheKey] = { ts: Date.now(), data: map };
+    const optKeys = Object.keys(_optLiveCache);
+    if (optKeys.length > 36) {
+      delete _optLiveCache[optKeys[0]];
+    }
     return map;
   } catch {
     return {};
@@ -1723,8 +1763,22 @@ app.get("/api/signal", async (req, res) => {
 
 const _scannerState = { lastScan: "--", results: {} };
 let _scannerRunning = false;
+let _scannerStartedAt = 0;
+let _gapRefreshInFlight = null;
+
+function withStepTimeout(promise, ms, fallback = null) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 async function refreshGapOutlookFromCache(force = false, opts = {}) {
+  if (_gapRefreshInFlight && !force) return _gapRefreshInFlight;
+  const run = (async () => {
   try {
     const token = getUpstoxToken();
     const pairs = getPairs();
@@ -1750,7 +1804,7 @@ async function refreshGapOutlookFromCache(force = false, opts = {}) {
 
     await Promise.all(
       pairs.map(async (pair) => {
-        const ocDue = !(_ocCache[pair.symbol]?.data?.rows?.length) || Date.now() - (_ocCache[pair.symbol]?.ts || 0) > (force ? 20_000 : 45_000);
+        const ocDue = !(_ocCache[pair.symbol]?.data?.rows?.length) || Date.now() - (_ocCache[pair.symbol]?.ts || 0) > (force ? 10_000 : 18_000);
         const needLiveCdl = !(_indexCandlesBySymbol[pair.symbol]?.length);
         const [fetchedBars] = await Promise.all([
           needLiveCdl ? fetchLiveCandles(pair, "5").catch(() => []) : Promise.resolve(_indexCandlesBySymbol[pair.symbol]),
@@ -1810,7 +1864,12 @@ async function refreshGapOutlookFromCache(force = false, opts = {}) {
     return getGapSnapshotForUi();
   } catch {
     return getGapSnapshotForUi();
+  } finally {
+    if (_gapRefreshInFlight === run) _gapRefreshInFlight = null;
   }
+  })();
+  _gapRefreshInFlight = run;
+  return run;
 }
 
 const _orderFlowIntelBySymbol = {};
@@ -1876,9 +1935,9 @@ async function fetchOrderFlowIntelForSymbol(pair, ocRows, specialStrike, trendBi
     const ceFootprint5m = ce1mRaw.length >= 8 ? analyze5mFootprint(ce1mRaw, 6) : null;
     const peFootprint5m = pe1mRaw.length >= 8 ? analyze5mFootprint(pe1mRaw, 6) : null;
 
-    const optDepth = isBear ? peDepth || ceDepth : ceDepth || peDepth;
-    const optFootprint = isBear ? peFootprint || ceFootprint : ceFootprint || peFootprint;
-    const optFootprint5m = isBear ? peFootprint5m || ceFootprint5m : ceFootprint5m || peFootprint5m;
+    const optDepth = isBear ? peDepth : ceDepth;
+    const optFootprint = isBear ? peFootprint : ceFootprint;
+    const optFootprint5m = isBear ? peFootprint5m : ceFootprint5m;
 
     const intel = buildUnifiedOrderFlowIntel({
       symbol: sym,
@@ -1908,9 +1967,18 @@ async function fetchOrderFlowIntelForSymbol(pair, ocRows, specialStrike, trendBi
 }
 
 async function runScanner() {
-  if (_scannerRunning) return;
+  if (_scannerRunning) {
+    // Watchdog recovery: never allow _scannerRunning to stay permanently jammed past 45s
+    if (_scannerStartedAt && Date.now() - _scannerStartedAt > 45_000) {
+      _scannerRunning = false;
+      markJobEnd("scanner", false, "Scanner watchdog reset stale lock (>45s)", true, "SCAN");
+    } else {
+      return;
+    }
+  }
   _scannerRunning = true;
-  const _scanStart = Date.now();
+  _scannerStartedAt = Date.now();
+  const _scanStart = _scannerStartedAt;
   markJobStart("scanner", `Scanning ${getPairs().length} indices`);
   let _scanOkCount = 0;
   let _scanErrCount = 0;
@@ -1923,11 +1991,15 @@ async function runScanner() {
     for (const pair of getPairs()) {
       const _pStart = Date.now();
       try {
-        const [candles, htfCandles, ocRes] = await Promise.all([
-          fetchLiveCandles(pair, "5"),
-          fetchLiveCandles(pair, "15"),
-          fetchOptionChainData(pair, token),
-        ]);
+        const [candles, htfCandles, ocRes] = await withStepTimeout(
+          Promise.all([
+            fetchLiveCandles(pair, "5"),
+            fetchLiveCandles(pair, "15"),
+            fetchOptionChainData(pair, token),
+          ]),
+          15_000,
+          [[], [], { rows: [], expiry: "--", trendBias: "NEUTRAL" }]
+        );
         const rows = ocRes?.rows || [];
         if (!candles.length || !rows.length) {
           recordRuntimeEvent({
@@ -1970,9 +2042,17 @@ async function runScanner() {
         const specialStrike = _activeTrades[pair.symbol]?.status === "OPEN"
           ? _activeTrades[pair.symbol].strike
           : _pendingPlans[pair.symbol]?.strike || null;
-        const optCandlesByKey = await fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias);
+        const optCandlesByKey = await withStepTimeout(
+          fetchLiveOptionCandlesForSymbol(pair, rows, specialStrike, trendBias),
+          14_000,
+          _optCandlesBySymbol[pair.symbol] || {}
+        );
         _optCandlesBySymbol[pair.symbol] = optCandlesByKey;
-        const orderFlowIntel = await fetchOrderFlowIntelForSymbol(pair, rows, specialStrike, trendBias, token);
+        const orderFlowIntel = await withStepTimeout(
+          fetchOrderFlowIntelForSymbol(pair, rows, specialStrike, trendBias, token),
+          12_000,
+          _orderFlowIntelBySymbol[pair.symbol] || null
+        );
         if (orderFlowIntel) {
           macro.orderFlowIntel = { ...(macro.orderFlowIntel || {}), [pair.symbol]: orderFlowIntel };
           recordPreMoveWatchEvent(orderFlowIntel, rows);
@@ -2010,13 +2090,17 @@ async function runScanner() {
 
     observeLiveMarketSnapshot(scanSnapshots, getMacroContext());
     const vaultStats = getVaultCandleProbabilityStats(getPairs().map((p) => p.symbol));
-    await observeKeyTimingsInScanner({
-      scanSnapshots,
-      macro: getMacroContext(),
-      vaultStats,
-      pairs: getPairs(),
-      token,
-    }).catch(() => { });
+    await withStepTimeout(
+      observeKeyTimingsInScanner({
+        scanSnapshots,
+        macro: getMacroContext(),
+        vaultStats,
+        pairs: getPairs(),
+        token,
+      }),
+      10_000,
+      null
+    ).catch(() => { });
     const ocRowsBySym = {};
     for (const s of scanSnapshots) ocRowsBySym[s.symbol] = s.rows;
     evaluateCounterfactualOutcomes(ocRowsBySym, {});
@@ -2055,6 +2139,7 @@ async function runScanner() {
     markJobEnd("scanner", false, fatalScanErr?.message || "Scanner fatal error", true, "SCAN");
   } finally {
     _scannerRunning = false;
+    _scannerStartedAt = 0;
   }
 }
 
@@ -2212,7 +2297,7 @@ app.get("/api/best-signal", (_req, res) => {
 });
 
 // 1-Click Manual Fill Override / Entry Confirmation ("I Took This Trade @ ₹X"), Skip Missed Entry & Manual Close
-app.post("/api/trade/enter", (req, res) => {
+app.post("/api/trade/enter", requireOperatorAuth, (req, res) => {
   const { symbol, entryPrice } = req.body || {};
   const sym = symbol || Object.values(_activeTrades).find((t) => t?.status === "OPEN")?.symbol;
   const ex = sym ? _activeTrades[sym] : null;
@@ -2242,7 +2327,7 @@ app.post("/api/trade/enter", (req, res) => {
   res.json({ success: true, activeTrade: ex, bestSignal: buildBestSignalPayload() });
 });
 
-app.post("/api/trade/miss", (req, res) => {
+app.post("/api/trade/miss", requireOperatorAuth, (req, res) => {
   const { symbol } = req.body || {};
   const sym = symbol || Object.values(_activeTrades).find((t) => t?.status === "OPEN")?.symbol;
   const ex = sym ? _activeTrades[sym] : null;
@@ -2255,7 +2340,7 @@ app.post("/api/trade/miss", (req, res) => {
   res.json({ success: true, bestSignal: buildBestSignalPayload() });
 });
 
-app.post("/api/trade/close", (req, res) => {
+app.post("/api/trade/close", requireOperatorAuth, (req, res) => {
   const { symbol } = req.body || {};
   const sym = symbol || Object.values(_activeTrades).find((t) => t?.status === "OPEN")?.symbol;
   const ex = sym ? _activeTrades[sym] : null;
@@ -2267,7 +2352,7 @@ app.post("/api/trade/close", (req, res) => {
   res.json({ success: true, activeTrade: ex, closedTrade: ex, todayTrades: getTodayTradesList(), bestSignal: buildBestSignalPayload() });
 });
 
-app.post("/api/plan/cancel", (req, res) => {
+app.post("/api/plan/cancel", requireOperatorAuth, (req, res) => {
   const { symbol } = req.body || {};
   if (symbol && _pendingPlans[symbol]) {
     markSignalDismissed(_pendingPlans[symbol]);
@@ -2283,7 +2368,7 @@ app.post("/api/plan/cancel", (req, res) => {
   res.json({ success: true, bestSignal: buildBestSignalPayload() });
 });
 
-app.post("/api/plan/execute", (req, res) => {
+app.post("/api/plan/execute", requireOperatorAuth, (req, res) => {
   const { symbol } = req.body || {};
   const plan = (symbol && _pendingPlans[symbol]) || Object.values(_pendingPlans)[0];
   if (!plan) {
@@ -2303,71 +2388,93 @@ app.post("/api/plan/execute", (req, res) => {
 });
 
 // Server-Sent Events (SSE) live stream eliminating HTTP polling spam
+let _liveTickRunning = false;
+
+async function runLivePositionAndMtmTick() {
+  if (_liveTickRunning) return;
+  _liveTickRunning = true;
+  try {
+    const pairs = getPairs();
+    const token = getUpstoxToken();
+    const openTrades = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
+    const pendingPlans = Object.values(_pendingPlans).filter(Boolean);
+    const cfKeys = getBehaviorLearningContext().activeCounterfactualKeys || [];
+    const extraKeys = [
+      ...openTrades.map((t) => t.instrument_key),
+      ...pendingPlans.map((p) => p.instrument_key),
+      ...cfKeys,
+    ].filter(Boolean);
+    if (!openTrades.length && !pendingPlans.length && !cfKeys.length) return;
+
+    const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, extraKeys);
+    const streamOcRowsBySym = {};
+    for (const p of pairs) {
+      if (Array.isArray(_ocCache[p.symbol]?.data?.rows)) {
+        streamOcRowsBySym[p.symbol] = _ocCache[p.symbol].data.rows;
+      }
+    }
+    evaluateCounterfactualOutcomes(streamOcRowsBySym, upstoxQuotes);
+
+    // Update any OPEN trade's live option LTP / trailing SL / exits
+    for (const ot of openTrades) {
+      const ltp = ot.instrument_key ? upstoxQuotes[ot.instrument_key]?.last : null;
+      if (ltp != null && Number(ltp) > 0) {
+        const synRow = {
+          strike: ot.strike,
+          [ot.option_type === "CE" ? "ce_ltp" : "pe_ltp"]: ltp,
+        };
+        updateActiveTrade(
+          ot.symbol,
+          { has_trade: false },
+          [synRow],
+          _optCandlesBySymbol[ot.symbol] || {}
+        );
+      } else if (!ot.userConfirmed && Date.now() - (ot.entryTs || Date.now()) > 180_000) {
+        _lastPlanMessage = `Expired CMP Window (3m unconfirmed) for ${ot.contract} — waiting for fresh structure`;
+        delete _activeTrades[ot.symbol];
+      }
+    }
+
+    // Track PENDING_ENTRY pullback/retest plans against live ticks
+    for (const plan of pendingPlans) {
+      const ltp = plan.instrument_key ? upstoxQuotes[plan.instrument_key]?.last : plan.currentLtp;
+      if (ltp != null && Number(ltp) > 0) {
+        evaluatePendingPlanTick(plan, ltp, _optCandlesBySymbol[plan.symbol] || {});
+      } else if (Date.now() > plan.expiresAt) {
+        _lastPlanMessage = `Expired stale pullback for ${plan.contract}`;
+        delete _pendingPlans[plan.symbol];
+      }
+    }
+  } catch {
+    // non-blocking live MTM tick
+  } finally {
+    _liveTickRunning = false;
+  }
+}
+
 app.get("/api/stream", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
 
   const streamSymbol = String(req.query.symbol || "").toUpperCase().trim() || getPairs()[0]?.symbol || "NIFTY";
+  let tickInFlight = false;
+  let closed = false;
 
   const sendTick = async () => {
+    if (closed || tickInFlight || res.writableEnded || res.destroyed) return;
+    tickInFlight = true;
     try {
       const pairs = getPairs();
       const token = getUpstoxToken();
-      const openTrades = Object.values(_activeTrades).filter((t) => t && t.status === "OPEN");
-      const pendingPlans = Object.values(_pendingPlans).filter(Boolean);
       const streamPair = pairs.find((p) => p.symbol === streamSymbol) || pairs[0];
       let cachedOc = _ocCache[streamSymbol]?.data;
       if (!cachedOc && streamPair && token) {
         cachedOc = await fetchOptionChainData(streamPair, token).catch(() => null);
       }
       const ocKeys = (cachedOc?.rows || []).flatMap((r) => [r.ce_instrument_key, r.pe_instrument_key]).filter(Boolean);
-      const cfKeys = getBehaviorLearningContext().activeCounterfactualKeys || [];
-      const extraKeys = [
-        ...openTrades.map((t) => t.instrument_key),
-        ...pendingPlans.map((p) => p.instrument_key),
-        ...cfKeys,
-        ...ocKeys,
-      ].filter(Boolean);
-      const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, extraKeys);
-      const streamOcRowsBySym = {};
-      for (const p of pairs) {
-        if (Array.isArray(_ocCache[p.symbol]?.data?.rows)) {
-          streamOcRowsBySym[p.symbol] = _ocCache[p.symbol].data.rows;
-        }
-      }
-      evaluateCounterfactualOutcomes(streamOcRowsBySym, upstoxQuotes);
-
-      // Update any OPEN trade's live option LTP / trailing SL / exits every 1.5s tick
-      for (const ot of openTrades) {
-        const ltp = ot.instrument_key ? upstoxQuotes[ot.instrument_key]?.last : null;
-        if (ltp != null && Number(ltp) > 0) {
-          const synRow = {
-            strike: ot.strike,
-            [ot.option_type === "CE" ? "ce_ltp" : "pe_ltp"]: ltp,
-          };
-          updateActiveTrade(
-            ot.symbol,
-            { has_trade: false },
-            [synRow],
-            _optCandlesBySymbol[ot.symbol] || {}
-          );
-        } else if (!ot.userConfirmed && Date.now() - (ot.entryTs || Date.now()) > 180_000) {
-          _lastPlanMessage = `Expired CMP Window (3m unconfirmed) for ${ot.contract} — waiting for fresh structure`;
-          delete _activeTrades[ot.symbol];
-        }
-      }
-
-      // Track PENDING_ENTRY pullback/retest plans against live ticks every 1.5s
-      for (const plan of pendingPlans) {
-        const ltp = plan.instrument_key ? upstoxQuotes[plan.instrument_key]?.last : plan.currentLtp;
-        if (ltp != null && Number(ltp) > 0) {
-          evaluatePendingPlanTick(plan, ltp, _optCandlesBySymbol[plan.symbol] || {});
-        } else if (Date.now() > plan.expiresAt) {
-          _lastPlanMessage = `Expired stale pullback for ${plan.contract}`;
-          delete _pendingPlans[plan.symbol];
-        }
-      }
+      const upstoxQuotes = await fetchUpstoxLiveQuotes(pairs, token, ocKeys);
+      if (closed || res.writableEnded || res.destroyed) return;
 
       const liveBias = getMarketTrendBias(
         _indexCandlesBySymbol[streamSymbol] || [],
@@ -2398,12 +2505,20 @@ app.get("/api/stream", (req, res) => {
       res.write(`data: ${JSON.stringify(payload)}\n\n`);
     } catch {
       // ignore closed stream
+    } finally {
+      tickInFlight = false;
     }
   };
 
   sendTick();
   const timer = setInterval(sendTick, 1500);
-  req.on("close", () => clearInterval(timer));
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+  };
+  req.on("close", cleanup);
+  res.on("close", cleanup);
 });
 
 app.get("/api/scanner", (_req, res) => {
@@ -2443,7 +2558,7 @@ app.get("/api/gap-outlook", (_req, res) => {
   res.json({ success: true, ...getGapSnapshotForUi() });
 });
 
-app.post("/api/gap-outlook/scan", async (req, res) => {
+app.post("/api/gap-outlook/scan", requireOperatorAuth, async (req, res) => {
   const unlock = Boolean(req.body?.unlock || req.query?.unlock === "1" || req.query?.unlock === "true");
   const lockNow = Boolean(req.body?.lockNow || req.query?.lockNow === "1" || req.query?.lockNow === "true");
   const data = await refreshGapOutlookFromCache(true, { unlock, lockNow });
@@ -2465,7 +2580,7 @@ app.get("/api/timing-radar", (_req, res) => {
   res.json({ success: true, ...getTimingRadarForUi(vaultStats) });
 });
 
-app.get("/api/groww/status", async (_req, res) => {
+app.get("/api/groww/status", requireOperatorAuth, async (_req, res) => {
   const snap = getGrowwSnapshotForUi();
   if (!snap.lastSyncAt) {
     const fresh = await syncGrowwAccountSnapshot(false);
@@ -2474,7 +2589,7 @@ app.get("/api/groww/status", async (_req, res) => {
   res.json({ success: true, ...snap });
 });
 
-app.post("/api/groww/sync", async (_req, res) => {
+app.post("/api/groww/sync", requireOperatorAuth, async (_req, res) => {
   const snap = await syncGrowwAccountSnapshot(true);
   res.json({ success: true, ...snap });
 });
@@ -2495,17 +2610,17 @@ app.get("/api/vault", (_req, res) => {
   res.json({ success: true, state: vaultState, manifest: sanitizeManifestForApi(loadVaultManifest()) });
 });
 
-app.post("/api/vault/run", (_req, res) => {
+app.post("/api/vault/run", requireOperatorAuth, (_req, res) => {
   runVaultBatch(getUpstoxToken(), 3, true);
   res.json({ success: true, message: "Expired Historical Vault batch scan started" });
 });
 
-app.post("/api/vault/toggle", (_req, res) => {
+app.post("/api/vault/toggle", requireOperatorAuth, (_req, res) => {
   vaultState.autoEnabled = !vaultState.autoEnabled;
   res.json({ success: true, autoEnabled: vaultState.autoEnabled });
 });
 
-app.post("/api/learning/run", (_req, res) => {
+app.post("/api/learning/run", requireOperatorAuth, (_req, res) => {
   runDeepLearningCycle(getUpstoxToken);
   res.json({ success: true, message: "Strategy Evolution Agent cycle started" });
 });
@@ -2524,9 +2639,11 @@ app.get("/api/sentinel/auth-bootstrap", (req, res) => {
   const fetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
   const origin = req.headers.origin;
   const hostOrigin = req.headers.host ? `http://${req.headers.host}` : null;
-  if (!isLoopbackIp(req.ip) || fetchSite === "cross-site" || (origin && !isAllowedOrigin(origin)) || (hostOrigin && !isAllowedOrigin(hostOrigin))) {
-    return res.status(403).json({ ok: false, error: "Loopback operator origin required" });
+  const hasBrowserContext = Boolean(origin) || fetchSite === "same-origin" || fetchSite === "same-site";
+  if (!isLoopbackIp(req.ip) || !hasBrowserContext || fetchSite === "cross-site" || (origin && !isAllowedOrigin(origin)) || (hostOrigin && !isAllowedOrigin(hostOrigin))) {
+    return res.status(403).json({ ok: false, error: "Loopback browser operator origin required" });
   }
+  res.setHeader("Cache-Control", "no-store");
   return res.json({ ok: true, token: getOperatorToken() });
 });
 
@@ -2564,15 +2681,8 @@ app.post("/api/sentinel/patch/propose", requireOperatorAuth, async (req, res) =>
 app.post("/api/sentinel/patch/apply", requireOperatorAuth, (req, res) => {
   const patchId = String(req.body?.patchId || "");
   const patch = getPatchSnapshot().patches?.find((p) => p.id === patchId);
-  let approvalId = req.body?.approvalId || patch?.approvalId || null;
-  if (patch) {
-    const targetFile = patch.policyPath || (patch.targetFile.startsWith("src/") ? patch.targetFile : `src/${patch.targetFile}`);
-    const apr = approvalId
-      ? { id: approvalId }
-      : requestApproval("apply_verified_patch", { patchId: patch.id, targetFile, diffHash: patch.diffHash }, `UI apply ${patch.id}`, true);
-    resolveApproval(apr.id, true, true);
-    approvalId = apr.id;
-  }
+  const approvalId = req.body?.approvalId || patch?.approvalId || null;
+  const operatorToken = String(req.headers["x-agent-token"] || req.headers.authorization?.replace(/^Bearer\s+/i, "") || "").trim();
   const out = applyPatchById(patchId, { triggeredBy: "USER_UI", approvalId });
   let restartOut = null;
   if (out.ok && out.needsRestart && getLifecycleSnapshot().autoRestartEnabled) {
@@ -2580,23 +2690,26 @@ app.post("/api/sentinel/patch/apply", requireOperatorAuth, (req, res) => {
       reason: `User applied verified patch ${out.patch?.id} (${out.patch?.targetFile})`,
       patchId: out.patch?.id || null,
       targetFile: out.patch?.targetFile || null,
-      triggeredBy: "USER_PATCH_APPLY",
+      triggeredBy: "USER_UI",
+      operatorToken,
       delayMs: 1800,
     });
   }
   res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, restartOut, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
 });
 
-app.post("/api/sentinel/patch/rollback", requireOperatorAuth, (req, res) => {
+app.post("/api/sentinel/patch/rollback-request", requireOperatorAuth, (req, res) => {
   const patchId = String(req.body?.patchId || "");
   const patch = getPatchSnapshot().patches?.find((p) => p.id === patchId);
-  let approvalId = req.body?.approvalId || null;
-  if (patch) {
-    const targetFile = patch.policyPath || (patch.targetFile.startsWith("src/") ? patch.targetFile : `src/${patch.targetFile}`);
-    const apr = requestApproval("rollback_patch", { patchId: patch.id, targetFile, diffHash: patch.diffHash }, `UI rollback ${patch.id}`, true);
-    resolveApproval(apr.id, true, true);
-    approvalId = apr.id;
-  }
+  if (!patch) return res.status(404).json({ success: false, error: "Patch not found" });
+  const targetFile = patch.policyPath || (patch.targetFile.startsWith("src/") ? patch.targetFile : `src/${patch.targetFile}`);
+  const apr = requestApproval("rollback_patch", { patchId: patch.id, targetFile, diffHash: patch.diffHash }, `UI rollback ${patch.id}`, true);
+  res.json({ success: true, approvalId: apr.id, approval: apr });
+});
+
+app.post("/api/sentinel/patch/rollback", requireOperatorAuth, (req, res) => {
+  const patchId = String(req.body?.patchId || "");
+  const approvalId = req.body?.approvalId || null;
   const out = rollbackPatchById(patchId, { approvalId });
   res.status(out.blocked ? 403 : 200).json({ success: Boolean(out.ok), ...out, patches: getPatchSnapshot(), snapshot: getAutomationSnapshot(100) });
 });
@@ -2846,7 +2959,7 @@ app.get("/api/engineering/tasks/:taskId/events", (req, res) => {
   const taskId = String(req.params.taskId || "");
   const headerTok = String(req.headers["x-agent-token"] || "").trim();
   const sseTok = String(req.query?.sseToken || "").trim();
-  const allowed = verifySseEventToken(sseTok, taskId) || verifyOperatorTokenCandidate(headerTok);
+  const allowed = verifySseEventToken(sseTok, taskId, { consume: true }) || verifyOperatorTokenCandidate(headerTok);
   if (!allowed) {
     return res.status(401).json({ success: false, error: "Unauthorized: valid sseToken or x-agent-token required" });
   }
@@ -2956,7 +3069,7 @@ app.post("/api/workforce/sse-token", requireOperatorAuth, (_req, res) => {
 app.get("/api/workforce/events/stream", (req, res) => {
   const headerTok = String(req.headers["x-agent-token"] || "").trim();
   const sseTok = String(req.query?.sseToken || "").trim();
-  const allowed = verifySseEventToken(sseTok, "WORKFORCE") || verifyOperatorTokenCandidate(headerTok);
+  const allowed = verifySseEventToken(sseTok, "WORKFORCE", { consume: true }) || verifyOperatorTokenCandidate(headerTok);
   if (!allowed) return res.status(401).json({ success: false, error: "Unauthorized SSE stream" });
   return subscribeWorkforceSse(req, res);
 });
@@ -3240,9 +3353,18 @@ app.get("/api/workforce/shadow-trades", requireOperatorAuth, (req, res) => {
 
 app.post("/api/workforce/shadow-trades/tick", requireOperatorAuth, async (req, res) => {
   const signalBundle = await getEndToEndSignalSnapshot({ forceGlobal: false }).catch(() => null);
+  const marketSnap = getMarketSnapshot();
+  const optionChainMap = Object.fromEntries(
+    getPairs().map((p) => [p.symbol, _ocCache[p.symbol]?.data || null]).filter(([, v]) => Boolean(v))
+  );
+  const istHhmm = Number(
+    new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(11, 16).replace(":", "")
+  );
   const out = evaluateShadowPaperTradesTick({
     signalBundle,
-    forceEodClose: Boolean(req.body?.forceEodClose),
+    marketSnap,
+    optionChainMap,
+    forceEodClose: Boolean(req.body?.forceEodClose) || (istHhmm >= 1518 && istHhmm <= 1545),
   });
   res.json({ success: Boolean(out?.ok), ...out });
 });
@@ -3296,6 +3418,48 @@ app.post("/api/ml/retrain-check", requireOperatorAuth, async (req, res) => {
   res.status(out.ok || out.skipped ? 200 : 500).json({ success: Boolean(out.ok), ...out });
 });
 
+app.get("/api/workforce/brain", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, brain: getCognitiveBrainSnapshot() });
+});
+
+app.post("/api/workforce/brain/consolidate", requireOperatorAuth, (req, res) => {
+  const minEpisodes = Math.max(1, Math.min(20, Number(req.body?.minEpisodes || 1)));
+  const out = runBrainConsolidationCycle({ minEpisodes });
+  res.json({ success: Boolean(out?.ok), ...out, snapshot: getWorkforceSnapshot() });
+});
+
+app.get("/api/workforce/skills", requireOperatorAuth, (req, res) => {
+  const query = req.query?.query ? String(req.query.query) : "";
+  const roleId = req.query?.roleId ? String(req.query.roleId) : "";
+  res.json({
+    success: true,
+    registry: getSkillRegistrySummary(),
+    matched: query || roleId ? matchSkillsForTask({ query, roleId, topK: 3 }) : [],
+  });
+});
+
+app.get("/api/workforce/gsd-state", requireOperatorAuth, (_req, res) => {
+  res.json({ success: true, gsdState: readGsdPlanningState() });
+});
+
+app.post("/api/workforce/gsd-state/sync", requireOperatorAuth, (req, res) => {
+  const note = req.body?.note ? String(req.body.note).slice(0, 140) : "Operator manual sync";
+  const out = syncGsdPlanningState({ workforceSnapshot: getWorkforceSnapshot(), extraNote: note });
+  res.json({ success: Boolean(out?.ok), gsdState: out, snapshot: getWorkforceSnapshot() });
+});
+
+app.post("/api/workforce/severity-review", requireOperatorAuth, (req, res) => {
+  const hasPayload = Boolean(req.body?.diffText || req.body?.content);
+  const review = hasPayload
+    ? runSeverityCodeReview({
+        diffText: req.body?.diffText ? String(req.body.diffText) : "",
+        filePath: req.body?.filePath ? String(req.body.filePath) : "",
+        content: req.body?.content ? String(req.body.content) : "",
+      })
+    : reviewRecentWorkspaceDiff();
+  res.json({ success: Boolean(review?.ok), review });
+});
+
 app.get("/api/git/status", requireOperatorAuth, (req, res) => {
   const force = req.query?.force === "true";
   res.json({ success: true, git: getGitSyncStatus({ force }) });
@@ -3307,12 +3471,26 @@ app.post("/api/git/fetch", requireOperatorAuth, (_req, res) => {
 });
 
 app.post("/api/git/pr-auto-merge", requireOperatorAuth, (req, res) => {
+  const branchName = String(req.body?.branchName || "").trim();
+  const baseBranch = String(req.body?.baseBranch || "main").trim();
+  const taskId = req.body?.taskId ? String(req.body.taskId).trim() : null;
+  const task = taskId
+    ? getEngineeringTask(taskId)
+    : listEngineeringTasks(100)
+        .map((s) => getEngineeringTask(s.taskId))
+        .find((t) => t && t.branchName === branchName);
+  const serverVerified = Boolean(
+    task &&
+    task.branchName === branchName &&
+    task.testResults?.ok &&
+    task.reviewVerdict?.approvedByLead
+  );
   const out = createOrMergeVerifiedPr({
-    branchName: String(req.body?.branchName || ""),
-    baseBranch: String(req.body?.baseBranch || "main"),
-    title: req.body?.title ? String(req.body.title) : "",
+    branchName,
+    baseBranch,
+    title: req.body?.title ? String(req.body.title) : (task?.userRequest || ""),
     body: req.body?.body ? String(req.body.body) : "",
-    verified: Boolean(req.body?.verified),
+    verified: serverVerified,
     enableAutoMerge: req.body?.enableAutoMerge !== false,
     dryRun: Boolean(req.body?.dryRun),
   });
@@ -3374,7 +3552,7 @@ app.post("/api/champion/rollback", requireOperatorAuth, (req, res) => {
   res.status(out.blocked ? 403 : out.ok ? 200 : 400).json({ success: Boolean(out.ok), ...out });
 });
 
-app.post("/api/ai/research/run", async (_req, res) => {
+app.post("/api/ai/research/run", requireOperatorAuth, async (_req, res) => {
   if (researchState.isResearching) {
     return res.json({ success: true, alreadyRunning: true, message: "AI Strategy Research cycle already active" });
   }
@@ -3387,8 +3565,11 @@ app.post("/api/ai/research/run", async (_req, res) => {
   res.json({ success: true, message: "Autonomous Free-LLM Web Research + Backtest Invention cycle started" });
 });
 
-app.post("/api/ai/analyze", async (req, res) => {
-  const prompt = req.body?.prompt || "Summarize current NIFTY, BANKNIFTY & SENSEX setups, FII/DII flow, and highest-probability option-buying focus.";
+app.post("/api/ai/analyze", requireOperatorAuth, async (req, res) => {
+  const rawPrompt = req.body?.prompt ? String(req.body.prompt).trim() : "";
+  const prompt = (rawPrompt || "Summarize current NIFTY, BANKNIFTY & SENSEX setups, FII/DII flow, and highest-probability option-buying focus.").slice(0, 2000);
+  const requestedTokens = Number(req.body?.maxTokens || 650);
+  const maxTokens = Number.isFinite(requestedTokens) ? Math.min(2000, Math.max(64, Math.round(requestedTokens))) : 650;
   const contextPayload = {
     macro: getMacroContext(),
     scanner: _scannerState.results,
@@ -3397,8 +3578,8 @@ app.post("/api/ai/analyze", async (req, res) => {
   const result = await chatWithFreeLLM({
     purpose: "user-chat-analyze",
     userPrompt: `Live Market Context:\n${JSON.stringify(contextPayload)}\n\nQuestion: ${prompt}`,
-    model: req.body?.model,
-    maxTokens: req.body?.maxTokens || 650,
+    model: typeof req.body?.model === "string" ? req.body.model.slice(0, 120) : undefined,
+    maxTokens,
   });
   res.json({ success: result.ok, ...result });
 });
@@ -3406,6 +3587,17 @@ app.post("/api/ai/analyze", async (req, res) => {
 // Serve built React app if present
 const distDir = path.join(__dirname, "..", "client", "dist");
 app.use(express.static(distDir));
+
+// Express 5 global JSON error boundary (prevents stack-trace HTML leaks on async route errors or malformed JSON)
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === "entity.parse.failed" || err instanceof SyntaxError) {
+    return res.status(400).json({ success: false, ok: false, error: "Invalid JSON request body" });
+  }
+  const status = Number(err?.status || err?.statusCode || 500);
+  const safeMsg = redactSecrets(err?.message || "Internal server error").slice(0, 240);
+  return res.status(status >= 400 && status < 600 ? status : 500).json({ success: false, ok: false, error: safeMsg });
+});
 
 process.on("unhandledRejection", (err) => {
   console.error("[SERVER] Unhandled rejection prevented crash:", err?.message || err);
@@ -3448,6 +3640,8 @@ const httpServer = app.listen(PORT, HOST, () => {
   setInterval(() => fetchMoneycontrolMarketNews({ force: false, maxAgeMs: 180_000, includeAi: false }).catch((e) => recordRuntimeEvent({ category: "NEWS", source: "moneycontrol", status: "ERR", ok: false, message: e?.message || "news fetch failed" })), 180_000);
   // Fast 15s scan + immediate 5m-candle-close sync so signals never arrive 50s stale
   setInterval(runScanner, 15_000);
+  // Dedicated single-flight 1.5s live MTM / counterfactual position tick (decoupled from read-only SSE streams)
+  setInterval(() => runLivePositionAndMtmTick().catch(() => {}), 1500);
   // Poll post-close Cash FII/DII (NSE + Groww + Moneycontrol) & NSE Participant OI (FII/DII/PRO/Retailer) every 35s until today prints
   setInterval(() => {
     if (!getGapWindowState().visible) return;
@@ -3460,16 +3654,12 @@ const httpServer = app.listen(PORT, HOST, () => {
   setInterval(() => refreshGapOutlookFromCache(false).catch((e) => recordRuntimeEvent({ category: "GAP", source: "gap-predictor", status: "ERR", ok: false, message: e?.message || "gap refresh failed" })), 20_000);
   // Groww broker margins/positions/orders & live-fill AI learning sync every 25s
   setInterval(() => syncGrowwAccountSnapshot(false).catch((e) => recordRuntimeEvent({ category: "API", source: "groww", status: "ERR", ok: false, message: e?.message || "groww sync failed" })), 25_000);
-  // Smooth continuous CPU Vault Round re-scan ticker when all expiries are already harvested
+  // Check periodically for pending/new vault expiries or strategy-hash changes (skip idle 7.5MB re-writes)
   setInterval(() => {
-    if (!vaultState.isRunning && vaultState.autoEnabled !== false) {
-      const m = loadVaultManifest();
-      const hasPending = Object.values(m.units || {}).some((u) => u.status === "PENDING");
-      if (!hasPending) {
-        runVaultBatch(getUpstoxToken(), 3, false).catch(() => { });
-      }
+    if (!vaultState.isRunning && vaultState.autoEnabled !== false && hasPendingVaultWork()) {
+      runVaultBatch(getUpstoxToken(), 3, false).catch(() => { });
     }
-  }, 22_000);
+  }, 60_000);
   setInterval(() => {
     const now = new Date();
     if (now.getMinutes() % 5 === 0 && now.getSeconds() >= 2 && now.getSeconds() <= 5) {
@@ -3479,5 +3669,7 @@ const httpServer = app.listen(PORT, HOST, () => {
   startWorkforceScheduler();
   startOfficeHuddleScheduler();
   try { verifyActiveDeploymentOnBoot(); } catch { /* ignore */ }
+  process.once("SIGINT", () => { closeMcpClientQuietly().catch(() => {}); });
+  process.once("SIGTERM", () => { closeMcpClientQuietly().catch(() => {}); });
   startAutonomousLoop(getUpstoxToken);
 });

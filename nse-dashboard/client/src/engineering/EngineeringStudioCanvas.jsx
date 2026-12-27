@@ -1,12 +1,20 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import HumanoidRig, { formatStatusBadge } from "./HumanoidRig.jsx";
 import OfficeArchitecture from "./OfficeArchitecture.jsx";
 import OfficeMinimap from "./OfficeMinimap.jsx";
-import { clampWalkthroughCamera, ROOM_BY_ID, ROOM_LAYOUT } from "./officeNav.js";
+import { StudioHdriLighting, StudioParticleSystem, VolumetricLightShafts } from "./StudioAtmosphere.jsx";
+import { clampWalkthroughCamera, nearestWalkableWorld, ROOM_BY_ID, ROOM_LAYOUT } from "./officeNav.js";
+
+const COLOR_GRADES = {
+  CINEMA: { label: "CINEMA", exposure: 1.12, filter: "contrast(1.06) saturate(1.12)", vignette: 0.28 },
+  NATURAL: { label: "NATURAL", exposure: 1.18, filter: "none", vignette: 0.12 },
+  VIVID: { label: "VIVID", exposure: 1.22, filter: "contrast(1.09) saturate(1.24)", vignette: 0.18 },
+  NOIR: { label: "NOIR", exposure: 1.04, filter: "contrast(1.18) saturate(0.72) brightness(0.96)", vignette: 0.42 },
+};
+const COLOR_GRADE_KEYS = Object.keys(COLOR_GRADES);
 
 /**
  * Primary Full-Width Explorable 3D AI Company Building & Campus
@@ -21,31 +29,40 @@ import { clampWalkthroughCamera, ROOM_BY_ID, ROOM_LAYOUT } from "./officeNav.js"
  */
 
 const MEETING_SEATS = [
-  [-2.0, 0, 6.7], [-0.8, 0, 6.4], [0.8, 0, 6.4], [2.0, 0, 6.7],
-  [-2.0, 0, 8.5], [-0.8, 0, 8.75], [0.8, 0, 8.75], [2.0, 0, 8.5],
+  [-1.05, 0, 6.55], [0, 0, 6.55], [1.05, 0, 6.55], [2.05, 0, 7.6],
+  [-1.05, 0, 8.65], [0, 0, 8.65], [1.05, 0, 8.65], [-2.05, 0, 7.6],
+];
+
+const ROAM_HOTSPOTS = [
+  [4.8, 8.65], // Coffee lounge front
+  [-4.8, 8.65], // Reception front
+  [0, -2.95], // Atrium holo strategy core
+  [-4.5, 0.9], // Central west corridor
+  [4.5, 0.9], // Central east corridor
+  [0, 5.1], // Executive approach hallway
 ];
 
 const DEFAULT_ROLES = [
-  { id: "CHIEF_ORCHESTRATOR", name: "Astra", title: "Chief Orchestrator", department: "Executive Office", room: "EXECUTIVE_HQ", coatColor: "#b45309", accentColor: "#f59e0b", offset: [0, 0.9] },
-  { id: "MARKET_ANALYST", name: "Pulse", title: "Market Analyst", department: "Market Intelligence", room: "MARKET_FLOOR", coatColor: "#0369a1", accentColor: "#38bdf8", offset: [0, 0.35] },
-  { id: "MACRO_NEWS_ANALYST", name: "Atlas", title: "Macro & FII/DII", department: "Market Intelligence", room: "MACRO_ROOM", coatColor: "#0284c7", accentColor: "#7dd3fc", offset: [0, 0.35] },
-  { id: "OPTIONS_FLOW_ANALYST", name: "Flow", title: "Options Flow", department: "Market Intelligence", room: "OPTIONS_ROOM", coatColor: "#0c4a6e", accentColor: "#0ea5e9", offset: [0, 0.35] },
-  { id: "SMC_ANALYST", name: "Apex", title: "SMC Analyst", department: "Market Intelligence", room: "SMC_LAB", coatColor: "#0e7490", accentColor: "#22d3ee", offset: [0, 0.35] },
-  { id: "STRATEGY_RESEARCHER", name: "Quanta", title: "Strategy Researcher", department: "Quant Research", room: "RESEARCH_LIBRARY", coatColor: "#1d4ed8", accentColor: "#60a5fa", offset: [-1.1, 0.35] },
-  { id: "STRATEGY_OPTIMIZER", name: "Tuner", title: "Strategy Optimizer", department: "Quant Research", room: "RESEARCH_LIBRARY", coatColor: "#2563eb", accentColor: "#93c5fd", offset: [1.1, 0.35] },
-  { id: "BACKTEST_ENGINEER", name: "Forge", title: "Backtest Engineer", department: "Quant Research", room: "BACKTEST_LAB", coatColor: "#5b21b6", accentColor: "#a78bfa", offset: [-1.1, 0.35] },
-  { id: "ML_SCIENTIST", name: "Neuron", title: "ML Scientist", department: "Quant Research", room: "ML_LAB", coatColor: "#6d28d9", accentColor: "#c4b5fd", offset: [0, 0.35] },
-  { id: "INDEPENDENT_VALIDATOR", name: "Proof", title: "Validator", department: "Quant Research", room: "BACKTEST_LAB", coatColor: "#4c1d95", accentColor: "#8b5cf6", offset: [1.1, 0.35], canVetoCandidate: true },
-  { id: "RISK_OFFICER", name: "Guardian", title: "Risk Officer", department: "Risk Management", room: "RISK_ROOM", coatColor: "#be123c", accentColor: "#fb7185", offset: [-1.1, 0.35], canVetoCandidate: true },
-  { id: "PAPER_TRADING_SUPERVISOR", name: "Vault", title: "Paper Supervisor", department: "Risk Management", room: "RISK_ROOM", coatColor: "#9f1239", accentColor: "#fda4af", offset: [1.1, 0.35] },
-  { id: "DATA_ENGINEER", name: "Schema", title: "Data Engineer", department: "Data & Platform", room: "DATA_CENTRE", coatColor: "#0f766e", accentColor: "#2dd4bf", offset: [0, 0.35] },
-  { id: "SRE_MONITOR", name: "Beacon", title: "SRE Monitor", department: "Data & Platform", room: "NOC_ROOM", coatColor: "#115e59", accentColor: "#5eead4", offset: [-1.1, 0.35] },
-  { id: "SECURITY_AUDITOR", name: "Cipher", title: "Security Auditor", department: "Data & Platform", room: "NOC_ROOM", coatColor: "#134e4a", accentColor: "#99f6e4", offset: [1.1, 0.35], canVetoCandidate: true },
-  { id: "SOFTWARE_ARCHITECT", name: "Blueprint", title: "Architect", department: "Engineering", room: "DEV_FLOOR", coatColor: "#1e3a8a", accentColor: "#facc15", offset: [-1.25, 0.35] },
-  { id: "BACKEND_DEVELOPER", name: "Builder", title: "Backend Dev", department: "Engineering", room: "DEV_FLOOR", coatColor: "#047857", accentColor: "#10b981", offset: [1.15, 0.35] },
-  { id: "FRONTEND_DEVELOPER", name: "Pixel", title: "Frontend Dev", department: "Engineering", room: "FRONTEND_STUDIO", coatColor: "#059669", accentColor: "#34d399", offset: [0, 0.35] },
-  { id: "QA_SECURITY_REVIEWER", name: "Hawk", title: "QA Reviewer", department: "Engineering", room: "QA_RELEASE_ROOM", coatColor: "#7e22ce", accentColor: "#c084fc", offset: [-1.45, 0.35], canVetoCandidate: true },
-  { id: "GITOPS_RELEASE_ENGINEER", name: "Shipper", title: "GitOps Engineer", department: "Engineering", room: "QA_RELEASE_ROOM", coatColor: "#6b21a8", accentColor: "#e879f9", offset: [1.45, 0.35] },
+  { id: "CHIEF_ORCHESTRATOR", name: "Astra", title: "Chief Orchestrator", department: "Executive Office", room: "EXECUTIVE_HQ", coatColor: "#b45309", accentColor: "#f59e0b", offset: [-2.05, 0.0] },
+  { id: "MARKET_ANALYST", name: "Pulse", title: "Market Analyst", department: "Market Intelligence", room: "MARKET_FLOOR", coatColor: "#0369a1", accentColor: "#38bdf8", offset: [0, 0.34] },
+  { id: "MACRO_NEWS_ANALYST", name: "Atlas", title: "Macro & FII/DII", department: "Market Intelligence", room: "MACRO_ROOM", coatColor: "#0284c7", accentColor: "#7dd3fc", offset: [0, 0.34] },
+  { id: "OPTIONS_FLOW_ANALYST", name: "Flow", title: "Options Flow", department: "Market Intelligence", room: "OPTIONS_ROOM", coatColor: "#0c4a6e", accentColor: "#0ea5e9", offset: [0, 0.34] },
+  { id: "SMC_ANALYST", name: "Apex", title: "SMC Analyst", department: "Market Intelligence", room: "SMC_LAB", coatColor: "#0e7490", accentColor: "#22d3ee", offset: [0, 0.34] },
+  { id: "STRATEGY_RESEARCHER", name: "Quanta", title: "Strategy Researcher", department: "Quant Research", room: "RESEARCH_LIBRARY", coatColor: "#1d4ed8", accentColor: "#60a5fa", offset: [-1.28, 0.34] },
+  { id: "STRATEGY_OPTIMIZER", name: "Tuner", title: "Strategy Optimizer", department: "Quant Research", room: "RESEARCH_LIBRARY", coatColor: "#2563eb", accentColor: "#93c5fd", offset: [1.28, 0.34] },
+  { id: "BACKTEST_ENGINEER", name: "Forge", title: "Backtest Engineer", department: "Quant Research", room: "BACKTEST_LAB", coatColor: "#5b21b6", accentColor: "#a78bfa", offset: [-1.28, 0.34] },
+  { id: "ML_SCIENTIST", name: "Neuron", title: "ML Scientist", department: "Quant Research", room: "ML_LAB", coatColor: "#6d28d9", accentColor: "#c4b5fd", offset: [0, 0.34] },
+  { id: "INDEPENDENT_VALIDATOR", name: "Proof", title: "Validator", department: "Quant Research", room: "BACKTEST_LAB", coatColor: "#4c1d95", accentColor: "#8b5cf6", offset: [1.28, 0.34], canVetoCandidate: true },
+  { id: "RISK_OFFICER", name: "Guardian", title: "Risk Officer", department: "Risk Management", room: "RISK_ROOM", coatColor: "#be123c", accentColor: "#fb7185", offset: [-1.28, 0.34], canVetoCandidate: true },
+  { id: "PAPER_TRADING_SUPERVISOR", name: "Vault", title: "Paper Supervisor", department: "Risk Management", room: "RISK_ROOM", coatColor: "#9f1239", accentColor: "#fda4af", offset: [1.28, 0.34] },
+  { id: "DATA_ENGINEER", name: "Schema", title: "Data Engineer", department: "Data & Platform", room: "DATA_CENTRE", coatColor: "#0f766e", accentColor: "#2dd4bf", offset: [0, 0.34] },
+  { id: "SRE_MONITOR", name: "Beacon", title: "SRE Monitor", department: "Data & Platform", room: "NOC_ROOM", coatColor: "#115e59", accentColor: "#5eead4", offset: [-1.28, 0.34] },
+  { id: "SECURITY_AUDITOR", name: "Cipher", title: "Security Auditor", department: "Data & Platform", room: "NOC_ROOM", coatColor: "#134e4a", accentColor: "#99f6e4", offset: [1.28, 0.34], canVetoCandidate: true },
+  { id: "SOFTWARE_ARCHITECT", name: "Blueprint", title: "Architect", department: "Engineering", room: "DEV_FLOOR", coatColor: "#1e3a8a", accentColor: "#facc15", offset: [-1.28, 0.34] },
+  { id: "BACKEND_DEVELOPER", name: "Builder", title: "Backend Dev", department: "Engineering", room: "DEV_FLOOR", coatColor: "#047857", accentColor: "#10b981", offset: [1.28, 0.34] },
+  { id: "FRONTEND_DEVELOPER", name: "Pixel", title: "Frontend Dev", department: "Engineering", room: "FRONTEND_STUDIO", coatColor: "#059669", accentColor: "#34d399", offset: [0, 0.34] },
+  { id: "QA_SECURITY_REVIEWER", name: "Hawk", title: "QA Reviewer", department: "Engineering", room: "QA_RELEASE_ROOM", coatColor: "#7e22ce", accentColor: "#c084fc", offset: [-1.65, 0.34], canVetoCandidate: true },
+  { id: "GITOPS_RELEASE_ENGINEER", name: "Shipper", title: "GitOps Engineer", department: "Engineering", room: "QA_RELEASE_ROOM", coatColor: "#6b21a8", accentColor: "#e879f9", offset: [1.65, 0.34] },
 ];
 
 const STATUS_COLORS = {
@@ -69,15 +86,19 @@ function WalkthroughRig({ active, camResetKey }) {
   const draggingRef = useRef(false);
   const lastMouseRef = useRef([0, 0]);
   const posRef = useRef([0, 1.62, 16.5]);
+  const dirVecRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     if (!active) return undefined;
     posRef.current = [0, 1.62, 15.8];
     yawRef.current = 0;
     pitchRef.current = -0.04;
+    keysRef.current = {};
 
     const onDown = (e) => { draggingRef.current = true; lastMouseRef.current = [e.clientX, e.clientY]; };
     const onUp = () => { draggingRef.current = false; };
+    const onBlur = () => { keysRef.current = {}; draggingRef.current = false; };
+    const onVis = () => { if (document.hidden) { keysRef.current = {}; draggingRef.current = false; } };
     const onMove = (e) => {
       if (!draggingRef.current) return;
       const dx = e.clientX - lastMouseRef.current[0];
@@ -95,12 +116,18 @@ function WalkthroughRig({ active, camResetKey }) {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
+      keysRef.current = {};
+      draggingRef.current = false;
       dom.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [active, gl, camResetKey]);
 
@@ -120,38 +147,21 @@ function WalkthroughRig({ active, camResetKey }) {
 
     const cam = get().camera;
     cam.position.set(cx, 1.62, cz);
-    const dir = new THREE.Vector3(-sinY * Math.cos(pitchRef.current), Math.sin(pitchRef.current), -cosY * Math.cos(pitchRef.current));
+    const dir = dirVecRef.current.set(-sinY * Math.cos(pitchRef.current), Math.sin(pitchRef.current), -cosY * Math.cos(pitchRef.current));
     cam.lookAt(cx + dir.x * 5, 1.62 + dir.y * 5, cz + dir.z * 5);
   });
 
   return null;
 }
 
-function StudioEnvironment({ intensity = 0.65 }) {
-  const { gl, scene } = useThree();
+function ColorGradingController({ exposure = 1.12 }) {
+  const { get } = useThree();
   useEffect(() => {
-    let rt = null;
-    let pmrem = null;
-    try {
-      pmrem = new THREE.PMREMGenerator(gl);
-      const envScene = new RoomEnvironment();
-      rt = pmrem.fromScene(envScene, 0.04);
-      scene.environment = rt.texture;
-      if ("environmentIntensity" in scene) scene.environmentIntensity = intensity;
-      envScene.traverse?.((obj) => {
-        obj.geometry?.dispose?.();
-        if (obj.material) {
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose?.());
-          else obj.material.dispose?.();
-        }
-      });
-    } catch { /* ignore headless/software WebGL limits */ }
-    return () => {
-      if (scene.environment && rt && scene.environment === rt.texture) scene.environment = null;
-      rt?.dispose?.();
-      pmrem?.dispose?.();
-    };
-  }, [gl, scene, intensity]);
+    const gl = get().gl;
+    if (gl && "toneMappingExposure" in gl) {
+      gl.toneMappingExposure = exposure;
+    }
+  }, [get, exposure]);
   return null;
 }
 
@@ -164,16 +174,21 @@ const BEAM_COLORS = {
 
 function CommsArc({ from, to, color = "#34d399", phaseOffset = 0 }) {
   const packetRef = useRef(null);
+  const ptVecRef = useRef(new THREE.Vector3());
+  const fx = Number(from?.[0] ?? 0);
+  const fz = Number(from?.[1] ?? 0);
+  const tx = Number(to?.[0] ?? 0);
+  const tz = Number(to?.[1] ?? 0);
   const { curve, tubeGeo } = useMemo(() => {
-    const start = new THREE.Vector3(from[0], 1.55, from[1]);
-    const end = new THREE.Vector3(to[0], 1.55, to[1]);
+    const start = new THREE.Vector3(fx, 1.55, fz);
+    const end = new THREE.Vector3(tx, 1.55, tz);
     const dist = start.distanceTo(end);
     const mid = start.clone().lerp(end, 0.5);
     mid.y = 2.0 + Math.min(2.6, dist * 0.22);
     const c = new THREE.QuadraticBezierCurve3(start, mid, end);
     const g = new THREE.TubeGeometry(c, 24, 0.026, 6, false);
     return { curve: c, tubeGeo: g };
-  }, [from, to]);
+  }, [fx, fz, tx, tz]);
 
   useEffect(() => () => {
     tubeGeo.dispose();
@@ -182,7 +197,7 @@ function CommsArc({ from, to, color = "#34d399", phaseOffset = 0 }) {
   useFrame(({ clock }) => {
     if (!packetRef.current) return;
     const t = (clock.getElapsedTime() * 0.65 + phaseOffset) % 1;
-    const pt = curve.getPoint(t);
+    const pt = curve.getPoint(t, ptVecRef.current);
     packetRef.current.position.set(pt.x, pt.y, pt.z);
   });
 
@@ -227,7 +242,7 @@ function CameraController({ cameraMode, focusRoomId, selectedId, livePositionsRe
       const rm = ROOM_BY_ID[focusRoomId];
       goalRef.current = { pos: [rm.pos[0], 5.3, rm.pos[2] + 6.4], target: [rm.pos[0], 1.0, rm.pos[2]], moving: true };
     } else {
-      goalRef.current = { pos: [0, 14.5, 20.8], target: [0, 0.8, 0.2], moving: true };
+      goalRef.current = { pos: [0, 13.8, 19.2], target: [0, 0.8, 0.2], moving: true };
     }
   }, [cameraMode, focusRoomId, camResetKey]);
 
@@ -313,7 +328,7 @@ function LiveOfficeMinimap({ agents, livePositionsRef, focusRoomId, onSelectRoom
 function CompanyFloorScene({
   agents, selectedId, onSelect, task, repoStats, marketSnap, learning, signalBundle, strategyCatalogSummary, officeStudio,
   cameraMode, focusRoomId, roofVisible, paused, meetingInfo, latestSpeechByRole, collaboratePosByRole, talkTargetByRole,
-  liveBeams, livePositionsRef, camResetKey,
+  liveBeams, livePositionsRef, camResetKey, highQuality = true, gradeExposure = 1.12,
 }) {
   const controlsRef = useRef(null);
   const participantSet = useMemo(() => new Set(meetingInfo?.participants || []), [meetingInfo]);
@@ -343,29 +358,62 @@ function CompanyFloorScene({
   const isExterior = cameraMode === "EXTERIOR";
   const lit = getStudioLighting(officeStudio?.theme, officeStudio?.lightingMode);
   const skyColor = isExterior ? "#8bb4d6" : lit.sky;
+  const activeStaffCount = agents.filter((a) => ["RESEARCHING", "ANALYZING", "CODING", "BACKTESTING", "REVIEWING"].includes(a.state?.status)).length;
 
   return (
     <>
       <color attach="background" args={[skyColor]} />
-      <fog attach="fog" args={[skyColor, isExterior ? 46 : 38, isExterior ? 116 : lit.fogFar]} />
-      <StudioEnvironment intensity={lit.envInt} />
-      <ambientLight intensity={isExterior ? 0.95 : lit.amb + 0.08} />
+      {/* Smooth exponential volumetric atmospheric fog */}
+      <fogExp2 attach="fog" args={[skyColor, isExterior ? 0.009 : 0.011]} />
+      {/* Procedural HDRI Studio Lighting Dome (zero external downloads) */}
+      <StudioHdriLighting
+        studioTheme={officeStudio?.theme}
+        lightingMode={officeStudio?.lightingMode}
+        intensity={Math.max(0.65, lit.envInt + 0.18)}
+      />
+      <ColorGradingController exposure={gradeExposure} />
+      <ambientLight intensity={isExterior ? 0.72 : lit.amb * 0.75} />
       <directionalLight
         color={lit.dirCol}
-        position={[22, 32, 24]}
-        intensity={isExterior ? 2.2 : lit.dir}
+        position={[20, 30, 22]}
+        intensity={isExterior ? 2.35 : lit.dir + 0.15}
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
+        shadow-mapSize={highQuality ? [2048, 2048] : [1024, 1024]}
+        shadow-radius={4}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.025}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={18}
+        shadow-camera-bottom={-18}
       />
       <hemisphereLight args={[isExterior ? "#f0f7ff" : lit.hemiSky, isExterior ? "#62735c" : lit.hemiGround, isExterior ? 0.95 : lit.hemiInt]} />
-      <pointLight position={[0, 3.8, 7.6]} intensity={0.65} color="#ffecc8" distance={18} />
-      <pointLight position={[0, 3.8, -5.0]} intensity={0.42} color="#fff4e0" distance={18} />
+      <pointLight position={[0, 3.8, 7.6]} intensity={0.75} color="#ffecc8" distance={18} />
+      <pointLight position={[0, 3.8, -5.0]} intensity={0.48} color="#fff4e0" distance={18} />
+
+      {/* Baked soft AO contact shadows under desks, partitions & chairs */}
+      <ContactShadows
+        position={[0, 0.011, 0.2]}
+        opacity={0.38}
+        scale={32}
+        blur={2.2}
+        far={4.5}
+        resolution={highQuality ? 512 : 256}
+        frames={1}
+        color="#060c1a"
+      />
+
+      {/* Volumetric Sunbeam / Skylight Shafts + Atmospheric Dust & AI Sparks */}
+      <VolumetricLightShafts
+        studioTheme={officeStudio?.theme}
+        lightingMode={officeStudio?.lightingMode}
+        visible={highQuality && !isExterior}
+      />
+      <StudioParticleSystem
+        activeStaffCount={activeStaffCount}
+        studioTheme={officeStudio?.theme}
+        highQuality={highQuality}
+      />
 
       <OfficeArchitecture
         rooms={ROOM_LAYOUT}
@@ -382,6 +430,7 @@ function CompanyFloorScene({
         strategyCatalogSummary={strategyCatalogSummary}
         activeTask={task}
         officeStudio={officeStudio}
+        highQuality={highQuality}
       />
 
       {agents.map((ag) => {
@@ -467,6 +516,8 @@ export default function EngineeringStudioCanvas({
 }) {
   const [viewMode, setViewMode] = useState("3D");
   const [webglFailed, setWebglFailed] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
+  const webglCleanupRef = useRef(null);
   const [theatre, setTheatre] = useState(false);
   const [cameraMode, setCameraMode] = useState("ARCH"); // EXTERIOR | ARCH | WALK | ROOM | FOLLOW
   const [roofVisible, setRoofVisible] = useState(false);
@@ -478,13 +529,17 @@ export default function EngineeringStudioCanvas({
   const stageRef = useRef(null);
   const [canvasActive, setCanvasActive] = useState(true);
   const [speechCutoffMs, setSpeechCutoffMs] = useState(0);
+  const [roamTargets, setRoamTargets] = useState({});
+  const [highQuality, setHighQuality] = useState(true);
+  const [colorGrade, setColorGrade] = useState("CINEMA");
+  const activeGrade = COLOR_GRADES[colorGrade] || COLOR_GRADES.CINEMA;
 
   const agents = useMemo(() => {
     if (Array.isArray(workforce?.agents) && workforce.agents.length) return workforce.agents;
     return DEFAULT_ROLES.map((r) => ({ ...r, tools: [], permissions: [], state: { status: "IDLE", lastAction: "Standing by for real task" } }));
   }, [workforce]);
 
-  // Pause WebGL when off-screen or tab is hidden (contentvisibilityautostatechange + visibilitychange + IO fallback)
+  // Pause WebGL when off-screen or tab is hidden (IntersectionObserver + visibilitychange)
   useEffect(() => {
     const el = stageRef.current;
     let skipped = false;
@@ -496,14 +551,7 @@ export default function EngineeringStudioCanvas({
     document.addEventListener("visibilitychange", onVis);
 
     let io = null;
-    const onCv = (ev) => {
-      skipped = Boolean(ev?.skipped);
-      syncActive();
-    };
-    const hasCv = typeof document !== "undefined" && "contentVisibility" in document.documentElement.style;
-    if (el && hasCv) {
-      el.addEventListener("contentvisibilityautostatechange", onCv);
-    } else if (el && typeof IntersectionObserver !== "undefined") {
+    if (el && typeof IntersectionObserver !== "undefined") {
       io = new IntersectionObserver((entries) => {
         skipped = !entries.some((e) => e.isIntersecting);
         syncActive();
@@ -512,9 +560,13 @@ export default function EngineeringStudioCanvas({
     }
     return () => {
       document.removeEventListener("visibilitychange", onVis);
-      if (el && hasCv) el.removeEventListener("contentvisibilityautostatechange", onCv);
       io?.disconnect();
     };
+  }, []);
+
+  useEffect(() => () => {
+    webglCleanupRef.current?.();
+    webglCleanupRef.current = null;
   }, []);
 
   // Refresh speech recency cutoff calmly every 4s (skips hidden tabs — zero minimap re-renders!)
@@ -548,9 +600,37 @@ export default function EngineeringStudioCanvas({
     return Object.fromEntries(recent);
   }, [workforce?.messages, speechCutoffMs, selectedId]);
 
-  // Direct teammate collaboration walking target (for non-broadcast messages <= 25s old)
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+  const messagesRef = useRef(workforce?.messages);
+  messagesRef.current = workforce?.messages;
+
+  // Autonomous Living Office Roaming: rotates 2-3 idle employees cleanly along A* corridors
+  useEffect(() => {
+    if (paused) return undefined;
+    let tick = 0;
+    const rotate = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      const idlePool = (agentsRef.current || []).filter((a) => (a.state?.status || "IDLE") === "IDLE" && a.id !== "CHIEF_ORCHESTRATOR");
+      if (idlePool.length < 3) return;
+      const picks = {};
+      for (let k = 0; k < 2; k += 1) {
+        const ag = idlePool[(tick * 3 + k * 5) % idlePool.length];
+        const spot = ROAM_HOTSPOTS[(tick + k * 2) % ROAM_HOTSPOTS.length];
+        const [wx, wz] = nearestWalkableWorld(spot[0] + (k === 1 ? 0.55 : -0.35), spot[1]);
+        picks[ag.id] = [wx, 0, wz];
+      }
+      tick += 1;
+      setRoamTargets(picks);
+    };
+    const init = setTimeout(rotate, 4500);
+    const t = setInterval(rotate, 18_000);
+    return () => { clearTimeout(init); clearInterval(t); };
+  }, [paused, agents.length]);
+
+  // Direct teammate collaboration walking target (snapped strictly to open walkable corridor!)
   const collaboratePosByRole = useMemo(() => {
-    const out = {};
+    const out = { ...roamTargets };
     const msgs = [...(workforce?.messages || [])].slice(-6);
     for (const m of msgs) {
       if (!m?.senderRoleId || !m?.recipientRoleId || m.recipientRoleId === "BROADCAST") continue;
@@ -560,10 +640,14 @@ export default function EngineeringStudioCanvas({
       if (!target) continue;
       const rm = ROOM_BY_ID[target.room];
       if (!rm) continue;
-      out[m.senderRoleId] = [rm.pos[0] + (target.offset?.[0] ?? 0) + 0.72, 0, rm.pos[2] + (target.offset?.[1] ?? 0.35) + 0.4];
+      const [wx, wz] = nearestWalkableWorld(
+        rm.pos[0] + (target.offset?.[0] ?? 0),
+        rm.pos[2] + (target.offset?.[1] ?? 0.34) + 0.82
+      );
+      out[m.senderRoleId] = [wx, 0, wz];
     }
     return out;
-  }, [workforce?.messages, speechCutoffMs, agents]);
+  }, [workforce?.messages, speechCutoffMs, agents, roamTargets]);
 
   // Live animated communication beams & audience facing targets derived from recent wf_messages
   const { liveBeams, talkTargetByRole } = useMemo(() => {
@@ -619,16 +703,17 @@ export default function EngineeringStudioCanvas({
         setCameraMode("MEETING");
         return;
       }
-      const busyAgent = agents.find((a) => ["CODING", "BACKTESTING", "RESEARCHING", "REVIEWING"].includes(a.state?.status));
+      const curAgents = agentsRef.current || [];
+      const busyAgent = curAgents.find((a) => ["CODING", "BACKTESTING", "RESEARCHING", "REVIEWING"].includes(a.state?.status));
       if (busyAgent) {
         setSelectedId(busyAgent.id);
         setFocusRoomId(busyAgent.room);
         setCameraMode("FOLLOW");
         return;
       }
-      const recentMsg = [...(workforce?.messages || [])].reverse().find((m) => m?.senderRoleId);
+      const recentMsg = [...(messagesRef.current || [])].reverse().find((m) => m?.senderRoleId);
       if (recentMsg) {
-        const speaker = agents.find((a) => a.id === recentMsg.senderRoleId);
+        const speaker = curAgents.find((a) => a.id === recentMsg.senderRoleId);
         if (speaker) {
           setSelectedId(speaker.id);
           setFocusRoomId(speaker.room);
@@ -639,7 +724,7 @@ export default function EngineeringStudioCanvas({
     const init = setTimeout(focusLive, 0);
     const iv = setInterval(focusLive, 7_500);
     return () => { clearTimeout(init); clearInterval(iv); };
-  }, [autoCam, paused, meetingInfo?.active, meetingInfo?.participants, agents, workforce?.messages]);
+  }, [autoCam, paused, meetingInfo?.active]);
 
   const controls = workforce?.controls || { globalPaused: false, emergencyStopped: false, pausedDepartments: [], pausedRoles: [] };
   const buildInfo = workforce?.buildInfo || null;
@@ -734,6 +819,20 @@ export default function EngineeringStudioCanvas({
                 THEME
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setColorGrade((g) => COLOR_GRADE_KEYS[(COLOR_GRADE_KEYS.indexOf(g) + 1) % COLOR_GRADE_KEYS.length])}
+              style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(250,204,21,0.45)", background: "rgba(5,10,22,0.92)", color: "#fde68a", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}
+            >
+              GRADE: {activeGrade.label}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHighQuality((q) => !q)}
+              style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${highQuality ? "rgba(52,211,153,0.55)" : "rgba(148,163,184,0.4)"}`, background: highQuality ? "rgba(16,185,129,0.2)" : "rgba(5,10,22,0.92)", color: highQuality ? "#6ee7b7" : "#cbd5e1", fontSize: "0.61rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}
+            >
+              GFX: {highQuality ? "ULTRA" : "ECO"}
+            </button>
             {onHireAgent && (
               <>
                 <button type="button" onClick={() => onHireAgent("STUDIO_3D_ARTIST")} style={{ padding: "4px 7px", borderRadius: 6, border: "1px solid rgba(52,211,153,0.45)", background: "rgba(5,10,22,0.92)", color: "#6ee7b7", fontSize: "0.59rem", fontWeight: 900, cursor: "pointer", fontFamily: "ui-monospace, monospace" }}>
@@ -851,7 +950,7 @@ export default function EngineeringStudioCanvas({
                 <div style={{ fontSize: "0.58rem", color: "#38bdf8", fontWeight: 900, marginBottom: 2 }}>CONVERSATIONS</div>
                 {selectedMsgs.map((m) => (
                   <div key={m.messageId} style={{ fontSize: "0.58rem", color: "#cbd5e1", marginTop: 2, lineHeight: 1.3 }}>
-                    <b style={{ color: "#7dd3fc" }}>{m.messageType}</b> {m.senderRoleId}→{m.recipientRoleId}: {m.content.slice(0, 90)}
+                    <b style={{ color: "#7dd3fc" }}>{m.messageType}</b> {m.senderRoleId}→{m.recipientRoleId}: {String(m?.content || "").slice(0, 90)}
                   </div>
                 ))}
               </div>
@@ -870,7 +969,7 @@ export default function EngineeringStudioCanvas({
               <div style={{ borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 5 }}>
                 <div style={{ fontSize: "0.58rem", color: "#34d399", fontWeight: 900, marginBottom: 2 }}>MEMORY &amp; FINDINGS</div>
                 {selectedMemories.map((m) => (
-                  <div key={m.id} style={{ fontSize: "0.58rem", color: "#cbd5e1", marginTop: 1 }}>{m.content.slice(0, 95)}</div>
+                  <div key={m.id || m.ts || m.content} style={{ fontSize: "0.58rem", color: "#cbd5e1", marginTop: 1 }}>{String(m?.content || "").slice(0, 95)}</div>
                 ))}
               </div>
             )}
@@ -931,37 +1030,69 @@ export default function EngineeringStudioCanvas({
 
         {viewMode === "2D" || webglFailed ? fallbackEl : (
           <WebGLErrorBoundary fallback={fallbackEl} onFallback={() => setWebglFailed(true)}>
-            <Canvas
-              frameloop={canvasActive ? "always" : "demand"}
-              shadows
-              dpr={[1, 1.25]}
-              camera={{ position: [0, 14.5, 20.8], fov: 40 }}
-              gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}
-            >
-              <CompanyFloorScene
-                agents={agents}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                task={task}
-                repoStats={repoStats}
-                marketSnap={marketSnap}
-                learning={learning}
-                signalBundle={signalBundle}
-                strategyCatalogSummary={strategyCatalogSummary}
-                officeStudio={officeStudio}
-                cameraMode={cameraMode}
-                focusRoomId={focusRoomId}
-                roofVisible={roofVisible}
-                paused={paused || !canvasActive}
-                meetingInfo={meetingInfo}
-                latestSpeechByRole={latestSpeechByRole}
-                collaboratePosByRole={collaboratePosByRole}
-                talkTargetByRole={talkTargetByRole}
-                liveBeams={liveBeams}
-                livePositionsRef={livePositionsRef}
-                camResetKey={camResetKey}
+            <div style={{ width: "100%", height: "100%", position: "relative", filter: activeGrade.filter }}>
+              <Canvas
+                frameloop={canvasActive && !paused && !contextLost ? "always" : "demand"}
+                shadows="soft"
+                dpr={highQuality ? [1, 1.5] : [1, 1.1]}
+                camera={{ position: [0, 13.8, 19.2], fov: 40 }}
+                gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: activeGrade.exposure }}
+                onCreated={({ gl }) => {
+                  const canvasEl = gl?.domElement;
+                  if (!canvasEl) return;
+                  const onLost = (e) => { e?.preventDefault?.(); setContextLost(true); };
+                  const onRestored = () => { setContextLost(false); };
+                  canvasEl.addEventListener("webglcontextlost", onLost);
+                  canvasEl.addEventListener("webglcontextrestored", onRestored);
+                  webglCleanupRef.current?.();
+                  webglCleanupRef.current = () => {
+                    canvasEl.removeEventListener("webglcontextlost", onLost);
+                    canvasEl.removeEventListener("webglcontextrestored", onRestored);
+                  };
+                }}
+              >
+                <CompanyFloorScene
+                  agents={agents}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  task={task}
+                  repoStats={repoStats}
+                  marketSnap={marketSnap}
+                  learning={learning}
+                  signalBundle={signalBundle}
+                  strategyCatalogSummary={strategyCatalogSummary}
+                  officeStudio={officeStudio}
+                  cameraMode={cameraMode}
+                  focusRoomId={focusRoomId}
+                  roofVisible={roofVisible}
+                  paused={paused || !canvasActive}
+                  meetingInfo={meetingInfo}
+                  latestSpeechByRole={latestSpeechByRole}
+                  collaboratePosByRole={collaboratePosByRole}
+                  talkTargetByRole={talkTargetByRole}
+                  liveBeams={liveBeams}
+                  livePositionsRef={livePositionsRef}
+                  camResetKey={camResetKey}
+                  highQuality={highQuality}
+                  gradeExposure={activeGrade.exposure}
+                />
+              </Canvas>
+              {/* Subtle filmic vignette for color grading depth */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  pointerEvents: "none",
+                  background: `radial-gradient(ellipse at center, transparent 58%, rgba(2,6,23,${activeGrade.vignette}) 100%)`,
+                }}
               />
-            </Canvas>
+              {contextLost && (
+                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(2,6,23,0.85)", color: "#fde68a", fontFamily: "ui-monospace, monospace", fontSize: "0.78rem", zIndex: 40 }}>
+                  WebGL GPU context interrupted — restoring 3D scene automatically (or toggle 2D CLASSIC VIEW)...
+                </div>
+              )}
+            </div>
           </WebGLErrorBoundary>
         )}
       </div>
@@ -970,7 +1101,7 @@ export default function EngineeringStudioCanvas({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
         {[{ id: "OVERVIEW", label: "ALL 14 ROOMS", color: "#38bdf8" }, { id: "MEETING", label: "MEETING ROOM", color: "#f59e0b" }, ...ROOM_LAYOUT].map((rm) => (
           <button key={rm.id} type="button" onClick={() => jumpToRoom(rm.id)} style={{ padding: "2px 7px", borderRadius: 4, fontSize: "0.58rem", fontWeight: 800, cursor: "pointer", border: `1px solid ${focusRoomId === rm.id ? rm.color : "rgba(255,255,255,0.12)"}`, background: focusRoomId === rm.id ? `${rm.color}24` : "rgba(6,9,19,0.78)", color: focusRoomId === rm.id ? rm.color : "#94a3b8", fontFamily: "ui-monospace, monospace" }}>
-            {rm.label.replace(/^\d+\.\s*/, "")}
+            {String(rm?.label || rm?.id || "").replace(/^\d+\.\s*/, "")}
           </button>
         ))}
       </div>

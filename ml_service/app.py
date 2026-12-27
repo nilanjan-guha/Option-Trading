@@ -9,22 +9,41 @@ import json
 from typing import Any, Dict, List
 
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from ml_service.quant_signal_engine import analyze_trade_loss, compute_quant_signal, scan_global_markets
-from ml_service.trainer import REPORT_PATH, predict_candles, train_and_evaluate
+from ml_service.trainer import REPORT_PATH, _report_path_for, _sanitize_symbol, predict_candles, train_and_evaluate
 
 app = FastAPI(title="Option Trading Python ML & Quant Service", version="1.2.0")
 
+ALLOWED_API_SYMBOLS = {"NIFTY", "BANKNIFTY", "SENSEX"}
+
+
+def _validate_api_symbol(v: str) -> str:
+    sym = _sanitize_symbol(v)
+    if sym not in ALLOWED_API_SYMBOLS:
+        raise ValueError(f"Unsupported symbol '{v}'. Must be one of {sorted(ALLOWED_API_SYMBOLS)}")
+    return sym
+
 
 class TrainRequest(BaseModel):
-    symbol: str = "NIFTY"
-    max_files: int = 24
+    symbol: str = Field(default="NIFTY")
+    max_files: int = Field(default=24, ge=1, le=200)
+
+    @field_validator("symbol")
+    @classmethod
+    def check_symbol(cls, v: str) -> str:
+        return _validate_api_symbol(v)
 
 
 class PredictRequest(BaseModel):
-    candles: List[Dict[str, Any]]
-    symbol: str = "NIFTY"
+    candles: List[Dict[str, Any]] = Field(..., min_length=1, max_length=5000)
+    symbol: str = Field(default="NIFTY")
+
+    @field_validator("symbol")
+    @classmethod
+    def check_symbol(cls, v: str) -> str:
+        return _validate_api_symbol(v)
 
 
 class LossAnalyzeRequest(BaseModel):
@@ -38,10 +57,15 @@ def health() -> Dict[str, Any]:
 
 
 @app.get("/metrics")
-def metrics() -> Dict[str, Any]:
-    if not REPORT_PATH.exists():
-        return {"ok": False, "error": "No training report recorded yet"}
-    return json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+def metrics(symbol: str = "NIFTY") -> Dict[str, Any]:
+    sym = _validate_api_symbol(symbol)
+    rpath = _report_path_for(sym)
+    if not rpath.exists():
+        return {"ok": False, "error": f"No training report recorded yet for {sym}"}
+    try:
+        return json.loads(rpath.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to read report: {exc}"}
 
 
 @app.post("/train")
@@ -51,7 +75,7 @@ def train(req: TrainRequest) -> Dict[str, Any]:
 
 @app.post("/predict")
 def predict(req: PredictRequest) -> Dict[str, Any]:
-    return predict_candles(req.candles)
+    return predict_candles(req.candles, symbol=req.symbol)
 
 
 @app.get("/global-scan")

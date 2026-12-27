@@ -2,9 +2,17 @@ import { memo, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { findOfficePath } from "./officeNav.js";
-import { getFabricTexture, getFaceTexture, getHairTexture, getLabelBadgeTexture, getSkinTexture } from "./officeTextures.js";
+import {
+  getFabricBumpMap,
+  getFabricTexture,
+  getFaceTexture,
+  getHairTexture,
+  getLabelBadgeTexture,
+  getSkinMicroBumpMap,
+  getSkinTexture,
+  getSoftShadowTexture,
+} from "./officeTextures.js";
 
 /**
  * Lifelike Articulated Humanoid Character System (`HumanoidRig.jsx`)
@@ -312,14 +320,87 @@ function buildArticulatedHumanoid(profile) {
   const hairTex = getHairTexture(profile.hair);
   const suitTex = getFabricTexture(profile.suit);
   const pantsTex = getFabricTexture(profile.pants);
+  const fabricBump = getFabricBumpMap();
+  const skinBump = getSkinMicroBumpMap();
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinTex ? "#ffffff" : profile.skin, map: skinTex || null, roughness: 0.56, metalness: 0.01 });
-  const faceMat = new THREE.MeshStandardMaterial({ color: faceTex ? "#ffffff" : profile.skin, map: faceTex || skinTex || null, roughness: 0.54, metalness: 0.01 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairTex ? "#ffffff" : profile.hair, map: hairTex || null, roughness: 0.68, metalness: 0.05 });
-  const suitMat = new THREE.MeshStandardMaterial({ color: suitTex ? "#ffffff" : profile.suit, map: suitTex || null, roughness: 0.72, metalness: 0.05 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: profile.shirt, roughness: 0.74, metalness: 0.02 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsTex ? "#ffffff" : profile.pants, map: pantsTex || null, roughness: 0.8, metalness: 0.02 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: profile.shoes, roughness: 0.34, metalness: 0.2 });
+  const skinMat = new THREE.MeshPhysicalMaterial({
+    color: skinTex ? "#ffffff" : profile.skin,
+    map: skinTex || null,
+    bumpMap: skinBump || null,
+    bumpScale: 0.0025,
+    roughness: 0.52,
+    metalness: 0.01,
+    sheen: 0.35,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color("#ffc8aa"),
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 0.85,
+  });
+  const faceMat = new THREE.MeshPhysicalMaterial({
+    color: faceTex ? "#ffffff" : profile.skin,
+    map: faceTex || skinTex || null,
+    bumpMap: skinBump || null,
+    bumpScale: 0.0022,
+    roughness: 0.5,
+    metalness: 0.01,
+    sheen: 0.35,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color("#ffc8aa"),
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 0.85,
+  });
+  const hairMat = new THREE.MeshPhysicalMaterial({
+    color: hairTex ? "#ffffff" : profile.hair,
+    map: hairTex || null,
+    roughness: 0.56,
+    metalness: 0.06,
+    clearcoat: 0.34,
+    clearcoatRoughness: 0.36,
+    envMapIntensity: 0.95,
+  });
+  const suitMat = new THREE.MeshPhysicalMaterial({
+    color: suitTex ? "#ffffff" : profile.suit,
+    map: suitTex || null,
+    bumpMap: fabricBump || null,
+    bumpScale: 0.007,
+    roughness: 0.76,
+    metalness: 0.04,
+    sheen: 0.58,
+    sheenRoughness: 0.78,
+    sheenColor: new THREE.Color("#e2e8f0"),
+    envMapIntensity: 0.7,
+  });
+  const shirtMat = new THREE.MeshPhysicalMaterial({
+    color: profile.shirt,
+    bumpMap: fabricBump || null,
+    bumpScale: 0.004,
+    roughness: 0.72,
+    metalness: 0.02,
+    sheen: 0.35,
+    sheenRoughness: 0.72,
+    envMapIntensity: 0.72,
+  });
+  const pantsMat = new THREE.MeshPhysicalMaterial({
+    color: pantsTex ? "#ffffff" : profile.pants,
+    map: pantsTex || null,
+    bumpMap: fabricBump || null,
+    bumpScale: 0.006,
+    roughness: 0.8,
+    metalness: 0.02,
+    sheen: 0.42,
+    sheenRoughness: 0.8,
+    envMapIntensity: 0.62,
+  });
+  const shoeMat = new THREE.MeshPhysicalMaterial({
+    color: profile.shoes,
+    roughness: 0.32,
+    metalness: 0.16,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.0,
+  });
 
   const disposables = [];
 
@@ -594,7 +675,11 @@ function HumanoidRigInner({
   const posRef = useRef(new THREE.Vector3(homePos[0], 0, homePos[2]));
   const waypointsRef = useRef([]);
   const lastGoalKeyRef = useRef("");
-  const profile = useMemo(() => getAvatarProfileForAgent(agent), [agent]);
+  const profile = useMemo(
+    () => getAvatarProfileForAgent(agent),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agent?.id, agent?.name, agent?.department, agent?.title, agent?.gender, agent?.avatarSeed, agent?.roleSeed]
+  );
 
   useEffect(() => {
     if (agent?.isDynamic && agent?.spawnedAt) {
@@ -627,23 +712,42 @@ function HumanoidRigInner({
 
   useEffect(() => {
     let alive = true;
-    loadModelsManifestOnce().then((manifest) => {
+    const slot = gltfSlotRef.current;
+    loadModelsManifestOnce().then(async (manifest) => {
       const url = manifest?.[agent.id];
-      if (!url || !alive || !gltfSlotRef.current) return;
+      if (!url || !alive || !slot) return;
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
       const load = _gltfCache.get(url) || new Promise((res, rej) => new GLTFLoader().load(url, res, undefined, rej));
       _gltfCache.set(url, load);
       load.then((gltf) => {
-        if (!alive || !gltfSlotRef.current) return;
-        gltfSlotRef.current.clear();
-        gltfSlotRef.current.add(gltf.scene.clone());
+        if (!alive || !slot) return;
+        slot.clear();
+        slot.add(gltf.scene.clone());
         built.root.visible = false;
       }).catch(() => {});
     });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      if (slot) {
+        slot.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose?.();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) m?.dispose?.();
+        });
+        slot.clear();
+      }
+    };
   }, [agent.id, built.root]);
 
   useEffect(() => () => {
     built.disposables.forEach((d) => d.dispose?.());
+    built.root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose?.();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        m?.dispose?.();
+      }
+    });
   }, [built]);
 
   useFrame(({ clock }, rawDelta) => {
@@ -655,8 +759,14 @@ function HumanoidRigInner({
     const targetArr = inMeeting && meetingPos ? meetingPos : collaboratePos || homePos;
     const goalKey = `${targetArr[0].toFixed(1)},${targetArr[2].toFixed(1)}`;
     if (goalKey !== lastGoalKeyRef.current) {
+      const wasAtHome = lastGoalKeyRef.current === `${homePos[0].toFixed(1)},${homePos[2].toFixed(1)}` && agent.room !== "EXECUTIVE_HQ";
       lastGoalKeyRef.current = goalKey;
-      waypointsRef.current = findOfficePath([posRef.current.x, posRef.current.z], [targetArr[0], targetArr[2]]);
+      const aStarPath = findOfficePath([posRef.current.x, posRef.current.z], [targetArr[0], targetArr[2]]);
+      // Slide cleanly behind chair before walking away from desk so agent never clips desk!
+      if (wasAtHome && Math.hypot(targetArr[0] - homePos[0], targetArr[2] - homePos[2]) > 0.6) {
+        aStarPath.unshift([homePos[0], homePos[2] + 0.48]);
+      }
+      waypointsRef.current = aStarPath;
     }
 
     const activeWp = waypointsRef.current[0] || [targetArr[0], targetArr[2]];
@@ -685,6 +795,11 @@ function HumanoidRigInner({
       waypointsRef.current = [];
       bodyTargetYaw = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
       wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.12;
+    } else if (agent.room === "EXECUTIVE_HQ" && !collaboratePos) {
+      waypointsRef.current = [];
+      // Astra at west executive head faces +X toward conference table & team
+      bodyTargetYaw = Math.atan2(0 - posRef.current.x, 7.6 - posRef.current.z);
+      wrap.rotation.y += Math.atan2(Math.sin(bodyTargetYaw - wrap.rotation.y), Math.cos(bodyTargetYaw - wrap.rotation.y)) * 0.1;
     } else if (isSpeaking) {
       waypointsRef.current = [];
       // Slightly open posture toward front/room center when broadcasting
@@ -695,7 +810,15 @@ function HumanoidRigInner({
       wrap.rotation.y += Math.atan2(Math.sin(Math.PI - wrap.rotation.y), Math.cos(Math.PI - wrap.rotation.y)) * 0.1;
     }
 
-    wrap.position.set(posRef.current.x, 0, posRef.current.z);
+    const isSeatedNow = !walking && (
+      (inMeeting && Boolean(meetingPos)) ||
+      (!collaboratePos && agent.room !== "EXECUTIVE_HQ") ||
+      (!collaboratePos && agent.room === "EXECUTIVE_HQ")
+    );
+    const deskAnchorZ = isSeatedNow && !inMeeting && !collaboratePos && agent.room !== "EXECUTIVE_HQ"
+      ? posRef.current.z + 0.06
+      : posRef.current.z;
+    wrap.position.set(posRef.current.x, 0, deskAnchorZ);
     if (onPositionUpdate) onPositionUpdate(agent.id, posRef.current.x, posRef.current.z);
 
     if (paused) return;
@@ -799,14 +922,17 @@ function HumanoidRigInner({
         tRUAX = -0.68 + g2 * 0.12; tRUAZ = -0.16; tRFX = -1.04 + g2 * 0.12; tRHX = -0.22; tRHY = -0.32;
       }
     } else if (inMeeting) {
-      // Attentive listening posture with periodic agreeing nods
+      // Seated cleanly ON conference chair facing table center with attentive nods
+      tHipsY = seatedY;
+      tLThighX = -1.38; tRThighX = -1.38;
+      tLCalfX = 1.36; tRCalfX = 1.36;
       const agree = Math.max(0, Math.sin(t * 0.9 + phase)) > 0.72 ? Math.sin(t * 5.2 + phase) * 0.11 : 0;
-      tSpineX = 0.04;
+      tSpineX = 0.05;
       tChestX = Math.sin(t * 1.25 + phase) * 0.018;
       tHeadY = Math.sin(t * 0.7 + phase) * 0.18;
       tHeadX = agree + Math.sin(t * 1.1 + phase) * 0.03;
-      tLUAX = -0.26; tLUAZ = 0.12; tLFX = -0.62;
-      tRUAX = -0.32; tRUAZ = -0.12; tRFX = -0.68;
+      tLUAX = -0.34; tLUAZ = 0.12; tLFX = -0.68;
+      tRUAX = -0.38; tRUAZ = -0.12; tRFX = -0.72;
     } else if (status === "CODING") {
       tHipsY = seatedY;
       tLThighX = -1.42; tRThighX = -1.42;
@@ -847,15 +973,41 @@ function HumanoidRigInner({
       tHeadZ = Math.sin(t * 1.6) * 0.06;
     } else if (atDesk) {
       tHipsY = seatedY;
-      tLThighX = -1.42; tRThighX = -1.42;
-      tLCalfX = 1.38; tRCalfX = 1.38;
-      tSpineX = 0.04;
-      tChestX = Math.sin(t * 1.15 + phase) * 0.018;
-      tHeadY = Math.sin(t * 0.36 + phase) * 0.1;
-      tHeadX = Math.sin(t * 0.5 + phase) * 0.02;
-      tLUAX = -0.58; tLUAY = 0.06; tLUAZ = 0.08;
-      tRUAX = -0.58; tRUAY = -0.06; tRUAZ = -0.08;
-      tLFX = -0.68; tRFX = -0.68;
+      tLThighX = -1.38; tRThighX = -1.38;
+      tLCalfX = 1.36; tRCalfX = 1.36;
+      const microCycle = (t + Math.abs(phase) * 3.7) % 22;
+      if (microCycle > 18.2 && microCycle < 21.4) {
+        // Realistic periodic coffee sip
+        const sipWave = Math.sin(((microCycle - 18.2) / 3.2) * Math.PI);
+        tSpineX = 0.04;
+        tHeadX = -0.14 * sipWave;
+        tLUAX = -0.54; tLUAY = 0.08; tLUAZ = 0.09; tLFX = -0.66;
+        tRUAX = -0.92 * sipWave - 0.54 * (1 - sipWave);
+        tRUAY = -0.26 * sipWave;
+        tRUAZ = -0.1;
+        tRFX = -1.55 * sipWave - 0.66 * (1 - sipWave);
+        tRHX = -0.22 * sipWave;
+      } else if (microCycle > 10.5 && microCycle < 14.0) {
+        // Active dual-monitor typing burst
+        tSpineX = 0.11;
+        tHeadY = Math.sin(t * 0.9 + phase) * 0.18;
+        tHeadX = 0.07;
+        tLUAX = -0.78; tLUAY = 0.14; tLUAZ = 0.08;
+        tRUAX = -0.78; tRUAY = -0.14; tRUAZ = -0.08;
+        tLFX = -0.74 + Math.sin(t * 10.0 + phase) * 0.035;
+        tRFX = -0.74 + Math.cos(t * 11.0 + phase) * 0.035;
+        tLHX = Math.sin(t * 13.0 + phase) * 0.11;
+        tRHX = Math.cos(t * 12.0 + phase) * 0.11;
+      } else {
+        // Calm relaxed reading / posture breathing
+        tSpineX = 0.03 + Math.sin(t * 0.55 + phase) * 0.015;
+        tChestX = Math.sin(t * 1.15 + phase) * 0.02;
+        tHeadY = Math.sin(t * 0.42 + phase) * 0.14;
+        tHeadX = Math.sin(t * 0.5 + phase) * 0.025;
+        tLUAX = -0.58; tLUAY = 0.06; tLUAZ = 0.08;
+        tRUAX = -0.58; tRUAY = -0.06; tRUAZ = -0.08;
+        tLFX = -0.68; tRFX = -0.68;
+      }
     } else {
       tChestX = Math.sin(t * 1.25 + phase) * 0.02;
       tHeadY = Math.sin(t * 0.38 + phase) * 0.12;
@@ -918,7 +1070,8 @@ function HumanoidRigInner({
   const compactSpeech = latestSpeech
     ? (String(latestSpeech).trim().length > 52 ? `${String(latestSpeech).trim().slice(0, 51)}…` : String(latestSpeech).trim())
     : null;
-  const labelY = (profile.h || 1.76) + 0.24;
+  const isTypicallySeated = !collaboratePos && (inMeeting || agent.room !== "EXECUTIVE_HQ");
+  const labelY = isTypicallySeated ? 1.56 : (profile.h || 1.76) + 0.24;
 
   return (
     <group
@@ -929,9 +1082,15 @@ function HumanoidRigInner({
         onSelect(agent.id);
       }}
     >
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
-        <circleGeometry args={[0.31, 16]} />
-        <meshBasicMaterial color="#020617" transparent opacity={0.34} depthWrite={false} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, 0]}>
+        <circleGeometry args={[0.42, 20]} />
+        <meshBasicMaterial
+          color="#020617"
+          map={getSoftShadowTexture() || undefined}
+          transparent
+          opacity={getSoftShadowTexture() ? 0.65 : 0.3}
+          depthWrite={false}
+        />
       </mesh>
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]}>
         <ringGeometry args={[0.32, 0.45, 24]} />

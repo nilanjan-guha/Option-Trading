@@ -1259,3 +1259,17 @@ test("Autonomous code-mutation classification, proactive upgrade lane & Lv.1-12 
   assert.equal(typeof markPatchRoutedToWorktree, "function");
   assert.equal(pruneStalePendingPatches().ok, true);
 });
+
+test("Regression: case-insensitive & traversal immutable security paths + deletedFiles syntax check", async () => {
+  const { isImmutableSecurityPath } = await import("../src/agent_platform/policy_engine.js");
+  const { runAllowlistedSyntaxCheck } = await import("../src/agent_platform/tools/testing_tools.js");
+
+  assert.equal(isImmutableSecurityPath("./SRC/agent_platform/Policy_Engine.js"), true);
+  assert.equal(isImmutableSecurityPath("./.git/config"), true);
+  assert.equal(isImmutableSecurityPath(".github/workflows/ci.yml"), true);
+
+  const delOk = runAllowlistedSyntaxCheck(["src/does_not_exist_deleted_ok.js"], process.cwd(), {
+    deletedFiles: ["src/does_not_exist_deleted_ok.js"],
+  });
+  assert.equal(delOk.ok, true);
+});

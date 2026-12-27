@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AutoScanTerminal, EnergyPipeline, FactorSpark, HudTile, RadialGauge } from "../components/HudWidgets.jsx";
 import OrderFlowFootprint3D from "../components/OrderFlowFootprint3D.jsx";
+import { safeHttpUrl } from "../engineering/authClient.js";
 
 function fmtOI(val) {
   if (val === null || val === undefined) return "--";
@@ -784,15 +785,22 @@ export default function LiveHudView({
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 8 }}>
                     {mcNews.headlines.slice(0, 6).map((h, i) => {
                       const hc = h.impactBias === "BULLISH" ? "#00D68F" : h.impactBias === "BEARISH" ? "#FF6B6B" : "#94a3b8";
+                      const safeUrl = safeHttpUrl(h?.url);
                       return (
                         <div key={`mc-h-${i}`} style={{ background: "rgba(15,23,42,0.6)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 7, padding: "7px 10px", fontSize: "0.8rem" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
                             <span style={{ color: "#7dd3fc", fontWeight: 900 }}>[{h.sectionLabel || h.section}]</span>
                             <span style={{ color: hc, fontWeight: 900 }}>{h.impactBias} ({h.impactScore >= 0 ? "+" : ""}{h.impactScore})</span>
                           </div>
-                          <a href={h.url} target="_blank" rel="noreferrer" style={{ color: "#f8fafc", fontWeight: 800, textDecoration: "none", display: "block", lineHeight: 1.35 }}>
-                            {h.title}
-                          </a>
+                          {safeUrl ? (
+                            <a href={safeUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#f8fafc", fontWeight: 800, textDecoration: "none", display: "block", lineHeight: 1.35 }}>
+                              {h.title}
+                            </a>
+                          ) : (
+                            <span style={{ color: "#f8fafc", fontWeight: 800, display: "block", lineHeight: 1.35 }}>
+                              {h.title}
+                            </span>
+                          )}
                           <div style={{ color: "#94a3b8", marginTop: 3 }}>↳ {h.causeEffect}</div>
                         </div>
                       );
@@ -910,7 +918,7 @@ export default function LiveHudView({
                   <div key={item.contract} onClick={() => setActiveSymbol(item.symbol)} style={{ background: item.surge ? "rgba(0,214,143,0.09)" : "rgba(6,9,19,0.75)", border: `1px solid ${item.surge ? "rgba(0,214,143,0.45)" : "rgba(255,255,255,0.1)"}`, borderRadius: 10, padding: "10px 12px", cursor: "pointer" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.96rem", fontWeight: 900 }}>
                       <span style={{ color: item.option_type === "CE" ? "#00D68F" : "#FF6B6B" }}>{item.contract}</span>
-                      <span style={{ color: "#f8fafc" }}>₹{Number(item.ltp).toFixed(2)}</span>
+                      <span style={{ color: "#f8fafc" }}>{Number.isFinite(Number(item?.ltp)) ? `₹${Number(item.ltp).toFixed(2)}` : "--"}</span>
                     </div>
                     <OptionFlowBar buyerPct={item.buyerPct} volRatio={item.volRatio} surge={item.surge} flowTag={item.flowTag} support={item.optSupport} resistance={item.optResistance} />
                   </div>

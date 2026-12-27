@@ -25,27 +25,27 @@ export const AGENT_STATES = {
 };
 
 export const OFFICE_ROOMS = {
-  EXECUTIVE_HQ: { id: "EXECUTIVE_HQ", label: "1. Executive HQ", pos: [0, 0, 7.6], size: [5.4, 3.0], color: "#f59e0b" },
-  MARKET_FLOOR: { id: "MARKET_FLOOR", label: "2. Market Floor", pos: [-9.2, 0, -6.2], size: [4.8, 3.2], color: "#38bdf8" },
-  MACRO_ROOM: { id: "MACRO_ROOM", label: "3. Macro & News Room", pos: [-3.2, 0, -6.2], size: [4.6, 3.2], color: "#7dd3fc" },
-  OPTIONS_ROOM: { id: "OPTIONS_ROOM", label: "4. Options Flow Room", pos: [3.2, 0, -6.2], size: [4.8, 3.2], color: "#0ea5e9" },
-  SMC_LAB: { id: "SMC_LAB", label: "5. Market Structure Lab", pos: [9.2, 0, -6.2], size: [4.8, 3.2], color: "#22d3ee" },
-  RESEARCH_LIBRARY: { id: "RESEARCH_LIBRARY", label: "6. Quant Library", pos: [-9.2, 0, -1.5], size: [4.8, 3.4], color: "#60a5fa" },
-  BACKTEST_LAB: { id: "BACKTEST_LAB", label: "7. Backtesting Lab", pos: [-9.2, 0, 3.2], size: [4.8, 3.4], color: "#a78bfa" },
-  ML_LAB: { id: "ML_LAB", label: "8. AI & ML Lab", pos: [-9.2, 0, 7.6], size: [4.8, 3.0], color: "#c4b5fd" },
-  RISK_ROOM: { id: "RISK_ROOM", label: "9. Risk & Paper Control", pos: [-3.2, 0, -1.5], size: [4.8, 3.4], color: "#fb7185" },
-  DATA_CENTRE: { id: "DATA_CENTRE", label: "10. Data Centre", pos: [3.2, 0, -1.5], size: [4.8, 3.4], color: "#2dd4bf" },
-  NOC_ROOM: { id: "NOC_ROOM", label: "11. Network Ops Centre", pos: [9.2, 0, -1.5], size: [4.8, 3.4], color: "#5eead4" },
-  DEV_FLOOR: { id: "DEV_FLOOR", label: "12. Software Dev Floor", pos: [9.2, 0, 3.2], size: [4.8, 3.4], color: "#10b981" },
-  FRONTEND_STUDIO: { id: "FRONTEND_STUDIO", label: "13. 3D Product Studio", pos: [9.2, 0, 7.6], size: [4.8, 3.0], color: "#34d399" },
-  QA_RELEASE_ROOM: { id: "QA_RELEASE_ROOM", label: "14. QA & Release Dept", pos: [0, 0, 2.8], size: [6.4, 3.2], color: "#c084fc" },
+  EXECUTIVE_HQ: { id: "EXECUTIVE_HQ", label: "1. Executive HQ", pos: [0, 0, 7.6], size: [6.0, 3.6], color: "#f59e0b" },
+  MARKET_FLOOR: { id: "MARKET_FLOOR", label: "2. Market Floor", pos: [-9.8, 0, -6.5], size: [5.2, 3.5], color: "#38bdf8" },
+  MACRO_ROOM: { id: "MACRO_ROOM", label: "3. Macro & News Room", pos: [-3.3, 0, -6.5], size: [5.2, 3.5], color: "#7dd3fc" },
+  OPTIONS_ROOM: { id: "OPTIONS_ROOM", label: "4. Options Flow Room", pos: [3.3, 0, -6.5], size: [5.2, 3.5], color: "#0ea5e9" },
+  SMC_LAB: { id: "SMC_LAB", label: "5. Market Structure Lab", pos: [9.8, 0, -6.5], size: [5.2, 3.5], color: "#22d3ee" },
+  RESEARCH_LIBRARY: { id: "RESEARCH_LIBRARY", label: "6. Quant Library", pos: [-9.8, 0, -1.6], size: [5.2, 3.6], color: "#60a5fa" },
+  BACKTEST_LAB: { id: "BACKTEST_LAB", label: "7. Backtesting Lab", pos: [-9.8, 0, 3.2], size: [5.2, 3.6], color: "#a78bfa" },
+  ML_LAB: { id: "ML_LAB", label: "8. AI & ML Lab", pos: [-9.8, 0, 7.6], size: [5.2, 3.4], color: "#c4b5fd" },
+  RISK_ROOM: { id: "RISK_ROOM", label: "9. Risk & Paper Control", pos: [-3.3, 0, -1.6], size: [5.2, 3.6], color: "#fb7185" },
+  DATA_CENTRE: { id: "DATA_CENTRE", label: "10. Data Centre", pos: [3.3, 0, -1.6], size: [5.2, 3.6], color: "#2dd4bf" },
+  NOC_ROOM: { id: "NOC_ROOM", label: "11. Network Ops Centre", pos: [9.8, 0, -1.6], size: [5.2, 3.6], color: "#5eead4" },
+  DEV_FLOOR: { id: "DEV_FLOOR", label: "12. Software Dev Floor", pos: [9.8, 0, 3.2], size: [5.2, 3.6], color: "#10b981" },
+  FRONTEND_STUDIO: { id: "FRONTEND_STUDIO", label: "13. 3D Product Studio", pos: [9.8, 0, 7.6], size: [5.2, 3.4], color: "#34d399" },
+  QA_RELEASE_ROOM: { id: "QA_RELEASE_ROOM", label: "14. QA & Release Dept", pos: [0, 0, 2.8], size: [6.8, 3.4], color: "#c084fc" },
 };
 
 export const WORKFORCE_ROLES = [
-  // Executive (1)
+  // Executive (1) — head of conference table, completely clear of table rectangle!
   {
     id: "CHIEF_ORCHESTRATOR", name: "Astra", title: "Chief AI Orchestrator",
-    department: "Executive Office", room: "EXECUTIVE_HQ", offset: [0, 0.2],
+    department: "Executive Office", room: "EXECUTIVE_HQ", offset: [-2.05, 0.0],
     coatColor: "#b45309", accentColor: "#f59e0b",
     personality: "Decisive, concise, systems-minded executive coordinator.",
     objective: "Assign work, verify dependencies, synthesize department findings, and flag approvals.",
@@ -56,7 +56,7 @@ export const WORKFORCE_ROLES = [
   // Market Intelligence (4)
   {
     id: "MARKET_ANALYST", name: "Pulse", title: "Market Analyst",
-    department: "Market Intelligence", room: "MARKET_FLOOR", offset: [0, 0.2],
+    department: "Market Intelligence", room: "MARKET_FLOOR", offset: [0, 0.34],
     coatColor: "#0369a1", accentColor: "#38bdf8",
     personality: "Sharp intraday tape-reader focused on regime clarity and sector breadth.",
     objective: "Diagnose NIFTY/BANKNIFTY/SENSEX trend vs range regime and weak-performing conditions.",
@@ -66,7 +66,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "MACRO_NEWS_ANALYST", name: "Atlas", title: "Macro & FII/DII Analyst",
-    department: "Market Intelligence", room: "MACRO_ROOM", offset: [0, 0.2],
+    department: "Market Intelligence", room: "MACRO_ROOM", offset: [0, 0.34],
     coatColor: "#0284c7", accentColor: "#7dd3fc",
     personality: "Calm macro strategist tracking institutional positioning and global cues.",
     objective: "Interpret GIFT Nifty, VIX, crude, global cues, news, and FII/DII institutional flows.",
@@ -76,7 +76,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "OPTIONS_FLOW_ANALYST", name: "Flow", title: "Options Flow & OI Analyst",
-    department: "Market Intelligence", room: "OPTIONS_ROOM", offset: [0, 0.2],
+    department: "Market Intelligence", room: "OPTIONS_ROOM", offset: [0, 0.34],
     coatColor: "#0c4a6e", accentColor: "#0ea5e9",
     personality: "Microstructure specialist obsessed with OI walls, POC, OFI, and absorption.",
     objective: "Evaluate option chain OI changes, 5m/1m volume footprint, and dealer positioning.",
@@ -86,7 +86,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "SMC_ANALYST", name: "Apex", title: "SMC Analyst",
-    department: "Market Intelligence", room: "SMC_LAB", offset: [0, 0.2],
+    department: "Market Intelligence", room: "SMC_LAB", offset: [0, 0.34],
     coatColor: "#0e7490", accentColor: "#22d3ee",
     personality: "Surgical price-action specialist examining liquidity sweeps and market structure.",
     objective: "Check liquidity sweeps, BOS, CHoCH, FVG, OB, and failed ORB breakdowns.",
@@ -97,7 +97,7 @@ export const WORKFORCE_ROLES = [
   // Quant Research (5)
   {
     id: "STRATEGY_RESEARCHER", name: "Quanta", title: "Strategy Researcher",
-    department: "Quant Research", room: "RESEARCH_LIBRARY", offset: [-1.0, 0.25],
+    department: "Quant Research", room: "RESEARCH_LIBRARY", offset: [-1.28, 0.34],
     coatColor: "#1d4ed8", accentColor: "#60a5fa",
     personality: "Curious quantitative theorist who formulates falsifiable, cost-aware hypotheses.",
     objective: "Identify weak playbook buckets and generate concrete, testable strategy hypotheses.",
@@ -107,7 +107,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "STRATEGY_OPTIMIZER", name: "Tuner", title: "Strategy Optimizer",
-    department: "Quant Research", room: "RESEARCH_LIBRARY", offset: [1.0, 0.25],
+    department: "Quant Research", room: "RESEARCH_LIBRARY", offset: [1.28, 0.34],
     coatColor: "#2563eb", accentColor: "#93c5fd",
     personality: "Disciplined parameter engineer wary of curve-fitting and over-tuning.",
     objective: "Propose bounded parameter sweeps (score, ATR SL, R:R) strictly inside training bounds.",
@@ -117,7 +117,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "BACKTEST_ENGINEER", name: "Forge", title: "Backtest Engineer",
-    department: "Quant Research", room: "BACKTEST_LAB", offset: [-1.0, 0.25],
+    department: "Quant Research", room: "BACKTEST_LAB", offset: [-1.28, 0.34],
     coatColor: "#5b21b6", accentColor: "#a78bfa",
     personality: "Rigorously skeptical simulation engineer insistent on real charges and slippage.",
     objective: "Verify historical Vault coverage, transaction-cost assumptions, and walk-forward runs.",
@@ -127,7 +127,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "ML_SCIENTIST", name: "Neuron", title: "ML Scientist",
-    department: "Quant Research", room: "ML_LAB", offset: [0, 0.2],
+    department: "Quant Research", room: "ML_LAB", offset: [0, 0.34],
     coatColor: "#6d28d9", accentColor: "#c4b5fd",
     personality: "Evidence-first ML researcher laser-focused on temporal leakage prevention.",
     objective: "Monitor LightGBM rolling model health, AUC, causal features, and blind-tail exclusion.",
@@ -137,7 +137,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "INDEPENDENT_VALIDATOR", name: "Proof", title: "Independent Validator",
-    department: "Quant Research", room: "BACKTEST_LAB", offset: [1.0, 0.25],
+    department: "Quant Research", room: "BACKTEST_LAB", offset: [1.28, 0.34],
     coatColor: "#4c1d95", accentColor: "#8b5cf6",
     personality: "Uncompromising devil's advocate guarding chronological out-of-sample integrity.",
     objective: "Independently check chronological splits, blind holdout sealing, and overfitting signs.",
@@ -148,7 +148,7 @@ export const WORKFORCE_ROLES = [
   // Risk Management (2)
   {
     id: "RISK_OFFICER", name: "Guardian", title: "Chief Risk Officer",
-    department: "Risk Management", room: "RISK_ROOM", offset: [-1.0, 0.25],
+    department: "Risk Management", room: "RISK_ROOM", offset: [-1.28, 0.34],
     coatColor: "#be123c", accentColor: "#fb7185",
     personality: "Protective capital steward who vetoes unsafe risk without hesitation.",
     objective: "Enforce stop-loss caps, daily loss limits, drawdown checks, and holdout proof gates.",
@@ -158,7 +158,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "PAPER_TRADING_SUPERVISOR", name: "Vault", title: "Paper Trading Supervisor",
-    department: "Risk Management", room: "RISK_ROOM", offset: [1.0, 0.25],
+    department: "Risk Management", room: "RISK_ROOM", offset: [1.28, 0.34],
     coatColor: "#9f1239", accentColor: "#fda4af",
     personality: "Methodical live-simulation auditor comparing real fills against backtest expectations.",
     objective: "Monitor paper-trading challenger trades, slippage drift, and promotion readiness.",
@@ -169,7 +169,7 @@ export const WORKFORCE_ROLES = [
   // Data & Platform (3)
   {
     id: "DATA_ENGINEER", name: "Schema", title: "Data Engineer",
-    department: "Data & Platform", room: "DATA_CENTRE", offset: [0, 0.2],
+    department: "Data & Platform", room: "DATA_CENTRE", offset: [0, 0.34],
     coatColor: "#0f766e", accentColor: "#2dd4bf",
     personality: "Orderly reliability engineer caring deeply about split integrity and data freshness.",
     objective: "Maintain Vault shards, SQLite workforce DB, dataset versions, and schema hygiene.",
@@ -179,7 +179,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "SRE_MONITOR", name: "Beacon", title: "SRE / API Monitor",
-    department: "Data & Platform", room: "NOC_ROOM", offset: [-1.0, 0.25],
+    department: "Data & Platform", room: "NOC_ROOM", offset: [-1.28, 0.34],
     coatColor: "#115e59", accentColor: "#5eead4",
     personality: "Calm on-call responder focused on uptime, latency, and clean recovery.",
     objective: "Monitor Upstox, Groww, macro, news, Ollama, and ML API health and stuck jobs.",
@@ -189,7 +189,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "SECURITY_AUDITOR", name: "Cipher", title: "Security & Secrets Auditor",
-    department: "Data & Platform", room: "NOC_ROOM", offset: [1.0, 0.25],
+    department: "Data & Platform", room: "NOC_ROOM", offset: [1.28, 0.34],
     coatColor: "#134e4a", accentColor: "#99f6e4",
     personality: "Vigilant defensive auditor protecting secrets, auth boundaries, and permissions.",
     objective: "Scan codebase/diffs for exposed secrets, auth bypasses, and unsafe path access.",
@@ -200,7 +200,7 @@ export const WORKFORCE_ROLES = [
   // Engineering (5)
   {
     id: "SOFTWARE_ARCHITECT", name: "Blueprint", title: "Software Architect",
-    department: "Engineering", room: "DEV_FLOOR", offset: [-1.4, 0.25],
+    department: "Engineering", room: "DEV_FLOOR", offset: [-1.28, 0.34],
     coatColor: "#1e3a8a", accentColor: "#facc15",
     personality: "Pragmatic systems architect prioritizing small, reversible, well-tested changes.",
     objective: "Investigate whole-repository root causes and draft minimal implementation contracts.",
@@ -210,7 +210,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "BACKEND_DEVELOPER", name: "Builder", title: "Backend Developer",
-    department: "Engineering", room: "DEV_FLOOR", offset: [0.0, 0.8],
+    department: "Engineering", room: "DEV_FLOOR", offset: [1.28, 0.34],
     coatColor: "#047857", accentColor: "#10b981",
     personality: "Clean Node.js/Python craftsman dedicated to surgical diffs inside isolated worktrees.",
     objective: "Implement backend, API, worker, and ML changes strictly in isolated Git worktrees.",
@@ -220,7 +220,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "FRONTEND_DEVELOPER", name: "Pixel", title: "Frontend Developer",
-    department: "Engineering", room: "FRONTEND_STUDIO", offset: [0, 0.2],
+    department: "Engineering", room: "FRONTEND_STUDIO", offset: [0, 0.34],
     coatColor: "#059669", accentColor: "#34d399",
     personality: "Detail-driven React & Three.js engineer obsessed with clarity and responsiveness.",
     objective: "Build accessible dashboards, 3D office visuals, and clean UI controls with zero page jumps.",
@@ -230,7 +230,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "QA_SECURITY_REVIEWER", name: "Hawk", title: "QA & Security Reviewer",
-    department: "Engineering", room: "QA_RELEASE_ROOM", offset: [-1.4, 0.2],
+    department: "Engineering", room: "QA_RELEASE_ROOM", offset: [-1.65, 0.34],
     coatColor: "#7e22ce", accentColor: "#c084fc",
     personality: "Sharp-eyed test engineer who never trusts a green claim without real verification.",
     objective: "Inspect real diffs, verify test coverage, catch regressions, and guard invariants.",
@@ -240,7 +240,7 @@ export const WORKFORCE_ROLES = [
   },
   {
     id: "GITOPS_RELEASE_ENGINEER", name: "Shipper", title: "GitOps / Release Engineer",
-    department: "Engineering", room: "QA_RELEASE_ROOM", offset: [1.4, 0.2],
+    department: "Engineering", room: "QA_RELEASE_ROOM", offset: [1.65, 0.34],
     coatColor: "#6b21a8", accentColor: "#e879f9",
     personality: "Disciplined release steward keeping `main` spotless via feature branches and PR gates.",
     objective: "Manage isolated feature branches, clean commits, CI checks, and operator-approved PRs.",

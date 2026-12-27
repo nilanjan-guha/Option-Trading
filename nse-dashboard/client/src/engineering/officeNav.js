@@ -10,20 +10,20 @@
  */
 
 export const ROOM_LAYOUT = [
-  { id: "EXECUTIVE_HQ", label: "1. Executive HQ", dept: "Executive", pos: [0, 0, 7.6], size: [5.8, 3.3], color: "#f59e0b", doorSide: "north" },
-  { id: "MARKET_FLOOR", label: "2. Market Floor", dept: "Market", pos: [-9.8, 0, -6.5], size: [5.0, 3.4], color: "#38bdf8", doorSide: "south" },
-  { id: "MACRO_ROOM", label: "3. Macro & News", dept: "Market", pos: [-3.3, 0, -6.5], size: [5.0, 3.4], color: "#7dd3fc", doorSide: "south" },
-  { id: "OPTIONS_ROOM", label: "4. Options Flow", dept: "Market", pos: [3.3, 0, -6.5], size: [5.0, 3.4], color: "#0ea5e9", doorSide: "south" },
-  { id: "SMC_LAB", label: "5. SMC Lab", dept: "Market", pos: [9.8, 0, -6.5], size: [5.0, 3.4], color: "#22d3ee", doorSide: "south" },
-  { id: "RESEARCH_LIBRARY", label: "6. Quant Library", dept: "Quant", pos: [-9.8, 0, -1.6], size: [5.0, 3.6], color: "#60a5fa", doorSide: "east" },
-  { id: "BACKTEST_LAB", label: "7. Backtest Lab", dept: "Quant", pos: [-9.8, 0, 3.2], size: [5.0, 3.6], color: "#a78bfa", doorSide: "east" },
-  { id: "ML_LAB", label: "8. AI & ML Lab", dept: "Quant", pos: [-9.8, 0, 7.6], size: [5.0, 3.3], color: "#c4b5fd", doorSide: "north" },
-  { id: "RISK_ROOM", label: "9. Risk & Paper", dept: "Risk", pos: [-3.3, 0, -1.6], size: [5.0, 3.6], color: "#fb7185", doorSide: "south" },
-  { id: "DATA_CENTRE", label: "10. Data Centre", dept: "Platform", pos: [3.3, 0, -1.6], size: [5.0, 3.6], color: "#2dd4bf", doorSide: "south" },
-  { id: "NOC_ROOM", label: "11. Network Ops", dept: "Platform", pos: [9.8, 0, -1.6], size: [5.0, 3.6], color: "#5eead4", doorSide: "west" },
-  { id: "DEV_FLOOR", label: "12. Dev Floor", dept: "Eng", pos: [9.8, 0, 3.2], size: [5.0, 3.6], color: "#10b981", doorSide: "west" },
-  { id: "FRONTEND_STUDIO", label: "13. 3D Studio", dept: "Eng", pos: [9.8, 0, 7.6], size: [5.0, 3.3], color: "#34d399", doorSide: "north" },
-  { id: "QA_RELEASE_ROOM", label: "14. QA & Release", dept: "Eng", pos: [0, 0, 2.8], size: [6.8, 3.3], color: "#c084fc", doorSide: "south" },
+  { id: "EXECUTIVE_HQ", label: "1. Executive HQ", dept: "Executive", pos: [0, 0, 7.6], size: [6.0, 3.6], color: "#f59e0b", doorSide: "north" },
+  { id: "MARKET_FLOOR", label: "2. Market Floor", dept: "Market", pos: [-9.8, 0, -6.5], size: [5.2, 3.5], color: "#38bdf8", doorSide: "south" },
+  { id: "MACRO_ROOM", label: "3. Macro & News", dept: "Market", pos: [-3.3, 0, -6.5], size: [5.2, 3.5], color: "#7dd3fc", doorSide: "south" },
+  { id: "OPTIONS_ROOM", label: "4. Options Flow", dept: "Market", pos: [3.3, 0, -6.5], size: [5.2, 3.5], color: "#0ea5e9", doorSide: "south" },
+  { id: "SMC_LAB", label: "5. SMC Lab", dept: "Market", pos: [9.8, 0, -6.5], size: [5.2, 3.5], color: "#22d3ee", doorSide: "south" },
+  { id: "RESEARCH_LIBRARY", label: "6. Quant Library", dept: "Quant", pos: [-9.8, 0, -1.6], size: [5.2, 3.6], color: "#60a5fa", doorSide: "east" },
+  { id: "BACKTEST_LAB", label: "7. Backtest Lab", dept: "Quant", pos: [-9.8, 0, 3.2], size: [5.2, 3.6], color: "#a78bfa", doorSide: "east" },
+  { id: "ML_LAB", label: "8. AI & ML Lab", dept: "Quant", pos: [-9.8, 0, 7.6], size: [5.2, 3.4], color: "#c4b5fd", doorSide: "north" },
+  { id: "RISK_ROOM", label: "9. Risk & Paper", dept: "Risk", pos: [-3.3, 0, -1.6], size: [5.2, 3.6], color: "#fb7185", doorSide: "south" },
+  { id: "DATA_CENTRE", label: "10. Data Centre", dept: "Platform", pos: [3.3, 0, -1.6], size: [5.2, 3.6], color: "#2dd4bf", doorSide: "south" },
+  { id: "NOC_ROOM", label: "11. Network Ops", dept: "Platform", pos: [9.8, 0, -1.6], size: [5.2, 3.6], color: "#5eead4", doorSide: "west" },
+  { id: "DEV_FLOOR", label: "12. Dev Floor", dept: "Eng", pos: [9.8, 0, 3.2], size: [5.2, 3.6], color: "#10b981", doorSide: "west" },
+  { id: "FRONTEND_STUDIO", label: "13. 3D Studio", dept: "Eng", pos: [9.8, 0, 7.6], size: [5.2, 3.4], color: "#34d399", doorSide: "north" },
+  { id: "QA_RELEASE_ROOM", label: "14. QA & Release", dept: "Eng", pos: [0, 0, 2.8], size: [6.8, 3.4], color: "#c084fc", doorSide: "south" },
 ];
 
 export const ROOM_BY_ID = Object.fromEntries(ROOM_LAYOUT.map((r) => [r.id, r]));
@@ -106,12 +106,63 @@ function buildBlockedGrid() {
     }
   }
 
-  // Executive HQ walnut conference table solid obstacle (center 0, 7.6)
-  markRect(-1.5, 6.95, 1.5, 8.25, 1);
+  // Executive HQ walnut conference table solid obstacle (center 0, 7.6, size 2.8 x 1.12)
+  markRect(-1.45, 7.02, 1.45, 8.18, 1);
+
+  // Central atrium Holo Strategy Core pedestal
+  markRect(-0.55, -4.5, 0.55, -3.4, 1);
+
+  // Reception desk & Coffee lounge bar solid footprints
+  markRect(-6.6, 9.55, -4.2, 10.45, 1);
+  markRect(4.2, 9.55, 6.6, 10.45, 1);
+
+  // Perimeter building exterior walls (leave center south entrance x in [-2.2, 2.2] walkable!)
+  markRect(-14.2, -10.55, 14.2, -10.15, 1); // North exterior wall
+  markRect(-14.2, 10.65, -2.2, 11.05, 1);   // South-west exterior wall
+  markRect(2.2, 10.65, 14.2, 11.05, 1);     // South-east exterior wall
+  markRect(-14.35, -10.5, -13.95, 11.0, 1); // West exterior wall
+  markRect(13.95, -10.5, 14.35, 11.0, 1);   // East exterior wall
+
+  // Fixed desk footprints across all 19 workstation seats (leaving chair tiles walkable!)
+  const deskSeats = [
+    ["MARKET_FLOOR", 0, 0.34],
+    ["MACRO_ROOM", 0, 0.34],
+    ["OPTIONS_ROOM", 0, 0.34],
+    ["SMC_LAB", 0, 0.34],
+    ["RESEARCH_LIBRARY", -1.28, 0.34],
+    ["RESEARCH_LIBRARY", 1.28, 0.34],
+    ["BACKTEST_LAB", -1.28, 0.34],
+    ["BACKTEST_LAB", 1.28, 0.34],
+    ["ML_LAB", 0, 0.34],
+    ["RISK_ROOM", -1.28, 0.34],
+    ["RISK_ROOM", 1.28, 0.34],
+    ["DATA_CENTRE", 0, 0.34],
+    ["NOC_ROOM", -1.28, 0.34],
+    ["NOC_ROOM", 1.28, 0.34],
+    ["DEV_FLOOR", -1.28, 0.34],
+    ["DEV_FLOOR", 1.28, 0.34],
+    ["FRONTEND_STUDIO", 0, 0.34],
+    ["QA_RELEASE_ROOM", -1.65, 0.34],
+    ["QA_RELEASE_ROOM", 1.65, 0.34],
+  ];
+  for (const [roomId, ox, oz] of deskSeats) {
+    const rm = ROOM_BY_ID[roomId];
+    if (!rm) continue;
+    const dx = rm.pos[0] + ox;
+    const dz = rm.pos[2] + oz;
+    // Desk top spans local z -0.96..-0.40 and x -0.61..+0.61
+    markRect(dx - 0.62, dz - 0.96, dx + 0.62, dz - 0.40, 1);
+  }
   return blocked;
 }
 
 const BLOCKED_GRID = buildBlockedGrid();
+
+export function nearestWalkableWorld(x, z) {
+  const [gx0, gz0] = worldToGrid(x, z);
+  const [gx, gz] = nearestWalkable(gx0, gz0);
+  return gridToWorld(gx, gz);
+}
 
 function nearestWalkable(gx, gz) {
   if (BLOCKED_GRID[gz * COLS + gx] === 0) return [gx, gz];

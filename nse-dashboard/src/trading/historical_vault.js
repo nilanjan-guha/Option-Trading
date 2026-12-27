@@ -60,12 +60,14 @@ async function rateLimitedFetch(url, token) {
   _reqTimestamps.push(Date.now());
   let r = await fetch(url, {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(12_000),
   });
   if (r.status === 429) {
     vaultState.phase = "UPSTOX 429 BACKOFF (5s)";
     await new Promise((r2) => setTimeout(r2, 5000));
     r = await fetch(url, {
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(12_000),
     });
   }
   return r;
@@ -205,7 +207,12 @@ export async function syncVaultManifestExpiries(token, pairs, force = false) {
       // Cover up to 8 calendar days prior to expiry so multi-day option structure builds cleanly
       const expMs = new Date(`${exp}T00:00:00Z`).getTime();
       const eightDaysPrior = new Date(expMs - 8 * 86400_000).toISOString().slice(0, 10);
-      const fromDate = prevExpDate && prevExpDate < eightDaysPrior ? eightDaysPrior : (prevExpDate || eightDaysPrior);
+      const nextDayAfterPrev = prevExpDate
+        ? new Date(new Date(`${prevExpDate}T00:00:00Z`).getTime() + 86400_000).toISOString().slice(0, 10)
+        : null;
+      const fromDate = nextDayAfterPrev && nextDayAfterPrev > eightDaysPrior
+        ? (nextDayAfterPrev <= exp ? nextDayAfterPrev : exp)
+        : eightDaysPrior;
       const unitId = `${p.symbol}|${exp}`;
 
       if (!manifest.units[unitId]) {
@@ -307,6 +314,7 @@ function selectEvenlySpaced(items, count) {
 }
 
 const _stratifiedVaultCache = new Map();
+const MAX_VAULT_CACHE_ENTRIES = 12;
 
 /**
  * Load a stratified chronological subset of expired-option weekly files from data/historical_vault/
@@ -328,7 +336,10 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
 
   const cacheKey = `${mode}:${filesPerSym}:${pairsKey}:${allDirFiles.length}`;
   if (_stratifiedVaultCache.has(cacheKey)) {
-    return _stratifiedVaultCache.get(cacheKey);
+    const hit = _stratifiedVaultCache.get(cacheKey);
+    _stratifiedVaultCache.delete(cacheKey);
+    _stratifiedVaultCache.set(cacheKey, hit);
+    return hit;
   }
 
   const bySymbol = {};
@@ -354,7 +365,8 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
     } else if (mode === "HOLDOUT_FINAL_BLIND" || mode === "BLIND_CHRONO") {
       pool = symFiles.slice(valEnd);
     }
-    if (!pool.length) pool = mode === "HOLDOUT_FINAL_BLIND" ? [] : symFiles.slice(0, trainEnd);
+    const isBlindMode = mode === "HOLDOUT_FINAL_BLIND" || mode === "BLIND_CHRONO";
+    if (!pool.length) pool = isBlindMode ? [] : symFiles.slice(0, trainEnd);
     const chosen = selectEvenlySpaced(pool, filesPerSym);
 
     const symItems = [];
@@ -420,6 +432,10 @@ export function loadStratifiedVaultCache(pairs = [], baseCfg = {}, opts = {}) {
       dataset: allDataset,
     },
   };
+  if (_stratifiedVaultCache.size >= MAX_VAULT_CACHE_ENTRIES) {
+    const oldestKey = _stratifiedVaultCache.keys().next().value;
+    if (oldestKey !== undefined) _stratifiedVaultCache.delete(oldestKey);
+  }
   _stratifiedVaultCache.set(cacheKey, bundle);
   return bundle;
 }
@@ -597,8 +613,22 @@ async function evalVaultUnitsBatch(manifest, batchUnits, baseCfg, curHash, targe
       u.evaluatedHash = curHash;
       u.rescanRound = targetRound;
     }
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 25));
   }
+}
+
+/**
+ * Lightweight cached check so background pollers never burn CPU / disk I/O when the vault is already synced.
+ */
+export function hasPendingVaultWork(maxIdleRescanMs = 6 * 3600_000) {
+  const m = loadVaultManifest();
+  const units = Object.values(m?.units || {});
+  if (!units.length) return true;
+  const curHash = getStrategyLibraryHash();
+  if (units.some((u) => u.status === "PENDING")) return true;
+  if (units.some((u) => u.status === "DONE" && u.evaluatedHash !== curHash)) return true;
+  const lastDoneMs = Number(m?.lastRoundCompletedAtMs || 0);
+  return lastDoneMs > 0 && Date.now() - lastDoneMs >= maxIdleRescanMs;
 }
 
 /**
@@ -655,6 +685,20 @@ export async function runVaultBatch(token, maxHarvestWindows = 3, forceRun = fal
         return manifest;
       }
 
+      const roundCooldownMs = 6 * 3600_000;
+      const lastRoundDoneMs = Number(manifest.lastRoundCompletedAtMs || 0);
+      const staleHashUnits = doneUnits.filter((u) => u.evaluatedHash !== curHash);
+      if (!forceRun && !staleHashUnits.length && (lastRoundDoneMs === 0 || Date.now() - lastRoundDoneMs < roundCooldownMs)) {
+        if (lastRoundDoneMs === 0) {
+          manifest.lastRoundCompletedAtMs = Date.now();
+          for (const u of doneUnits) u.rescanRound = curRound;
+          saveVaultManifest(manifest);
+        }
+        vaultState.phase = `100% SYNCED R#${curRound} (${doneUnits.length}/${doneUnits.length})`;
+        vaultState.currentWindow = "READY (UP TO DATE)";
+        return manifest;
+      }
+
       let roundPending = doneUnits.filter((u) => Number(u.rescanRound || 0) < curRound);
       let activeRound = curRound;
       if (!roundPending.length) {
@@ -664,20 +708,19 @@ export async function runVaultBatch(token, maxHarvestWindows = 3, forceRun = fal
         addVaultLog(`Vault Round #${curRound} 100% -> Starting Round #${activeRound} re-evaluation`);
       }
 
-      const batchSize = forceRun ? 24 : 10;
+      const batchSize = forceRun ? 24 : 6;
       const slice = roundPending.slice(0, batchSize);
       const archCount = getAllStrategyArchetypes().length;
       manifest.lastTestedFactor = `${archCount} Archetypes · ${slice[0]?.symbol || "ALL"} ${slice[0]?.expiry || ""}`;
       vaultState.phase = `ROUND #${activeRound} RE-SCAN (${doneUnits.length - roundPending.length + slice.length}/${doneUnits.length})`;
       await evalVaultUnitsBatch(manifest, slice, baseCfg, curHash, activeRound);
       rebuildVaultAggregates(manifest);
-      saveVaultManifest(manifest);
       const afterDone = doneUnits.filter((u) => Number(u.rescanRound || 0) >= activeRound).length;
       if (afterDone >= doneUnits.length) {
-        manifest.vaultRound = activeRound + 1;
-        saveVaultManifest(manifest);
-        addVaultLog(`Round #${activeRound} complete (${afterDone}/${doneUnits.length}) -> Queued Round #${activeRound + 1}`);
+        manifest.lastRoundCompletedAtMs = Date.now();
+        addVaultLog(`Round #${activeRound} complete (${afterDone}/${doneUnits.length})`);
       }
+      saveVaultManifest(manifest);
       return manifest;
     }
 

@@ -322,18 +322,27 @@ function runExport(rawDest, { noEnv = false, allowInsideRepo = false } = {}) {
     }
   }
 
-  // 3. Shards directory (SQLite DBs + WAL/SHM if non-empty + JSON shards)
+  // 3. Shards directory (SQLite DBs + WAL/SHM if non-empty + JSON shards + shard subdirectories)
   if (fs.existsSync(SHARDS_DIR)) {
-    for (const entry of fs.readdirSync(SHARDS_DIR, { withFileTypes: true })) {
-      if (!entry.isFile() || SKIP_DB_NAMES.has(entry.name)) continue;
-      const isDbOrSidecar = /\.(db|db-wal|db-shm|json)$/i.test(entry.name);
-      if (!isDbOrSidecar) continue;
-      const src = path.join(SHARDS_DIR, entry.name);
-      const sz = fs.statSync(src).size;
-      if (/\.(db-wal|db-shm)$/i.test(entry.name) && sz === 0) continue;
-      bytesCopied += copyFileSafe(src, path.join(destDir, "nse-dashboard", "data", "shards", entry.name));
-      filesCopied += 1;
-    }
+    const exportShardsRecursive = (srcDir, destDir) => {
+      fs.mkdirSync(destDir, { recursive: true });
+      for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+        if (SKIP_DB_NAMES.has(entry.name)) continue;
+        const src = path.join(srcDir, entry.name);
+        const dest = path.join(destDir, entry.name);
+        if (entry.isDirectory()) {
+          exportShardsRecursive(src, dest);
+        } else if (entry.isFile()) {
+          const isDbOrSidecar = /\.(db|db-wal|db-shm|json)$/i.test(entry.name);
+          if (!isDbOrSidecar) continue;
+          const sz = fs.statSync(src).size;
+          if (/\.(db-wal|db-shm)$/i.test(entry.name) && sz === 0) continue;
+          bytesCopied += copyFileSafe(src, dest);
+          filesCopied += 1;
+        }
+      }
+    };
+    exportShardsRecursive(SHARDS_DIR, path.join(destDir, "nse-dashboard", "data", "shards"));
   }
 
   // 4. Historical Vault JSONs

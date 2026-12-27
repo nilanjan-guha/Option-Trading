@@ -27,11 +27,14 @@ import { checkMlReportFreshness, fetchQuantSignalFromMlService, getLatestMlRepor
 import { hybridRagSearch } from "../agent_platform/repository/vector_rag_store.js";
 import { chatWithFreeLLM, isLlmInCooldown } from "../core/ai_router.js";
 import { readJsonSafe } from "../automation_agents/redactor.js";
+import { loadLiveTradeMemory } from "../learning/learner.js";
 import { loadStrategyConfig, validateLiveOptionEvidence } from "../trading/strategy.js";
 import { STRATEGY_PLAYBOOK_FILE } from "../trading/strategy_library.js";
+import { getSynapticWeights } from "./cognitive_brain.js";
 import { recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
 import { selectBestStrategyForMarket } from "./strategy_intelligence.js";
 import { listLossInvestigations } from "./trade_loss_investigator.js";
+import { getWorkforceDb } from "./workforce_db.js";
 
 const ML_BASE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8010";
 const FALLBACK_LOT_SIZES = { NIFTY: 65, BANKNIFTY: 30, SENSEX: 20 };
@@ -204,6 +207,7 @@ export function computeSignalForSymbol(
     globalScan = null,
     pbInfo = { weakBuckets: [] },
     losses = [],
+    recentWins = [],
     mlReport = null,
     quantSignal = null,
     optionChain = null,
@@ -243,10 +247,29 @@ export function computeSignalForSymbol(
   const weakBucket = (pbInfo?.weakBuckets || []).find((w) => w.symbol === sym && w.regime === regime) || null;
   const todayIst = toIstDateString(Date.now());
   const symLosses = (losses || []).filter((l) => String(l.symbol || "").toUpperCase() === sym);
+  const symWinTimes = (Array.isArray(recentWins) ? recentWins : [])
+    .filter((w) => String(w?.symbol || "").toUpperCase() === sym && Number(w?.netPnl ?? w?.netLotPnl ?? w?.pnl ?? 0) > 0)
+    .map((w) => {
+      const ts = w.closedAt || w.exitTime || w.updatedAt || w.createdAt || w.ts;
+      const ms = ts ? new Date(ts).getTime() : NaN;
+      return { ms, istDay: ts ? toIstDateString(ts) : null };
+    })
+    .filter((w) => Number.isFinite(w.ms) && w.istDay === todayIst)
+    .map((w) => w.ms);
+  const latestTodayWinMs = symWinTimes.length ? Math.max(...symWinTimes) : null;
+
   const todayLosses = symLosses.filter((l) => {
+    if (String(l.exitReason || "").toUpperCase() === "TRAILED_SL_HIT" && Number(l.grossPnl ?? 0) >= 0) {
+      return false;
+    }
     const rawTs = l.createdAt || l.updatedAt || l.ts || l.closedAt;
     if (!rawTs) return true; // minimal test records without timestamp still count as today
-    return toIstDateString(rawTs) === todayIst;
+    if (toIstDateString(rawTs) !== todayIst) return false;
+    if (latestTodayWinMs != null) {
+      const lossMs = new Date(rawTs).getTime();
+      if (Number.isFinite(lossMs) && lossMs < latestTodayWinMs) return false;
+    }
+    return true;
   });
   const recentLossCount = todayLosses.length;
   const historicalLossCount = symLosses.length;
@@ -254,9 +277,10 @@ export function computeSignalForSymbol(
   const pillars = [];
   const blockingReasons = [];
   let netBias = 0;
+  const brainW = getSynapticWeights();
 
   // 1. Global Markets (daily macro context — NOT intraday trigger)
-  const gContrib = Math.round(globalScore * 0.22);
+  const gContrib = Math.round(globalScore * 0.22 * brainW.global);
   netBias += gContrib;
   pillars.push({
     name: "Global Cues (Daily Context)",
@@ -265,7 +289,7 @@ export function computeSignalForSymbol(
   });
 
   // 2. Institutional FII/DII Flow
-  const fiiScore = fiiBias.includes("BULL") ? 14 : fiiBias.includes("BEAR") ? -14 : 0;
+  const fiiScore = Math.round((fiiBias.includes("BULL") ? 14 : fiiBias.includes("BEAR") ? -14 : 0) * brainW.fii);
   netBias += fiiScore;
   pillars.push({
     name: "FII / DII Flow",
@@ -289,11 +313,11 @@ export function computeSignalForSymbol(
   const scDir = String(sc?.direction || sc?.action || "").toUpperCase();
   const scHasTrade = Boolean(sc?.has_trade ?? sc?.hasTrade);
   const scScore = Number(sc?.score ?? 0);
-  const sContrib = scDir.includes("CE") || scDir.includes("BULL") || scDir.includes("BUY CALL")
+  const sContrib = Math.round((scDir.includes("CE") || scDir.includes("BULL") || scDir.includes("BUY CALL")
     ? (scHasTrade ? 24 : 10)
     : scDir.includes("PE") || scDir.includes("BEAR") || scDir.includes("BUY PUT")
       ? (scHasTrade ? -24 : -10)
-      : 0;
+      : 0) * brainW.intraday);
   netBias += sContrib;
   pillars.push({
     name: "Intraday Setup (5m)",
@@ -305,8 +329,8 @@ export function computeSignalForSymbol(
   const ofiVal = Number(ofi?.futDepth?.ofiNorm ?? ofi?.ofi ?? ofi?.netOfi ?? 0);
   const buyerPct = Number(ofi?.buyerPct ?? sc?.buyerPct ?? 50);
   let flowContrib = 0;
-  if (buyerPct >= 58 || ofiVal > 0.2) flowContrib = 18;
-  else if (buyerPct <= 42 || ofiVal < -0.2) flowContrib = -18;
+  if (buyerPct >= 58 || ofiVal > 0.2) flowContrib = Math.round(18 * brainW.orderflow);
+  else if (buyerPct <= 42 || ofiVal < -0.2) flowContrib = Math.round(-18 * brainW.orderflow);
   netBias += flowContrib;
   pillars.push({
     name: "Order Flow / OI",
@@ -316,7 +340,7 @@ export function computeSignalForSymbol(
 
   // 6. Real Python Directional ML Model Output
   if (mlProbUp != null) {
-    const mlContrib = Math.round((mlProbUp - 0.5) * 32);
+    const mlContrib = Math.round((mlProbUp - 0.5) * 32 * brainW.ml);
     netBias += mlContrib;
   }
   pillars.push({
@@ -352,13 +376,13 @@ export function computeSignalForSymbol(
   if (matchedStrat && (isBullStrat || isBearStrat)) {
     const stratSign = isBullStrat ? 1 : -1;
     if (biasSign !== 0 && stratSign === biasSign) {
-      netBias += stratSign * 8;
+      netBias += Math.round(stratSign * 8 * brainW.strategyMemory);
       stratAligned = true;
     } else if (biasSign !== 0 && stratSign !== biasSign) {
-      netBias -= biasSign * 10;
+      netBias -= Math.round(biasSign * 10 * brainW.strategyMemory);
       stratConflict = true;
     } else {
-      netBias += stratSign * 6;
+      netBias += Math.round(stratSign * 6 * brainW.strategyMemory);
     }
   }
 
@@ -366,7 +390,8 @@ export function computeSignalForSymbol(
   const matchedMistakeGuards = rawGuards
     .slice(0, 3)
     .map((g) => ({
-      id: g.id || null,
+      id: g.chunkId || g.id || null,
+      chunkId: g.chunkId || g.id || null,
       kind: g.meta?.kind || g.kind || "LESSON",
       severity: String(g.meta?.severity || (g.meta?.kind === "MISTAKE_GUARD" ? "HIGH" : "NORMAL")).toUpperCase(),
       text: String(g.text || g.snippet || "").replace(/\s+/g, " ").trim().slice(0, 180),
@@ -519,6 +544,9 @@ export function computeSignalForSymbol(
     lossLimitHit,
     blockingReasons,
     optionEvidence,
+    expiry: optionEvidence?.expiry || optionChain?.expiry || sc?.expiry || null,
+    instrumentKey: optionEvidence?.instrumentKey || optKey || null,
+    optAsk: optAsk > 0 ? optAsk : null,
     liveOptionVerified: Boolean(optionEvidence.ok),
     globalContext: {
       granularity: globalScan?.dataGranularity || "daily_context_only",
@@ -532,6 +560,22 @@ export function computeSignalForSymbol(
       mlSignalConnected: Boolean(mlProbUp != null),
     },
     pillars,
+    pillarStatuses: Object.fromEntries(
+      pillars.map((p) => {
+        const keyMap = [
+          ["Global", "global"],
+          ["FII", "fii"],
+          ["India VIX", "vix"],
+          ["Intraday", "intraday"],
+          ["Order Flow", "orderflow"],
+          ["Python ML", "ml"],
+          ["Loss", "lossShield"],
+          ["54-Strat", "strategyMemory"],
+        ];
+        const hit = keyMap.find(([pref]) => String(p.name || "").startsWith(pref));
+        return hit ? [hit[1], p.status] : null;
+      }).filter(Boolean)
+    ),
     matchedStrategy: matchedStrat
       ? {
           strategyId: matchedStrat.strategyId,
@@ -546,6 +590,7 @@ export function computeSignalForSymbol(
       : null,
     matchedMistakeGuards,
     mistakeGuardCaution,
+    brainWeightsApplied: brainW,
     reasonHinglish,
     mlProbUp,
     mlTechScore,
@@ -611,6 +656,18 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStale
         });
         mistakeGuards = Array.isArray(ragHits?.hits) ? ragHits.hits : [];
       } catch { mistakeGuards = []; }
+      let recentWins = [];
+      try {
+        const liveWins = (loadLiveTradeMemory() || []).filter((t) => Number(t?.netPnl ?? t?.pnl ?? 0) > 0);
+        recentWins.push(...liveWins);
+        const wfDb = getWorkforceDb();
+        if (wfDb) {
+          const shadowWins = wfDb.prepare(
+            "SELECT symbol, net_pnl AS netPnl, closed_at AS closedAt FROM wf_shadow_trades WHERE status = 'CLOSED' AND net_pnl > 0 ORDER BY closed_at DESC LIMIT 30"
+          ).all();
+          recentWins.push(...shadowWins);
+        }
+      } catch { /* ignore */ }
       return computeSignalForSymbol(sym, {
         marketSnap,
         scannerDiag,
@@ -618,6 +675,7 @@ export async function getEndToEndSignalSnapshot({ forceGlobal = false, skipStale
         globalScan,
         pbInfo,
         losses,
+        recentWins,
         mlReport,
         quantSignal,
         optionChain,
@@ -855,6 +913,10 @@ export async function generateLiveMarketTradeBrief({
   };
 
   _briefCache.set(symKey, { at: Date.now(), brief });
+  if (_briefCache.size > 24) {
+    const oldest = _briefCache.keys().next().value;
+    if (oldest) _briefCache.delete(oldest);
+  }
 
   try {
     recordIntelligenceEntry({

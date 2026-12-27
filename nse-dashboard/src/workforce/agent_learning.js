@@ -120,8 +120,9 @@ export function proposeEmployeeLesson({
 export function verifyEmployeeLesson(lessonId, { reviewerRoleId = "INDEPENDENT_VALIDATOR", confidence = 0.82 } = {}) {
   const db = ensureLessonsTable();
   const now = new Date().toISOString();
-  const list = listEmployeeLessons(150);
-  const target = list.find((l) => l.lessonId === lessonId);
+  const target = db
+    ? hydrateLesson(db.prepare("SELECT * FROM wf_lessons WHERE lesson_id = ?").get(lessonId))
+    : _memLessons.find((l) => l.lessonId === lessonId) || null;
   if (!target) return { ok: false, error: "Lesson not found" };
   if (target.roleId === reviewerRoleId) {
     return { ok: false, error: "Independent peer review required — author cannot self-promote to company knowledge" };
@@ -173,14 +174,18 @@ export function verifyEmployeeLesson(lessonId, { reviewerRoleId = "INDEPENDENT_V
     taskId: lessonId,
     message: `Verified lesson ${lessonId} -> promoted to COMPANY knowledge`,
   });
-  return { ok: true, lesson: listEmployeeLessons(150).find((l) => l.lessonId === lessonId) };
+  const updatedLesson = db
+    ? hydrateLesson(db.prepare("SELECT * FROM wf_lessons WHERE lesson_id = ?").get(lessonId))
+    : target;
+  return { ok: true, lesson: updatedLesson };
 }
 
 export function rejectOrCorrectLesson(lessonId, { reviewerRoleId = "INDEPENDENT_VALIDATOR", correctionText = null } = {}) {
   const db = ensureLessonsTable();
   const now = new Date().toISOString();
-  const list = listEmployeeLessons(150);
-  const target = list.find((l) => l.lessonId === lessonId);
+  const target = db
+    ? hydrateLesson(db.prepare("SELECT * FROM wf_lessons WHERE lesson_id = ?").get(lessonId))
+    : _memLessons.find((l) => l.lessonId === lessonId) || null;
   if (!target) return { ok: false, error: "Lesson not found" };
   const nextStatus = correctionText ? "CORRECTED" : "REJECTED";
   if (db) {
@@ -236,8 +241,14 @@ export function runEvidenceBasedLearningCycle() {
     message: "Evaluating completed jobs & trade-loss investigations for traceable lessons",
   });
 
-  const existing = listEmployeeLessons(150);
-  const existingSourceIds = new Set(existing.map((l) => l.sourceJobId).filter(Boolean));
+  const db = ensureLessonsTable();
+  let existingSourceIds;
+  if (db) {
+    const rows = db.prepare("SELECT DISTINCT source_job_id FROM wf_lessons WHERE source_job_id IS NOT NULL").all();
+    existingSourceIds = new Set(rows.map((r) => r.source_job_id).filter(Boolean));
+  } else {
+    existingSourceIds = new Set(_memLessons.map((l) => l.sourceJobId).filter(Boolean));
+  }
   const jobs = listWorkforceJobs(60).filter((j) => j.status === "COMPLETED" && j.resultSummary && !existingSourceIds.has(j.jobId));
   const losses = listLossInvestigations(40).filter((l) => l.status === "COMPLETED" && l.report && !existingSourceIds.has(l.investigationId));
 
@@ -267,15 +278,36 @@ export function runEvidenceBasedLearningCycle() {
     if (res.ok) created.push(res.lesson);
   }
 
-  const all = listEmployeeLessons(150);
+  let totalLessons = 0;
+  let verifiedCount = 0;
+  let proposedCount = 0;
+  let correctedCount = 0;
+  let rejectedCount = 0;
+  if (db) {
+    const counts = db.prepare("SELECT status, COUNT(*) AS cnt FROM wf_lessons GROUP BY status").all();
+    for (const r of counts) {
+      const c = Number(r?.cnt || 0);
+      totalLessons += c;
+      if (r.status === "VERIFIED") verifiedCount = c;
+      else if (r.status === "PROPOSED") proposedCount = c;
+      else if (r.status === "CORRECTED") correctedCount = c;
+      else if (r.status === "REJECTED") rejectedCount = c;
+    }
+  } else {
+    totalLessons = _memLessons.length;
+    verifiedCount = _memLessons.filter((l) => l.status === "VERIFIED").length;
+    proposedCount = _memLessons.filter((l) => l.status === "PROPOSED").length;
+    correctedCount = _memLessons.filter((l) => l.status === "CORRECTED").length;
+    rejectedCount = _memLessons.filter((l) => l.status === "REJECTED").length;
+  }
   const stats = {
     lastCycleAt: new Date().toISOString(),
     newlyProposed: created.length,
-    totalLessons: all.length,
-    verifiedCount: all.filter((l) => l.status === "VERIFIED").length,
-    proposedCount: all.filter((l) => l.status === "PROPOSED").length,
-    correctedCount: all.filter((l) => l.status === "CORRECTED").length,
-    rejectedCount: all.filter((l) => l.status === "REJECTED").length,
+    totalLessons,
+    verifiedCount,
+    proposedCount,
+    correctedCount,
+    rejectedCount,
     note: "Persistent versioned memory & retrieval (foundation model weights are NOT retrained).",
   };
 

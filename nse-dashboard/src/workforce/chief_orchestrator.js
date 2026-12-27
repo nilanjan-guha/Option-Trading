@@ -10,10 +10,12 @@
 
 import fs from "fs";
 import { getAiCreditStatus, getAiRouterQueueMetrics } from "../core/ai_router.js";
-import { getOperatorToken, isImmutableSecurityPath } from "../agent_platform/policy_engine.js";
+import { classifyPathRisk, getOperatorToken, isImmutableSecurityPath } from "../agent_platform/policy_engine.js";
+import { pruneOrphanedWorktrees } from "../agent_platform/repository/git_manager.js";
 import { getVectorRagStats, hybridRagSearch, syncCodebaseToVectorRag, upsertKnowledgeDocument } from "../agent_platform/repository/vector_rag_store.js";
 import {
   approveAndLandEngineeringTask,
+  cancelEngineeringTask,
   prepareEngineeringTaskPr,
   resumeEngineeringTask,
   retryFailedTaskStep,
@@ -27,6 +29,8 @@ import {
   updateEngineeringTask,
 } from "../agent_platform/runtime/task_manager.js";
 import { getActiveBuildInfo, listDeployments } from "../agent_platform/tools/deployment_manager.js";
+import { readGsdPlanningState, syncGsdPlanningState } from "../agent_platform/skills/gsd_state_manager.js";
+import { getSkillRegistrySummary, indexSkillsToVectorRag } from "../agent_platform/skills/skill_registry.js";
 import { createOrMergeVerifiedPr } from "../agent_platform/tools/git_release_tools.js";
 import { getGitSyncStatus } from "../agent_platform/tools/git_sync_service.js";
 import { pruneStalePendingPatches } from "../automation_agents/self_patcher.js";
@@ -41,6 +45,7 @@ import {
   updateAgentState,
 } from "./agent_registry.js";
 import { dispatchTradeAlert, getAlertChannelStatus } from "./alert_dispatcher.js";
+import { getCognitiveBrainSnapshot } from "./cognitive_brain.js";
 import { getLatestEodReportCard } from "./eod_reporter.js";
 import { getEndToEndSignalSnapshot, generateLiveMarketTradeBrief } from "./global_signal_engine.js";
 import { getIntelligenceTrackerSnapshot, recordIntelligenceEntry, TRACKER_CATEGORIES } from "./intelligence_tracker.js";
@@ -75,7 +80,8 @@ let _workforceTimer = null;
 let _autopilotTimer = null;
 let _lastAlertedSignalKey = "";
 let _activeWorkers = 0;
-const MAX_CONCURRENT_WORKERS = 2;
+let _oldestWorkerAt = 0;
+const MAX_CONCURRENT_WORKERS = 3;
 
 export function selectSpecialistCodingRole(instruction = "", targetArea = null) {
   const area = String(targetArea || "").toLowerCase();
@@ -96,7 +102,7 @@ export function selectSpecialistCodingRole(instruction = "", targetArea = null) 
 }
 
 export function syncWorkforceFromEngineeringTask(task) {
-  if (!task) return;
+  if (!task?.taskId) return;
   const st = task.status;
   const coderRole = task.assignedRoleId || ((task.contract?.affectedFiles || []).some((f) => String(f.relPath || "").startsWith("client/")) ? "FRONTEND_DEVELOPER" : "BACKEND_DEVELOPER");
   if (st === "ANALYZING" || st === "PLAN_READY") {
@@ -256,10 +262,18 @@ function listAutoApprovableEngineeringTasks(limit = 10) {
     const full = getEngineeringTask(summary.taskId);
     if (!full?.edits?.length) continue;
     if (!full.reviewVerdict?.approvedByLead || !full.testResults?.ok) continue;
-    const touchesImmutable = full.edits.some(
-      (e) => e.riskLevel === "DENIED" || isImmutableSecurityPath(e.relPath || e.targetFile)
-    );
-    if (touchesImmutable) continue;
+    const requiresHuman = full.edits.some((e) => {
+      const rel = e.relPath || e.targetFile;
+      if (!rel || isImmutableSecurityPath(rel)) return true;
+      const risk = classifyPathRisk(rel);
+      return (
+        !risk.allowed ||
+        risk.isProtected ||
+        ["CRITICAL", "HIGH", "DENIED"].includes(risk.riskLevel) ||
+        ["CRITICAL", "HIGH", "DENIED"].includes(e.riskLevel)
+      );
+    });
+    if (requiresHuman) continue;
     eligible.push(full);
     if (eligible.length >= limit) break;
   }
@@ -371,6 +385,7 @@ export async function resumeAllRemainingWorkflows({
           Number(full.autoRetryCount || 0) >= maxAutoRetries ||
           (!hasEdits && (ageMs > staleFailedMs || missingWorktree));
         if (shouldArchive) {
+          cancelEngineeringTask(t.taskId);
           updateEngineeringTask(t.taskId, {
             status: "CANCELLED",
             cancelled: true,
@@ -378,7 +393,6 @@ export async function resumeAllRemainingWorkflows({
             stopReason: "AUTO_ARCHIVED_EXHAUSTED",
             error: `Auto-archived stale/exhausted failed task (${full.error || "no edits"})`,
           });
-          releaseTaskFileLocks(t.taskId);
           archivedTasks.push(t.taskId);
         } else if (retriedTasks.length < 1 && resumedTasks.length < 2) {
           updateEngineeringTask(t.taskId, { autoRetryCount: Number(full.autoRetryCount || 0) + 1 });
@@ -841,10 +855,13 @@ export function getWorkforceSnapshot() {
     continuation,
     ragStats: getVectorRagStats(),
     intelligenceTracker: getIntelligenceTrackerSnapshot(),
+    cognitiveBrain: getCognitiveBrainSnapshot(),
     shadowTrading: getShadowTradingSnapshot(),
     eodReport: getLatestEodReportCard(),
     weakBucketRehab: getLatestWeakBucketRehabReport(),
     alertStatus: getAlertChannelStatus(),
+    skillsRegistry: getSkillRegistrySummary(),
+    gsdState: readGsdPlanningState(),
     officeStudio: getOfficeStudioState(),
     autopilot: getAutopilotStatus(),
     charter: {
@@ -946,6 +963,9 @@ export function dispatchProactiveUpgradeTask({ cursor = 0, offline = false } = {
     forceMutate: true,
     autoApproveVerified: true,
   });
+  if (!task?.taskId) {
+    return { ok: false, blocked: Boolean(task?.blocked), error: task?.error || "Failed to dispatch proactive task", roleId, track };
+  }
 
   sendAgentMessage({
     senderRoleId: "CHIEF_ORCHESTRATOR",
@@ -970,14 +990,33 @@ export function dispatchProactiveUpgradeTask({ cursor = 0, offline = false } = {
 
 export function startWorkforceScheduler() {
   if (_workforceTimer) return;
-  const recovered = recoverInterruptedWorkforceJobs();
+  try {
+    const activeIds = new Set(
+      listEngineeringTasks(60)
+        .filter((t) => !["COMPLETED", "CANCELLED", "ROLLED_BACK", "FAILED"].includes(t.status))
+        .map((t) => t.taskId)
+    );
+    const prunedWt = pruneOrphanedWorktrees(activeIds);
+    if (prunedWt.length) {
+      emitWorkforceEvent({ roleId: "GITOPS_RELEASE_ENGINEER", department: "Engineering", event: "WORKTREES_PRUNED", status: AGENT_STATES.IDLE, message: `Cleaned ${prunedWt.length} orphaned worktree(s): ${prunedWt.join(", ")}` });
+    }
+  } catch { /* non-blocking */ }
+  const recovered = recoverInterruptedWorkforceJobs({ resetAllRunning: true });
   if (recovered.length) {
     emitWorkforceEvent({ roleId: "CHIEF_ORCHESTRATOR", department: "Executive Office", event: "JOB_RECOVERED", status: AGENT_STATES.PENDING, message: `Recovered ${recovered.length} interrupted job(s) on boot` });
   }
   _workforceTimer = setInterval(() => {
     if (isExecutionPausedFor(null, null).paused) return;
-    if (_activeWorkers >= MAX_CONCURRENT_WORKERS) return;
+    if (_activeWorkers >= MAX_CONCURRENT_WORKERS) {
+      if (_oldestWorkerAt && Date.now() - _oldestWorkerAt > 200_000) {
+        recoverInterruptedWorkforceJobs();
+        _activeWorkers = Math.max(0, _activeWorkers - 1);
+        _oldestWorkerAt = _activeWorkers > 0 ? Date.now() : 0;
+      }
+      return;
+    }
     _activeWorkers += 1;
+    if (!_oldestWorkerAt) _oldestWorkerAt = Date.now();
     runOneWorkforceJob({
       onLossInvestigated: finalizeLossInvestigation,
       onRepeatedLossHypothesis: ({ strategyId, symbol, investigationId, rootCauseCategory }) =>
@@ -990,7 +1029,10 @@ export function startWorkforceScheduler() {
         }),
     })
       .catch(() => {})
-      .finally(() => { _activeWorkers = Math.max(0, _activeWorkers - 1); });
+      .finally(() => {
+        _activeWorkers = Math.max(0, _activeWorkers - 1);
+        if (_activeWorkers === 0) _oldestWorkerAt = 0;
+      });
   }, 5_500);
 
   setTimeout(() => {
@@ -999,9 +1041,11 @@ export function startWorkforceScheduler() {
     }
   }, 3_500);
 
-  // Warm Hybrid Vector + BM25 RAG database once on boot
+  // Warm Hybrid Vector + BM25 RAG database & index SKILL.md playbooks + GSD state once on boot
   setTimeout(() => {
     try { syncCodebaseToVectorRag(false); } catch { /* ignore */ }
+    try { indexSkillsToVectorRag(); } catch { /* ignore */ }
+    try { syncGsdPlanningState({ workforceSnapshot: getWorkforceSnapshot(), extraNote: "Boot sync" }); } catch { /* ignore */ }
   }, 4_500);
 
   // One-shot boot self-heal sweep for paused/stale/auto-approvable tasks

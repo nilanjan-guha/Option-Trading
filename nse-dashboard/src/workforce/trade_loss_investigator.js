@@ -158,10 +158,13 @@ export function inferDeterministicRootCause(trade = {}) {
 
 export function countRecentSimilarLosses(strategyId, symbol = null) {
   const list = listLossInvestigations(100);
-  return list.filter((x) =>
-    (strategyId && x.strategyId === strategyId) ||
-    (!strategyId && symbol && x.symbol === symbol)
-  ).length;
+  const symUp = symbol ? String(symbol).toUpperCase() : null;
+  return list.filter((x) => {
+    if (strategyId) {
+      return x.strategyId === strategyId && (!symUp || String(x.symbol || "").toUpperCase() === symUp);
+    }
+    return Boolean(symUp && String(x.symbol || "").toUpperCase() === symUp);
+  }).length;
 }
 
 export function handleTradeClosedWithLoss(tradeEvent = {}) {
@@ -326,18 +329,22 @@ async function enrichLossInvestigationAsync(investigationId, conversationId, saf
     enrichedAt: new Date().toISOString(),
   };
 
+  let alreadyCompleted = false;
   if (db) {
     try {
-      const row = db.prepare("SELECT findings_json FROM wf_loss_investigations WHERE investigation_id = ?").get(investigationId);
+      const row = db.prepare("SELECT status, root_cause_category, findings_json FROM wf_loss_investigations WHERE investigation_id = ?").get(investigationId);
+      alreadyCompleted = row?.status === "COMPLETED";
+      const nextCat = alreadyCompleted && row?.root_cause_category ? row.root_cause_category : topcause;
       let prev = {};
       try { prev = JSON.parse(row?.findings_json || "{}"); } catch { prev = {}; }
       db.prepare("UPDATE wf_loss_investigations SET root_cause_category = ?, findings_json = ?, updated_at = ? WHERE investigation_id = ?")
-        .run(topcause, JSON.stringify({ ...prev, enrichment }), new Date().toISOString(), investigationId);
+        .run(nextCat, JSON.stringify({ ...prev, enrichment }), new Date().toISOString(), investigationId);
     } catch { /* ignore */ }
   } else {
     const rec = _memInvestigations.find((i) => i.investigationId === investigationId);
     if (rec) {
-      rec.rootCauseCategory = topcause;
+      alreadyCompleted = rec.status === "COMPLETED";
+      if (!alreadyCompleted) rec.rootCauseCategory = topcause;
       rec.findings = { ...(rec.findings || {}), enrichment };
     }
   }
@@ -353,14 +360,16 @@ async function enrichLossInvestigationAsync(investigationId, conversationId, saf
     providerUsed: pyLoss?.ok ? "python-quant+web" : "node-study+web",
   });
 
-  // Immediately persist async enriched mistake-prevention guard into RAG + Tracker
-  persistMistakeGuardToRagAndTracker({
-    investigationId,
-    trade: safeTrade,
-    rootCauseCategory: topcause,
-    summary: hinglishSummary,
-    similarCount: Math.max(1, Number(similarPrior || 0) + 1),
-  });
+  if (!alreadyCompleted) {
+    // Persist async enriched mistake-prevention guard before Chief finalizes
+    persistMistakeGuardToRagAndTracker({
+      investigationId,
+      trade: safeTrade,
+      rootCauseCategory: topcause,
+      summary: hinglishSummary,
+      similarCount: Math.max(1, Number(similarPrior || 0) + 1),
+    });
+  }
 }
 
 export function finalizeLossInvestigation(investigationId, astraOutput = {}, upstreamOutputs = {}) {

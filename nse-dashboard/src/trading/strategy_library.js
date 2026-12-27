@@ -575,6 +575,12 @@ export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], p
         grossLoss: 0,
         netPnl: 0,
         netR: 0,
+        wTrades: 0,
+        wWins: 0,
+        wGrossProfit: 0,
+        wGrossLoss: 0,
+        wNetR: 0,
+        wNetPnl: 0,
         dayMap: {},
       };
     }
@@ -583,16 +589,28 @@ export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], p
     const outR = Number(t.outcomeR || 0);
     const day = String(t.ts || t.entryTime || "2026-01-01").slice(0, 10);
 
-    b.trades += weight;
+    // Unweighted honest counts/PnL for reporting
+    b.trades += 1;
     if (pnl >= 0) {
-      b.wins += weight;
-      b.grossProfit += pnl * weight;
+      b.wins += 1;
+      b.grossProfit += pnl;
     } else {
-      b.grossLoss += pnl * weight;
+      b.grossLoss += pnl;
     }
-    b.netPnl += pnl * weight;
-    b.netR += outR * weight;
-    b.dayMap[day] = (b.dayMap[day] || 0) + pnl * weight;
+    b.netPnl += pnl;
+    b.netR += outR;
+    b.dayMap[day] = (b.dayMap[day] || 0) + pnl;
+
+    // Separate weighted accumulators strictly for leaderboard ranking priority
+    b.wTrades += weight;
+    if (pnl >= 0) {
+      b.wWins += weight;
+      b.wGrossProfit += pnl * weight;
+    } else {
+      b.wGrossLoss += pnl * weight;
+    }
+    b.wNetPnl += pnl * weight;
+    b.wNetR += outR * weight;
   };
 
   for (const t of backtestTrades) addTrade(t, 1);
@@ -623,16 +641,18 @@ export function buildStrategyLeaderboard(backtestTrades = [], liveTrades = [], p
       else grade = "C";
     }
 
+    const wWinRate = b.wTrades > 0 ? (b.wWins / b.wTrades) * 100 : 0;
+    const wPf = b.wGrossLoss < 0 ? b.wGrossProfit / Math.abs(b.wGrossLoss) : b.wGrossProfit > 0 ? 5.0 : 0;
     // Shrink PF & WR toward neutral on small sample sizes so 1-trade flukes never outrank 100-trade edges
-    const sampleConf = Math.min(1, b.trades / 12);
+    const sampleConf = Math.min(1, b.wTrades / 12);
     const rankScore = Number(
       (
-        (enabled && netPnl > 0 ? 55 * sampleConf : -60) +
-        (Math.min(profitFactor, 4) - 1) * 25 * sampleConf +
-        (winRate - 45) * 0.7 * sampleConf +
+        (enabled && b.wNetPnl > 0 ? 55 * sampleConf : -60) +
+        (Math.min(wPf, 4) - 1) * 25 * sampleConf +
+        (wWinRate - 45) * 0.7 * sampleConf +
         profitableDaysPct * 0.25 * sampleConf +
-        Math.max(-20, Math.min(35, netR * 1.8)) +
-        Math.min(b.trades, 60) * 0.45
+        Math.max(-20, Math.min(35, b.wNetR * 1.8)) +
+        Math.min(b.wTrades, 60) * 0.45
       ).toFixed(1)
     );
 

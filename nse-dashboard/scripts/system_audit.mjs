@@ -5,7 +5,7 @@
  * 5m/1m orderflow gate + boost, daily risk guards, gap/timing math, AI router, and UI build.
  */
 
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -73,7 +73,7 @@ const jsFiles = walk(SRC, [".js"]);
 const badSyntax = [];
 for (const f of jsFiles) {
   try {
-    execSync(`node --check "${f}"`, { stdio: "pipe" });
+    execFileSync(process.execPath, ["--check", f], { stdio: "pipe" });
   } catch {
     badSyntax.push(path.relative(ROOT, f));
   }

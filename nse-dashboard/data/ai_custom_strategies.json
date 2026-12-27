@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T18:01:17.975Z",
+  "updatedAt": "2026-12-27T05:41:02.846Z",
   "strategies": [
     {
       "id": "EXPIRY_GAMMA_BLAST_AFTERNOON_CE",
@@ -48,20 +48,20 @@
       "maxDailyLossRs": 4500,
       "maxConsecLosses": 2,
       "useTier2Breakouts": true,
-      "promotedAt": "2026-12-21T18:01:17.971Z",
+      "promotedAt": "2026-12-27T05:41:02.845Z",
       "stats": {
-        "symbol": "NIFTY",
+        "symbol": "BANKNIFTY",
         "regime": "TRENDING",
-        "trades": 1,
-        "winRate": 0,
-        "profitFactor": 0,
-        "fullPnl": -1203.48,
-        "isPnl": 0,
+        "trades": 2,
+        "winRate": 100,
+        "profitFactor": 5,
+        "fullPnl": 1394.51,
+        "isPnl": 1394.51,
         "oosPnl": 0,
-        "vaultTrades": 19,
-        "vaultWinRate": 57.9,
-        "vaultPf": 1.49,
-        "vaultPnl": 4009.59
+        "vaultTrades": 13,
+        "vaultWinRate": 53.8,
+        "vaultPf": 2.52,
+        "vaultPnl": 7029.45
       }
     },
     {

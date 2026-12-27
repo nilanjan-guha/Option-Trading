@@ -49,6 +49,7 @@ export function getWorkforceDb() {
     _db = new sqlite.DatabaseSync(WORKFORCE_DB_PATH);
     _db.exec("PRAGMA journal_mode = WAL;");
     _db.exec("PRAGMA synchronous = NORMAL;");
+    _db.exec("PRAGMA busy_timeout = 5000;");
     _db.exec(`
       CREATE TABLE IF NOT EXISTS wf_jobs (
         job_id TEXT PRIMARY KEY,
@@ -259,18 +260,65 @@ export function getWorkforceDb() {
         graded_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_wf_sig_out_status ON wf_signal_outcomes(status, grade_after_ms);
+
+      CREATE TABLE IF NOT EXISTS wf_brain_synapses (
+        synapse_key TEXT PRIMARY KEY,
+        pillar_name TEXT NOT NULL,
+        weight REAL NOT NULL DEFAULT 1.0,
+        positive_reinforcements INTEGER DEFAULT 0,
+        negative_reinforcements INTEGER DEFAULT 0,
+        total_updates INTEGER DEFAULT 0,
+        last_delta REAL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS wf_brain_episodes (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        episode_id TEXT UNIQUE NOT NULL,
+        symbol TEXT DEFAULT '',
+        regime TEXT DEFAULT 'UNKNOWN',
+        action TEXT DEFAULT '',
+        predicted_conviction REAL,
+        outcome_grade TEXT NOT NULL,
+        reward REAL NOT NULL,
+        calibration_error REAL,
+        pillars_json TEXT DEFAULT '{}',
+        critique TEXT DEFAULT '',
+        consolidated INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_wf_brain_ep_cons ON wf_brain_episodes(consolidated, created_at DESC);
     `);
     // Safe forward migration for pre-existing workforce.db tables
     tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN conversation_id TEXT;");
     tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN assigned_by_role_id TEXT;");
     tryAlterColumn(_db, "ALTER TABLE wf_jobs ADD COLUMN paused_checkpoint_json TEXT;");
 
+    pruneOldWorkforceRows(_db);
     _mode = "sqlite";
     return _db;
   } catch {
     _mode = "disabled";
     return null;
   }
+}
+
+export function pruneOldWorkforceRows(db = _db, { maxDays = 21 } = {}) {
+  if (!db) return { ok: false, deleted: 0 };
+  const days = Math.max(3, Number(maxDays || 21));
+  const cutoffIso = new Date(Date.now() - days * 86_400_000).toISOString();
+  let deleted = 0;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    deleted += Number(db.prepare("DELETE FROM wf_jobs WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED') AND updated_at < ?").run(cutoffIso)?.changes || 0);
+    deleted += Number(db.prepare("DELETE FROM wf_messages WHERE created_at < ?").run(cutoffIso)?.changes || 0);
+    deleted += Number(db.prepare("DELETE FROM wf_events WHERE created_at < ?").run(cutoffIso)?.changes || 0);
+    deleted += Number(db.prepare("DELETE FROM wf_signal_outcomes WHERE status = 'GRADED' AND created_at < ?").run(cutoffIso)?.changes || 0);
+    db.exec("COMMIT");
+  } catch {
+    try { db.exec("ROLLBACK"); } catch { /* ignore */ }
+  }
+  return { ok: true, deleted };
 }
 
 export function getWorkforceStorageMode() {
